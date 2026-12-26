@@ -57,12 +57,13 @@ CREATE TABLE auth.verification (
 );
 CREATE INDEX verification_by_identifier ON auth.verification (identifier);
 
--- Attempts to sign in, by address and by account. The keys are hashes or addresses, never names.
-CREATE TABLE auth.rate_limit (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  key text NOT NULL UNIQUE,
+-- How many times someone has tried to sign in or to get a mail lately, by network address and by
+-- account. Keys are keyed hashes and rows are useful for minutes: this is a lock on the door, not a
+-- record of who comes in.
+CREATE TABLE auth.attempt (
+  key text PRIMARY KEY,
   count integer NOT NULL,
-  last_request bigint NOT NULL
+  expires_at timestamptz NOT NULL
 );
 
 CREATE TABLE auth.member (
@@ -91,7 +92,7 @@ CREATE TABLE auth.invitation (
 CREATE INDEX invitation_recent ON auth.invitation (organization_id, created_at DESC);
 
 GRANT SELECT, INSERT, UPDATE, DELETE
-  ON auth."user", auth.session, auth.account, auth.verification, auth.rate_limit, auth.member,
+  ON auth."user", auth.session, auth.account, auth.verification, auth.attempt, auth.member,
      auth.invitation
   TO parlix_auth;
 

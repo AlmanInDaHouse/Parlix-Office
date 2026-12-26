@@ -1,0 +1,219 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { DEFAULT_AVATAR } from '@office/contracts'
+import {
+  type ApiError,
+  type EndpointName,
+  type Endpoints,
+  endpoints,
+  type Role,
+} from '@office/contracts/api'
+import { hashPassword } from 'better-auth/crypto'
+import type * as z from 'zod'
+import { createAuth } from '../../src/accounts/index.ts'
+import { account, accountOutbox, member, user } from '../../src/accounts/tables.ts'
+import { createEventHub } from '../../src/events/index.ts'
+import { createHttpApp } from '../../src/http/server.ts'
+import { sessionResolver } from '../../src/modules/org/index.ts'
+import { department, departmentManager } from '../../src/modules/org/tables.ts'
+import { person } from '../../src/modules/people/tables.ts'
+import type { OutgoingMessage } from '../../src/outbox/index.ts'
+import type { TestDatabase } from './harness.ts'
+
+export const WEB = 'http://localhost:5173'
+export const PASSWORD = 'una-clave-de-prueba'
+let passwordHash: Promise<string> | undefined
+
+/** What every server needs, whoever says who is asking. */
+export function serverParts({ database, accounts }: TestDatabase) {
+  const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
+  return { database, accounts, auth, webOrigin: WEB }
+}
+
+/** The whole server with real accounts, as main.ts builds it, without opening a port. */
+export async function openTestApp(test: TestDatabase) {
+  const hub = await createEventHub(test.database)
+  const parts = serverParts(test)
+  const { auth } = parts
+  const app = createHttpApp({
+    ...parts,
+    hub,
+    resolveSession: sessionResolver({
+      auth,
+      accounts: test.accounts,
+      database: test.database,
+      models: 'simulated',
+    }),
+  })
+  const browser = () => new Browser((path, init, env) => app.request(path, init, env))
+  /** An account that is already confirmed, in a company or in none, and a browser where it has entered. */
+  const signedIn = async (options: AccountOptions = {}) => {
+    const created = await createAccount(test, options)
+    const client = browser()
+    const { status } = await client.signIn(created.email)
+    if (status !== 200) throw new Error(`No ha podido entrar: ${status}`)
+    return { ...created, browser: client }
+  }
+
+  return {
+    app,
+    hub,
+    auth,
+    browser,
+    signedIn,
+    /** A company created the way people do, with two departments, and a way to put people inside. */
+    async company(name = 'Taller Sur') {
+      const owner = await signedIn({ name: 'Olga Dueña' })
+      const { data, status } = await owner.browser.call('createOrganization', { body: { name } })
+      const orgId = data.organization?.id
+      if (!orgId) throw new Error(`No se ha creado la empresa: ${status}`)
+      const [sales, support] = [randomUUID(), randomUUID()]
+      await test.database.withOrg(orgId, (tx) =>
+        tx.insert(department).values([
+          { id: sales, name: 'Ventas', color: '#aa5500' },
+          { id: support, name: 'Soporte', color: '#0055aa' },
+        ]),
+      )
+      const join = (role: Role, options: Omit<AccountOptions, 'orgId' | 'role'> = {}) =>
+        signedIn({ name: `Cuenta ${role}`, ...options, orgId, role })
+      return { orgId, owner, sales, support, join }
+    },
+    close: () => hub.close(),
+  }
+}
+export type TestApp = Awaited<ReturnType<typeof openTestApp>>
+export type TestCompany = Awaited<ReturnType<TestApp['company']>>
+
+export interface AccountOptions {
+  name?: string
+  orgId?: string
+  role?: Role
+  /** Departments they run. */
+  manages?: string[]
+  /** Gives them a record in this department, or in none with `null`. */
+  worksIn?: string | null
+}
+
+export async function createAccount(test: TestDatabase, options: AccountOptions = {}) {
+  const { name = 'Ana Prueba', orgId, role = 'employee', manages = [], worksIn } = options
+  passwordHash ??= hashPassword(PASSWORD)
+  const userId = randomUUID()
+  const email = `${userId.slice(0, 8)}@prueba.example`
+  const password = await passwordHash
+  await test.accounts.db.transaction(async (tx) => {
+    await tx.insert(user).values({ id: userId, name, email, emailVerified: true })
+    await tx
+      .insert(account)
+      .values({ userId, providerId: 'credential', accountId: userId, password })
+    if (orgId) await tx.insert(member).values({ organizationId: orgId, userId, role })
+  })
+  const personId = randomUUID()
+  if (orgId && manages.length > 0) {
+    await test.accounts.withOrg(orgId, (tx) =>
+      tx
+        .insert(departmentManager)
+        .values(manages.map((departmentId) => ({ departmentId, userId }))),
+    )
+  }
+  if (orgId && worksIn !== undefined) {
+    await test.database.withOrg(orgId, (tx) =>
+      tx
+        .insert(person)
+        .values({ id: personId, name, departmentId: worksIn, avatar: DEFAULT_AVATAR, userId }),
+    )
+  }
+  return { userId, name, email, personId: worksIn === undefined ? null : personId }
+}
+
+/** A record without an account. */
+export async function createRecord(test: TestDatabase, orgId: string, name = 'Rosa Ficha') {
+  const id = randomUUID()
+  await test.database.withOrg(orgId, (tx) =>
+    tx.insert(person).values({ id, name, avatar: DEFAULT_AVATAR }),
+  )
+  return id
+}
+
+/** The mails written for accounts, oldest first. */
+export async function accountMails(test: TestDatabase, to: string): Promise<OutgoingMessage[]> {
+  const rows = await test.accounts.db.select().from(accountOutbox).orderBy(accountOutbox.createdAt)
+  return rows.map((row) => row.message).filter((message) => message.to === to)
+}
+
+export const linkIn = (message: OutgoingMessage | undefined) => {
+  const link = message?.text.match(/https?:\S+/)?.[0]
+  if (!link) throw new Error('El correo no lleva ningún enlace')
+  return link
+}
+
+type Send = (path: string, init: RequestInit, env: object) => Response | Promise<Response>
+type Result<T = unknown> = {
+  status: number
+  data: T
+  error: ApiError['error'] | null
+  headers: Headers
+}
+type Input<E extends EndpointName> = {
+  params?: Record<string, string | number>
+  query?: Record<string, string | number>
+  body?: Endpoints[E]['body'] extends z.ZodType ? z.input<Endpoints[E]['body']> : undefined
+}
+
+/** Does what a browser does by itself: keeps the cookies and says which page the request comes from. */
+export class Browser {
+  readonly cookies = new Map<string, string>()
+  /** Each one from its own network address, so that the limits of a test do not reach the next. */
+  readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`
+  readonly #send: Send
+
+  constructor(send: Send) {
+    this.#send = send
+  }
+
+  async raw(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ')
+    const response = await this.#send(
+      path,
+      {
+        method,
+        headers: {
+          ...(cookie && { cookie }),
+          ...(method !== 'GET' && { origin: WEB }),
+          ...(body !== undefined && { 'content-type': 'application/json' }),
+          ...headers,
+        },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      },
+      { incoming: { socket: { remoteAddress: this.address } } },
+    )
+    for (const line of response.headers.getSetCookie()) {
+      const [, name = '', value = ''] = line.match(/^([^=]+)=([^;]*)/) ?? []
+      if (/max-age=0/i.test(line)) this.cookies.delete(name)
+      else this.cookies.set(name, value)
+    }
+    return response
+  }
+
+  async request(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
+    const response = await this.raw(method, path, body, headers)
+    const data = (await response.json().catch(() => null)) as { error?: ApiError['error'] } | null
+    const { status } = response
+    return { status, data, error: data?.error ?? null, headers: response.headers } as Result
+  }
+
+  /** Calls an endpoint of the contract by its name, like the web does. */
+  async call<E extends EndpointName>(name: E, { params, query, body }: Input<E> = {}) {
+    const { method, path } = endpoints[name]
+    const url = path.replace(/\{(\w+)\}/g, (_match, key: string) => String(params?.[key]))
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(query ?? {})) search.set(key, String(value))
+    return (await this.request(
+      method.toUpperCase(),
+      search.size > 0 ? `${url}?${search}` : url,
+      body,
+    )) as Result<z.output<Endpoints[E]['response']>>
+  }
+
+  signIn(email: string, password = PASSWORD) {
+    return this.request('POST', '/api/auth/sign-in/email', { email, password })
+  }
+}

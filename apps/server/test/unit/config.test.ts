@@ -19,6 +19,7 @@ describe('loadConfig', () => {
     { PARLIX_DB_NAME: 'x"; DROP DATABASE postgres; --' },
     { PARLIX_API_PORT: '99999' },
     { PARLIX_ROLE: 'boss' },
+    { PARLIX_AUTH_SECRET: 'corta' },
   ])('refuses %o and says which variable it is', (env) => {
     expect(() => loadConfig(env)).toThrow(Object.keys(env)[0])
   })

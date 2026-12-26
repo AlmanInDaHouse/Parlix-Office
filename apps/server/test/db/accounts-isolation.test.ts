@@ -62,10 +62,10 @@ describe('the accounts, seen from the server role', () => {
   it('knows which tables there are, so that a new one gets attacked too', () => {
     expect(accountTables).toEqual([
       'auth.account',
+      'auth.attempt',
       'auth.invitation',
       'auth.member',
       'auth.outbox',
-      'auth.rate_limit',
       'auth.session',
       'auth."user"',
       'auth.verification',
@@ -74,11 +74,12 @@ describe('the accounts, seen from the server role', () => {
 
   it('cannot read, write or empty any of them, with a company or without one', async () => {
     for (const table of accountTables) {
+      const key = table === 'auth.attempt' ? 'key' : 'id'
       for (const orgId of [ours, null]) {
         for (const sql of [
           `SELECT 1 FROM ${table}`,
           `INSERT INTO ${table} DEFAULT VALUES`,
-          `UPDATE ${table} SET id = id`,
+          `UPDATE ${table} SET ${key} = ${key}`,
           `DELETE FROM ${table}`,
           `TRUNCATE ${table} CASCADE`,
         ]) {

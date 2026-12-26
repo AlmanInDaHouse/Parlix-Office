@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
+import { createAuth, readAuthSecret } from './accounts/index.ts'
 import { loadConfig } from './config.ts'
-import { openDatabase } from './db/index.ts'
+import { openAccounts, openDatabase } from './db/index.ts'
 import { createEventHub } from './events/index.ts'
-import { devSession } from './http/dev-session.ts'
 import { createHttpApp } from './http/server.ts'
+import { sessionResolver } from './modules/org/index.ts'
 
-const envFile = new URL('../../../.env.local', import.meta.url)
-if (existsSync(envFile)) process.loadEnvFile(envFile)
+const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
+if (existsSync(fromRoot('.env.local'))) process.loadEnvFile(fromRoot('.env.local'))
 
 const config = loadConfig()
 const database = openDatabase(config.database)
@@ -15,10 +17,18 @@ const closing: (() => Promise<unknown>)[] = []
 
 if (config.role !== 'worker') {
   const hub = await createEventHub(database)
+  const accounts = openAccounts(config.database)
+  const webOrigin = `http://localhost:${config.webPort}`
+  const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
+  const auth = createAuth({ accounts, webOrigin, secret })
+  const models = config.openRouterKey ? 'live' : 'simulated'
   const app = createHttpApp({
     database,
+    accounts,
     hub,
-    resolveSession: devSession(config.openRouterKey ? 'live' : 'simulated'),
+    auth,
+    webOrigin,
+    resolveSession: sessionResolver({ auth, accounts, database, models }),
   })
   const server = serve({ fetch: app.fetch, port: config.apiPort, hostname: '127.0.0.1' }, (info) =>
     console.info(`API en http://127.0.0.1:${info.port} (papel: ${config.role})`),
@@ -26,7 +36,7 @@ if (config.role !== 'worker') {
   closing.push(async () => {
     if ('closeAllConnections' in server) server.closeAllConnections()
     server.close()
-    await hub.close()
+    await Promise.all([hub.close(), accounts.close()])
   })
 }
 if (config.role !== 'api') {

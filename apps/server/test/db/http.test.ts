@@ -19,6 +19,7 @@ import { setAgentState } from '../../src/modules/agents/index.ts'
 import { readCurrentPlan, removeFromPlan } from '../../src/modules/office/index.ts'
 import { placement } from '../../src/modules/office/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
+import { serverParts } from './app.ts'
 import { fillEveryTable } from './fixtures.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
@@ -48,7 +49,7 @@ async function newCompany(grants = Permission.options as readonly Permission[]) 
     grants: grants.map((permission) => ({ permission, departmentIds: null })),
     models: 'simulated',
   }
-  const app = createHttpApp({ database: test.database, hub, resolveSession: async () => session })
+  const app = createHttpApp({ ...serverParts(test), hub, resolveSession: async () => session })
   const say = (detail: string) =>
     test.database.withOrg(orgId, (tx) =>
       setAgentState(tx, { agentId, state: 'working', actor: system, detail }),

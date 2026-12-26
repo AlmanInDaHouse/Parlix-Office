@@ -1,10 +1,16 @@
+import type { HttpBindings } from '@hono/node-server'
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi'
-import { ApiError, can, type Endpoint, type Permission } from '@office/contracts/api'
+import { ApiError, can, type Endpoint, type Permission, type Session } from '@office/contracts/api'
 import type { Context } from 'hono'
-import type * as z from 'zod'
+import { HTTPException } from 'hono/http-exception'
+import * as z from 'zod'
 import type { Database } from '../db/index.ts'
 import { type OrgContext, type SessionResolver, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
+import { explainIssue } from './issues.ts'
+import { onlyFromOurWeb } from './origin.ts'
+
+z.config({ localeError: explainIssue })
 
 type Parsed<T> = T extends z.ZodType ? z.output<T> : undefined
 
@@ -18,7 +24,27 @@ export type EndpointOutput<E extends Endpoint> = z.input<E['response']>
 export interface ApiOptions {
   database: Database
   resolveSession: SessionResolver
+  /** Where the web lives. Nothing is written from anywhere else. */
+  webOrigin: string
 }
+
+/** What the few endpoints that deal with the session itself need to know about the request. */
+export interface Call {
+  request: Request
+  /** Network address of whoever calls. From the socket, because a header can say anything. */
+  address: string | null
+  /** Adds a header to the answer, such as the cookie of a new session. */
+  reply(name: string, value: string): void
+}
+
+/** `Partial`: the tests call the app without a socket behind. */
+interface ApiEnv {
+  Bindings: Partial<HttpBindings>
+  Variables: { admitted: unknown }
+}
+
+/** The answer of what has nothing to tell apart from having been done. */
+export const DONE = { ok: true } as const
 
 const errorContent = { content: { 'application/json': { schema: ApiError } } }
 
@@ -27,12 +53,12 @@ const errorContent = { content: { 'application/json': { schema: ApiError } } }
  * checked against them, so what the documentation says and what the server does cannot drift apart.
  */
 export class Api {
-  readonly app: OpenAPIHono
+  readonly app: OpenAPIHono<ApiEnv>
   readonly #options: ApiOptions
 
   constructor(options: ApiOptions) {
     this.#options = options
-    this.app = new OpenAPIHono({
+    this.app = new OpenAPIHono<ApiEnv>({
       defaultHook: (result, c) => {
         if (result.success) return
         const issues = result.error.issues.map((issue) => ({
@@ -47,17 +73,32 @@ export class Api {
     })
     this.app.onError((error, c) => {
       if (error instanceof ApiFailure) return failureResponse(c, error)
+      // The only one Hono throws by itself: a body that is not JSON.
+      if (error instanceof HTTPException && error.status === 400) {
+        return failureResponse(c, new ApiFailure('invalid', 'La petición no se entiende.'))
+      }
       console.error(`${c.req.method} ${c.req.path}`, error)
       return failureResponse(c, new ApiFailure('internal', 'Algo ha fallado en el servidor.'))
     })
     this.app.notFound((c) => failureResponse(c, new ApiFailure('not_found', 'Esa ruta no existe.')))
+    this.app.use('/api/*', async (c, next) => {
+      // Whoever sits at this computer after you sign out cannot get your company back from the cache.
+      c.header('Cache-Control', 'no-store')
+      await next()
+    })
+    this.app.use('/api/*', onlyFromOurWeb(options.webOrigin))
+  }
+
+  /** The session behind a request, or an `unauthenticated` failure. */
+  async identify(request: Request): Promise<Session> {
+    const session = await this.#options.resolveSession(request)
+    if (!session) throw new ApiFailure('unauthenticated', 'Tienes que iniciar sesión.')
+    return session
   }
 
   /** The signed-in person and their company, or an `unauthenticated` / `forbidden` failure. */
   async authenticate(request: Request): Promise<OrgContext> {
-    const session = await this.#options.resolveSession(request)
-    if (!session) throw new ApiFailure('unauthenticated', 'Tienes que iniciar sesión.')
-    const context = toOrgContext(this.#options.database, session)
+    const context = toOrgContext(this.#options.database, await this.identify(request))
     if (!context) throw new ApiFailure('forbidden', 'Tu cuenta no pertenece a ninguna empresa.')
     return context
   }
@@ -71,29 +112,51 @@ export class Api {
     options: { permission?: Permission },
     handler: (input: EndpointInput<E>, context: OrgContext) => Promise<EndpointOutput<E>>,
   ) {
-    this.#register(endpoint, async (input, request) => {
-      const context = await this.authenticate(request)
-      if (options.permission) requirePermission(context, options.permission)
-      return handler(input, context)
-    })
+    this.#register(
+      endpoint,
+      async (request) => {
+        const context = await this.authenticate(request)
+        if (options.permission) requirePermission(context, options.permission)
+        return context
+      },
+      (input, _call, context) => handler(input, context),
+    )
   }
 
-  /** An endpoint that also answers to people without a company, or without an account. */
+  /** An endpoint for whoever has signed in, with a company or still without one. */
+  signedIn<E extends Endpoint>(
+    endpoint: E,
+    handler: (input: EndpointInput<E>, call: Call, session: Session) => Promise<EndpointOutput<E>>,
+  ) {
+    this.#register(endpoint, (request) => this.identify(request), handler)
+  }
+
+  /** An endpoint for anybody, without an account. A test keeps the list of the ones there are. */
   open<E extends Endpoint>(
     endpoint: E,
-    handler: (input: EndpointInput<E>, request: Request) => Promise<EndpointOutput<E>>,
+    handler: (input: EndpointInput<E>, call: Call) => Promise<EndpointOutput<E>>,
   ) {
-    this.#register(endpoint, handler)
+    this.#register(endpoint, async () => null, handler)
   }
 
-  #register<E extends Endpoint>(
+  /** `admit` runs before anything of the request is read: a stranger does not even get to be wrong. */
+  #register<E extends Endpoint, Admitted>(
     endpoint: E,
-    handler: (input: EndpointInput<E>, request: Request) => Promise<EndpointOutput<E>>,
+    admit: (request: Request) => Promise<Admitted>,
+    handler: (
+      input: EndpointInput<E>,
+      call: Call,
+      admitted: Admitted,
+    ) => Promise<EndpointOutput<E>>,
   ) {
     const route = createRoute({
       method: endpoint.method,
       path: endpoint.path,
       summary: endpoint.summary,
+      middleware: async (c: Context<ApiEnv>, next: () => Promise<void>) => {
+        c.set('admitted', await admit(c.req.raw))
+        await next()
+      },
       request: {
         ...(endpoint.params && { params: endpoint.params as z.ZodObject }),
         ...(endpoint.query && { query: endpoint.query as z.ZodObject }),
@@ -111,16 +174,22 @@ export class Api {
         403: { description: 'Sin permiso', ...errorContent },
         404: { description: 'No existe', ...errorContent },
         409: { description: 'Choca con otro cambio', ...errorContent },
+        429: { description: 'Demasiados intentos', ...errorContent },
       },
     })
-    const handle = async (c: Context) => {
+    const handle = async (c: Context<ApiEnv>) => {
       const valid = c.req.valid as (target: string) => unknown
       const input = {
         params: endpoint.params ? valid.call(c.req, 'param') : undefined,
         query: endpoint.query ? valid.call(c.req, 'query') : undefined,
         body: endpoint.body ? valid.call(c.req, 'json') : undefined,
       } as EndpointInput<E>
-      const output = await handler(input, c.req.raw)
+      const call: Call = {
+        request: c.req.raw,
+        address: c.env?.incoming?.socket.remoteAddress ?? null,
+        reply: (name, value) => c.header(name, value, { append: true }),
+      }
+      const output = await handler(input, call, c.get('admitted') as Admitted)
       return c.json(endpoint.response.parse(output) as object)
     }
     this.app.openapi(route, handle as never)

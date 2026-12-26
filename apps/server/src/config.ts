@@ -18,6 +18,12 @@ const Environment = z.object({
   PARLIX_SMTP_PORT: Port.default(1025),
   PARLIX_MAILPIT_PORT: Port.default(8025),
   OPENROUTER_API_KEY: z.string().default(''),
+  /** Signs the sessions. Without it, this computer makes its own and keeps it in `data/`. */
+  PARLIX_AUTH_SECRET: z
+    .string()
+    .trim()
+    .default('')
+    .refine((secret) => secret === '' || secret.length >= 32, 'Necesita al menos 32 caracteres.'),
 })
 
 export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth'
@@ -30,6 +36,7 @@ export interface Config {
   smtpPort: number
   mailpitPort: number
   openRouterKey: string | null
+  authSecret: string | null
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -52,5 +59,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     smtpPort: e.PARLIX_SMTP_PORT,
     mailpitPort: e.PARLIX_MAILPIT_PORT,
     openRouterKey: e.OPENROUTER_API_KEY.trim() || null,
+    authSecret: e.PARLIX_AUTH_SECRET || null,
   }
 }

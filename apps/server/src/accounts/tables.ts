@@ -1,14 +1,5 @@
 import type { Role } from '@office/contracts/api'
-import {
-  bigint,
-  boolean,
-  integer,
-  jsonb,
-  pgSchema,
-  text,
-  timestamp,
-  uuid,
-} from 'drizzle-orm/pg-core'
+import { boolean, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { OutgoingMessage, OutgoingState } from '../outbox/message.ts'
 
 /**
@@ -66,13 +57,6 @@ export const verification = auth.table('verification', {
   updatedAt: moment('updated_at').notNull().defaultNow(),
 })
 
-export const rateLimit = auth.table('rate_limit', {
-  id: uuid().primaryKey().defaultRandom(),
-  key: text().notNull(),
-  count: integer().notNull(),
-  lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
-})
-
 export const organization = auth.table('organization', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
@@ -105,7 +89,14 @@ export const invitation = auth.table('invitation', {
   createdAt: moment('created_at').notNull().defaultNow(),
 })
 
-/** Ours, not Better Auth's: the mail of an account that does not have a company yet. */
+/** Ours, not Better Auth's: how many times someone has knocked on a door lately. See limits.ts. */
+export const attempt = auth.table('attempt', {
+  key: text().primaryKey(),
+  count: integer().notNull(),
+  expiresAt: moment('expires_at').notNull(),
+})
+
+/** Ours too: the mail of an account that does not have a company yet. */
 export const accountOutbox = auth.table('outbox', {
   id: uuid().primaryKey().defaultRandom(),
   idempotencyKey: text('idempotency_key').notNull(),
@@ -119,7 +110,6 @@ export const accountsSchema = {
   session,
   account,
   verification,
-  rateLimit,
   organization,
   member,
   invitation,

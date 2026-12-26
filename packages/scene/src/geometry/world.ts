@@ -3,6 +3,12 @@ import { type Floor, floorBounds, TILE_METERS } from '@office/contracts'
 /** Plan tiles to world metres. The world uses the plan's axes: x right, z towards the viewer, y up. */
 export const toWorld = (tiles: number) => tiles * TILE_METERS
 
+/** A point on the floor, in metres. */
+export interface FloorPoint {
+  x: number
+  z: number
+}
+
 export interface WorldBounds {
   center: [number, number]
   width: number

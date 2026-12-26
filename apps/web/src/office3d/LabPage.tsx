@@ -1,4 +1,17 @@
-/** The scene on its own, with every piece and every state. It arrives with docs/specs/001-escena.md. */
+import { brisaNorteScene } from '@office/scene/lab'
+import OfficeCanvas from './OfficeCanvas.tsx'
+
+/** The scene on its own, with every piece and every state. */
 export default function LabPage() {
-  return <p className="p-6 text-soft">Pendiente: el laboratorio llega en la fase 1.</p>
+  const params = new URLSearchParams(window.location.search)
+  return (
+    <div className="h-full">
+      <OfficeCanvas
+        {...brisaNorteScene}
+        hour={Number(params.get('hora') ?? 11)}
+        theme={params.get('tema') === 'oscuro' ? 'dark' : 'light'}
+        view={params.get('vista') === 'planta' ? 'top' : 'isometric'}
+      />
+    </div>
+  )
 }

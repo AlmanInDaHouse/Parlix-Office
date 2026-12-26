@@ -20,6 +20,8 @@ catalog:
   # Contratos
   ajv: 8.21.0
   ajv-formats: 3.0.1
+  # Trae los esquemas oficiales de CycloneDX
+  "@cyclonedx/cyclonedx-library": 10.5.1
   zod: 4.6.7
   # Web
   "@fontsource-variable/archivo": 5.3.1

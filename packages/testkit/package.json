@@ -14,7 +14,10 @@
     "@office/contracts": "workspace:*"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-library": "catalog:",
     "@types/node": "catalog:",
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

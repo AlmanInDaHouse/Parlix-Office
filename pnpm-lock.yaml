@@ -189,6 +189,9 @@ catalogs:
     '@biomejs/biome':
       specifier: 2.6.12
       version: 2.6.12
+    '@cyclonedx/cyclonedx-library':
+      specifier: 10.5.1
+      version: 10.5.1
     '@dbos-inc/dbos-sdk':
       specifier: 5.9.0
       version: 5.9.0
@@ -592,9 +595,18 @@ importers:
         specifier: workspace:*
         version: link:../contracts
     devDependencies:
+      '@cyclonedx/cyclonedx-library':
+        specifier: 'catalog:'
+        version: 10.5.1(ajv-formats@3.0.1(ajv@8.21.0))(ajv@8.21.0)
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      ajv:
+        specifier: 'catalog:'
+        version: 8.21.0
+      ajv-formats:
+        specifier: 'catalog:'
+        version: 3.0.1(ajv@8.21.0)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -787,6 +799,33 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@cyclonedx/cyclonedx-library@10.5.1':
+    resolution: {integrity: sha512-qI9SP3s0OmEaRdNbdcvwJ3POKXtKX8EJJdmUqhil2TrUNA3xN20Yc8sM73LcnzRHfiFcJVEY0WOmfNj9ZktesA==}
+    engines: {node: '>=20.18.0'}
+    peerDependencies:
+      ajv: ^8.12.0
+      ajv-formats: ^3.0.1
+      ajv-formats-draft2019: ^1.6.1
+      libxmljs2: ^0.35||^0.37
+      packageurl-js: '*'
+      spdx-expression-parse: '*'
+      xmlbuilder2: ^3.0.2||^4.0.0
+    peerDependenciesMeta:
+      ajv:
+        optional: true
+      ajv-formats:
+        optional: true
+      ajv-formats-draft2019:
+        optional: true
+      libxmljs2:
+        optional: true
+      packageurl-js:
+        optional: true
+      spdx-expression-parse:
+        optional: true
+      xmlbuilder2:
+        optional: true
 
   '@dbos-inc/dbos-sdk@5.9.0':
     resolution: {integrity: sha512-xgcj/cWlBXnlEN40JBGH30Wexi64UetziQEbFb2wyWnytePtrot7JRTnpOvu5mRh4hYP1dZM7wWaA0fSyjn7Tw==}
@@ -2991,6 +3030,11 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.12':
     optional: true
+
+  '@cyclonedx/cyclonedx-library@10.5.1(ajv-formats@3.0.1(ajv@8.21.0))(ajv@8.21.0)':
+    optionalDependencies:
+      ajv: 8.21.0
+      ajv-formats: 3.0.1(ajv@8.21.0)
 
   '@dbos-inc/dbos-sdk@5.9.0':
     dependencies:

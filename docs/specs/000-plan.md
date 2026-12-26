@@ -1,6 +1,6 @@
 # Plan de specs
 
-Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3, y 301–399, de la 4. Las de las fases 5, 6 y 7 se escriben cuando se acerquen.
+Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4, y 601–699, de la 6. Las de las fases 5 y 7 se escriben cuando se acerquen.
 
 ## Fases 1 y 2, y el vídeo
 
@@ -33,6 +33,13 @@ Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 2
 | [305 Bandeja y control](305-bandeja-y-control.md)                   | interfaz y escena | R5, R7, R8, R24, R25, R26 | 301 a 304     |
 | [306 Evals](306-evals.md)                                           | agentes           | sección 14                | 303           |
 
+## Fase 6
+
+| Spec                                                    | Carril   | Cubre    | Necesita |
+| ------------------------------------------------------- | -------- | -------- | -------- |
+| [601 Inventario](601-inventario.md)                     | nucleo   | R20, R21 | 103      |
+| [602 Pantallas de equipos](602-pantallas-de-equipos.md) | interfaz | R6, R20  | 601      |
+
 ## Orden
 
 Tres carriles escribiendo a la vez, como mucho, y sin compartir ficheros. Cuando uno acaba, entra el siguiente:
@@ -52,3 +59,4 @@ El camino más largo es el de **agentes**: es el que manda en la fecha del caso 
 - **Fase 2.** Dos empresas no se ven entre sí y los tests lo intentan de todas las formas.
 - **Fase 3.** Pido algo al orquestador, lo veo repartirse y terminar en la oficina. Con modelos reales: hace falta la clave.
 - **Fase 4.** El caso guía completo, y las evals en verde.
+- **Fase 6.** Diez preguntas sobre equipos bien respondidas.

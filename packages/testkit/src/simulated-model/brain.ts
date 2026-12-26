@@ -10,6 +10,7 @@ import type {
   ToolOutput,
   WorkResult,
 } from '@office/contracts'
+import { aboutDevices, askFor, describeDevices } from './devices.ts'
 import { intentOf, readMail, replyTo } from './mail.ts'
 import { draftOffer, type ReadDocument } from './offer.ts'
 import { plain, type SimulatedAnswer, type SimulatedTurn, textOf } from './turn.ts'
@@ -113,10 +114,8 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
       'does' in option ? `${option.name} ${option.does}` : `${option.name} ${option.description}`,
     )
   // A request about computers does not come by mail from a client, so it has no kind of its own.
-  const aboutDevices =
-    !reading && /ordenador|portatil|equipo|version|impresora/.test(plain(request))
-  const wanted =
-    aboutDevices && intent !== 'sale' ? /inventario|equipos de la oficina/ : route.agent
+  const device = !reading && intent !== 'sale' && aboutDevices(request)
+  const wanted = device ? /inventario|equipos de la oficina/ : route.agent
   const agent = wanted && agents.find((option) => wanted.test(describe(option)))
   const duty = route.person && duties.find((option) => route.person?.test(describe(option)))
   // A client's matter ends with a person. What somebody in the company asks for goes back to them.
@@ -135,7 +134,7 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
       ? [
           {
             agentId: agent.id,
-            title: aboutDevices ? 'Consultar los equipos' : route.step || 'Hacer el encargo',
+            title: device ? 'Consultar los equipos' : route.step || 'Hacer el encargo',
             instruction: cut(
               [summary, note && `Ten en cuenta: ${note}`].filter(Boolean).join('\n'),
               2000,
@@ -191,6 +190,8 @@ function work(turn: SimulatedTurn): SimulatedAnswer {
     intentOf(`${task} ${reading?.summary ?? ''}`) === 'sale'
   )
     return prepareOffer(turn, reading ?? readMail(task))
+  if (turn.tools.includes('devices.find') && aboutDevices(task))
+    return lookUpDevices(turn, task, (answer) => finish(answer))
   return lookUp(turn, task, (answer) => finish(answer))
 }
 
@@ -228,6 +229,17 @@ function prepareOffer(turn: SimulatedTurn, reading: MailReading): SimulatedAnswe
     : finish('No encuentro la tarifa en los documentos del departamento.', ['La tarifa vigente'])
 }
 
+function lookUpDevices(
+  turn: SimulatedTurn,
+  question: string,
+  answer: (text: string) => SimulatedAnswer,
+): SimulatedAnswer {
+  const [found] = outputs(turn, 'devices.find')
+  return found
+    ? answer(cut(describeDevices(question, found), 1500))
+    : use('devices.find', askFor(question))
+}
+
 /** Looks for something in the documents and answers with the passage that fits best. */
 function lookUp(
   turn: SimulatedTurn,
@@ -261,6 +273,7 @@ function chat(turn: SimulatedTurn): SimulatedAnswer {
   const asked = plain(question)
   const has = (tool: ToolName) => turn.tools.includes(tool)
 
+  if (has('devices.find') && aboutDevices(question)) return lookUpDevices(turn, question, say)
   if (has('directory.find') && /quien|encarga|responsable/.test(asked)) {
     const [found] = outputs(turn, 'directory.find')
     if (!found) return use('directory.find', { query: cut(keywords(question), 200) })

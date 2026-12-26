@@ -287,7 +287,7 @@ export const brisaNorte: DemoCompany = {
       orchestrator: false,
       color: '#3f9aa3',
       instructions: 'Respondes sobre los equipos de la oficina con los datos del inventario.',
-      tools: ['documents.search', 'documents.read', 'work.request'],
+      tools: ['devices.find', 'devices.read', 'documents.search', 'documents.read', 'work.request'],
     },
     {
       id: demoId('agent', 5),

@@ -32,6 +32,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import {
   brisaNorte,
+  brisaNorteDevices,
   brisaNorteDocuments,
   brisaNorteMails,
   type DemoDocument,
@@ -233,6 +234,43 @@ function toolsOf(names: readonly ToolName[], documents = brisaNorteDocuments) {
         ),
     }),
     'work.request': ({ text }) => ({ taskId: demoId('document', 902), title: text }),
+    'devices.find': ({ query, program, without }) => {
+      const devices = brisaNorteDevices
+        .map(({ id, code, name, kind, personId, purpose, documents }) => {
+          const programs = documents.software.components.map((c) => ({
+            name: c.name,
+            version: c.version ?? null,
+          }))
+          const system = documents.software.components.find((c) => c.type === 'operating-system')
+          const memory = documents.hardware.components.find((c) => c['bom-ref'] === 'memoria')
+          const bytes = memory?.properties?.find((p) => p.name === 'cdx:hbom:sizeBytes')?.value
+          return {
+            programs,
+            device: {
+              deviceId: id,
+              name,
+              code,
+              kind,
+              usedBy: brisaNorte.people.find((person) => person.id === personId)?.name ?? null,
+              department: null,
+              purpose,
+              model: documents.hardware.metadata.component.name,
+              system: system ? `${system.name} ${system.version}` : null,
+              memoryGb: bytes ? Number(bytes) / 1024 ** 3 : null,
+              storageGb: null,
+              matches: programs.filter((p) => program && p.name.startsWith(program)),
+            },
+          }
+        })
+        .filter(
+          ({ device, programs }) =>
+            (!program || device.matches.length > 0) &&
+            (!without || !programs.some((p) => p.name.startsWith(without))) &&
+            JSON.stringify([device.name, device.code, device.usedBy]).includes(query),
+        )
+        .map(({ device }) => device)
+      return { total: devices.length, devices }
+    },
   }
   const tools: ToolSet = {}
   for (const name of names) {
@@ -360,6 +398,18 @@ describe('the chat', () => {
     expect(await ask(['documents.search'], '¿Cuánto dura la garantía de un equipo?')).toContain(
       'Según «',
     )
+  })
+
+  it.each([
+    ['¿Qué equipos siguen con Windows 10?', ['PC-ADM-01']],
+    ['¿Quién usa el NB-COM-02?', ['NB-COM-02', 'Carla Ferrer']],
+    ['¿Qué equipos tienen Wireshark?', ['PC-IT-01', 'NB-SEG-01', '4.4.9', '4.4.7']],
+    ['¿Qué equipos no tienen Firefox?', ['2 equipos', 'SRV-01', 'IMP-01']],
+    ['¿Qué equipos tienen menos de 16 GB?', ['3 equipos', 'PC-ADM-01', 'NB-COM-02', 'PC-ATC-02']],
+    ['¿Cuántos portátiles hay?', ['5 equipos']],
+  ])('answers «%s» from the inventory', async (question, words) => {
+    const answer = await ask(['devices.find', 'documents.search'], question)
+    for (const word of words) expect(answer).toContain(word)
   })
 
   it('says it is not the real model when it does not understand', async () => {

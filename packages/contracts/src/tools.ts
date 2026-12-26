@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { ActionEffect } from './action.ts'
 import { Id, IsoDateTime } from './common.ts'
+import { DeviceInventory } from './device.ts'
 import { MailReading, WorkResult } from './turns.ts'
 
 interface ToolSpec {
@@ -96,6 +97,60 @@ export const TOOLS = {
           channel: z.string().nullable(),
         }),
       ),
+    }),
+  },
+  'devices.find': {
+    label: 'Consultar los equipos',
+    description:
+      'Busca equipos por nombre, etiqueta, persona, modelo, programa o versión, y dice cuántos hay. Conoce lo que está instalado, no lo que hace quien lo usa.',
+    effect: 'read',
+    readsOutside: true,
+    readsSensitive: true,
+    input: z.strictObject({
+      /** Name, label, person, department, model or part. Empty: all of them. */
+      query: z.string().max(200),
+      /** A program or a system that has to be there: «Firefox», «Windows 10». */
+      program: z.string().max(120).nullable(),
+      /** The other way round: only those that do not have it. */
+      without: z.string().max(120).nullable(),
+    }),
+    output: z.strictObject({
+      /** All that match, also those that do not fit in the list. */
+      total: z.int().min(0),
+      devices: z
+        .array(
+          z.strictObject({
+            deviceId: Id,
+            name: z.string(),
+            code: z.string().nullable(),
+            kind: z.string(),
+            usedBy: z.string().nullable(),
+            department: z.string().nullable(),
+            purpose: z.string().nullable(),
+            model: z.string().nullable(),
+            system: z.string().nullable(),
+            memoryGb: z.number().min(0).nullable(),
+            storageGb: z.number().min(0).nullable(),
+            /** The programs that match what was asked, with their version. */
+            matches: z.array(z.strictObject({ name: z.string(), version: z.string().nullable() })),
+          }),
+        )
+        .max(50),
+    }),
+  },
+  'devices.read': {
+    label: 'Ver un equipo',
+    description: 'Todo lo que se sabe de un equipo: piezas, sistema, programas y aplicaciones.',
+    effect: 'read',
+    readsOutside: true,
+    readsSensitive: true,
+    input: z.strictObject({ deviceId: Id }),
+    output: z.strictObject({
+      deviceId: Id,
+      name: z.string(),
+      usedBy: z.string().nullable(),
+      purpose: z.string().nullable(),
+      inventory: DeviceInventory,
     }),
   },
   'mail.read_thread': {

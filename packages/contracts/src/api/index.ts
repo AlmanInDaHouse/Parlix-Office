@@ -2,6 +2,7 @@ import { agentEndpoints } from './agents.ts'
 import { auditEndpoints } from './audit.ts'
 import { commsEndpoints } from './comms.ts'
 import { decisionEndpoints } from './decisions.ts'
+import { inventoryEndpoints } from './inventory.ts'
 import { knowledgeEndpoints } from './knowledge.ts'
 import { officeEndpoints } from './office.ts'
 import { peopleEndpoints } from './people.ts'
@@ -13,6 +14,7 @@ export * from './audit.ts'
 export * from './comms.ts'
 export * from './decisions.ts'
 export * from './endpoint.ts'
+export * from './inventory.ts'
 export * from './knowledge.ts'
 export * from './office.ts'
 export * from './people.ts'
@@ -29,6 +31,7 @@ export const endpoints = {
   ...decisionEndpoints,
   ...commsEndpoints,
   ...knowledgeEndpoints,
+  ...inventoryEndpoints,
 }
 export type Endpoints = typeof endpoints
 export type EndpointName = keyof Endpoints

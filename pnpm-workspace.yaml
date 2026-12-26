@@ -50,6 +50,8 @@ catalog:
   "@dbos-inc/vercel-ai": 0.5.4
   "@hono/node-server": 2.2.0
   "@hono/zod-openapi": 1.7.0
+  # Solo sus tipos, para el modelo simulado. La misma que trae `ai`
+  "@ai-sdk/provider": 4.0.43
   "@openrouter/ai-sdk-provider": 3.1.0
   "@types/nodemailer": 8.0.2
   "@types/pg": 8.23.1

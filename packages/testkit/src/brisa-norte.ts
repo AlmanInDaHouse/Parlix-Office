@@ -1,4 +1,4 @@
-import type { Avatar, OfficePlan } from '@office/contracts'
+import type { Avatar, OfficePlan, ToolName } from '@office/contracts'
 import { brisaNortePlan } from './brisa-norte-plan.ts'
 import { demoId } from './demo-id.ts'
 
@@ -44,6 +44,8 @@ export interface DemoAgent {
   orchestrator: boolean
   color: string
   instructions: string
+  /** The orchestrator's are fixed: `ORCHESTRATOR_TOOLS`. */
+  tools: ToolName[]
 }
 
 const department = {
@@ -257,6 +259,7 @@ export const brisaNorte: DemoCompany = {
       color: '#e0a11b',
       instructions:
         'Recibes el trabajo, decides qué departamento lo hace y a qué persona se entrega. No haces el trabajo de los departamentos ni decides por las personas.',
+      tools: [],
     },
     {
       id: demoId('agent', 2),
@@ -265,6 +268,7 @@ export const brisaNorte: DemoCompany = {
       orchestrator: false,
       color: '#8f7fb3',
       instructions: 'Preparas respuestas sobre facturas, vencimientos y formas de pago.',
+      tools: ['documents.search', 'documents.read', 'directory.find', 'work.request'],
     },
     {
       id: demoId('agent', 3),
@@ -274,6 +278,7 @@ export const brisaNorte: DemoCompany = {
       color: '#e07a4f',
       instructions:
         'Preparas ofertas con la tarifa y las condiciones del departamento. Si falta un dato, lo dices; no te inventas precios ni cierras ventas.',
+      tools: ['documents.search', 'documents.read', 'offers.prepare', 'work.find', 'work.request'],
     },
     {
       id: demoId('agent', 4),
@@ -282,6 +287,7 @@ export const brisaNorte: DemoCompany = {
       orchestrator: false,
       color: '#3f9aa3',
       instructions: 'Respondes sobre los equipos de la oficina con los datos del inventario.',
+      tools: ['documents.search', 'documents.read', 'work.request'],
     },
     {
       id: demoId('agent', 5),
@@ -290,6 +296,7 @@ export const brisaNorte: DemoCompany = {
       orchestrator: false,
       color: '#5f7fbf',
       instructions: 'Revisas correos sospechosos y explicas qué hacer. Nunca abres enlaces.',
+      tools: ['documents.search', 'documents.read', 'mail.read_thread', 'work.request'],
     },
     {
       id: demoId('agent', 6),
@@ -299,6 +306,14 @@ export const brisaNorte: DemoCompany = {
       color: '#79a361',
       instructions:
         'Lees los correos de clientes, te presentas como asistente de IA y pides los datos que faltan. No das precios ni prometes fechas.',
+      tools: [
+        'documents.search',
+        'documents.read',
+        'mail.read_thread',
+        'mail.reply',
+        'work.find',
+        'work.request',
+      ],
     },
   ],
   plan: brisaNortePlan,

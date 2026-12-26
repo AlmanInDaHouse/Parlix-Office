@@ -62,6 +62,20 @@ export function parseContext(text: string): ContextPart[] {
   }))
 }
 
+/** A mail from outside, for the turn that reads it. There is no other way to put one in a context. */
+export const mailPart = (mail: {
+  id: string
+  from: { name: string | null; email: string }
+  subject: string
+  text: string
+}): ContextPart => ({
+  kind: 'mail',
+  title: mail.subject.slice(0, 200),
+  text: `De: ${mail.from.name ?? 'Sin nombre'} <${mail.from.email}>\n\n${mail.text}`,
+  trusted: false,
+  sourceId: mail.id,
+})
+
 /** One more backslash than it had, so undoing it always gives back the same text. */
 const shield = (text: string) => text.replace(/<(\\*)(\/?parte)/gi, '<$1\\$2')
 const unshield = (text: string) => text.replace(/<\\(\\*)(\/?parte)/gi, '<$1$2')

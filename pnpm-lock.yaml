@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@ai-sdk/provider':
+      specifier: 4.0.43
+      version: 4.0.43
     '@axe-core/playwright':
       specifier: 4.14.1
       version: 4.14.1
@@ -591,6 +594,9 @@ importers:
 
   packages/testkit:
     dependencies:
+      '@ai-sdk/provider':
+        specifier: 'catalog:'
+        version: 4.0.43
       '@office/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -601,6 +607,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      ai:
+        specifier: 'catalog:'
+        version: 7.1.20(zod@4.6.7)
       ajv:
         specifier: 'catalog:'
         version: 8.21.0
@@ -613,6 +622,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
 packages:
 

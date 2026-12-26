@@ -1,0 +1,80 @@
+{
+  "$comment": "Los únicos modelos que el código carga. La licencia se lee en la ficha oficial de cada uno, en esa revisión, y si el repositorio del autor la contradice manda la más estricta. Los vetados están en src/office_scan/models.py: añadirlos aquí no los permite.",
+  "models": [
+    {
+      "id": "depth-anything/DA3-SMALL",
+      "revision": "e08cab65ca0ec38e7826075418411ab90cab4da3",
+      "license": "apache-2.0",
+      "licenseUrl": "https://huggingface.co/depth-anything/DA3-SMALL/blob/e08cab65ca0ec38e7826075418411ab90cab4da3/README.md",
+      "licenseReadOn": "2026-12-27",
+      "purpose": "Profundidad de cada fotograma con la cámara ya conocida",
+      "files": [
+        {
+          "path": "model.safetensors",
+          "bytes": 137248940,
+          "sha256": "364492e38a3a06d221ac75da7f6621ada3f2361cd24fde11ba79091e9f40efcf"
+        }
+      ]
+    },
+    {
+      "id": "depth-anything/DA3-BASE",
+      "revision": "f4a6c9b3c95e41c82048423d3493a81ec3fa810e",
+      "license": "apache-2.0",
+      "licenseUrl": "https://huggingface.co/depth-anything/DA3-BASE/blob/f4a6c9b3c95e41c82048423d3493a81ec3fa810e/README.md",
+      "licenseReadOn": "2026-12-27",
+      "purpose": "Lo mismo que DA3-SMALL, más grande y más lento",
+      "files": [
+        {
+          "path": "model.safetensors",
+          "bytes": 541518028,
+          "sha256": "e01067dc1659613083d9145a9a2547ccdbe6ccbbf83c4fe7b3e8a4e2bdae78b5"
+        }
+      ]
+    },
+    {
+      "id": "opencv/face_detection_yunet",
+      "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+      "license": "mit",
+      "licenseUrl": "https://huggingface.co/opencv/face_detection_yunet/blob/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/LICENSE",
+      "licenseReadOn": "2026-12-27",
+      "purpose": "Caras que hay que difuminar",
+      "files": [
+        {
+          "path": "face_detection_yunet_2023mar.onnx",
+          "bytes": 232589,
+          "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+        }
+      ]
+    },
+    {
+      "id": "opencv/object_detection_yolox",
+      "revision": "78c368f74ce73ee28fc7a1be418a598c71b58b52",
+      "license": "apache-2.0",
+      "licenseUrl": "https://huggingface.co/opencv/object_detection_yolox/blob/78c368f74ce73ee28fc7a1be418a598c71b58b52/LICENSE",
+      "licenseReadOn": "2026-12-27",
+      "purpose": "Pantallas, portátiles, móviles, libros y personas que hay que difuminar",
+      "files": [
+        {
+          "path": "object_detection_yolox_2022nov.onnx",
+          "bytes": 35858002,
+          "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+        }
+      ]
+    },
+    {
+      "id": "opencv/text_detection_ppocr",
+      "revision": "c299e81aedeaf5d4f741fccccea491fb32db005f",
+      "license": "apache-2.0",
+      "licenseUrl": "https://huggingface.co/opencv/text_detection_ppocr/blob/c299e81aedeaf5d4f741fccccea491fb32db005f/LICENSE",
+      "licenseReadOn": "2026-12-27",
+      "purpose": "Texto de papeles, pizarras y pantallas que hay que difuminar",
+      "files": [
+        {
+          "path": "text_detection_en_ppocrv3_2023may.onnx",
+          "bytes": 2423490,
+          "sha256": "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587"
+        }
+      ]
+    }
+  ]
+}

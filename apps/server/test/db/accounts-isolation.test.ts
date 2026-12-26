@@ -129,6 +129,25 @@ describe('the companies, seen from the accounts role', () => {
     }
   })
 
+  it('sees inside a company only its accounts, even when a query forgets to ask for them', async () => {
+    const [us, them] = [people.get(ours), people.get(theirs)]
+    for (const [table, column] of [
+      ['auth.member', 'organization_id'],
+      ['auth.invitation', 'organization_id'],
+      ['auth.organization', 'id'],
+    ]) {
+      const { rows } = await attempt(auth, ours, `SELECT DISTINCT ${column} AS org FROM ${table}`)
+      expect(rows, table).toEqual([{ org: ours }])
+      const outside = await attempt(auth, null, `SELECT DISTINCT ${column} FROM ${table}`)
+      expect(outside.rowCount, table).toBe(2)
+    }
+    const steal = 'UPDATE auth.member SET organization_id = $1 WHERE user_id = $2'
+    expect((await attempt(auth, ours, steal, [theirs, us?.userId])).code).toBe(DENIED)
+    expect((await attempt(auth, ours, steal, [ours, them?.userId])).rowCount).toBe(0)
+    const fire = 'DELETE FROM auth.member WHERE user_id = $1'
+    expect((await attempt(auth, ours, fire, [them?.userId])).rowCount).toBe(0)
+  })
+
   it('reads of a person their name, their department and their account, and nothing else', async () => {
     expect((await attempt(auth, ours, 'SELECT id, name, user_id FROM person')).code).toBeNull()
     for (const column of ['schedule', 'channel', 'job_title', 'avatar']) {

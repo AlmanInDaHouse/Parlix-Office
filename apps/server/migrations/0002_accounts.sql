@@ -165,6 +165,21 @@ ALTER TABLE person ADD CONSTRAINT person_account
 -- once. To keep it in one transaction, the accounts role gets just this, and always under RLS.
 
 GRANT USAGE ON SCHEMA app, public TO parlix_auth;
+
+-- The accounts have to be looked up across companies: that is how a session finds the ones it belongs
+-- to. But once a company is fixed, a query that forgets to filter only finds that one.
+ALTER TABLE auth.member ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_company ON auth.member TO parlix_auth
+  USING (app.current_org() IS NULL OR organization_id = app.current_org())
+  WITH CHECK (app.current_org() IS NULL OR organization_id = app.current_org());
+ALTER TABLE auth.invitation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_company ON auth.invitation TO parlix_auth
+  USING (app.current_org() IS NULL OR organization_id = app.current_org())
+  WITH CHECK (app.current_org() IS NULL OR organization_id = app.current_org());
+ALTER POLICY accounts ON auth.organization
+  USING (app.current_org() IS NULL OR id = app.current_org())
+  WITH CHECK (app.current_org() IS NULL OR id = app.current_org());
+
 GRANT SELECT ON department TO parlix_auth;
 GRANT SELECT (id, org_id, name, department_id, user_id), UPDATE (user_id, updated_at)
   ON person TO parlix_auth;

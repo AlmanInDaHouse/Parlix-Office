@@ -3,7 +3,14 @@ import { existsSync } from 'node:fs'
 import pg from 'pg'
 import { type Config, type DatabaseRole, loadConfig } from '../../src/config.ts'
 import { connectionFor } from '../../src/db/connection.ts'
-import { type Database, ensureDatabase, migrate, openDatabase } from '../../src/db/index.ts'
+import {
+  type Accounts,
+  type Database,
+  ensureDatabase,
+  migrate,
+  openAccounts,
+  openDatabase,
+} from '../../src/db/index.ts'
 import { readMigrations } from '../../src/db/migrate.ts'
 
 const TEMPLATE_PREFIX = 'parlix_tpl_'
@@ -72,6 +79,7 @@ async function drop(admin: pg.Client, name: string) {
 export interface TestDatabase {
   config: Config['database']
   database: Database
+  accounts: Accounts
   /** A raw connection, to attack the database the way application code never could. */
   connect(role: DatabaseRole): Promise<pg.Client>
   destroy(): Promise<void>
@@ -86,10 +94,12 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   })
   const config = { ...baseConfig(), name }
   const database = openDatabase(config)
+  const accounts = openAccounts(config)
   const clients: pg.Client[] = []
   return {
     config,
     database,
+    accounts,
     async connect(role) {
       const client = new pg.Client(connectionFor(config, role))
       await client.connect()
@@ -98,7 +108,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     },
     async destroy() {
       await Promise.all(clients.map((client) => client.end()))
-      await database.close()
+      await Promise.all([database.close(), accounts.close()])
       await asAdmin((admin) => drop(admin, name))
     },
   }

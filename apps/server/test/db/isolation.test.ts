@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ensureOrganization } from '../../src/db/index.ts'
-import { fillEveryTable } from './fixtures.ts'
+import { fillAccounts, fillEveryTable } from './fixtures.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 const ours = randomUUID()
@@ -23,11 +22,8 @@ beforeAll(async () => {
      WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY relname`,
   )
   tables = rows.map((row) => row.name)
-  for (const [id, slug] of [
-    [ours, 'nuestra'],
-    [theirs, 'otra'],
-  ] as const) {
-    await ensureOrganization(test.config, { id, name: slug, slug })
+  for (const id of [ours, theirs]) {
+    await fillAccounts(test, id)
     await test.database.withOrg(id, fillEveryTable)
   }
 })

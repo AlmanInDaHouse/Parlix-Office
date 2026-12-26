@@ -1,13 +1,8 @@
-import { sql } from 'drizzle-orm'
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { Config } from '../config.ts'
 import { connectionFor } from './connection.ts'
-
-type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
-
-/** A transaction that already belongs to a company. Modules never see anything else. */
-export type OrgTx = Transaction & { readonly orgId: string }
+import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 export interface EventNotice {
   orgId: string
@@ -22,7 +17,7 @@ export interface Database {
   withOrg<T>(
     orgId: string,
     fn: (tx: OrgTx) => Promise<T>,
-    options?: { isolationLevel?: 'read committed' | 'repeatable read'; readOnly?: boolean },
+    options?: OrgTransactionOptions,
   ): Promise<T>
   /** Calls `onNotice` after each committed event, and `onReconnect` when some may have been lost. */
   listen(handlers: {
@@ -32,8 +27,6 @@ export interface Database {
   close(): Promise<void>
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 export function openDatabase(config: Config['database']): Database {
   const pool = new pg.Pool({ ...connectionFor(config, 'app'), max: 10 })
   // An idle connection that drops is replaced by the pool; without a listener it would kill the process.
@@ -42,19 +35,7 @@ export function openDatabase(config: Config['database']): Database {
   const stopListening = new Set<() => Promise<void>>()
 
   return {
-    async withOrg(orgId, fn, options = {}) {
-      if (!UUID.test(orgId)) throw new Error('withOrg necesita el identificador de una empresa')
-      return db.transaction(
-        async (tx) => {
-          await tx.execute(sql`SELECT set_config('app.org_id', ${orgId}, true)`)
-          return fn(Object.assign(tx, { orgId }))
-        },
-        {
-          isolationLevel: options.isolationLevel ?? 'read committed',
-          accessMode: options.readOnly ? 'read only' : 'read write',
-        },
-      )
-    },
+    withOrg: (orgId, fn, options) => inOrgTransaction(db, orgId, fn, options),
 
     async listen(handlers) {
       const stop = await listenForEvents(config, handlers)

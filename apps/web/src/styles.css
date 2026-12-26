@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/standard.css";
+
+/* Tokens of docs/direccion-visual.md. Light and dark live in the same place on purpose. */
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-board: light-dark(#eceeec, #0f1815);
+  --color-card: light-dark(#ffffff, #17221e);
+  --color-ink: light-dark(#17211d, #e7eeea);
+  --color-soft: light-dark(#53615b, #9fb0a8);
+  --color-line: light-dark(#cfd6d2, #2b3a34);
+  --color-mat: light-dark(#1d5a4b, #7fd3b6);
+  --color-on-mat: light-dark(#ffffff, #0c1a15);
+  --color-pencil: light-dark(#bb2f1d, #ff8571);
+  --radius-sheet: 3px;
+}
+
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-board);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* The two voices of the typeface: wide for names, narrow for labels, like the lettering of a plan. */
+@utility lettering-title {
+  font-stretch: 116%;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+@utility lettering-label {
+  font-stretch: 84%;
+  font-weight: 560;
+  letter-spacing: 0.02em;
+}

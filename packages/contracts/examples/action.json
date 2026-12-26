@@ -1,0 +1,77 @@
+{
+  "valid": [
+    {
+      "title": "Enviar un correo con datos de fuera",
+      "document": {
+        "schema": "action/1",
+        "tool": "mail.send",
+        "args": {
+          "threadId": "th-1",
+          "to": ["compras@hotelmiramar.example"],
+          "subject": "Re: Presupuesto",
+          "body": "Hola, soy el asistente de IA de Brisa Norte…"
+        },
+        "effect": "external",
+        "reason": "Falta saber los metros cuadrados para preparar la oferta",
+        "dataUsed": [
+          {
+            "kind": "mail",
+            "id": "m-1",
+            "label": "Correo de Hotel Miramar",
+            "sensitivity": "internal",
+            "trusted": false
+          }
+        ]
+      }
+    },
+    {
+      "title": "Leer sin argumentos",
+      "document": {
+        "schema": "action/1",
+        "tool": "directory.list",
+        "args": {},
+        "effect": "read",
+        "reason": "Saber quién cierra ventas",
+        "dataUsed": []
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "Sin motivo",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "action/1",
+        "tool": "mail.send",
+        "args": {},
+        "effect": "external",
+        "reason": "",
+        "dataUsed": []
+      }
+    },
+    {
+      "title": "Efecto inventado",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "action/1",
+        "tool": "mail.send",
+        "args": {},
+        "effect": "harmless",
+        "reason": "x",
+        "dataUsed": []
+      }
+    },
+    {
+      "title": "Dato sin decir si es de fiar",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "action/1",
+        "tool": "mail.send",
+        "args": {},
+        "effect": "external",
+        "reason": "x",
+        "dataUsed": [{ "kind": "mail", "id": "m", "label": "x", "sensitivity": "internal" }]
+      }
+    }
+  ]
+}

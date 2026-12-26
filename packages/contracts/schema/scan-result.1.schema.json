@@ -1,0 +1,995 @@
+{
+  "$id": "https://parlix-office.local/contracts/scan-result.1.schema.json",
+  "title": "scan-result/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "scan-result/1"
+    },
+    "scanId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "office-plan/1"
+        },
+        "tileMeters": {
+          "type": "number",
+          "const": 0.5
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "floors": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "level": {
+                "type": "integer",
+                "minimum": -10,
+                "maximum": 200
+              },
+              "heightMeters": {
+                "type": "number",
+                "minimum": 2,
+                "maximum": 10
+              },
+              "rooms": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "department",
+                        "boss",
+                        "meeting",
+                        "common"
+                      ]
+                    },
+                    "departmentId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9_-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rects": {
+                      "minItems": 1,
+                      "maxItems": 12,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "integer",
+                            "minimum": -2000,
+                            "maximum": 2000
+                          },
+                          "z": {
+                            "type": "integer",
+                            "minimum": -2000,
+                            "maximum": 2000
+                          },
+                          "w": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 400
+                          },
+                          "d": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 400
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "z",
+                          "w",
+                          "d"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "floor": {
+                      "type": "string",
+                      "enum": [
+                        "oak",
+                        "walnut",
+                        "concrete",
+                        "terrazzo",
+                        "tile",
+                        "carpet-grey",
+                        "carpet-blue",
+                        "carpet-green",
+                        "carpet-clay"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "template",
+                        "scan"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "departmentId",
+                    "rects",
+                    "floor",
+                    "source"
+                  ],
+                  "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "source": {
+                        "const": "scan"
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "confidence"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "confidence"
+                      ]
+                    }
+                  }
+                }
+              },
+              "walls": {
+                "maxItems": 2000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "a": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -2000,
+                          "maximum": 2000
+                        },
+                        "z": {
+                          "type": "integer",
+                          "minimum": -2000,
+                          "maximum": 2000
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "z"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "b": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -2000,
+                          "maximum": 2000
+                        },
+                        "z": {
+                          "type": "integer",
+                          "minimum": -2000,
+                          "maximum": 2000
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "z"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "thicknessMeters": {
+                      "type": "number",
+                      "minimum": 0.04,
+                      "maximum": 0.8
+                    },
+                    "material": {
+                      "type": "string",
+                      "enum": [
+                        "plaster",
+                        "glass",
+                        "brick",
+                        "wood"
+                      ]
+                    },
+                    "openings": {
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "door"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "offsetMeters": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1000
+                              },
+                              "widthMeters": {
+                                "type": "number",
+                                "minimum": 0.4,
+                                "maximum": 20
+                              },
+                              "heightMeters": {
+                                "type": "number",
+                                "minimum": 1.6,
+                                "maximum": 6
+                              },
+                              "leaf": {
+                                "type": "string",
+                                "enum": [
+                                  "single",
+                                  "double",
+                                  "sliding"
+                                ]
+                              },
+                              "hinge": {
+                                "type": "string",
+                                "enum": [
+                                  "start",
+                                  "end"
+                                ]
+                              },
+                              "opensTo": {
+                                "type": "string",
+                                "enum": [
+                                  "left",
+                                  "right"
+                                ]
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "template",
+                                  "scan"
+                                ]
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "offsetMeters",
+                              "widthMeters",
+                              "heightMeters",
+                              "leaf",
+                              "hinge",
+                              "opensTo",
+                              "source"
+                            ],
+                            "additionalProperties": false,
+                            "if": {
+                              "properties": {
+                                "source": {
+                                  "const": "scan"
+                                }
+                              },
+                              "required": [
+                                "source"
+                              ]
+                            },
+                            "then": {
+                              "required": [
+                                "confidence"
+                              ]
+                            },
+                            "else": {
+                              "not": {
+                                "required": [
+                                  "confidence"
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "window"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "offsetMeters": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1000
+                              },
+                              "widthMeters": {
+                                "type": "number",
+                                "minimum": 0.4,
+                                "maximum": 20
+                              },
+                              "heightMeters": {
+                                "type": "number",
+                                "minimum": 0.2,
+                                "maximum": 6
+                              },
+                              "sillMeters": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 4
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "template",
+                                  "scan"
+                                ]
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "offsetMeters",
+                              "widthMeters",
+                              "heightMeters",
+                              "sillMeters",
+                              "source"
+                            ],
+                            "additionalProperties": false,
+                            "if": {
+                              "properties": {
+                                "source": {
+                                  "const": "scan"
+                                }
+                              },
+                              "required": [
+                                "source"
+                              ]
+                            },
+                            "then": {
+                              "required": [
+                                "confidence"
+                              ]
+                            },
+                            "else": {
+                              "not": {
+                                "required": [
+                                  "confidence"
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "gap"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z0-9_-]+$"
+                              },
+                              "offsetMeters": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1000
+                              },
+                              "widthMeters": {
+                                "type": "number",
+                                "minimum": 0.4,
+                                "maximum": 20
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "template",
+                                  "scan"
+                                ]
+                              },
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "offsetMeters",
+                              "widthMeters",
+                              "source"
+                            ],
+                            "additionalProperties": false,
+                            "if": {
+                              "properties": {
+                                "source": {
+                                  "const": "scan"
+                                }
+                              },
+                              "required": [
+                                "source"
+                              ]
+                            },
+                            "then": {
+                              "required": [
+                                "confidence"
+                              ]
+                            },
+                            "else": {
+                              "not": {
+                                "required": [
+                                  "confidence"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "template",
+                        "scan"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "a",
+                    "b",
+                    "thicknessMeters",
+                    "material",
+                    "openings",
+                    "source"
+                  ],
+                  "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "source": {
+                        "const": "scan"
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "confidence"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "confidence"
+                      ]
+                    }
+                  }
+                }
+              },
+              "objects": {
+                "maxItems": 5000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "piece": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$"
+                    },
+                    "position": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": -2000,
+                          "maximum": 2000,
+                          "multipleOf": 0.25
+                        },
+                        "z": {
+                          "type": "number",
+                          "minimum": -2000,
+                          "maximum": 2000,
+                          "multipleOf": 0.25
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "z"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "rotation": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 359
+                    },
+                    "elevationMeters": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "color": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "roomId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9_-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "ref": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "agent",
+                                "person",
+                                "device"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "template",
+                        "scan"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "piece",
+                    "position",
+                    "rotation",
+                    "elevationMeters",
+                    "color",
+                    "roomId",
+                    "ref",
+                    "source"
+                  ],
+                  "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "source": {
+                        "const": "scan"
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "confidence"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "confidence"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "level",
+              "heightMeters",
+              "rooms",
+              "walls",
+              "objects"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "tileMeters",
+        "name",
+        "floors"
+      ],
+      "additionalProperties": false
+    },
+    "realView": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "format": {
+              "type": "string",
+              "enum": [
+                "spz",
+                "sog"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-]+(?:[/.][A-Za-z0-9_-]+)*$"
+            },
+            "splats": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "toPlan": {
+              "minItems": 16,
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "format",
+            "path",
+            "splats",
+            "toPlan"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "videoSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "framesUsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "framesDiscarded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "scaleReference": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "what": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "realMeters": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "estimatedMeters": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "what",
+                "realMeters",
+                "estimatedMeters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stageSeconds": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "accuracy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "wallsWithin25cm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "doorsFound": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "desksInPlace": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "chairsFound": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "medianWallErrorMeters": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "wallsWithin25cm",
+                "doorsFound",
+                "desksInPlace",
+                "chairsFound",
+                "medianWallErrorMeters"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "videoSeconds",
+        "framesUsed",
+        "framesDiscarded",
+        "scaleReference",
+        "stageSeconds",
+        "accuracy"
+      ],
+      "additionalProperties": false
+    },
+    "models": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "license"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "elementId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message",
+          "elementId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "scanId",
+    "createdAt",
+    "plan",
+    "realView",
+    "metrics",
+    "models",
+    "warnings"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,25 @@
+# 104 · Pantallas de empresa
+
+Carril: interfaz · Cubre R17 y R19 · Usa 101 y 103
+
+## Qué
+
+Entrar, crear una empresa, invitar, y llevar departamentos, fichas y permisos.
+
+## Criterios
+
+- [ ] Entrar, registrarse, verificar el correo, crear empresa, cambiar de empresa y salir.
+- [ ] Aceptar una invitación desde el enlace del correo, con cuenta o creándola.
+- [ ] Cuentas: ver quién tiene acceso, invitar, cambiar papel y departamentos, y quitar. Explica qué puede hacer cada papel con palabras normales.
+- [ ] Departamentos y responsabilidades en la misma pantalla: quién lleva qué, y qué responsabilidades no lleva nadie.
+- [ ] Ficha con avatar editable (figura, no foto), puesto, departamento, responsabilidades, horario y canal. El aviso de texto delicado sale al escribir.
+- [ ] **Mi ficha**: qué ven los agentes de mí, qué no ven nunca, quién me ha consultado y para qué, y corregirlo ahí mismo.
+- [ ] Auditoría con filtros, para quien puede verla.
+- [ ] Cada papel ve solo lo que puede usar. Entrar a mano en una dirección sin permiso lo explica.
+- [ ] Nada parece una evaluación: sin contadores por persona, sin orden por actividad, sin «última conexión».
+- [ ] Prueba de punta a punta: Marta invita a alguien, la persona abre el correo en Mailpit, crea su cuenta, entra y corrige su ficha.
+- [ ] Axe sin errores. Capturas en móvil y escritorio, claro y oscuro, miradas.
+
+## Fuera de alcance
+
+Alta guiada (R10, fase 7). Agentes (fase 3).

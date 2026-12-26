@@ -1,0 +1,35 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalDependencies": ["tsconfig.base.json", "pnpm-workspace.yaml"],
+  "globalPassThroughEnv": [
+    "PARLIX_*",
+    "SystemRoot",
+    "HOME",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "APPDATA"
+  ],
+  "tasks": {
+    "//#format:check": {},
+    "//#typecheck:root": { "inputs": ["scripts/**", "tests/**", "*.config.ts", "tsconfig.json"] },
+    "//#boundaries": {
+      "inputs": [".dependency-cruiser.mjs", "apps/*/src/**", "packages/*/src/**", "package.json"]
+    },
+    "//#licenses:check": { "inputs": ["assets/**", "pnpm-lock.yaml", "scripts/licenses.ts"] },
+    "//#scan:check": {
+      "inputs": [
+        "services/scan/src/**",
+        "services/scan/tests/**",
+        "services/scan/pyproject.toml",
+        "services/scan/uv.lock",
+        "packages/contracts/schema/**",
+        "packages/contracts/examples/**"
+      ]
+    },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "dependsOn": ["^typecheck"] },
+    "test:db": { "cache": false },
+    "build": { "dependsOn": ["^typecheck"], "outputs": ["dist/**"] }
+  }
+}

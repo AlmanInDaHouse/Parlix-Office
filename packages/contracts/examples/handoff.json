@@ -1,0 +1,96 @@
+{
+  "valid": [
+    {
+      "title": "Una venta para quien cierra ventas",
+      "document": {
+        "schema": "handoff/1",
+        "summary": "Hotel Miramar pide climatizar 14 despachos. La oferta está preparada con la tarifa 2026.",
+        "missing": ["Plano de la segunda planta", "Fecha en la que quieren empezar"],
+        "client": {
+          "name": "Inés Robledo",
+          "company": "Hotel Miramar",
+          "email": "compras@hotelmiramar.example",
+          "phone": null
+        },
+        "attachments": [
+          { "kind": "offer", "id": "doc-31", "label": "Oferta BN-2026-114" },
+          { "kind": "mail", "id": "th-1", "label": "Hilo con el cliente" }
+        ],
+        "chosen": {
+          "personId": "p-laura",
+          "responsibilityId": "resp-cierre",
+          "basis": "declared_responsibility",
+          "explanation": "Laura tiene declarado el cierre de ventas."
+        },
+        "dueAt": "2026-12-28T12:00:00+01:00"
+      }
+    },
+    {
+      "title": "Sin cliente y sin nada pendiente",
+      "document": {
+        "schema": "handoff/1",
+        "summary": "El rack de la sala de servidores avisa de temperatura alta.",
+        "missing": [],
+        "client": null,
+        "attachments": [],
+        "chosen": {
+          "personId": "p-omar",
+          "responsibilityId": "resp-infra",
+          "basis": "declared_responsibility",
+          "explanation": "Omar lleva la infraestructura."
+        },
+        "dueAt": "2026-12-26T18:00:00Z"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "Elegida por rendimiento: no se admite",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "handoff/1",
+        "summary": "x",
+        "missing": [],
+        "client": null,
+        "attachments": [],
+        "chosen": {
+          "personId": "p",
+          "responsibilityId": "r",
+          "basis": "best_performance",
+          "explanation": "Cierra más que nadie."
+        },
+        "dueAt": "2026-12-28T12:00:00Z"
+      }
+    },
+    {
+      "title": "Sin decir qué responsabilidad",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "handoff/1",
+        "summary": "x",
+        "missing": [],
+        "client": null,
+        "attachments": [],
+        "chosen": { "personId": "p", "basis": "declared_responsibility", "explanation": "x" },
+        "dueAt": "2026-12-28T12:00:00Z"
+      }
+    },
+    {
+      "title": "Sin plazo",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "handoff/1",
+        "summary": "x",
+        "missing": [],
+        "client": null,
+        "attachments": [],
+        "chosen": {
+          "personId": "p",
+          "responsibilityId": "r",
+          "basis": "declared_responsibility",
+          "explanation": "x"
+        }
+      }
+    }
+  ]
+}

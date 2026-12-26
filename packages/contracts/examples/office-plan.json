@@ -1,0 +1,510 @@
+{
+  "valid": [
+    {
+      "title": "La planta más pequeña posible",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "Oficina vacía",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "Planta baja",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "walls": [],
+            "objects": []
+          }
+        ]
+      }
+    },
+    {
+      "title": "Sala en L con puerta, ventana, abertura, mueble, agente y equipo",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "Marketing",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "Planta baja",
+            "level": 0,
+            "heightMeters": 2.8,
+            "rooms": [
+              {
+                "id": "r-marketing",
+                "name": "Marketing y ventas",
+                "kind": "department",
+                "departmentId": "dep-marketing",
+                "rects": [{ "x": 0, "z": 0, "w": 12, "d": 8 }, { "x": 0, "z": 8, "w": 6, "d": 6 }],
+                "floor": "oak",
+                "source": "manual"
+              },
+              {
+                "id": "r-comun",
+                "name": "Cocina",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": 6, "z": 8, "w": 6, "d": 6 }],
+                "floor": "terrazzo",
+                "source": "template"
+              }
+            ],
+            "walls": [
+              {
+                "id": "w-norte",
+                "a": { "x": 0, "z": 0 },
+                "b": { "x": 12, "z": 0 },
+                "thicknessMeters": 0.12,
+                "material": "plaster",
+                "openings": [
+                  {
+                    "kind": "window",
+                    "id": "o-ventana",
+                    "offsetMeters": 0.5,
+                    "widthMeters": 2.4,
+                    "heightMeters": 1.5,
+                    "sillMeters": 0.9,
+                    "source": "manual"
+                  },
+                  {
+                    "kind": "door",
+                    "id": "o-puerta",
+                    "offsetMeters": 4,
+                    "widthMeters": 0.9,
+                    "heightMeters": 2.1,
+                    "leaf": "single",
+                    "hinge": "start",
+                    "opensTo": "right",
+                    "source": "manual"
+                  }
+                ],
+                "source": "manual"
+              },
+              {
+                "id": "w-cocina",
+                "a": { "x": 6, "z": 8 },
+                "b": { "x": 12, "z": 8 },
+                "thicknessMeters": 0.08,
+                "material": "glass",
+                "openings": [
+                  {
+                    "kind": "gap",
+                    "id": "o-paso",
+                    "offsetMeters": 1,
+                    "widthMeters": 1.2,
+                    "source": "manual"
+                  }
+                ],
+                "source": "manual"
+              }
+            ],
+            "objects": [
+              {
+                "id": "ob-mesa",
+                "piece": "desk.straight-160",
+                "position": { "x": 3, "z": 2.25 },
+                "rotation": 0,
+                "elevationMeters": 0,
+                "color": null,
+                "roomId": "r-marketing",
+                "ref": null,
+                "source": "manual"
+              },
+              {
+                "id": "ob-portatil",
+                "piece": "computer.laptop",
+                "position": { "x": 3, "z": 2 },
+                "rotation": 0,
+                "elevationMeters": 0.74,
+                "color": null,
+                "roomId": "r-marketing",
+                "ref": { "type": "device", "id": "dev-07" },
+                "source": "manual"
+              },
+              {
+                "id": "ob-agente",
+                "piece": "avatar.agent",
+                "position": { "x": 3, "z": 3.75 },
+                "rotation": 180,
+                "elevationMeters": 0,
+                "color": "#d97706",
+                "roomId": "r-marketing",
+                "ref": { "type": "agent", "id": "ag-marketing" },
+                "source": "manual"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Borrador de un vídeo: todo lleva su confianza",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "Borrador",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "Planta",
+            "level": 0,
+            "heightMeters": 2.63,
+            "rooms": [
+              {
+                "id": "r1",
+                "name": "Sala 1",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": -4, "z": -3, "w": 10, "d": 9 }],
+                "floor": "concrete",
+                "source": "scan",
+                "confidence": 0.82
+              }
+            ],
+            "walls": [
+              {
+                "id": "w1",
+                "a": { "x": -4, "z": -3 },
+                "b": { "x": 6, "z": -3 },
+                "thicknessMeters": 0.1,
+                "material": "plaster",
+                "openings": [
+                  {
+                    "kind": "door",
+                    "id": "d1",
+                    "offsetMeters": 1.02,
+                    "widthMeters": 0.83,
+                    "heightMeters": 2.04,
+                    "leaf": "single",
+                    "hinge": "start",
+                    "opensTo": "left",
+                    "source": "scan",
+                    "confidence": 0.41
+                  }
+                ],
+                "source": "scan",
+                "confidence": 0.93
+              }
+            ],
+            "objects": [
+              {
+                "id": "ob1",
+                "piece": "chair.office",
+                "position": { "x": 0.75, "z": -0.5 },
+                "rotation": 135,
+                "elevationMeters": 0,
+                "color": null,
+                "roomId": "r1",
+                "ref": null,
+                "source": "scan",
+                "confidence": 0.28
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "La planta no dice qué hace nadie",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "walls": [],
+            "objects": [
+              {
+                "id": "a",
+                "piece": "avatar.agent",
+                "position": { "x": 1, "z": 1 },
+                "rotation": 0,
+                "elevationMeters": 0,
+                "color": null,
+                "roomId": null,
+                "ref": { "type": "agent", "id": "ag" },
+                "source": "manual",
+                "state": "working"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Un elemento de vídeo sin confianza",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "objects": [],
+            "walls": [
+              {
+                "id": "w",
+                "a": { "x": 0, "z": 0 },
+                "b": { "x": 4, "z": 0 },
+                "thicknessMeters": 0.1,
+                "material": "plaster",
+                "openings": [],
+                "source": "scan"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Confianza en algo hecho a mano",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "walls": [],
+            "objects": [],
+            "rooms": [
+              {
+                "id": "r",
+                "name": "Sala",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": 0, "z": 0, "w": 2, "d": 2 }],
+                "floor": "oak",
+                "source": "manual",
+                "confidence": 0.9
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Otra rejilla",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 1,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "walls": [],
+            "objects": []
+          }
+        ]
+      }
+    },
+    {
+      "title": "Dos salas encima una de otra",
+      "rejectedBy": "semantics",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "walls": [],
+            "objects": [],
+            "rooms": [
+              {
+                "id": "r1",
+                "name": "A",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": 0, "z": 0, "w": 4, "d": 4 }],
+                "floor": "oak",
+                "source": "manual"
+              },
+              {
+                "id": "r2",
+                "name": "B",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": 3, "z": 3, "w": 4, "d": 4 }],
+                "floor": "oak",
+                "source": "manual"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Sala partida: dos rectángulos que solo se tocan por la esquina",
+      "rejectedBy": "semantics",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "walls": [],
+            "objects": [],
+            "rooms": [
+              {
+                "id": "r1",
+                "name": "A",
+                "kind": "common",
+                "departmentId": null,
+                "rects": [{ "x": 0, "z": 0, "w": 4, "d": 4 }, { "x": 4, "z": 4, "w": 4, "d": 4 }],
+                "floor": "oak",
+                "source": "manual"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Puerta que se sale de la pared",
+      "rejectedBy": "semantics",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "objects": [],
+            "walls": [
+              {
+                "id": "w",
+                "a": { "x": 0, "z": 0 },
+                "b": { "x": 4, "z": 0 },
+                "thicknessMeters": 0.1,
+                "material": "plaster",
+                "source": "manual",
+                "openings": [
+                  {
+                    "kind": "door",
+                    "id": "d",
+                    "offsetMeters": 1.5,
+                    "widthMeters": 0.9,
+                    "heightMeters": 2.1,
+                    "leaf": "single",
+                    "hinge": "start",
+                    "opensTo": "left",
+                    "source": "manual"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Pared en diagonal",
+      "rejectedBy": "semantics",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "objects": [],
+            "walls": [
+              {
+                "id": "w",
+                "a": { "x": 0, "z": 0 },
+                "b": { "x": 4, "z": 3 },
+                "thicknessMeters": 0.1,
+                "material": "plaster",
+                "openings": [],
+                "source": "manual"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "El mismo agente en dos sitios",
+      "rejectedBy": "semantics",
+      "document": {
+        "schema": "office-plan/1",
+        "tileMeters": 0.5,
+        "name": "x",
+        "floors": [
+          {
+            "id": "f0",
+            "name": "P",
+            "level": 0,
+            "heightMeters": 2.7,
+            "rooms": [],
+            "walls": [],
+            "objects": [
+              {
+                "id": "a",
+                "piece": "avatar.agent",
+                "position": { "x": 1, "z": 1 },
+                "rotation": 0,
+                "elevationMeters": 0,
+                "color": null,
+                "roomId": null,
+                "ref": { "type": "agent", "id": "ag" },
+                "source": "manual"
+              },
+              {
+                "id": "b",
+                "piece": "avatar.agent",
+                "position": { "x": 5, "z": 1 },
+                "rotation": 0,
+                "elevationMeters": 0,
+                "color": null,
+                "roomId": null,
+                "ref": { "type": "agent", "id": "ag" },
+                "source": "manual"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

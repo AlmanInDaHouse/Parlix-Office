@@ -1,0 +1,41 @@
+# 101 · Cuentas, empresas y permisos
+
+Carril: nucleo · Cubre los roles de la sección 2 · ADR 006 · Migraciones 0002–0019
+
+## Qué
+
+Cuentas de verdad con Better Auth y su plugin `organization`, en el esquema `auth` y con el papel `parlix_auth`. Desaparece `http/dev-session.ts`.
+
+## Quién puede qué
+
+| Permiso                                                                                                                         | Propietario | Administrador | Responsable                            | Empleado        | Auditor |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------- | -------------------------------------- | --------------- | ------- |
+| `office.edit`, `people.edit`, `agents.edit`, `agents.halt`, `knowledge.edit`, `budget.edit`, `devices.edit`, `approvals.decide` | todo        | todo          | sus departamentos                      | —               | —       |
+| `departments.edit`                                                                                                              | todo        | todo          | los suyos: cambiar, no crear ni borrar | —               | —       |
+| `agents.chat`                                                                                                                   | todo        | todo          | sus departamentos                      | su departamento | —       |
+| `members.manage`, `realview.see`                                                                                                | todo        | todo          | —                                      | —               | —       |
+| `audit.read`                                                                                                                    | todo        | todo          | sus departamentos                      | —               | todo    |
+
+Los permisos de `Session.grants` los calcula el servidor con esta tabla. Un propietario no puede quedarse sin sucesor: la última cuenta propietaria no se degrada ni se quita. Un administrador no puede nombrar propietarios.
+
+## Criterios
+
+- [ ] Registro, entrada, salida y verificación del correo, con contraseña. Sin entrar, toda ruta responde 401 menos las públicas.
+- [ ] `getSession`, `createOrganization`, `switchOrganization`, `listMembers`, `updateMember`, `removeMember`, y las seis rutas de invitaciones.
+- [ ] Crear una empresa crea su orquestador en la misma operación, y la cuenta queda como propietaria.
+- [ ] Aceptar una invitación exige una cuenta con ese mismo correo, ya verificado. Caduca, se puede anular y no se usa dos veces.
+- [ ] Un responsable guarda la planta solo si lo que cambia está en salas de sus departamentos.
+- [ ] Quitar a alguien de la empresa corta su canal en directo en segundos.
+- [ ] Cookies `HttpOnly` y `SameSite`, comprobación de origen en las rutas que escriben y límite de intentos al entrar.
+- [ ] El correo de invitación y el de verificación se escriben en la bandeja de salida (102). Hasta que exista, quedan en la tabla y la pantalla lo dice.
+- [ ] `demo:seed` crea cuentas para Marta (propietaria), Laura (empleada), Nuria (responsable) y una auditora, con contraseña de ejemplo documentada en `docs/ESTADO.md`.
+- [ ] **Dos empresas**: una prueba recorre todas las rutas de `endpoints` y de Better Auth con la sesión de una y los identificadores de la otra. Ninguna devuelve ni cambia nada. Falla si aparece una ruta que no se ha atacado.
+
+## Fuera de alcance
+
+Entrar con Google o Microsoft, segundo factor, y borrar una empresa.
+
+## Riesgos
+
+- Better Auth trae sus propias rutas de organización, que no pasan por nuestros permisos. Las que no usemos se cierran.
+- Sus tablas no llevan `org_id` con RLS: quedan fuera del alcance de `parlix_app`, y hay una prueba de que no puede leerlas.

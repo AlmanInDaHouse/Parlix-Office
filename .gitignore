@@ -1,0 +1,47 @@
+# Dependencias y compilados
+node_modules/
+dist/
+.turbo/
+.vitest/
+*.tsbuildinfo
+coverage/
+
+# Infraestructura local (Postgres nativo, Mailpit)
+.infra/
+
+# Secretos y datos reales: nunca en git (ENCARGO, sección 12)
+.env
+.env.*
+!.env.example
+/data/
+/private/
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.ply
+*.splat
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+services/scan/.models/
+services/scan/work/
+
+# Pruebas y capturas
+test-results/
+playwright-report/
+.capturas/
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+.claude/agent-memory-local/
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,149 @@
+import { createRoute, OpenAPIHono } from '@hono/zod-openapi'
+import { ApiError, can, type Endpoint, type Permission } from '@office/contracts/api'
+import type { Context } from 'hono'
+import type * as z from 'zod'
+import type { Database } from '../db/index.ts'
+import { type OrgContext, type SessionResolver, toOrgContext } from './context.ts'
+import { ApiFailure, STATUS } from './failure.ts'
+
+type Parsed<T> = T extends z.ZodType ? z.output<T> : undefined
+
+export interface EndpointInput<E extends Endpoint> {
+  params: Parsed<E['params']>
+  query: Parsed<E['query']>
+  body: Parsed<E['body']>
+}
+export type EndpointOutput<E extends Endpoint> = z.input<E['response']>
+
+export interface ApiOptions {
+  database: Database
+  resolveSession: SessionResolver
+}
+
+const errorContent = { content: { 'application/json': { schema: ApiError } } }
+
+/**
+ * Builds the HTTP API from the endpoints in packages/contracts. Requests and responses are both
+ * checked against them, so what the documentation says and what the server does cannot drift apart.
+ */
+export class Api {
+  readonly app: OpenAPIHono
+  readonly #options: ApiOptions
+
+  constructor(options: ApiOptions) {
+    this.#options = options
+    this.app = new OpenAPIHono({
+      defaultHook: (result, c) => {
+        if (result.success) return
+        const issues = result.error.issues.map((issue) => ({
+          path: issue.path.map((key) => (typeof key === 'number' ? key : String(key))),
+          message: issue.message,
+        }))
+        return failureResponse(
+          c,
+          new ApiFailure('invalid', 'Hay datos que no son válidos.', issues),
+        )
+      },
+    })
+    this.app.onError((error, c) => {
+      if (error instanceof ApiFailure) return failureResponse(c, error)
+      console.error(`${c.req.method} ${c.req.path}`, error)
+      return failureResponse(c, new ApiFailure('internal', 'Algo ha fallado en el servidor.'))
+    })
+    this.app.notFound((c) => failureResponse(c, new ApiFailure('not_found', 'Esa ruta no existe.')))
+  }
+
+  /** The signed-in person and their company, or an `unauthenticated` / `forbidden` failure. */
+  async authenticate(request: Request): Promise<OrgContext> {
+    const session = await this.#options.resolveSession(request)
+    if (!session) throw new ApiFailure('unauthenticated', 'Tienes que iniciar sesión.')
+    const context = toOrgContext(this.#options.database, session)
+    if (!context) throw new ApiFailure('forbidden', 'Tu cuenta no pertenece a ninguna empresa.')
+    return context
+  }
+
+  /**
+   * An endpoint for people inside a company. `permission` asks for it over the whole company; when it
+   * depends on the department, the handler checks it with `requirePermission`.
+   */
+  route<E extends Endpoint>(
+    endpoint: E,
+    options: { permission?: Permission },
+    handler: (input: EndpointInput<E>, context: OrgContext) => Promise<EndpointOutput<E>>,
+  ) {
+    this.#register(endpoint, async (input, request) => {
+      const context = await this.authenticate(request)
+      if (options.permission) requirePermission(context, options.permission)
+      return handler(input, context)
+    })
+  }
+
+  /** An endpoint that also answers to people without a company, or without an account. */
+  open<E extends Endpoint>(
+    endpoint: E,
+    handler: (input: EndpointInput<E>, request: Request) => Promise<EndpointOutput<E>>,
+  ) {
+    this.#register(endpoint, handler)
+  }
+
+  #register<E extends Endpoint>(
+    endpoint: E,
+    handler: (input: EndpointInput<E>, request: Request) => Promise<EndpointOutput<E>>,
+  ) {
+    const route = createRoute({
+      method: endpoint.method,
+      path: endpoint.path,
+      summary: endpoint.summary,
+      request: {
+        ...(endpoint.params && { params: endpoint.params as z.ZodObject }),
+        ...(endpoint.query && { query: endpoint.query as z.ZodObject }),
+        ...(endpoint.body && {
+          body: { required: true, content: { 'application/json': { schema: endpoint.body } } },
+        }),
+      },
+      responses: {
+        200: {
+          description: endpoint.summary,
+          content: { 'application/json': { schema: endpoint.response } },
+        },
+        400: { description: 'Datos no válidos', ...errorContent },
+        401: { description: 'Sin iniciar sesión', ...errorContent },
+        403: { description: 'Sin permiso', ...errorContent },
+        404: { description: 'No existe', ...errorContent },
+        409: { description: 'Choca con otro cambio', ...errorContent },
+      },
+    })
+    const handle = async (c: Context) => {
+      const valid = c.req.valid as (target: string) => unknown
+      const input = {
+        params: endpoint.params ? valid.call(c.req, 'param') : undefined,
+        query: endpoint.query ? valid.call(c.req, 'query') : undefined,
+        body: endpoint.body ? valid.call(c.req, 'json') : undefined,
+      } as EndpointInput<E>
+      const output = await handler(input, c.req.raw)
+      return c.json(endpoint.response.parse(output) as object)
+    }
+    this.app.openapi(route, handle as never)
+  }
+}
+
+export function requirePermission(
+  context: Pick<OrgContext, 'session'>,
+  permission: Permission,
+  departmentId: string | null = null,
+) {
+  if (!can(context.session, permission, departmentId)) {
+    throw new ApiFailure('forbidden', 'No tienes permiso para hacer esto.')
+  }
+}
+
+function failureResponse(c: Context, failure: ApiFailure) {
+  const body: ApiError = {
+    error: {
+      code: failure.code,
+      message: failure.message,
+      ...(failure.issues && { issues: failure.issues }),
+    },
+  }
+  return c.json(body, STATUS[failure.code])
+}

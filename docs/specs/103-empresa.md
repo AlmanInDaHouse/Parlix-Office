@@ -1,0 +1,28 @@
+# 103 · Departamentos, fichas y «mi ficha»
+
+Carril: nucleo · Cubre R17, R18 (datos), R19 y R25 (consulta) · ADR 006 y 014
+
+## Qué
+
+Las rutas de `peopleEndpoints` que faltan (departamentos, responsabilidades y fichas) y `listAudit`, con sus permisos.
+
+## Criterios
+
+- [ ] Departamentos y responsabilidades: crear, cambiar y borrar. Un departamento con gente o agentes no se borra: responde `conflict` y dice quién queda.
+- [ ] Fichas: crear, cambiar y borrar, con cuenta o sin ella. Un responsable solo toca las de su departamento, y no puede llevarse una a otro.
+- [ ] Al borrar una ficha, la persona sale de la planta en la misma transacción (`removeFromPlan`). `people` no importa `office`: lo recibe desde `http/server.ts`.
+- [ ] `checkProfileText` se aplica en el servidor a todos los textos libres de la ficha y de las responsabilidades. Con hallazgos responde `sensitive_text` y dice en qué campo. Se puede seguir con `acknowledgedFindings`, y queda en la auditoría **sin copiar el texto**.
+- [ ] «Mi ficha» devuelve palabra por palabra lo que recibe un agente al consultar a esa persona. Sale de la misma función que usará la herramienta de los agentes, no de una copia.
+- [ ] Cada consulta de un agente a una ficha se guarda (quién, cuándo, para qué tarea) y se enseña a su dueño. Es un registro de lo que hacen los agentes, no de lo que hace la persona.
+- [ ] La persona corrige su ficha y el cambio vale al momento. No puede cambiarse de departamento.
+- [ ] Todo cambio deja una entrada en la auditoría con su departamento. `listAudit` pagina con cursor y respeta permisos: un responsable ve las de los suyos.
+- [ ] Una prueba falla si `person` gana una columna que no esté en una lista cerrada (ADR 014).
+- [ ] Las rutas nuevas entran en el ataque entre empresas de 101.
+
+## Fuera de alcance
+
+Pantallas (104). Crear y configurar agentes (fase 3). Exportar la ficha de transparencia (fase 4).
+
+## Riesgos
+
+- El filtro de texto da falsos avisos. Se puede seguir adelante, pero hay que leerlo.

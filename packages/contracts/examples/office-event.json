@@ -1,0 +1,281 @@
+{
+  "valid": [
+    {
+      "title": "El agente se pone a trabajar",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 1,
+        "at": "2026-12-26T09:00:00+01:00",
+        "type": "agent.state",
+        "actor": { "type": "system", "id": null, "label": "Parlix Office" },
+        "target": { "type": "agent", "id": "ag-atencion" },
+        "taskId": "t-1",
+        "data": {
+          "state": "working",
+          "previous": "idle",
+          "place": { "kind": "desk" },
+          "slow": false,
+          "halted": false,
+          "detail": "Leyendo el correo de Hotel Miramar",
+          "deadlineAt": "2026-12-26T09:05:00+01:00"
+        }
+      }
+    },
+    {
+      "title": "El orquestador va a la mesa de Laura",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 2,
+        "at": "2026-12-26T09:10:00Z",
+        "type": "agent.state",
+        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
+        "target": { "type": "agent", "id": "ag-orquestador" },
+        "taskId": "t-1",
+        "data": {
+          "state": "waiting_person",
+          "previous": "working",
+          "place": { "kind": "visiting", "type": "person", "id": "p-laura" },
+          "slow": false,
+          "halted": false,
+          "detail": null,
+          "deadlineAt": null
+        }
+      }
+    },
+    {
+      "title": "Entra una tarea por correo",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 3,
+        "at": "2026-12-26T09:00:00Z",
+        "type": "task.created",
+        "actor": { "type": "external", "id": null, "label": "Hotel Miramar" },
+        "target": { "type": "department", "id": "dep-atencion" },
+        "taskId": "t-1",
+        "data": {
+          "title": "Piden presupuesto para 14 despachos",
+          "origin": "mail",
+          "budgetUsd": 0.25
+        }
+      }
+    },
+    {
+      "title": "Un paso terminado con su coste",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 4,
+        "at": "2026-12-26T09:02:00Z",
+        "type": "task.step",
+        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
+        "target": { "type": "agent", "id": "ag-marketing" },
+        "taskId": "t-1",
+        "data": {
+          "stepId": "s-2",
+          "index": 1,
+          "kind": "assign",
+          "status": "done",
+          "title": "Pasa a marketing",
+          "summary": "Es una venta: necesita una oferta.",
+          "costUsd": 0.0031
+        }
+      }
+    },
+    {
+      "title": "Traspaso a una persona",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 5,
+        "at": "2026-12-26T09:10:00Z",
+        "type": "handoff.requested",
+        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
+        "target": { "type": "person", "id": "p-laura" },
+        "taskId": "t-1",
+        "data": {
+          "handoffId": "h-1",
+          "fromAgentId": "ag-orquestador",
+          "summary": "Oferta lista para Hotel Miramar",
+          "dueAt": "2026-12-27T09:10:00Z"
+        }
+      }
+    },
+    {
+      "title": "Laura la devuelve",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 6,
+        "at": "2026-12-26T10:00:00Z",
+        "type": "handoff.resolved",
+        "actor": { "type": "person", "id": "p-laura", "label": "Laura" },
+        "target": { "type": "agent", "id": "ag-orquestador" },
+        "taskId": "t-1",
+        "data": {
+          "handoffId": "h-1",
+          "outcome": "returned",
+          "note": "Falta el plano de la segunda planta"
+        }
+      }
+    },
+    {
+      "title": "Pide permiso para enviar",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 7,
+        "at": "2026-12-26T09:01:00Z",
+        "type": "approval.requested",
+        "actor": { "type": "agent", "id": "ag-atencion", "label": "Atención" },
+        "target": { "type": "agent", "id": "ag-atencion" },
+        "taskId": "t-1",
+        "data": {
+          "approvalId": "ap-1",
+          "tool": "mail.send",
+          "effect": "external",
+          "reason": "Responder al cliente y pedir los metros cuadrados",
+          "expiresAt": null
+        }
+      }
+    },
+    {
+      "title": "Alguien lo aprueba",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 8,
+        "at": "2026-12-26T09:03:00Z",
+        "type": "approval.resolved",
+        "actor": { "type": "user", "id": "u-1", "label": "Nuria" },
+        "target": { "type": "agent", "id": "ag-atencion" },
+        "taskId": "t-1",
+        "data": { "approvalId": "ap-1", "decision": "approved", "note": null }
+      }
+    },
+    {
+      "title": "Correo recibido",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 9,
+        "at": "2026-12-26T08:59:00Z",
+        "type": "mail.received",
+        "actor": { "type": "external", "id": null, "label": "Hotel Miramar" },
+        "target": { "type": "agent", "id": "ag-atencion" },
+        "taskId": null,
+        "data": {
+          "threadId": "th-1",
+          "messageId": "m-1",
+          "from": "compras@hotelmiramar.example",
+          "subject": "Presupuesto de climatización"
+        }
+      }
+    },
+    {
+      "title": "Correo enviado tras aprobarlo",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 10,
+        "at": "2026-12-26T09:04:00Z",
+        "type": "mail.sent",
+        "actor": { "type": "agent", "id": "ag-atencion", "label": "Atención" },
+        "target": null,
+        "taskId": "t-1",
+        "data": {
+          "threadId": "th-1",
+          "messageId": "m-2",
+          "to": "compras@hotelmiramar.example",
+          "subject": "Re: Presupuesto de climatización",
+          "approvalId": "ap-1"
+        }
+      }
+    },
+    {
+      "title": "Parado por presupuesto",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 11,
+        "at": "2026-12-26T09:06:00Z",
+        "type": "budget.stopped",
+        "actor": { "type": "system", "id": null, "label": "Parlix Office" },
+        "target": { "type": "organization", "id": "org-1" },
+        "taskId": "t-1",
+        "data": { "scope": "day", "limitUsd": 2, "spentUsd": 2.004 }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "Secuencia cero",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 0,
+        "at": "2026-12-26T09:06:00Z",
+        "type": "budget.stopped",
+        "actor": { "type": "system", "id": null, "label": "x" },
+        "target": { "type": "agent", "id": "a" },
+        "taskId": null,
+        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+      }
+    },
+    {
+      "title": "Tipo que no existe",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 1,
+        "at": "2026-12-26T09:06:00Z",
+        "type": "person.idle",
+        "actor": { "type": "system", "id": null, "label": "x" },
+        "target": null,
+        "taskId": null,
+        "data": {}
+      }
+    },
+    {
+      "title": "El estado de una persona: no existe tal evento",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 1,
+        "at": "2026-12-26T09:06:00Z",
+        "type": "agent.state",
+        "actor": { "type": "system", "id": null, "label": "x" },
+        "target": { "type": "person", "id": "p-laura" },
+        "taskId": null,
+        "data": {
+          "state": "idle",
+          "previous": null,
+          "place": { "kind": "desk" },
+          "slow": false,
+          "halted": false,
+          "detail": null,
+          "deadlineAt": null
+        }
+      }
+    },
+    {
+      "title": "Los datos de otro tipo",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 1,
+        "at": "2026-12-26T09:06:00Z",
+        "type": "task.created",
+        "actor": { "type": "system", "id": null, "label": "x" },
+        "target": null,
+        "taskId": "t",
+        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+      }
+    },
+    {
+      "title": "Fecha sin zona horaria",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 1,
+        "at": "2026-12-26T09:06:00",
+        "type": "budget.stopped",
+        "actor": { "type": "system", "id": null, "label": "x" },
+        "target": { "type": "agent", "id": "a" },
+        "taskId": null,
+        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+/** pnpm db:migrate | pnpm demo:seed | pnpm db:reset --si */
+import { existsSync } from 'node:fs'
+import { brisaNorte } from '@office/testkit'
+import { loadConfig } from '../src/config.ts'
+import { ensureDatabase, migrate, openDatabase } from '../src/db/index.ts'
+import { dropLocalDatabase } from '../src/db/reset.ts'
+import { seedCompany } from '../src/seed/demo.ts'
+
+const envFile = new URL('../../../.env.local', import.meta.url)
+if (existsSync(envFile)) process.loadEnvFile(envFile)
+const config = loadConfig().database
+
+async function applyMigrations() {
+  await ensureDatabase(config)
+  const applied = await migrate(config)
+  console.info(
+    applied.length > 0
+      ? `Migraciones aplicadas en ${config.name}: ${applied.join(', ')}`
+      : `La base de datos ${config.name} ya estaba al día`,
+  )
+}
+
+async function seed() {
+  await applyMigrations()
+  const database = openDatabase(config)
+  try {
+    await seedCompany(config, database, brisaNorte)
+    console.info(`Empresa de ejemplo cargada: ${brisaNorte.name}`)
+  } finally {
+    await database.close()
+  }
+}
+
+const [command, ...flags] = process.argv.slice(2)
+if (command === 'migrate') await applyMigrations()
+else if (command === 'seed') await seed()
+else if (command === 'reset') {
+  if (!flags.includes('--si')) {
+    console.error(
+      `Esto borra todo lo que hay en ${config.name}. Si es lo que quieres: pnpm db:reset --si`,
+    )
+    process.exit(1)
+  }
+  await dropLocalDatabase(config)
+  await seed()
+} else {
+  console.error('Uso: node scripts/db.ts migrate | seed | reset --si')
+  process.exit(2)
+}

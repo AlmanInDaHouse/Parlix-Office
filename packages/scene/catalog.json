@@ -1,0 +1,822 @@
+{
+  "$comment": "Generado con «pnpm catalog:generate» desde src/catalog/pieces.ts. No lo edites.",
+  "units": "meters",
+  "pieces": [
+    {
+      "id": "desk.straight-120",
+      "name": "Mesa de 120",
+      "category": "desk",
+      "size": {
+        "w": 1.2,
+        "d": 0.7,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.straight-140",
+      "name": "Mesa de 140",
+      "category": "desk",
+      "size": {
+        "w": 1.4,
+        "d": 0.8,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.straight-160",
+      "name": "Mesa de 160",
+      "category": "desk",
+      "size": {
+        "w": 1.6,
+        "d": 0.8,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.corner-160",
+      "name": "Mesa en L",
+      "category": "desk",
+      "size": {
+        "w": 1.6,
+        "d": 1.6,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.bench-280",
+      "name": "Bancada para cuatro",
+      "category": "desk",
+      "size": {
+        "w": 2.8,
+        "d": 1.6,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.boss-200",
+      "name": "Mesa de despacho",
+      "category": "desk",
+      "size": {
+        "w": 2,
+        "d": 0.95,
+        "h": 0.75
+      },
+      "mount": "floor",
+      "surface": 0.75,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "desk.reception-240",
+      "name": "Mostrador de recepción",
+      "category": "desk",
+      "size": {
+        "w": 2.4,
+        "d": 0.8,
+        "h": 1.1
+      },
+      "mount": "floor",
+      "surface": 1.1,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "chair.office",
+      "name": "Silla de oficina",
+      "category": "seat",
+      "size": {
+        "w": 0.64,
+        "d": 0.64,
+        "h": 1
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.47,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "chair.executive",
+      "name": "Sillón de despacho",
+      "category": "seat",
+      "size": {
+        "w": 0.7,
+        "d": 0.7,
+        "h": 1.2
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.48,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "chair.meeting",
+      "name": "Silla de reuniones",
+      "category": "seat",
+      "size": {
+        "w": 0.56,
+        "d": 0.56,
+        "h": 0.82
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.46,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "stool.high",
+      "name": "Taburete alto",
+      "category": "seat",
+      "size": {
+        "w": 0.4,
+        "d": 0.4,
+        "h": 0.78
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.75,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "armchair.lounge",
+      "name": "Butaca",
+      "category": "seat",
+      "size": {
+        "w": 0.8,
+        "d": 0.8,
+        "h": 0.78
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.42,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "sofa.two",
+      "name": "Sofá de dos plazas",
+      "category": "seat",
+      "size": {
+        "w": 1.6,
+        "d": 0.86,
+        "h": 0.78
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.42,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "sofa.three",
+      "name": "Sofá de tres plazas",
+      "category": "seat",
+      "size": {
+        "w": 2.2,
+        "d": 0.9,
+        "h": 0.78
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": 0.42,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "table.meeting-240",
+      "name": "Mesa de reuniones para seis",
+      "category": "table",
+      "size": {
+        "w": 2.4,
+        "d": 1.2,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "table.meeting-360",
+      "name": "Mesa de reuniones para diez",
+      "category": "table",
+      "size": {
+        "w": 3.6,
+        "d": 1.3,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "table.round-120",
+      "name": "Mesa redonda",
+      "category": "table",
+      "size": {
+        "w": 1.2,
+        "d": 1.2,
+        "h": 0.74
+      },
+      "mount": "floor",
+      "surface": 0.74,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "table.high-160",
+      "name": "Mesa alta",
+      "category": "table",
+      "size": {
+        "w": 1.6,
+        "d": 0.7,
+        "h": 1.05
+      },
+      "mount": "floor",
+      "surface": 1.05,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "table.coffee-100",
+      "name": "Mesa baja",
+      "category": "table",
+      "size": {
+        "w": 1,
+        "d": 0.6,
+        "h": 0.4
+      },
+      "mount": "floor",
+      "surface": 0.4,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "drawers.mobile",
+      "name": "Cajonera con ruedas",
+      "category": "storage",
+      "size": {
+        "w": 0.42,
+        "d": 0.55,
+        "h": 0.6
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "cabinet.low-160",
+      "name": "Armario bajo",
+      "category": "storage",
+      "size": {
+        "w": 1.6,
+        "d": 0.45,
+        "h": 0.76
+      },
+      "mount": "floor",
+      "surface": 0.76,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "cabinet.tall-100",
+      "name": "Armario alto",
+      "category": "storage",
+      "size": {
+        "w": 1,
+        "d": 0.45,
+        "h": 1.95
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "shelf.open-100",
+      "name": "Estantería",
+      "category": "storage",
+      "size": {
+        "w": 1,
+        "d": 0.35,
+        "h": 1.9
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "locker.four",
+      "name": "Taquillas",
+      "category": "storage",
+      "size": {
+        "w": 1.2,
+        "d": 0.5,
+        "h": 1.8
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "device.monitor-27",
+      "name": "Monitor de 27\"",
+      "category": "device",
+      "size": {
+        "w": 0.62,
+        "d": 0.2,
+        "h": 0.52
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "device.monitor-dual",
+      "name": "Dos monitores",
+      "category": "device",
+      "size": {
+        "w": 1.2,
+        "d": 0.24,
+        "h": 0.52
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "device.laptop",
+      "name": "Portátil",
+      "category": "device",
+      "size": {
+        "w": 0.33,
+        "d": 0.3,
+        "h": 0.24
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "device.tower",
+      "name": "Ordenador de torre",
+      "category": "device",
+      "size": {
+        "w": 0.2,
+        "d": 0.45,
+        "h": 0.44
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "device.phone",
+      "name": "Teléfono de mesa",
+      "category": "device",
+      "size": {
+        "w": 0.2,
+        "d": 0.18,
+        "h": 0.12
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "device.printer",
+      "name": "Impresora multifunción",
+      "category": "device",
+      "size": {
+        "w": 0.62,
+        "d": 0.62,
+        "h": 1.12
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "device.rack-42u",
+      "name": "Armario de servidores",
+      "category": "device",
+      "size": {
+        "w": 0.6,
+        "d": 1,
+        "h": 2
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "device.access-point",
+      "name": "Punto wifi",
+      "category": "device",
+      "size": {
+        "w": 0.2,
+        "d": 0.05,
+        "h": 0.2
+      },
+      "mount": "wall",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "device.screen-65",
+      "name": "Pantalla de 65\"",
+      "category": "device",
+      "size": {
+        "w": 1.45,
+        "d": 0.08,
+        "h": 0.84
+      },
+      "mount": "wall",
+      "surface": null,
+      "seat": null,
+      "stands": "device",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "kitchen.counter-240",
+      "name": "Encimera con fregadero",
+      "category": "kitchen",
+      "size": {
+        "w": 2.4,
+        "d": 0.65,
+        "h": 0.9
+      },
+      "mount": "floor",
+      "surface": 0.9,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "kitchen.coffee-machine",
+      "name": "Cafetera",
+      "category": "kitchen",
+      "size": {
+        "w": 0.34,
+        "d": 0.44,
+        "h": 0.42
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "kitchen.fridge",
+      "name": "Nevera",
+      "category": "kitchen",
+      "size": {
+        "w": 0.6,
+        "d": 0.66,
+        "h": 1.86
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "kitchen.water-cooler",
+      "name": "Fuente de agua",
+      "category": "kitchen",
+      "size": {
+        "w": 0.32,
+        "d": 0.34,
+        "h": 1.1
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "plant.small",
+      "name": "Planta de mesa",
+      "category": "decor",
+      "size": {
+        "w": 0.22,
+        "d": 0.22,
+        "h": 0.32
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "plant.medium",
+      "name": "Planta mediana",
+      "category": "decor",
+      "size": {
+        "w": 0.5,
+        "d": 0.5,
+        "h": 0.95
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "plant.large",
+      "name": "Planta grande",
+      "category": "decor",
+      "size": {
+        "w": 0.75,
+        "d": 0.75,
+        "h": 1.7
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "decor.rug-300",
+      "name": "Alfombra",
+      "category": "decor",
+      "size": {
+        "w": 3,
+        "d": 2,
+        "h": 0.012
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": true
+    },
+    {
+      "id": "decor.screen-160",
+      "name": "Panel separador",
+      "category": "decor",
+      "size": {
+        "w": 1.6,
+        "d": 0.05,
+        "h": 1.35
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "decor.booth",
+      "name": "Cabina para llamadas",
+      "category": "decor",
+      "size": {
+        "w": 1.05,
+        "d": 1.05,
+        "h": 2.2
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": true
+    },
+    {
+      "id": "decor.whiteboard-180",
+      "name": "Pizarra",
+      "category": "decor",
+      "size": {
+        "w": 1.8,
+        "d": 0.06,
+        "h": 1.2
+      },
+      "mount": "wall",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "decor.picture-90",
+      "name": "Cuadro",
+      "category": "decor",
+      "size": {
+        "w": 0.9,
+        "d": 0.04,
+        "h": 0.6
+      },
+      "mount": "wall",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": true
+    },
+    {
+      "id": "decor.coat-stand",
+      "name": "Perchero",
+      "category": "decor",
+      "size": {
+        "w": 0.45,
+        "d": 0.45,
+        "h": 1.75
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "decor.bin",
+      "name": "Papelera",
+      "category": "decor",
+      "size": {
+        "w": 0.28,
+        "d": 0.28,
+        "h": 0.38
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "lamp.desk",
+      "name": "Flexo",
+      "category": "light",
+      "size": {
+        "w": 0.2,
+        "d": 0.42,
+        "h": 0.46
+      },
+      "mount": "surface",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "lamp.floor",
+      "name": "Lámpara de pie",
+      "category": "light",
+      "size": {
+        "w": 0.4,
+        "d": 0.4,
+        "h": 1.65
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": null,
+      "blocks": true,
+      "tintable": false
+    },
+    {
+      "id": "avatar.person",
+      "name": "Persona",
+      "category": "figure",
+      "size": {
+        "w": 0.5,
+        "d": 0.35,
+        "h": 1.72
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": "person",
+      "blocks": false,
+      "tintable": false
+    },
+    {
+      "id": "avatar.agent",
+      "name": "Agente",
+      "category": "figure",
+      "size": {
+        "w": 0.46,
+        "d": 0.4,
+        "h": 1.3
+      },
+      "mount": "floor",
+      "surface": null,
+      "seat": null,
+      "stands": "agent",
+      "blocks": false,
+      "tintable": false
+    }
+  ]
+}

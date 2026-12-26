@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { type Config, type DatabaseRole, loadConfig } from '../../src/config.ts'
 import { connectionFor } from '../../src/db/connection.ts'
@@ -13,12 +14,18 @@ import {
 } from '../../src/db/index.ts'
 import { readMigrations } from '../../src/db/migrate.ts'
 
-const TEMPLATE_PREFIX = 'parlix_tpl_'
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const TEST_PREFIX = 'parlix_test_'
 const HOUR = 3_600_000
 
+/**
+ * Worktrees share one Postgres and each has its own migrations, so each keeps its own template. One
+ * that belongs to another worktree is never a leftover: somebody may be copying it right now.
+ */
+const TEMPLATE_PREFIX = `parlix_template_${createHash('sha256').update(ROOT).digest('hex').slice(0, 8)}_`
+
 function baseConfig(): Config['database'] {
-  const envFile = new URL('../../../../.env.local', import.meta.url)
+  const envFile = `${ROOT}.env.local`
   if (existsSync(envFile)) process.loadEnvFile(envFile)
   return loadConfig().database
 }

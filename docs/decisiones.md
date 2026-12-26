@@ -35,3 +35,33 @@ Lo que decide el orquestador sin preguntar, porque se puede deshacer. Lo caro de
 **Autor de los commits.** `AlmanInDaHouse` con la dirección anónima de GitHub, solo en este repositorio.
 
 **Una sola tipografía, Archivo.** Variable y con licencia abierta, alojada con la web. Se usa la 5.3.1: la 6.0.0 salió un día antes de elegirla.
+
+## Fases 3 y 4 · 27/12/2026
+
+El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». Aquí, lo que admite discusión.
+
+**El orquestador nombra una responsabilidad, no a una persona.** Quién la tiene lo mira el código. Así no hay forma de que un modelo elija a alguien por otro motivo.
+
+**Nadie con herramientas lee las palabras de un cliente.** Ni el orquestador, ni el chat. Reciben una lectura en datos. Se pierde matiz; a cambio, un correo tramposo no tiene a quién convencer. La persona sí lee el original.
+
+**La regla de 2 es más estricta de lo mínimo.** «Datos sensibles» se entiende como todo lo que no sea público, así que un agente autónomo que ha leído la tarifa también pide permiso para escribir fuera.
+
+**Una respuesta pendiente de aprobar no para el resto.** Mientras alguien mira el correo de atención, marketing ya prepara la oferta.
+
+**Revisa el orquestador, con otro modelo.** Es otro agente y otro modelo distinto de quien lo hizo. No hace falta un séptimo agente en la oficina.
+
+**Quien corrige un envío puede aprobarlo.** El autor de la acción sigue siendo el agente. En una empresa de una sola persona, lo contrario impediría corregir nada. Queda en la auditoría.
+
+**Aceptar un traspaso cierra la tarea para los agentes.** Desde ahí la lleva la persona. Si el cliente vuelve a escribir, empieza otra tarea en el mismo hilo.
+
+**Una parada general no borra las individuales.** Al reanudar la empresa, quien estaba parado a propósito sigue parado.
+
+**El chat es privado.** Ni responsables ni administradores lo leen.
+
+**Permisos nuevos.** `tasks.request` (pedir algo al orquestador): propietario, administrador y responsable. `work.read` (leer tareas, documentos y correos): propietario, administrador y auditor en toda la empresa; responsable y empleado, en sus departamentos.
+
+**Una persona sin cuenta también recibe traspasos.** Los resuelve por ella su responsable, y consta.
+
+**El día del presupuesto se cuenta en hora de Madrid.** Para todas las empresas, de momento.
+
+**El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

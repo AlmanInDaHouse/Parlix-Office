@@ -20,6 +20,57 @@ acción de una persona o de un agente
 - El navegador pide primero una foto (`/api/office/snapshot`) y luego el canal desde ese número exacto. Si le falta uno, pide otra foto.
 - La repetición usa la misma función que el directo. Una prueba comprueba que aplicar todos los eventos da el mismo estado que la base de datos.
 
+## Cómo trabaja un agente
+
+El modelo propone y el código decide. Un modelo nunca envía, borra, gasta ni elige a una persona: devuelve datos o pide una herramienta, y lo que pase después está en código y se puede leer.
+
+```
+correo o petición
+  → tarea en la base de datos + evento + NOTIFY
+  → el worker arranca su flujo (el identificador del flujo es el de la tarea: arrancarlo dos veces da uno)
+     1. lectura         solo si viene de fuera. Sin herramientas. Devuelve MailReading
+     2. respuesta       solo si viene de un correo. Atención redacta; queda como acción aparte
+     3. plan            el orquestador reparte: pasos, responsabilidad que lo recoge, o pregunta
+     4. pasos           cada uno en la cola de su agente, de uno en uno
+     5. revisión        otro agente, otro modelo
+     6. traspaso        el código busca quién tiene declarada esa responsabilidad
+     7. cierre
+```
+
+### Tres flujos, para que nadie espere de más
+
+| Flujo     | Qué hace                                                   | Dónde espera                                                         |
+| --------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| de tarea  | Los siete puntos de arriba                                 | A que terminen sus pasos o a que conteste una persona                |
+| de turno  | Una intervención de un agente: contexto → modelo → guardar | En la cola de ese agente. Uno a la vez por agente, cuatro por worker |
+| de acción | Puerta → aprobación → ejecutar lo aprobado                 | A la decisión. No ocupa la cola: el agente sigue con otra cosa       |
+
+### Decisiones de personas
+
+La API guarda la decisión y su evento en una transacción y avisa con `pg_notify`. El worker despierta al flujo que esperaba. El aviso solo significa «mira otra vez»: el flujo lee la decisión de la base de datos. Si el aviso se pierde, la relee al arrancar y cada pocos minutos. La API no necesita DBOS.
+
+### Estado en la oficina
+
+Sale siempre de la base de datos, por prioridad: trabajando › esperando aprobación › esperando a una persona › terminado › libre. «Atascado» y «parado por presupuesto» los pone el código cuando pasan y se van cuando alguien los resuelve.
+
+Mientras dura un turno, el worker late cada diez segundos. Pasado el plazo y con latido, va lento. Sin latido, está atascado. El vigilante corre en los dos papeles, con un cerrojo de Postgres, para que también se note cuando lo que ha caído es el worker.
+
+### Qué sale y qué no
+
+- Quien lee el correo de un desconocido no tiene herramientas. Los demás reciben su lectura en datos, nunca sus palabras.
+- Los datos usados en un turno los apuntan las herramientas al devolverlos, no el modelo. De ahí salen la tarjeta de aprobación y la regla de 2.
+- El destinatario de una respuesta es siempre quien escribió: la herramienta no tiene ese argumento.
+- El aviso de que es una IA y la firma los pone el código, y forman parte de lo que se aprueba.
+- Cada precio de una oferta lleva el documento del que sale. El código comprueba que está ahí, y hace las sumas.
+
+### Presupuesto
+
+Antes de cada llamada se reserva lo máximo que puede costar, bloqueando la fila; al volver se ajusta a lo que costó. Si la reserva no cabe en la tarea, el agente, el departamento o el día, no se llama: la tarea se aparca y avisa. Una llamada que se quedó a medias cuenta entera, porque no se sabe si se cobró.
+
+### Quién ve qué
+
+Todo el mundo ve moverse la oficina. Los textos (títulos, clientes, notas) solo los ve quien tiene `work.read` en ese departamento; a los demás les llega el mismo evento con `withoutDetails`. Una conversación con un agente es de quien la tiene: ni su responsable la lee.
+
 ## Quién entra a la base de datos
 
 | Papel          | Para qué                       | Qué puede                                                          |

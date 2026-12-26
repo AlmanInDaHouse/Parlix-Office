@@ -18,6 +18,7 @@ Las rutas de `peopleEndpoints` que faltan (departamentos, responsabilidades y fi
 - [ ] Todo cambio deja una entrada en la auditoría con su departamento. `listAudit` pagina con cursor y respeta permisos: un responsable ve las de los suyos.
 - [ ] Una prueba falla si `person` gana una columna que no esté en una lista cerrada (ADR 014).
 - [ ] Las rutas nuevas entran en el ataque entre empresas de 101.
+- [ ] Cada evento guarda de qué departamento es. Quien no tiene `work.read` en él recibe el mismo evento con `withoutDetails`, en directo y en el historial, y la foto de la oficina le llega sin `detail`. Hay una prueba con dos empleados de departamentos distintos.
 
 ## Fuera de alcance
 

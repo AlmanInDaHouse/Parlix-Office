@@ -4,6 +4,7 @@ import type { Accounts, OrgTx } from '../db/index.ts'
 import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
+export { composeMail, type MailDraft } from './compose.ts'
 export type { OutgoingMessage, OutgoingState } from './message.ts'
 
 /**

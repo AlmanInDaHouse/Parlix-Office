@@ -82,6 +82,23 @@ export const EventPage = z.strictObject({
 })
 export type EventPage = z.infer<typeof EventPage>
 
+/**
+ * Where a replay starts (R8). The client applies the events between `afterSeq` and `lastSeq` on top
+ * with `applyOfficeEvent`, the same function that moves the office live.
+ */
+export const ReplayStart = z.strictObject({
+  from: IsoDateTime,
+  to: IsoDateTime,
+  afterSeq: z.int().min(0),
+  /** The same as `afterSeq` when nothing happened in between. */
+  lastSeq: z.int().min(0),
+  /** How each agent was right before the first event. Only those that still exist. */
+  agents: z.array(AgentLive),
+  /** The plan people saw then. */
+  planVersion: z.int().min(1).nullable(),
+})
+export type ReplayStart = z.infer<typeof ReplayStart>
+
 const VersionParam = z.strictObject({ version: z.coerce.number().int().min(1) })
 
 export const officeEndpoints = {
@@ -123,6 +140,18 @@ export const officeEndpoints = {
     path: '/api/office/snapshot',
     summary: 'Quién hay en la oficina y qué está haciendo cada agente',
     response: OfficeSnapshot,
+  }),
+  getReplayStart: endpoint({
+    method: 'get',
+    path: '/api/office/replay',
+    summary: 'Cómo estaba la oficina al empezar un tramo, o una tarea, para repetirlo',
+    query: z.strictObject({
+      from: IsoDateTime.optional(),
+      to: IsoDateTime.optional(),
+      /** From when it was created until it was closed. It wins over the dates. */
+      taskId: Id.optional(),
+    }),
+    response: ReplayStart,
   }),
   listEvents: endpoint({
     method: 'get',

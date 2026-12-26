@@ -1,4 +1,5 @@
 export * from './action.ts'
+export * from './autonomy.ts'
 export * from './avatar.ts'
 export * from './common.ts'
 export * from './handoff.ts'

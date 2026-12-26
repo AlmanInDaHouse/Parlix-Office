@@ -13,6 +13,10 @@ export const Permission = z.enum([
   'agents.edit',
   'agents.halt',
   'agents.chat',
+  /** Ask the orchestrator for something, outside the chat of a department agent. */
+  'tasks.request',
+  /** Read tasks, documents and mails: the words, not just the movement in the office. */
+  'work.read',
   'approvals.decide',
   'budget.edit',
   'devices.edit',

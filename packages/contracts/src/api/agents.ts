@@ -2,27 +2,21 @@ import * as z from 'zod'
 import { ActionEffect } from '../action.ts'
 import { Autonomy } from '../autonomy.ts'
 import { HexColor, Id, IsoDateTime, Usd } from '../common.ts'
+import { ToolName } from '../tools.ts'
 import { Done, endpoint } from './endpoint.ts'
 
 const Name = z.string().trim().min(1).max(120)
-export const ToolName = z
-  .string()
-  .max(80)
-  .regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/)
-
-/** One of the things an agent can be allowed to do. The list comes from the server's code. */
+/** One of the things an agent can be allowed to do. They come from `TOOLS`. */
 export const ToolInfo = z.strictObject({
   name: ToolName,
   /** For people: «Leer correos de clientes». */
   label: z.string(),
   description: z.string(),
   effect: ActionEffect,
-  /** It brings in text written outside the company. First leg of the rule of two. */
+  /** It may bring in text written outside the company. First leg of the rule of two. */
   readsOutside: z.boolean(),
-  /** It brings in data that should not leave the company. Second leg. */
+  /** It may bring in data that should not leave the company. Second leg. */
   readsSensitive: z.boolean(),
-  /** Kept for the orchestrator: no department agent can have it. */
-  orchestratorOnly: z.boolean(),
 })
 export type ToolInfo = z.infer<typeof ToolInfo>
 

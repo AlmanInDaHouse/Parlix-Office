@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Id, IsoDateTime, Usd } from '../common.ts'
+import { ContextPart } from '../context.ts'
 import { EventActor, TaskCreatedEvent, TaskStepEvent } from '../office-event.ts'
 import { ApiError, Done, endpoint } from './endpoint.ts'
 
@@ -101,25 +102,7 @@ export const StepContext = z.strictObject({
   agentName: z.string(),
   model: z.string(),
   tools: z.array(z.string()),
-  parts: z.array(
-    z.strictObject({
-      kind: z.enum([
-        'instructions',
-        'task',
-        'department',
-        'responsibilities',
-        'document',
-        'mail',
-        'previous',
-        'tool_result',
-      ]),
-      title: z.string(),
-      text: z.string(),
-      /** False for anything written outside the company. */
-      trusted: z.boolean(),
-      sourceId: Id.nullable(),
-    }),
-  ),
+  parts: z.array(ContextPart),
   createdAt: IsoDateTime,
 })
 export type StepContext = z.infer<typeof StepContext>

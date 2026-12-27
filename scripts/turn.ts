@@ -2,10 +2,10 @@
  * node scripts/turn.ts <command> [args…] — runs a heavy command when it is its turn.
  *
  * Several worktrees share one small computer. Builds, test suites and browsers of all of them queue
- * here instead of running at once and leaving the machine without memory.
+ * here, in order of arrival, instead of running at once and leaving the machine without memory.
  */
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { mainCheckout, repoRoot } from './lib/env.ts'
@@ -19,7 +19,8 @@ if (!command) {
 const home = join(mainCheckout(), '.infra')
 const lock = join(home, 'turn.lock')
 const owner = join(lock, 'owner.json')
-mkdirSync(home, { recursive: true })
+const queue = join(home, 'turn.queue')
+mkdirSync(queue, { recursive: true })
 
 function isAlive(pid: number) {
   try {
@@ -50,15 +51,34 @@ function take() {
   return false
 }
 
-const release = () => rmSync(lock, { recursive: true, force: true })
-
 const askedAt = Date.now()
+const ticket = `${askedAt}-${process.pid}`
+const leaveQueue = () => rmSync(join(queue, ticket), { force: true })
+
+/**
+ * Whoever came first goes first: without this, the one that has just finished gets in again before
+ * those who are waiting look. A ticket is signed again in every round; the ones that nobody signs
+ * are of someone who was killed, and a process number does not say it, because it is used again.
+ */
+function isNext() {
+  writeFileSync(join(queue, ticket), '')
+  for (const name of readdirSync(queue).sort()) {
+    if (name === ticket) break
+    const signedAt = statSync(join(queue, name), { throwIfNoEntry: false })?.mtimeMs ?? 0
+    if (Date.now() - signedAt < 15_000) return false
+    rmSync(join(queue, name), { force: true })
+  }
+  return true
+}
+
 let told = false
-while (!take()) {
+process.on('exit', leaveQueue)
+while (!isNext() || !take()) {
   if (!told) console.info('Hay otra orden pesada en marcha en este equipo. Espero turno…')
   told = true
   await wait(300 + Math.random() * 300)
 }
+leaveQueue()
 if (told) console.info(`Turno conseguido tras ${Math.round((Date.now() - askedAt) / 1000)} s.`)
 
 // On Windows the tools in node_modules/.bin are .cmd files, which only a shell can start. Node wants
@@ -71,7 +91,7 @@ const child =
     : spawn(command, args, { stdio: 'inherit' })
 process.on('SIGINT', () => child.kill('SIGINT'))
 process.on('SIGTERM', () => child.kill('SIGTERM'))
-process.on('exit', release)
+process.on('exit', () => rmSync(lock, { recursive: true, force: true }))
 child.on('error', (error) => {
   console.error(error.message)
   process.exit(1)

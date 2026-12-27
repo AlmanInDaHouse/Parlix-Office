@@ -1,4 +1,13 @@
-/** The scene on its own, with every piece and every state. It arrives with docs/specs/001-escena.md. */
+import { lazy, Suspense } from 'react'
+
+// The lab brings the sample company with it, and that one is never part of the product.
+const Lab = import.meta.env.DEV ? lazy(() => import('./Lab.tsx')) : null
+
 export default function LabPage() {
-  return <p className="p-6 text-soft">Pendiente: el laboratorio llega en la fase 1.</p>
+  if (!Lab) return <p className="p-6 text-soft">El laboratorio solo existe en desarrollo.</p>
+  return (
+    <Suspense fallback={<p className="p-6 text-soft">Montando el laboratorio…</p>}>
+      <Lab />
+    </Suspense>
+  )
 }

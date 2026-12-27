@@ -2,7 +2,7 @@ import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
 import { furnish } from '../lab/furnish.ts'
 import { footprintOf } from '../src/geometry/footprint.ts'
-import { type LetteringBlock, placeLettering } from '../src/marks/lettering.ts'
+import { type LetteringBlock, placeLettering } from '../src/marks/placeLettering.ts'
 import { floorOf, object, room, wall } from './floors.ts'
 
 const TO_CAMERA = { x: 1, z: 1 }

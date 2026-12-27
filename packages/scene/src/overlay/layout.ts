@@ -23,6 +23,8 @@ export interface TagPlace {
   stem: number
   /** Where the tail comes out, from the left side of the bubble. */
   tail: number
+  /** The higher, the more on top: also over the line of one that had to go up. */
+  layer: number
   isHidden: boolean
 }
 
@@ -85,8 +87,9 @@ function tryToPlace(
   const places = new Map<string, TagPlace>()
   let clashes = 0
 
-  for (const tag of tags) {
+  for (const [i, tag] of tags.entries()) {
     const { id, x, y, sizes } = tag
+    const layer = tags.length - i
     const isOut = x < -20 || x > view.width + 20 || y < -20 || y > view.height + 60
     let chosen: TagPlace | null = null
     for (const { name, w, h } of isOut ? [] : sizes) {
@@ -102,6 +105,7 @@ function tryToPlace(
           h,
           stem: Math.max(0, y - top - h),
           tail: Math.min(w - CORNER, Math.max(CORNER, x - left)),
+          layer,
           isHidden: false,
         }
       }
@@ -126,7 +130,8 @@ function tryToPlace(
     }
     if (!chosen) {
       const { name, w, h } = sizes.at(-1) ?? { name: 'icon' as const, w: 0, h: 0 }
-      places.set(id, { id, size: name, left: x, top: y, w, h, stem: 0, tail: 0, isHidden: true })
+      const nowhere = { left: x, top: y, w, h, stem: 0, tail: 0, layer }
+      places.set(id, { id, size: name, ...nowhere, isHidden: true })
       continue
     }
     placed.push(chosen)

@@ -103,7 +103,7 @@ export const STYLE = /* css */ `
   font-weight: 460;
   color: var(--office-soft);
 }
-/* The tail: a corner under the box, and a line down to the head when it has gone up to make room. */
+/* The tail: a corner under the box and, only when it has gone up to make room, a line to the head. */
 .office-tag::before {
   content: '';
   position: absolute;
@@ -122,7 +122,8 @@ export const STYLE = /* css */ `
   left: calc(var(--office-tail, 13px) - 0.5px);
   top: calc(100% + 4px);
   width: 1px;
-  height: calc(var(--office-stem, 9px) - 5px);
+  height: calc((var(--office-stem, 9px) - 14px) * 99);
+  max-height: calc(var(--office-stem, 9px) - 5px);
   background: var(--office-soft);
 }
 .office-tag[data-size='icon'] {

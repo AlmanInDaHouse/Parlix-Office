@@ -1,6 +1,6 @@
 import type { AgentLive } from '@office/contracts/api'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { project } from '../camera/rig.ts'
+import { project, VIEW_ANGLES } from '../camera/rig.ts'
 import { type Crowd, topOf } from '../figures/Crowd.ts'
 import type { Stage } from '../stage.ts'
 import { statusOf } from '../status.ts'
@@ -10,6 +10,10 @@ import { isQuiet, isWaiting, RANK, voiceOf } from './voice.ts'
 
 /** How big a head is, in metres: bubbles go around the ones of the others. */
 const HEAD = 0.3
+/** Smaller than this, in pixels, it is a dot: going around it would only make the tails longer. */
+const SMALLEST_HEAD = 9
+/** From above, the shoulders and the back of the chair stick out behind the head this many metres. */
+const BEHIND_HEAD = 0.36
 const FOCUS_METERS = 9
 /** A bit of air between the head and the tail. */
 const OVER_HEAD = 0.07
@@ -65,9 +69,11 @@ export function Tags({
     const { pose } = stage.rig
     const boxes: TagBox[] = []
     const heads: Box[] = []
-    for (const actor of crowd.actors.values()) {
+    const size = HEAD * pose.zoom
+    const [low, high] = [VIEW_ANGLES.isometric.elevation, VIEW_ANGLES.top.elevation]
+    const lift = (BEHIND_HEAD * pose.zoom * (pose.elevation - low)) / (high - low)
+    for (const actor of size < SMALLEST_HEAD ? [] : crowd.actors.values()) {
       const { x: left, y: top } = project(pose, stage.size, { ...actor, y: topOf(actor) })
-      const size = HEAD * pose.zoom
       heads.push({ left: left - size / 2, top, w: size, h: size })
     }
     for (const agent of agents) {
@@ -79,9 +85,11 @@ export function Tags({
       const isChosen = isAbout(selected, agent.agentId) || isAbout(hovered, agent.agentId)
       const status = statusOf(agent).key
       const voice = voiceOf(status, { closeness: stage.closeness, isChosen })
+      const head = project(pose, stage.size, { x, y: topOf(actor) + OVER_HEAD, z })
       boxes.push({
         id: key,
-        ...project(pose, stage.size, { x, y: topOf(actor) + OVER_HEAD, z }),
+        x: head.x,
+        y: head.y - lift,
         rank: isChosen ? -1 : RANK[status] + (actor.way ? 0.5 : 0),
         sizes: all.slice(all.findIndex(({ name }) => name === voice)),
       })
@@ -165,14 +173,14 @@ export function Tags({
 }
 
 function show(
-  { id, left, top, w, h, size, stem, tail, isHidden }: TagPlace,
+  { id, left, top, w, size, stem, tail, layer, isHidden }: TagPlace,
   nodes: Map<string, HTMLElement>,
   shown: Map<string, string>,
 ) {
   const node = nodes.get(id)
   if (!node) return
   // Whole pixels, or the letters get blurred.
-  const now = `${isHidden} ${size} ${Math.round(left)} ${Math.round(top)} ${Math.round(stem)} ${Math.round(tail)}`
+  const now = `${isHidden} ${size} ${layer} ${Math.round(left)} ${Math.round(top)} ${Math.round(stem)} ${Math.round(tail)}`
   if (shown.get(id) === now) return
   shown.set(id, now)
   // Out of the picture it is still read aloud, so it does not disappear: it only stops being seen.
@@ -185,7 +193,7 @@ function show(
   node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
   node.style.setProperty('--office-stem', `${Math.max(0, Math.round(stem))}px`)
   node.style.setProperty('--office-tail', `${Math.round(Math.min(w - 1, tail))}px`)
-  node.style.zIndex = `${1000 - (Math.round(top + h) % 1000)}`
+  node.style.zIndex = `${layer}`
 }
 
 const CLOCK =

@@ -58,6 +58,12 @@ describe('placing the bubbles', () => {
     expect(places.filter(({ size }) => size === 'icon')).not.toEqual([])
   })
 
+  it('says which one goes on top when they touch: the one that matters most', () => {
+    const places = placeTags([tag('libre', 150, 200, 5), tag('espera', 165, 202, 0)], VIEW)
+    const [libre, espera] = places
+    expect(espera?.layer).toBeGreaterThan(libre?.layer ?? Number.POSITIVE_INFINITY)
+  })
+
   it('takes the words first from the ones that matter least', () => {
     const crowd = Array.from({ length: 40 }, (_, i) =>
       tag(`${i}`, 60 + (i % 10) * 24, 120 + Math.floor(i / 10) * 24, i === 7 ? 0 : 5),

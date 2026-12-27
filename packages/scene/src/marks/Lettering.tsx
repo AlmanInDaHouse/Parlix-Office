@@ -8,7 +8,7 @@ import type { Footprint } from '../geometry/footprint.ts'
 import { litBy, type OfficeLight } from '../light/shading.ts'
 import { drawing, picture } from '../materials/mipmaps.ts'
 import type { Stage } from '../stage.ts'
-import { type LetteringBlock, type LetteringSpot, placeLettering } from './lettering.ts'
+import { type LetteringBlock, placeLettering, scoreOf } from './placeLettering.ts'
 
 type Room = Floor['rooms'][number]
 type Font = (size: number, weight: number) => string
@@ -60,7 +60,10 @@ export function Lettering({
 }) {
   const canvas = useThree((state) => state.gl.domElement)
   const font = useMemo<Font>(
-    () => (size, weight) => `${weight} ${size}px ${getComputedStyle(canvas).fontFamily}`,
+    // The narrow voice of the typeface, the one for labels. It goes here because setting the font of a
+    // canvas forgets the width it had.
+    () => (size, weight) =>
+      `${weight} semi-condensed ${size}px ${getComputedStyle(canvas).fontFamily}`,
     [canvas],
   )
   const [isReady, setIsReady] = useState(false)
@@ -147,7 +150,7 @@ function paint(
   const colors = new Map(departments.map(({ departmentId, color }) => [departmentId, color]))
   const markOf = ({ departmentId }: Room) => (departmentId && colors.get(departmentId)) || null
   const ruler = drawing(1, 1).context
-  narrow(ruler)
+  space(ruler)
 
   const names = floor.rooms.flatMap((room) => {
     const blocks = waysToWrite(room, markOf(room) !== null, ruler, font)
@@ -171,7 +174,7 @@ function paint(
   const width = Math.max(1, ...sheets.map(({ w }) => w))
   const height = sheets.reduce((sum, { d }) => sum + d, 0) || 1
   const { canvas, context } = drawing(width, height)
-  narrow(context)
+  space(context)
   const [positions, uvs, indices]: [number[], number[], number[]] = [[], [], []]
   let top = 0
   names.forEach(({ room, spot }, i) => {
@@ -200,8 +203,6 @@ function paint(
   geometry.setIndex(indices)
   return { texture: picture(canvas), geometry, views: names.map(({ view }) => view) }
 }
-
-const scoreOf = (spot: LetteringSpot<Words> | null) => (spot ? spot.height * spot.block.weight : 0)
 
 /** In one line or in two, with the area or without it, across or upwards. */
 function waysToWrite(
@@ -234,9 +235,8 @@ function waysToWrite(
   })
 }
 
-/** The narrow voice of the typeface, the one for labels. */
-function narrow(context: CanvasRenderingContext2D) {
-  if ('fontStretch' in context) context.fontStretch = 'semi-condensed'
+/** With the air between letters that small sizes need. */
+function space(context: CanvasRenderingContext2D) {
   if ('letterSpacing' in context) context.letterSpacing = `${EM * 0.015}px`
   context.textBaseline = 'alphabetic'
 }

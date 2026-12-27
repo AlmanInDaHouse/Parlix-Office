@@ -41,7 +41,7 @@ const TO_CAMERA = { x: 1, z: 1 }
 /**
  * Finds a clear piece of floor for the name of a room, where neither the furniture nor the walls in
  * front hide it from that view. The biggest words that fit, in the place with the most air around
- * them; null if there is no room for any. Under the bubble of an agent, only as a last resort.
+ * them; null if there is no room for any.
  */
 export function placeLettering<Block extends LetteringBlock>(
   room: Room,
@@ -59,14 +59,26 @@ export function placeLettering<Block extends LetteringBlock>(
   const cells = clearFloor(room, floor, footprints, area, view)
   const search = (enough: number) =>
     searchIn(area, (index) => (cells[index] ?? 0) >= enough, blocks)
-  return search(CLEAR) ?? search(BUSY)
+  const options = [
+    { spot: search(CLEAR), worth: 1 },
+    { spot: search(BUSY), worth: 0.7 },
+    { spot: search(COVERED), worth: 0.35 },
+  ]
+  const [best] = options.sort((a, b) => scoreOf(b.spot) * b.worth - scoreOf(a.spot) * a.worth)
+  return best?.spot ?? null
 }
+
+/** How good a place is: big words, written in the way that is liked best. */
+export const scoreOf = (spot: LetteringSpot<LetteringBlock> | null) =>
+  spot ? spot.height * spot.block.weight : 0
 
 /** Out of the room, taken, or behind something. */
 const HIDDEN = 0
-/** With a carpet on it or a bubble over it: better somewhere else. */
-const BUSY = 1
-const CLEAR = 2
+/** Under the bubble of an agent: almost as bad. */
+const COVERED = 1
+/** With a carpet on it or behind a glass: better somewhere else, unless the words are much bigger. */
+const BUSY = 2
+const CLEAR = 3
 
 interface Area {
   left: number
@@ -175,26 +187,22 @@ function clearFloor(
     if (isInside) cells[index] = CLEAR
   })
 
-  const hide = (index: number) => {
-    cells[index] = HIDDEN
+  const lower = (level: number) => (index: number) => {
+    cells[index] = Math.min(cells[index] ?? HIDDEN, level)
   }
-  const makeBusy = (index: number) => {
-    if (cells[index] === CLEAR) cells[index] = BUSY
-  }
+  const [hide, cover, makeBusy] = [lower(HIDDEN), lower(COVERED), lower(BUSY)]
   for (const { ref, position } of floor.objects) {
     if (ref?.type !== 'agent') continue
     const [seatX, seatZ] = [toWorld(position.x), toWorld(position.z)]
     const around = { minX: seatX - 4, maxX: seatX + 4, minZ: seatZ - 4, maxZ: seatZ + 4 }
     each(around, (index, x, z) => {
-      if (isUnderBubble(x - seatX, z - seatZ, view)) makeBusy(index)
+      if (isUnderBubble(x - seatX, z - seatZ, view)) cover(index)
     })
   }
 
   const camera = towards(VIEW_ANGLES[view])
-  const walls = wallParts(floor, TO_CAMERA)
-    // What is behind a glass is there to be seen.
-    .filter(({ kind, material }) => kind !== 'pane' && material !== 'glass')
-    .map(({ x, z, alongX, length, thickness, bottom, top }) => ({
+  const walls = wallParts(floor, TO_CAMERA).map(
+    ({ x, z, alongX, length, thickness, bottom, top, kind, material }) => ({
       x,
       z,
       rotation: 0,
@@ -202,8 +210,11 @@ function clearFloor(
       d: alongX ? thickness : length,
       bottom,
       top,
-    }))
+      isGlass: kind === 'pane' || material === 'glass',
+    }),
+  )
   for (const thing of [...walls, ...footprints]) {
+    const lessen = 'isGlass' in thing && thing.isGlass ? makeBusy : hide
     const box = boxOf(thing)
     if (thing.top < CARPET) {
       each(box, makeBusy)
@@ -219,9 +230,7 @@ function clearFloor(
       maxZ: box.maxZ - Math.min(0, awayZ ?? 0),
     }
     each(behind, (index, x, z) => {
-      if (cells[index] !== HIDDEN && hit({ x, z, towards: camera }, thing) !== null) {
-        cells[index] = HIDDEN
-      }
+      if (cells[index] !== HIDDEN && hit({ x, z, towards: camera }, thing) !== null) lessen(index)
     })
   }
   return cells

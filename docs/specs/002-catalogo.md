@@ -11,6 +11,7 @@ Dibuja las piezas de `packages/scene/src/catalog/pieces.ts` con el aspecto de un
 - [ ] Todas las piezas tienen dibujo propio. Una prueba recorre `PIECES` y falla si alguna sale como caja.
 - [ ] La caja que ocupa cada dibujo coincide con `size` con menos de 2 cm de error, y la pieza mira hacia +z con giro 0.
 - [ ] `surface` y `seat` son verdad: un monitor queda apoyado en la mesa y una persona, sentada en la silla.
+- [ ] Lo que va en la pared (`wall`) se dibuja pegado a su cara. Las posiciones caen cada 12,5 cm y dejan unos centímetros de aire: los quita el dibujo, no el dato.
 - [ ] `tintable`: cambiar el color cambia la parte principal y no las patas ni los tiradores.
 - [ ] Una pieza desconocida se dibuja como una caja neutra con sus datos intactos.
 - [ ] Instancias por pieza y material: 300 objetos en menos de 120 llamadas de dibujo.

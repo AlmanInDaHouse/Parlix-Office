@@ -138,6 +138,7 @@ describe('replaying the events', () => {
     // Every state with every place, with repetitions and partial changes in between.
     for (let i = 0; i < 24; i++) {
       const state = AgentState.options[(i * 5) % AgentState.options.length] ?? 'idle'
+      const moves = i % 2 === 0 && { place: places[i % places.length] as AgentPlace }
       await test.database.withOrg(orgId, (tx) =>
         setAgentState(tx, {
           agentId,
@@ -147,7 +148,8 @@ describe('replaying the events', () => {
           halted: i % 6 === 2,
           detail: i % 3 === 0 ? `paso ${i}` : null,
           deadlineAt: i % 5 === 0 ? new Date(Date.UTC(2027, 0, i + 1)) : null,
-          ...(i % 2 === 0 && { place: places[i % places.length] as AgentPlace }),
+          // Nobody waits standing at a person's desk.
+          ...(state === 'waiting_person' ? { place: { kind: 'desk' as const } } : moves),
         }),
       )
     }

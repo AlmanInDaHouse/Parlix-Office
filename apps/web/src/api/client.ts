@@ -15,19 +15,28 @@ export type CallInput<E extends Endpoint> = Part<'params', E['params']> &
   Part<'body', E['body']>
 export type CallOutput<N extends EndpointName> = z.output<Endpoints[N]['response']>
 
-type Arguments<E extends Endpoint> = object extends CallInput<E> ? [] : [input: CallInput<E>]
+export type Arguments<E extends Endpoint> = object extends CallInput<E> ? [] : [input: CallInput<E>]
 
 /** The message is written for the person using the app, so it can be shown as it is. */
 export class ApiCallError extends Error {
   readonly code: ApiError['error']['code'] | 'offline'
   readonly issues: ApiError['error']['issues']
 
-  constructor(code: ApiCallError['code'], message: string, issues?: ApiCallError['issues']) {
-    super(message)
+  constructor(
+    code: ApiCallError['code'],
+    message: string,
+    issues?: ApiCallError['issues'],
+    cause?: unknown,
+  ) {
+    super(message, { cause })
     this.code = code
     this.issues = issues
   }
 }
+
+/** Nobody has signed in, or this account cannot do it. Asking again gives the same answer. */
+export const isRefusal = (error: unknown): error is ApiCallError =>
+  error instanceof ApiCallError && ['unauthenticated', 'forbidden'].includes(error.code)
 
 /** Calls an endpoint by name. What it accepts and returns comes from packages/contracts. */
 export async function call<N extends EndpointName>(
@@ -69,5 +78,14 @@ export async function call<N extends EndpointName>(
       error?.issues,
     )
   }
-  return endpoint.response.parse(payload) as CallOutput<N>
+  const answer = endpoint.response.safeParse(payload)
+  if (!answer.success) {
+    throw new ApiCallError(
+      'internal',
+      'El servidor ha contestado algo que esta pantalla no entiende. Recarga la página.',
+      undefined,
+      answer.error,
+    )
+  }
+  return answer.data as CallOutput<N>
 }

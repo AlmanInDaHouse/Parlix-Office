@@ -1,5 +1,5 @@
 import type { AgentLive } from './api/office.ts'
-import type { OfficeEvent } from './office-event.ts'
+import type { EventActor, OfficeEvent, OfficeEventOf } from './office-event.ts'
 
 /**
  * What an event changes in the office. The live view and the replay both go through here, and a
@@ -27,3 +27,109 @@ export function applyOfficeEvent(
       : agent,
   )
 }
+
+const STEP_NAMES: Record<OfficeEventOf<'task.step'>['data']['kind'], string> = {
+  plan: 'Planificar',
+  assign: 'Repartir',
+  work: 'Trabajar',
+  review: 'Revisar',
+  approval: 'Pedir permiso',
+  handoff: 'Traspasar',
+  close: 'Cerrar',
+}
+
+/** In place of an identifier that would let anyone tie two events together. */
+const HIDDEN = 'oculto'
+const SOMEBODY: EventActor = { type: 'person', id: null, label: 'Alguien' }
+
+function anonymous(actor: EventActor): EventActor {
+  if (actor.type === 'external') return { type: 'external', id: null, label: 'Un cliente' }
+  return actor.type === 'person' || actor.type === 'user' ? SOMEBODY : actor
+}
+
+/**
+ * The same event for somebody who cannot read the work it is about. The office moves exactly the
+ * same, but no text comes with it: no client, no subject, no note. Neither does anything that ties
+ * one event to another, because with that anyone could work out what a colleague did with what they
+ * were given and how long they took (section 12).
+ */
+export function withoutDetails(event: OfficeEvent): OfficeEvent {
+  const actor = anonymous(event.actor)
+  switch (event.type) {
+    case 'agent.state':
+      return { ...event, actor, taskId: null, data: { ...event.data, detail: null } }
+    case 'task.created':
+      return { ...event, actor, taskId: HIDDEN, data: { ...event.data, title: 'Una tarea' } }
+    case 'task.step':
+      return {
+        ...event,
+        actor,
+        target: event.target?.type === 'person' ? null : event.target,
+        taskId: HIDDEN,
+        data: {
+          ...event.data,
+          stepId: HIDDEN,
+          title: STEP_NAMES[event.data.kind],
+          summary: null,
+        },
+      }
+    case 'handoff.requested':
+      return {
+        ...event,
+        actor,
+        taskId: HIDDEN,
+        data: { ...event.data, handoffId: HIDDEN, summary: 'Un traspaso', dueAt: null },
+      }
+    case 'handoff.resolved':
+      return {
+        ...event,
+        actor: SOMEBODY,
+        target: null,
+        taskId: HIDDEN,
+        data: { handoffId: HIDDEN, outcome: null, note: null },
+      }
+    case 'approval.requested':
+      return {
+        ...event,
+        actor,
+        taskId: null,
+        data: { ...event.data, approvalId: HIDDEN, reason: 'Una acción que pide permiso' },
+      }
+    case 'approval.resolved':
+      return {
+        ...event,
+        actor: SOMEBODY,
+        taskId: null,
+        data: { approvalId: HIDDEN, decision: null, note: null },
+      }
+    case 'mail.received':
+      return {
+        ...event,
+        actor,
+        taskId: null,
+        data: { threadId: HIDDEN, messageId: HIDDEN, from: 'Un cliente', subject: '' },
+      }
+    case 'mail.sent':
+      return {
+        ...event,
+        actor,
+        taskId: null,
+        data: {
+          threadId: HIDDEN,
+          messageId: HIDDEN,
+          to: 'Un cliente',
+          subject: '',
+          approvalId: null,
+        },
+      }
+    case 'budget.stopped':
+      return { ...event, actor, taskId: null }
+  }
+}
+
+/** The same cut for the picture of the office. Applying cut events to it gives the cut picture. */
+export const agentWithoutDetails = (agent: AgentLive): AgentLive => ({
+  ...agent,
+  detail: null,
+  taskId: null,
+})

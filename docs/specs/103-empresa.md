@@ -15,9 +15,10 @@ Las rutas de `peopleEndpoints` que faltan (departamentos, responsabilidades y fi
 - [ ] «Mi ficha» devuelve palabra por palabra lo que recibe un agente al consultar a esa persona. Sale de la misma función que usará la herramienta de los agentes, no de una copia.
 - [ ] Cada consulta de un agente a una ficha se guarda (quién, cuándo, para qué tarea) y se enseña a su dueño. Es un registro de lo que hacen los agentes, no de lo que hace la persona.
 - [ ] La persona corrige su ficha y el cambio vale al momento. No puede cambiarse de departamento.
-- [ ] Todo cambio deja una entrada en la auditoría con su departamento. `listAudit` pagina con cursor y respeta permisos: un responsable ve las de los suyos.
+- [ ] Todo cambio deja una entrada en la auditoría con su departamento y, si la hay, su tarea (columna nueva, `task_id`). `listAudit` pagina con cursor, filtra y respeta permisos: un responsable ve las de los suyos.
 - [ ] Una prueba falla si `person` gana una columna que no esté en una lista cerrada (ADR 014).
 - [ ] Las rutas nuevas entran en el ataque entre empresas de 101.
+- [ ] Quien no puede leer un trabajo recibe el mismo evento con `withoutDetails`, en directo y en el historial, y la foto de la oficina con `agentWithoutDetails`. De quién es cada evento **se decide al leer**, con una función que `events` recibe desde `http/server.ts`: aquí, el departamento del agente; 203 añadirá los de la tarea. No se guarda en la tabla. Hay una prueba con dos empleados de departamentos distintos.
 
 ## Fuera de alcance
 

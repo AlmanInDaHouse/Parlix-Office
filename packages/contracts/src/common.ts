@@ -11,6 +11,9 @@ export const Id = z
   .regex(/^[A-Za-z0-9_-]+$/)
 export type Id = z.infer<typeof Id>
 
+/** An address as a mail brings it. Real ones break the rules: `MAILER-DAEMON`, `ramon@localhost`. */
+export const MailAddress = z.string().trim().min(1).max(320)
+
 export const IsoDateTime = z.iso.datetime({ offset: true })
 export const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 export const Usd = z.number().nonnegative()

@@ -15,6 +15,10 @@ Cuentas de verdad con Better Auth y su plugin `organization`, en el esquema `aut
 | `agents.chat`                                                                                                                   | todo        | todo          | sus departamentos                      | su departamento | —       |
 | `members.manage`, `realview.see`                                                                                                | todo        | todo          | —                                      | —               | —       |
 | `audit.read`                                                                                                                    | todo        | todo          | sus departamentos                      | —               | todo    |
+| `tasks.request`                                                                                                                 | todo        | todo          | todo                                   | —               | —       |
+| `work.read`                                                                                                                     | todo        | todo          | sus departamentos                      | su departamento | todo    |
+
+`tasks.request` es pedir algo al orquestador, que no es de ningún departamento. `work.read` es leer tareas, documentos y correos; ver moverse la oficina puede cualquiera.
 
 Los permisos de `Session.grants` los calcula el servidor con esta tabla. Un propietario no puede quedarse sin sucesor: la última cuenta propietaria no se degrada ni se quita. Un administrador no puede nombrar propietarios.
 

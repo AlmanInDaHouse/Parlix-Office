@@ -51,6 +51,8 @@ export function endpoint<
 
 export const ApiErrorCode = z.enum([
   'unauthenticated',
+  /** The password is right, but nobody has followed the link sent to that address yet. */
+  'unconfirmed',
   'forbidden',
   'not_found',
   'conflict',

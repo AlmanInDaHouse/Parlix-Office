@@ -35,9 +35,15 @@ const steps: Step[] = [
   { agentId: marketing.id, state: 'working', place: desk, detail: 'Prueba: preparo la oferta' },
   {
     agentId: orchestrator.id,
-    state: 'waiting_person',
+    state: 'working',
     place: { kind: 'visiting', type: 'person', id: laura.id },
-    detail: 'Prueba: espero a Laura',
+    detail: 'Prueba: le dejo una tarjeta a Laura',
+  },
+  {
+    agentId: orchestrator.id,
+    state: 'waiting_person',
+    place: desk,
+    detail: 'Prueba: espero a una persona',
   },
   { agentId: marketing.id, state: 'done', place: desk },
   { agentId: support.id, state: 'idle', place: desk },

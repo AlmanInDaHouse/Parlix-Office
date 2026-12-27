@@ -51,6 +51,16 @@ test('un diálogo se queda con el teclado y lo devuelve al cerrarse', async ({ p
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
 
+  // A form inside of it is sent with Enter, like any other, and with the button of its foot.
+  await opener.click()
+  await page.keyboard.type('Ventas al fondo')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId('respuesta')).toHaveText('Guardada: Ventas al fondo')
+  await opener.click()
+  await dialog.getByRole('button', { name: 'Guardar versión' }).click()
+  await expect(page.getByTestId('respuesta')).toHaveText('Guardada:')
+
   await opener.click()
   await dialog.getByRole('button', { name: 'Cerrar' }).click()
   await expect(dialog).toBeHidden()
@@ -120,6 +130,9 @@ test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ 
   await page.keyboard.press('Enter')
   const panel = page.getByRole('region', { name: 'Sala de reuniones' })
   await expect(panel.getByRole('heading')).toBeFocused()
+  // What does not fit is reached with the arrows, without looking for anything first.
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
 
   // The first Escape is for the menu that is open inside, and the second one for the panel.
   await panel.getByRole('button', { name: 'Más de esta sala' }).focus()

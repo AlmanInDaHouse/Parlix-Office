@@ -34,6 +34,15 @@ for (const [path, ready] of [
       expect(await tooWide(page)).toEqual([])
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
+        // Half way from one colour to the other, nothing has enough contrast.
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSTransition)
+              .map(({ finished }) => finished),
+          ),
+        )
         const { violations } = await new AxeBuilder({ page }).analyze()
         expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([])
       }
@@ -52,7 +61,12 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
   }
-  const agent = page.locator('[data-agent]').last()
-  await agent.scrollIntoViewIfNeeded()
-  await expect(agent).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: 'Modo demo, sin cuentas' }).click()
+  for (const last of [
+    page.getByRole('radio', { name: 'Oscuro' }),
+    page.locator('[data-agent]').last(),
+  ]) {
+    await last.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+    await expect(last).toBeInViewport({ ratio: 1 })
+  }
 })

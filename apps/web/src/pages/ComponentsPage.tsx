@@ -1,5 +1,5 @@
 import { AgentState } from '@office/contracts'
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { ApiCallError } from '../api/client.ts'
 import { chooseTheme, useChosenTheme } from '../frame/theme.ts'
 import {
@@ -235,6 +235,9 @@ function Buttons() {
             isPressed={isDrawing}
             onClick={() => setDrawing(!isDrawing)}
           />
+          <IconButton label="Girar" icon="rotate" />
+          <IconButton label="Duplicar" icon="copy" />
+          <IconButton label="Borrar" icon="delete" />
           <IconButton label="Buscar" icon="search" />
           <IconButton label="Alejar" icon="minus" />
         </Row>
@@ -459,14 +462,23 @@ function Dialogs() {
           onClose={close}
           footer={
             <>
-              <Button kind="primary" onClick={close}>
+              <Button kind="primary" type="submit" form="save">
                 Guardar versión
               </Button>
               <Button onClick={close}>Seguir editando</Button>
             </>
           }
         >
-          <TextField label="Nota" isOptional hint="Para saber luego qué cambió." />
+          <form
+            id="save"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setAnswer(`Guardada: ${new FormData(event.currentTarget).get('note')}`)
+              close()
+            }}
+          >
+            <TextField name="note" label="Nota" isOptional hint="Para saber luego qué cambió." />
+          </form>
         </Dialog>
       )}
       {open === 'question' && (
@@ -491,6 +503,19 @@ function Dialogs() {
   )
 }
 
+/** More than fits: the title and the foot stay where they are. */
+const MEETING_ROOM = [
+  ['Superficie', '25 m²'],
+  ['Mide', '5,75 × 4,38 m'],
+  ['Suelo', 'Moqueta azul'],
+  ['Puertas', 'Una, de 90 cm'],
+  ['Ventanas', 'Dos'],
+  ['Mesa', 'Para ocho'],
+  ['Sillas', 'Ocho'],
+  ['Pantalla', 'De 65 pulgadas'],
+  ['Pizarra', 'Junto a la puerta'],
+]
+
 function Panels() {
   const [isOpen, setOpen] = useState(false)
   return (
@@ -514,10 +539,12 @@ function Panels() {
               }
             >
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
-                <dt className="text-soft">Superficie</dt>
-                <dd>25 m²</dd>
-                <dt className="text-soft">Suelo</dt>
-                <dd>Moqueta azul</dd>
+                {MEETING_ROOM.map(([name, value]) => (
+                  <Fragment key={name}>
+                    <dt className="text-soft">{name}</dt>
+                    <dd>{value}</dd>
+                  </Fragment>
+                ))}
               </dl>
             </SidePanel>
           ) : (

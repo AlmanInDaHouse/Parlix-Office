@@ -216,5 +216,12 @@ body {
       flip-block,
       flip-inline,
       flip-block flip-inline;
+
+    /* So low that it does not fit on either side: on the one with more room, and it scrolls. */
+    @media (height < 30rem) {
+      max-height: calc(100% - 0.5rem);
+      overflow-y: auto;
+      position-try-order: most-height;
+    }
   }
 }

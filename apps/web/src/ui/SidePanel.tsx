@@ -50,7 +50,10 @@ export function SidePanel({
     <section
       ref={panel}
       aria-labelledby={id}
-      className="flex min-h-0 flex-col border-line bg-card max-lg:border-t lg:border-l"
+      // All of it scrolls, and not only what is under the title: the arrows work as soon as it opens.
+      // Without a cross there may be nothing to press inside, and the keyboard has to get in anyway.
+      tabIndex={onClose ? -1 : 0}
+      className="-outline-offset-2 flex min-h-0 flex-col overflow-y-auto border-line bg-card max-lg:border-t lg:border-l"
       onFocus={() => {
         hasKeyboard.current = true
       }}
@@ -66,7 +69,7 @@ export function SidePanel({
         onClose()
       }}
     >
-      <header className="flex shrink-0 items-start gap-2 px-6 pt-5 pb-3">
+      <header className="sticky top-0 z-10 flex shrink-0 items-start gap-2 bg-card px-6 pt-5 pb-3">
         <div className="min-w-0 flex-1">
           {kind && <p className="lettering-label text-sm text-soft">{kind}</p>}
           <h2 ref={heading} id={id} tabIndex={-1} className="lettering-title text-lg outline-none">
@@ -75,9 +78,11 @@ export function SidePanel({
         </div>
         {onClose && <CloseButton onClick={onClose} className="-my-1.5 -mr-3" />}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
+      <div className="flex-1 px-6 pb-6">{children}</div>
       {footer && (
-        <div className="flex shrink-0 flex-wrap gap-3 border-line border-t px-6 py-4">{footer}</div>
+        <div className="sticky bottom-0 flex shrink-0 flex-wrap gap-3 border-line border-t bg-card px-6 py-4">
+          {footer}
+        </div>
       )}
     </section>
   )

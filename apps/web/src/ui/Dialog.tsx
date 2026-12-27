@@ -7,7 +7,7 @@ export interface DialogProps {
   /** With Escape, with the cross, or with whatever button of its own calls it. */
   onClose: () => void
   children: ReactNode
-  /** Its buttons, the main one first. */
+  /** Its buttons, the main one first. To send a form that is inside: `type="submit" form="its id"`. */
   footer?: ReactNode
   isWide?: boolean
   /** It is only a question: a screen reader reads its text at once, and not only the title. */

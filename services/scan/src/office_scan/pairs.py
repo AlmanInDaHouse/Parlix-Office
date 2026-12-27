@@ -1,12 +1,16 @@
-"""Which frames are worth comparing: the next ones, and the ones that look alike later on."""
+"""Which frames are worth comparing, and which comparisons to believe."""
 
-from collections.abc import Callable, Iterable
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping
 
 import cv2
 import numpy as np
 
 FOLLOWING, LOOKALIKES = 8, 6
 WORDS = 64
+# In degrees: how far the way through a third frame may be from the direct one, and how many of
+# those ways have to agree, in number and as a part of all that there are.
+AGREES, WAYS, SHARE = 3, 2, 0.3
 
 
 def neighbours(count: int, following: int = FOLLOWING) -> list[tuple[int, int]]:
@@ -55,6 +59,29 @@ def lookalikes(
             if np.isfinite(scores[there]):
                 pairs.add((min(here, int(there)), max(here, int(there))))
     return sorted(pairs)
+
+
+def confirmed(
+    turns: Mapping[tuple[int, int], np.ndarray], exact: Collection[tuple[int, int]]
+) -> set[tuple[int, int]]:
+    """The pairs whose turn is the same going through some other frame. `turns[a, b]`: from a to b.
+
+    A flat wall can be seen turned in two ways, and two desks that are alike, as the same one. The
+    pair itself does not show it. The `exact` ones are left out only if all the others deny them.
+    """
+    near: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
+    for (a, b), turn in turns.items():
+        near[a][b], near[b][a] = turn, turn.T
+    result = set()
+    for (a, b), turn in turns.items():
+        thirds = near[a].keys() & near[b].keys()
+        around = np.array([near[c][b] @ near[a][c] for c in thirds]).reshape(-1, 3, 3)
+        cosines = (np.einsum("nij,ij->n", around, turn) - 1) / 2
+        agree = int(np.sum(cosines > np.cos(np.radians(AGREES))))
+        enough = agree >= max(WAYS, SHARE * len(thirds))
+        if enough or ((a, b) in exact and (agree or len(thirds) < WAYS)):
+            result.add((a, b))
+    return result
 
 
 def biggest_group(count: int, ties: Iterable[tuple[int, int]]) -> set[int]:

@@ -14,9 +14,9 @@ import pycolmap
 
 from office_scan import gather, views
 from office_scan.job import Job, write_whole
-from office_scan.pairs import biggest_group, lookalikes, neighbours, summaries
+from office_scan.pairs import biggest_group, confirmed, lookalikes, neighbours, summaries
 
-FOLDER, MODEL, CALIBRATED = "colmap", "modelo", "lente-calculada"
+FOLDER, MODEL, READY = "colmap", "modelo", "parejas-repasadas"
 FEATURES = 3000
 # A phone at 1×, held sideways, sees about 65°. It is only where the search starts. The limits are
 # those of any phone without zoom or wide angle. All three, over the width of the frame.
@@ -24,6 +24,8 @@ FOCAL_GUESS, FOCAL_LIMITS = 0.8, (0.55, 1.4)
 # What ties two frames: points in space, at least so many and such a part of what they matched.
 TIED = (15, 0.2)
 PAIRS_AT_ONCE = 1500
+# With fewer details in common than this, COLMAP does not take a pair into account.
+LEAST = 15
 LOST = "No se ha podido seguir la cámara: faltan detalles que reconocer"
 
 
@@ -104,10 +106,11 @@ def build(job: Job, folder: Path) -> None:
     """
     if (folder / MODEL).exists():
         return
-    if not (folder / CALIBRATED).exists():
+    if not (folder / READY).exists():
         job.breathe()
         calibrate(folder / "base.db")
-        (folder / CALIBRATED).touch()
+        without_denied(folder / "base.db")
+        (folder / READY).touch()
     job.breathe(whole=True)
     unused = folder / "sin-usar"
     unused.mkdir(exist_ok=True)
@@ -135,6 +138,39 @@ def calibrate(base: Path) -> None:
     options.min_focal_length_ratio, options.max_focal_length_ratio = FOCAL_LIMITS
     options.random_seed = 1
     pycolmap.calibrate_view_graph(base, options)
+
+
+def without_denied(base: Path) -> int:
+    """Takes out of the base the pairs that the rest say are wrong. Gives how many are left.
+
+    A door is gone through in a few frames. If half of what ties them to the corridor is wrong, the
+    whole room ends up turned, or somewhere else.
+    """
+    with pycolmap.Database.open(base) as database:
+        [camera] = database.read_all_cameras()
+        spots = {
+            image.image_id: database.read_keypoints(image.image_id)[:, :2].astype(float)
+            for image in database.read_all_images()
+        }
+        numbers, found = database.read_two_view_geometries()
+        pairs = [pycolmap.pair_id_to_image_pair(number) for number in numbers]
+        turns, exact = {}, set()
+        for (one, other), geometry in zip(pairs, found, strict=True):
+            if len(geometry.inlier_matches) < LEAST:
+                continue
+            if geometry.cam2_from_cam1 is None:
+                pycolmap.estimate_two_view_geometry_pose(
+                    camera, spots[one], camera, spots[other], geometry
+                )
+            if geometry.cam2_from_cam1 is not None:
+                turns[one, other] = geometry.cam2_from_cam1.rotation.matrix()
+            if geometry.config == pycolmap.TwoViewGeometryConfiguration.CALIBRATED:
+                exact.add((one, other))
+        good = confirmed(turns, exact)
+        for pair in pairs:
+            if pair not in good:
+                database.delete_two_view_geometry(*pair)
+    return len(good)
 
 
 def without_loose(model: pycolmap.Reconstruction, folder: Path) -> list[str]:

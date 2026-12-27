@@ -70,7 +70,9 @@ export interface FlowRun {
   withOrg<T>(step: string, change: (tx: OrgTx) => Promise<T>): Promise<AsJson<T>>
   /**
    * A step outside the database: a model, another server. If the process dies in the middle it is done
-   * again, and whoever is on the other side has to put up with that. The signal says to leave it there.
+   * again, and whoever is on the other side has to put up with that. What has to be asked to our database
+   * goes better in a step of its own: if its connection is cut in here, all of this is done again.
+   * The signal says to leave it there.
    */
   step<T>(step: string, work: (signal: AbortSignal) => Promise<T>): Promise<AsJson<T>>
   /** Sleeps until somebody calls `wakeFlow`, or that many seconds. Says whether somebody did. */

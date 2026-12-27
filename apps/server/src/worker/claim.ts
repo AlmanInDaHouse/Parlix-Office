@@ -136,6 +136,8 @@ export async function claimFlow(
             if (before) return before
             isItsFault = true
             const result = asJson(await change(tx))
+            // From here on it is ours: whatever the step had to do has gone well.
+            isItsFault = false
             await tx
               .update(flowStep)
               .set({ result: asColumn(result) })
@@ -144,7 +146,8 @@ export async function claimFlow(
           })
         },
         stop,
-        (error) => error instanceof NotOurs || (isItsFault && !isOutage(error)),
+        (error) =>
+          error instanceof NotOurs || hasHiddenAnError(error) || (isItsFault && !isOutage(error)),
       )
     },
 
@@ -174,6 +177,13 @@ export async function claimFlow(
 /** Two of the same queue were handed over, because the one that goes first was saved later. */
 const isQueueBusy = (error: unknown) =>
   [...reasonsOf(error)].some((reason) => Object(reason).constraint === 'flow_queue_turn')
+
+/**
+ * A query of the step failed and it went on as if nothing had happened, but Postgres takes nothing else in
+ * that transaction. It comes out in what we ask next, and it would be the same every time.
+ */
+const hasHiddenAnError = (error: unknown) =>
+  [...reasonsOf(error)].some((reason) => Object(reason).code === '25P02')
 
 /** Like it will come back when it is read, so that it is the same the first time. */
 const asJson = <T>(result: T): AsJson<T> =>

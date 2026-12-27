@@ -125,12 +125,15 @@ export async function takeSteps(
     return done.result as AsJson<T>
   }
 
-  /** What a step does may fail, and that is written down. Being cut, or not being ours, is not failing. */
+  /**
+   * What a step does may fail, and that is written down. Being cut is not failing, nor is not being ours,
+   * nor that our database does not answer to what a step outside asks it: it is done again later.
+   */
   async function unlessItFails(number: number, step: string, work: () => Promise<Done>) {
     try {
       return await work()
     } catch (error) {
-      if (over.aborted || error instanceof NotOurs) throw error
+      if (over.aborted || error instanceof NotOurs || isOutage(error)) throw error
       report(`Falla el paso «${step}» del flujo ${place.name} (${place.id})`, error)
       return claim.fail(number, step)
     }

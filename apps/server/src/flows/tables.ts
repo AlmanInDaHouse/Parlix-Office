@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm'
-import { boolean, integer, json, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core'
+import {
+  bigint,
+  boolean,
+  integer,
+  json,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 const orgId = () => uuid('org_id').notNull().default(sql`app.current_org()`)
 
@@ -16,6 +25,8 @@ export const flow = pgTable(
     run: uuid(),
     wake: uuid(),
     heard: uuid(),
+    queue: text(),
+    place: bigint({ mode: 'number' }).generatedAlwaysAsIdentity(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.name, table.id] })],
 )

@@ -118,7 +118,7 @@ describe('every business table', () => {
   it('refuses to create rows for another company', async () => {
     for (const table of tables) {
       const copy = `
-        INSERT INTO ${table}
+        INSERT INTO ${table} OVERRIDING USER VALUE
         SELECT (jsonb_populate_record(r, jsonb_build_object('org_id', $1::uuid))).*
         FROM ${table} r LIMIT 1`
       expect(await outcome(attack(ours, copy, [theirs])), table).toBe('denied')

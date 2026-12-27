@@ -57,7 +57,8 @@ const startWorkerProcess = (env: Record<string, string> = {}, ready = 'Worker en
     ready,
   )
 }
-const start = (id: string) => test.database.withOrg(orgId, (tx) => startFlow(tx, ERRAND, id))
+const start = (id: string, queue?: string) =>
+  test.database.withOrg(orgId, (tx) => startFlow(tx, ERRAND, id, { queue }))
 const answerAll = (ids: string[]) =>
   test.database.withOrg(orgId, async (tx) => {
     for (const id of ids) {
@@ -103,8 +104,10 @@ it(
 
     await start('asleep')
     await expect.poll(() => stepsOf('asleep'), PATIENCE).toContain('look')
-    await start('outside')
+    await start('outside', 'Ana')
     await expect.poll(() => heldBack.get('outside'), PATIENCE).toBeTruthy()
+    // While that one is not over, this one does not begin.
+    await start('queues up', 'Ana')
 
     // Half way through saving its first step.
     await watcher.query("SELECT pg_advisory_lock(hashtext('half'))")
@@ -124,7 +127,7 @@ it(
     await admin.query('ROLLBACK')
 
     // While nobody is there, somebody answers.
-    const ids = ['asleep', 'outside', 'half', 'unheard', 'unmarked']
+    const ids = ['asleep', 'outside', 'queues up', 'half', 'unheard', 'unmarked']
     await answerAll(ids)
     const before = asked.length
     await startWorkerProcess()
@@ -133,7 +136,11 @@ it(
     await watcher.query("SELECT pg_advisory_unlock(hashtext('half'))")
     await expectAllOnce(ids)
     // Outside, whoever was not heard is asked again. Whoever was, is not.
-    expect(asked.slice(before).toSorted()).toEqual(['half', 'outside', 'unheard', 'unmarked'])
+    const again = ['half', 'outside', 'queues up', 'unheard', 'unmarked']
+    expect(asked.slice(before).toSorted()).toEqual(again)
+    const inQueue = (await notes()).filter((label) => /^(outside|queues up): /.test(label))
+    const nextBegins = inQueue.findIndex((label) => label.startsWith('queues up: first'))
+    expect(inQueue.slice(nextBegins).filter((label) => label.startsWith('outside'))).toEqual([])
   },
   SLOW,
 )

@@ -35,6 +35,11 @@ import { flow } from './tables.ts'
  * - The names say what is done, not to whom: they end up in the console.
  * - It has an end. What goes on for ever, like looking for mail, is a timer that starts flows.
  *
+ * Those that must not go at once share a queue: `startFlow(tx, turnFlow, id, { queue: agentId })`. They go
+ * one by one, in the order in which they were asked for, also if they are not the same flow. One that
+ * sleeps keeps its turn; as soon as it ends or breaks, the next one begins. So none can wait for another of
+ * its own queue: they would wait for each other for ever.
+ *
  * Only its own code can break a flow, and no other than that one: when it throws, even where nobody waits
  * for it, or when it does not keep these rules. Whatever else goes wrong, from a connection to the whole
  * worker, it stays open and goes on later from where it was.
@@ -83,9 +88,17 @@ export type AsJson<T> = T extends string | number | boolean | null | undefined
 
 type Named = Pick<Flow, 'name'>
 
-/** Starts a flow when this transaction is saved. Says whether it is new: the same one starts only once. */
-export async function startFlow(tx: OrgTx, { name }: Named, id: string): Promise<boolean> {
-  const { rowCount } = await tx.insert(flow).values({ name, id }).onConflictDoNothing()
+/**
+ * Starts a flow when this transaction is saved, or when its turn comes in a queue of its company. Says
+ * whether it is new: the same one starts only once.
+ */
+export async function startFlow(
+  tx: OrgTx,
+  { name }: Named,
+  id: string,
+  { queue }: { queue?: string } = {},
+): Promise<boolean> {
+  const { rowCount } = await tx.insert(flow).values({ name, id, queue }).onConflictDoNothing()
   return rowCount === 1
 }
 

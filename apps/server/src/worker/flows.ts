@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { setTimeout as wait } from 'node:timers/promises'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
-import { and, eq, or, sql } from 'drizzle-orm'
-import { type Database, insist, isUuid, type Turn } from '../db/index.ts'
+import { and, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { type Database, insist, isUuid, type OrgTx, type Turn } from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
 import { flow } from '../flows/tables.ts'
 import { report, SafeError } from '../report.ts'
@@ -175,7 +176,7 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
             tx
               .select({ name: flow.name, id: flow.id, wake: flow.wake, isCalled })
               .from(flow)
-              .where(and(OPEN, atEverything ? undefined : isAsked)),
+              .where(and(OPEN, isItsTurn(tx), atEverything ? undefined : isAsked)),
           ),
         over,
       ),
@@ -278,6 +279,17 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
       closed.abort()
     },
   }
+}
+
+/** Of each queue, the one that has begun or, if there is none, the first. */
+function isItsTurn(tx: OrgTx) {
+  const other = alias(flow, 'other')
+  const cameFirst = and(eq(other.state, 'waiting'), lt(other.place, flow.place))
+  const before = tx
+    .select({ id: other.id })
+    .from(other)
+    .where(and(eq(other.queue, flow.queue), or(eq(other.state, 'running'), cameFirst)))
+  return or(isNull(flow.queue), eq(flow.state, 'running'), notExists(before))
 }
 
 const GOES_ON = new Set(['PENDING', 'ENQUEUED', 'DELAYED', 'SUSPENDED'])

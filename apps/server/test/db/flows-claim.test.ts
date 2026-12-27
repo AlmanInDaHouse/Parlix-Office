@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ensureOrganization } from '../../src/db/index.ts'
 import { startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { type Claim, claimFlow, NotOurs } from '../../src/worker/claim.ts'
@@ -105,6 +105,37 @@ it.each(['finished', 'broken'] as const)('nobody takes up one that is %s', async
   expect(written).toMatchObject({ state, steps: [] })
   expect(await take(state)).toBeNull()
   expect(await writtenOf(state)).toEqual(written)
+})
+
+describe('of a queue', () => {
+  const queueUp = (queue: string, ids: string[]) =>
+    test.database.withOrg(orgId, async (tx) => {
+      for (const id of ids) await startFlow(tx, FLOW, id, { queue })
+    })
+
+  it('nobody takes up one until the one that has the turn is over', async () => {
+    await queueUp('Ana', ['has the turn', 'waits for it'])
+    const first = await mustTake('has the turn')
+    expect(await take('waits for it')).toBeNull()
+    expect(await writtenOf('waits for it')).toMatchObject({ state: 'waiting', run: null })
+    // Whoever takes up the same one again has its turn as well.
+    const again = await mustTake('has the turn')
+    await first.close('finished')
+    expect(await take('waits for it')).toBeNull()
+    await again.close('finished')
+    expect(await take('waits for it')).not.toBeNull()
+  })
+
+  it('only one is taken up if they are at once, and it is nothing to complain about', async () => {
+    const complaints = vi.spyOn(console, 'error')
+    await queueUp('Bea', ['gets there', 'is late'])
+    await admin.query("BEGIN; UPDATE flow SET state = 'running' WHERE id = 'gets there'")
+    const taking = take('is late')
+    await expect.poll(blocked).toBe(1)
+    await admin.query('COMMIT')
+    expect(await taking).toBeNull()
+    expect(complaints).not.toHaveBeenCalled()
+  })
 })
 
 it('whoever goes on because its time is over has heard nobody, and whoever is called has', async () => {

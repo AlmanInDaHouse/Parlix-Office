@@ -46,10 +46,10 @@ Tres carriles escribiendo a la vez, como mucho, y sin compartir ficheros. Cuando
 
 1. **escena** 001 · **nucleo** 101 · **escaneo** 005, primer tramo
 2. **agentes** 202 · **nucleo** 102 · **escena** 002 y la lógica de 003
-3. **agentes** 201 y 203 · **nucleo** 103 · **escena** 003, la pantalla
-4. **agentes** 204 y 301 · **interfaz** 004 y 104 · **escaneo** 005, segundo tramo
-5. **agentes** 302, 303 y 304 · **interfaz** 205 y 305 · **nucleo** 601
-6. **agentes** 306 · **interfaz** 602 · **escena**, deslizador de repetición y lo que pidan las capturas
+3. **agentes** 201 y 203 · **nucleo** 103 · **interfaz** 004
+4. **agentes** 204 y 301 · **interfaz** 104 · **escena** 003, la pantalla
+5. **agentes** 302, 303 y 304 · **interfaz** 205 y 305 · **escaneo** 005, segundo tramo
+6. **agentes** 306 · **nucleo** 601 · **interfaz** 602 · **escena**, deslizador de repetición y lo que pidan las capturas
 
 El camino más largo es el de **agentes**: es el que manda en la fecha del caso guía, así que entra en el primer hueco y no se para. Los componentes de 004 van antes que la pantalla del editor, que los usa. Cada entrega pasa por el **revisor** antes de entrar en `main`.
 

@@ -28,3 +28,4 @@ Leer correo entrante (fase 4). Flujos de tareas (fase 3).
 
 - DBOS 5 cambia respecto a versiones anteriores: leer su documentación instalada antes de empezar.
 - Las pruebas que matan procesos tardan y fallan a veces por tiempos: esperar a condiciones, no a segundos.
+- **Un flujo que no acaba nunca no avisa a nadie.** Guarda un paso más cada vez que da una vuelta y, tras un reinicio, los repasa todos: va cada vez más lento, sin fallar. Quien escribe un flujo le pone fin; lo que se repite para siempre es un temporizador que arranca flujos. El que decide sus pasos por la hora o por el azar sí se nota: al retomarlo no cuadran, se rompe y la consola dice qué paso ha cambiado.

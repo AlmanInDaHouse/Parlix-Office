@@ -633,6 +633,7 @@ describe('guessing passwords', () => {
     const right = await guesser.signIn(email.toUpperCase())
     expect(right).toMatchObject({ status: 429, error: { code: 'rate_limited' } })
     expect(right.error?.message).toMatch(/15 minutos/)
+    expect(right.error?.message, 'por donde salir').toMatch(/pide un enlace/)
 
     expect((await app.browser().signIn(email)).status, 'la dueña, desde su casa').toBe(200)
     expect((await guesser.signIn(email)).status, 'y a quien adivina no le abre').toBe(429)
@@ -647,6 +648,7 @@ describe('guessing passwords', () => {
     expect((await app.browser().signIn(email)).status).toBe(200)
     const { status, error } = await app.browser().signIn(email)
     expect([status, error?.code]).toEqual([429, 'rate_limited'])
+    expect(error?.message).toMatch(/pide un enlace/)
   })
 
   it('does not use up the attempts of an account from a place that is already stopped', async () => {

@@ -49,11 +49,10 @@ export function usePointer(
         gestures.down(event.pointerId, event.pointerType, place(event))
       },
       pointermove: (event: PointerEvent) => {
-        gestures.move(event.pointerId, place(event))
+        gestures.move(event.pointerId, place(event), event.buttons !== 0)
         // Once it is a drag it belongs to the model, also over a bubble or out of the window.
-        if (gestures.isDragging && !node.hasPointerCapture(event.pointerId)) {
-          node.setPointerCapture(event.pointerId)
-        }
+        if (!gestures.isDragging) node.style.cursor = ''
+        else if (!node.hasPointerCapture(event.pointerId)) node.setPointerCapture(event.pointerId)
         // Bubbles say by themselves that somebody is pointing at them.
         const isModel = event.target instanceof HTMLCanvasElement
         if (isModel && event.pointerType === 'mouse' && event.buttons === 0) {

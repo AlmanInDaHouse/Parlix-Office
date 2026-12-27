@@ -136,7 +136,8 @@ export async function listDocuments(
     .select()
     .from(document)
     .where(and(inReach(reach), kind && eq(document.kind, kind)))
-    .orderBy(sql`lower(${document.title})`, document.id)
+    // On its own, Postgres orders here by bytes: «Ángel» would come after «Zeta».
+    .orderBy(sql`${document.title} COLLATE "es-x-icu"`, document.id)
   return rows.map((row) => toCard(row))
 }
 

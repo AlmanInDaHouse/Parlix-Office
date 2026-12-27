@@ -264,6 +264,19 @@ describe('reading documents', () => {
     expect(await titles(seller.browser, { q: 'soporte' })).toEqual([])
   })
 
+  it('is in alphabetical order as in Spanish, with accents, eñes and small letters in their place', async () => {
+    const wanted = ['orden: ámbar', 'Orden: caña', 'orden: Cómo', 'Orden: condiciones', 'Orden: ñu']
+    await test.database.withOrg(company.orgId, (tx) =>
+      addDocuments(
+        tx,
+        wanted.toReversed().map((title) => ({ title })),
+      ),
+    )
+    const { data } = await seller.browser.call('listDocuments')
+    const titles = data.documents.map(({ title }) => title)
+    expect(titles.filter((title) => /^orden/i.test(title))).toEqual(wanted)
+  })
+
   it('comes with the passage that matches only when something is looked for', async () => {
     const listed = await seller.browser.call('listDocuments')
     expect(listed.data.documents.every(({ excerpt }) => excerpt === null)).toBe(true)

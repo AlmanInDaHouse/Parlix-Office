@@ -33,7 +33,10 @@ export const OfficeOutline = z.strictObject({
       z.strictObject({
         departmentId: Id.nullable(),
         name: z.string().trim().min(1).max(80),
-        /** One desk each. Null is a desk for somebody who has no record yet. */
+        /**
+         * One desk each. Null is a desk for somebody who has no record yet. Sixteen fit in a room:
+         * whoever is left over is placed by hand in the editor.
+         */
         places: z.array(PlanSubject.nullable()).max(16),
       }),
     )
@@ -235,7 +238,8 @@ const kitchenRoom: Space = {
   name: 'Cocina y descanso',
   kind: 'common',
   floor: 'tile',
-  width: 10,
+  // One less, and the table in the middle leaves no way to the fridge.
+  width: 11,
   way: { material: 'plaster', opening: 'gap' },
   furnish({ width, put }) {
     const table = quarter(width / 2) - 0.25

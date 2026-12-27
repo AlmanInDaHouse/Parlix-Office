@@ -8,9 +8,10 @@ import numpy as np
 
 FOLLOWING, LOOKALIKES = 8, 6
 WORDS = 64
-# In degrees: how far the way through a third frame may be from the direct one, and how many of
-# those ways have to agree, in number and as a part of all that there are.
-AGREES, WAYS, SHARE = 3, 2, 0.3
+# In degrees: how far the way through a third frame may be from the direct one. And how many of
+# those ways have to agree: in number, and as a part of all that there are, for frames that follow
+# each other and for frames far apart in time.
+AGREES, WAYS, SHARE, FAR_SHARE = 3, 2, 0.3, 0.5
 
 
 def neighbours(count: int, following: int = FOLLOWING) -> list[tuple[int, int]]:
@@ -65,19 +66,32 @@ def confirmed(turns: Mapping[tuple[int, int], np.ndarray]) -> set[tuple[int, int
     """The pairs whose turn is the same going through some other frame. `turns[a, b]`: from a to b.
 
     A flat wall can be seen turned in two ways, and two desks that are alike, as the same one. The
-    pair itself does not show it.
+    pair itself does not show it. Far apart in time, those who agree have to be so as well once
+    the ones that nobody backs are gone.
     """
+    good = backed(turns)
+    again = backed({pair: turns[pair] for pair in good})
+    return {(a, b) for a, b in good if abs(a - b) <= FOLLOWING or (a, b) in again}
+
+
+def backed(turns: Mapping[tuple[int, int], np.ndarray]) -> set[tuple[int, int]]:
     near: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
     for (a, b), turn in turns.items():
         near[a][b], near[b][a] = turn, turn.T
     result = set()
     for (a, b), turn in turns.items():
-        thirds = near[a].keys() & near[b].keys()
+        thirds = np.array(list(near[a].keys() & near[b].keys()), int)
         around = np.array([near[c][b] @ near[a][c] for c in thirds]).reshape(-1, 3, 3)
         cosines = (np.einsum("nij,ij->n", around, turn) - 1) / 2
-        agree = int(np.sum(cosines > np.cos(np.radians(AGREES))))
-        if agree >= max(WAYS, SHARE * len(thirds)):
-            result.add((a, b))
+        agree = thirds[cosines > np.cos(np.radians(AGREES))]
+        far = abs(a - b) > FOLLOWING
+        if len(agree) < max(WAYS, (FAR_SHARE if far else SHARE) * len(thirds)):
+            continue
+        # Who comes back to a place sees it in several frames, both times. One frame alone that
+        # looks like another place agrees with all those of that place.
+        if far and any(np.abs(agree - end).min() > FOLLOWING for end in (a, b)):
+            continue
+        result.add((a, b))
     return result
 
 

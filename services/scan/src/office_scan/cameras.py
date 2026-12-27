@@ -179,18 +179,19 @@ def without_denied(base: Path) -> int:
     whole room ends up turned, or somewhere else.
     """
     with pycolmap.Database.open(base) as database:
+        images = sorted(database.read_all_images(), key=lambda image: image.name)
+        order = {image.image_id: number for number, image in enumerate(images)}
         numbers, found = database.read_two_view_geometries()
-        pairs = [pycolmap.pair_id_to_image_pair(number) for number in numbers]
-        good = confirmed(
-            {
-                pair: geometry.cam2_from_cam1.rotation.matrix()
-                for pair, geometry in zip(pairs, found, strict=True)
-                if geometry.cam2_from_cam1 is not None and len(geometry.inlier_matches) >= LEAST
-            }
-        )
-        for pair in pairs:
+        pairs, turns = {}, {}
+        for number, geometry in zip(numbers, found, strict=True):
+            one, other = pycolmap.pair_id_to_image_pair(number)
+            pair = pairs[number] = order[one], order[other]
+            if geometry.cam2_from_cam1 is not None and len(geometry.inlier_matches) >= LEAST:
+                turns[pair] = geometry.cam2_from_cam1.rotation.matrix()
+        good = confirmed(turns)
+        for number, pair in pairs.items():
             if pair not in good:
-                database.delete_two_view_geometry(*pair)
+                database.delete_two_view_geometry(*pycolmap.pair_id_to_image_pair(number))
     return len(good)
 
 

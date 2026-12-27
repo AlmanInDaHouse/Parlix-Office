@@ -17,15 +17,16 @@ from office_scan.walls import Wall, find, spans
 # What can be measured with a tape, as the guide asks for it. From the least exact to the most: the
 # same two centimetres are nothing in a long wall, and a lot in a door.
 MEASURES = {
-    "altura": "Del suelo al techo",
     "puerta": "Ancho de una puerta, de marco a marco",
+    "altura": "Del suelo al techo",
     "pared": "La pared más larga, de esquina a esquina",
 }
 LIMITS = {"puerta": (0.5, 4), "pared": (1, 200), "altura": (2, 10)}
 # How high a phone is held at chest height. Only good for a first idea of the size.
 CHEST = 1.35
-# How far a measure may be from that guess, and from another measure. Both, as a part of it.
-GUESS, AGREED = 0.35, 0.06
+# How far a measure may be from that guess, as a part of it, and from what a less exact one said.
+# Not every ceiling of an office is at the same height: that one has to agree with the door.
+GUESS, AGREED = 0.35, {"altura": 0.03, "pared": 0.06}
 SAMPLE_FRAMES, SAMPLE_SIZE = 80, (63, 35)
 
 
@@ -143,15 +144,16 @@ def survey(folder: Path, measures: Mapping[str, float]) -> tuple[Survey, list[Re
     """
     frame, seen, focal = stand(folder)
     result = look(folder, frame, seen, focal)
-    factor, doubt = 1.0, GUESS
+    factor = 1.0
     used, rest = [], []
     for what in (what for what in MEASURES if what in measures):
         real, options = measures[what], measured(result, what)
+        doubt = AGREED[what] if used else GUESS
         fit = [one for one in options if abs(np.log(real / one / factor)) < doubt]
         if fit:
             # Rooms are often as long as each other, and it was not said which one was measured.
             used.insert(0, Reference(what, real, float(np.median(fit))))
-            factor, doubt = real / used[0].estimated, AGREED
+            factor = real / used[0].estimated
         elif options:
             nearest = min(options, key=lambda one: abs(np.log(real / one / factor)))
             rest.append(Reference(what, real, nearest))

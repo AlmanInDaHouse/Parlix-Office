@@ -55,9 +55,22 @@ def test_with_the_width_of_a_door_it_comes_out_in_metres(folder: Path) -> None:
 def test_a_long_wall_gives_a_much_better_scale_than_a_door(folder: Path) -> None:
     result, references = survey(folder, {"altura": 2.7, "puerta": 0.9, "pared": 4.88})
     assert result.frame.scale * SIZE == pytest.approx(1, abs=0.015)
-    assert [reference.what for reference in references] == ["pared", "puerta", "altura"]
+    assert [reference.what for reference in references] == ["pared", "altura", "puerta"]
     ratios = [one.real / one.estimated for one in references]
-    assert ratios[2] == pytest.approx(ratios[0], rel=0.02)
+    assert ratios[1] == pytest.approx(ratios[0], rel=0.02)
+
+
+def test_the_height_of_the_ceiling_refines_what_the_door_said(folder: Path) -> None:
+    result, references = survey(folder, {"puerta": 0.9, "altura": 2.7})
+    assert [reference.what for reference in references] == ["altura", "puerta"]
+    assert result.frame.scale * SIZE == pytest.approx(1, abs=0.01)
+
+
+def test_the_height_of_another_room_does_not_change_the_size_of_the_office(folder: Path) -> None:
+    """In an office not all the ceilings are at the same height, and that is not a mistake."""
+    result, [first, other] = survey(folder, {"puerta": 0.9, "altura": 2.9})
+    assert (first.what, other.what) == ("puerta", "altura")
+    assert result.frame.scale * SIZE == pytest.approx(1, abs=0.03)
 
 
 def test_a_wall_that_is_not_there_does_not_spoil_the_scale(folder: Path) -> None:

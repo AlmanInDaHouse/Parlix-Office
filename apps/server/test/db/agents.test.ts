@@ -179,6 +179,8 @@ describe('the name of an agent', () => {
     ['without accents and in capitals', 'LAURA BENITEZ'],
     ['the accents apart, as some keyboards write them', 'Laura Beni\u0301tez'],
     ['only how people call her', 'laura'],
+    ['the same, saying that it is an agent', 'Agente Laura'],
+    ['the same, saying it behind', 'Laura IA'],
     ['the other way round', 'Benítez, Laura'],
     ['with something around', 'Asistente Laura Benítez'],
     ['with something in the middle that cannot be seen', 'Lau\u200bra Benítez'],
@@ -196,14 +198,15 @@ describe('the name of an agent', () => {
     expect(await everything()).toEqual(before)
   })
 
-  it.each(['Agente de ventas', 'Laurel', 'Agente Laura', 'Vidal y asociados'])(
+  it.each(['Agente de ventas', 'Laurel', 'Agente de luz', 'Vidal y asociados'])(
     'can be anything else: %s',
     async (name) => {
+      await createRecord(test, company.orgId, 'Luz')
       expect(await created({ name })).toMatchObject({ name })
     },
   )
 
-  it('is looked at when it changes, also the one of the orchestrator', async () => {
+  it('is looked at also when it is changed, and the one of the orchestrator too', async () => {
     const { id } = await created()
     const { browser } = company.owner
     const changed = await browser.call('updateAgent', {
@@ -213,15 +216,44 @@ describe('the name of an agent', () => {
     expect(changed.status).toBe(400)
     const body = orchestrator({ name: 'Laura' })
     expect((await browser.call('updateOrchestrator', { body })).status).toBe(400)
+  })
 
-    // Somebody who comes later with its name does not leave it without being able to be changed.
-    await createRecord(test, company.orgId, 'Agente de ventas')
-    const same = await browser.call('updateAgent', {
-      params: { agentId: id },
-      body: input({ color: '#112233' }),
+  it.each<[string, string, (person: string) => Promise<unknown>]>([
+    ['an account', 'Vera', (name) => company.join('employee', { name })],
+    ['only a record', 'Bruno', (name) => createRecord(test, company.orgId, name)],
+  ])('breaks nothing when somebody called like that comes later, with %s', async (_, who, come) => {
+    const name = `Agente ${who}`
+    const { browser } = company.owner
+    const { id } = await created({ name })
+    const params = { agentId: id }
+    await come(`${who} Ríos`)
+
+    // It is still there, and it can be stopped and started again.
+    expect(await browser.call('getAgent', { params })).toMatchObject({
+      status: 200,
+      data: { name },
     })
-    expect(same).toMatchObject({ status: 200, data: { color: '#112233' } })
-    await inCompany(async (tx) => tx.execute("DELETE FROM person WHERE name = 'Agente de ventas'"))
+    for (const halted of [true, false]) {
+      const body = { scope: { type: 'agent' as const, id }, halted, reason: null }
+      expect((await browser.call('haltAgents', { body })).status).toBe(200)
+    }
+
+    // But nobody can save it again with that name, whatever they change in it.
+    const before = await everything()
+    for (const fields of [{}, { color: '#112233' }, { instructions: 'Llevas la agenda.' }]) {
+      const body = input({ name, ...fields })
+      const { status, error } = await browser.call('updateAgent', { params, body })
+      expect(status).toBe(400)
+      expect(error?.issues).toEqual([
+        { path: ['name'], message: expect.stringMatching(`^«${who} Ríos» trabaja aquí`) },
+      ])
+    }
+    expect(await everything()).toEqual(before)
+    const body = input({ name: 'Agente de citas' })
+    expect(await browser.call('updateAgent', { params, body })).toMatchObject({
+      status: 200,
+      data: { name: 'Agente de citas' },
+    })
   })
 })
 

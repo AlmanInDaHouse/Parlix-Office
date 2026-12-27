@@ -141,9 +141,9 @@ async function save(
 ): Promise<Agent> {
   const before = fieldsOf(row, await grantsOf(tx, row.id))
   const after = tidied({ ...before, ...input })
+  await check(tx, after, before, staff)
   const changes = changesBetween(before, after)
   if (!changes) return readAgent(tx, row.id)
-  await check(tx, after, before, staff)
   const isMoving = after.departmentId !== before.departmentId
   if (isMoving) await lockHalts(tx)
   const { tools, ...values } = after
@@ -183,15 +183,14 @@ async function check(
   if (departmentId !== null && (await nameOfDepartment(tx, departmentId)) === null) {
     throw invalid('departmentId', 'Ese departamento no existe.')
   }
-  if (name !== before?.name) {
-    const people = await listPersonCards(tx)
-    const who = personCalled(name, [...staff, ...people.map((person) => person.name)])
-    if (who) {
-      throw invalid(
-        'name',
-        `«${who}» trabaja aquí, y un agente no puede llamarse como una persona. Ponle un nombre que diga lo que hace.`,
-      )
-    }
+  // Also when it was already called like that: whoever has the name may have come later.
+  const people = await listPersonCards(tx)
+  const who = personCalled(name, [...staff, ...people.map((person) => person.name)])
+  if (who) {
+    throw invalid(
+      'name',
+      `«${who}» trabaja aquí, y un agente no puede llamarse como una persona. Ponle un nombre que diga lo que hace.`,
+    )
   }
   const { organization, departments } = await readPolicies(tx)
   const levels = above(organization, departments.get(departmentId ?? ''))

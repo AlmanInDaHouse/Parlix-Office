@@ -4,14 +4,17 @@ import { Handoff } from './handoff.ts'
 import { OfficeEvent } from './office-event.ts'
 import { OfficePlan } from './office-plan.ts'
 import { ScanResult } from './scan-result.ts'
+import { ScanOrder, ScanReport } from './scan-service.ts'
 
-/** The five formats shared with other languages. Everything else is only TypeScript. */
+/** The formats shared with other languages. Everything else is only TypeScript. */
 export const contractSchemas = {
   'office-plan': OfficePlan,
   'office-event': OfficeEvent,
   handoff: Handoff,
   action: Action,
   'scan-result': ScanResult,
+  'scan-order': ScanOrder,
+  'scan-report': ScanReport,
 } as const
 export type ContractName = keyof typeof contractSchemas
 

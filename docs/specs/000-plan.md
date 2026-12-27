@@ -1,6 +1,6 @@
 # Plan de specs
 
-Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4; 601–699, de la 6, y 701–799, de la 7. Las de la fase 5 (501–599) se escriben cuando el primer tramo del escaneo diga qué cabe en este equipo.
+Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4; 501–599, de la 5; 601–699, de la 6, y 701–799, de la 7.
 
 ## Fases 1 y 2, y el vídeo
 
@@ -32,6 +32,14 @@ Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 2
 | [304 Repetición y transparencia](304-repeticion-y-transparencia.md) | agentes           | R8, sección 12            | 303           |
 | [305 Bandeja y control](305-bandeja-y-control.md)                   | interfaz y escena | R5, R7, R8, R24, R25, R26 | 301 a 304     |
 | [306 Evals](306-evals.md)                                           | agentes           | sección 14                | 302 y 303     |
+
+## Fase 5
+
+| Spec                                                      | Carril            | Cubre | Necesita |
+| --------------------------------------------------------- | ----------------- | ----- | -------- |
+| [501 El vídeo entra por la web](501-servicio-de-video.md) | escaneo y nucleo  | R22   | 005, 102 |
+| [502 Corregir el borrador](502-corregir-el-borrador.md)   | interfaz y escena | R22   | 003, 501 |
+| [503 Vista real](503-vista-real.md)                       | escaneo y escena  | R23   | 005, 501 |
 
 ## Fase 6
 
@@ -67,5 +75,6 @@ El camino más largo es el de **agentes**: es el que manda en la fecha del caso 
 - **Fase 2.** Dos empresas no se ven entre sí y los tests lo intentan de todas las formas.
 - **Fase 3.** Pido algo al orquestador, lo veo repartirse y terminar en la oficina. Con modelos reales: hace falta la clave.
 - **Fase 4.** El caso guía completo, y las evals en verde.
+- **Fase 5.** Nuestra oficina, desde el vídeo, con las métricas medidas. Necesita que Manuel la grabe.
 - **Fase 6.** Diez preguntas sobre equipos bien respondidas.
 - **Fase 7.** Una demo de cinco minutos que Manuel puede hacer solo, de principio a fin.

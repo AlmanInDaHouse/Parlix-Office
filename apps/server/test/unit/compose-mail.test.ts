@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { composeMail } from '../../src/outbox/index.ts'
+
+const mail = (over: Partial<Parameters<typeof composeMail>[0]> = {}) =>
+  composeMail({
+    to: 'ana@prueba.example',
+    subject: 'Entra en Brisa Norte',
+    paragraphs: ['Marta te invita a Brisa Norte.'],
+    action: { label: 'Aceptar la invitación', url: 'http://localhost:5173/invitacion/7?a=1&b=2' },
+    closing: 'Si no esperabas este correo, no hagas nada.',
+    ...over,
+  })
+
+describe('composeMail', () => {
+  it('says the same in text and in HTML, with the link in both', () => {
+    const { text, html, to, kind } = mail()
+    expect({ to, kind }).toEqual({ to: 'ana@prueba.example', kind: 'mail' })
+    for (const words of ['Marta te invita a Brisa Norte.', 'Si no esperabas este correo']) {
+      expect(text).toContain(words)
+      expect(html).toContain(words)
+    }
+    expect(text).toContain('http://localhost:5173/invitacion/7?a=1&b=2')
+    expect(html).toContain('href="http://localhost:5173/invitacion/7?a=1&amp;b=2"')
+    expect(html).toContain('lang="es"')
+  })
+
+  it('shows a name as text even when it brings HTML', () => {
+    const { html } = mail({ paragraphs: ['<a href="http://malo.example">Pulsa</a> & "ya"'] })
+    expect(html).not.toContain('<a href="http://malo.example"')
+    expect(html).toContain('&lt;a href=&quot;http://malo.example&quot;&gt;Pulsa&lt;/a&gt; &amp;')
+  })
+
+  it('keeps the subject in one line: a line break would add headers to the message', () => {
+    const { subject } = mail({ subject: 'Hola\r\nBcc: todos@malo.example\u2028\u202Eadiós' })
+    expect(subject).toBe('Hola Bcc: todos@malo.example adiós')
+    expect(mail({ subject: 'a'.repeat(500) }).subject.length).toBeLessThanOrEqual(150)
+  })
+})

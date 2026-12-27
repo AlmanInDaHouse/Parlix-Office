@@ -85,13 +85,25 @@ export default {
       to: { path: ['node_modules/pg/', 'node_modules/drizzle-orm/node-postgres/'] },
     },
     {
-      name: 'empresa-de-ejemplo-fuera-del-producto',
-      comment: 'dev-session.ts desaparece en la fase 2.',
+      name: 'cuentas-solo-para-las-cuentas',
+      comment:
+        'Sin empresa fijada, ese acceso lee los miembros y las invitaciones de todas. Los módulos usan withOrg.',
       severity: 'error',
       from: {
         path: '^apps/[^/]+/src/',
-        pathNot: ['^apps/server/src/seed/', '^apps/server/src/http/dev-session\\.ts$'],
+        pathNot: [
+          '^apps/server/src/(accounts|db|modules/org)/',
+          // Lo abren o se lo dan a quien le toca. No consultan nada con él.
+          '^apps/server/src/(main|http/server|seed/demo-accounts)\\.ts$',
+        ],
       },
+      to: { path: '^apps/server/src/db/accounts\\.ts$' },
+    },
+    {
+      name: 'empresa-de-ejemplo-fuera-del-producto',
+      comment: 'Solo la usa lo que la carga en la base de datos.',
+      severity: 'error',
+      from: { path: '^apps/[^/]+/src/', pathNot: '^apps/server/src/seed/' },
       to: { path: '^packages/testkit/', pathNot: '^packages/testkit/src/simulated-model/' },
     },
     {

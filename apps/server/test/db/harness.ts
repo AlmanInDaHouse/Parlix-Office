@@ -1,18 +1,24 @@
-import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { type Config, type DatabaseRole, loadConfig } from '../../src/config.ts'
+import { type Config, type DatabaseRole, loadConfig, loadEnvFile } from '../../src/config.ts'
+import { type Accounts, openAccounts } from '../../src/db/accounts.ts'
 import { connectionFor } from '../../src/db/connection.ts'
 import { type Database, ensureDatabase, migrate, openDatabase } from '../../src/db/index.ts'
 import { readMigrations } from '../../src/db/migrate.ts'
 
-const TEMPLATE_PREFIX = 'parlix_tpl_'
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const TEST_PREFIX = 'parlix_test_'
 const HOUR = 3_600_000
 
+/**
+ * Worktrees share one Postgres and each has its own migrations, so each keeps its own template. One
+ * that belongs to another worktree is never a leftover: somebody may be copying it right now.
+ */
+const TEMPLATE_PREFIX = `parlix_template_${createHash('sha256').update(ROOT).digest('hex').slice(0, 8)}_`
+
 function baseConfig(): Config['database'] {
-  const envFile = new URL('../../../../.env.local', import.meta.url)
-  if (existsSync(envFile)) process.loadEnvFile(envFile)
+  loadEnvFile(`${ROOT}.env.local`)
   return loadConfig().database
 }
 
@@ -72,6 +78,7 @@ async function drop(admin: pg.Client, name: string) {
 export interface TestDatabase {
   config: Config['database']
   database: Database
+  accounts: Accounts
   /** A raw connection, to attack the database the way application code never could. */
   connect(role: DatabaseRole): Promise<pg.Client>
   destroy(): Promise<void>
@@ -86,10 +93,12 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   })
   const config = { ...baseConfig(), name }
   const database = openDatabase(config)
+  const accounts = openAccounts(config)
   const clients: pg.Client[] = []
   return {
     config,
     database,
+    accounts,
     async connect(role) {
       const client = new pg.Client(connectionFor(config, role))
       await client.connect()
@@ -98,7 +107,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     },
     async destroy() {
       await Promise.all(clients.map((client) => client.end()))
-      await database.close()
+      await Promise.all([database.close(), accounts.close()])
       await asAdmin((admin) => drop(admin, name))
     },
   }

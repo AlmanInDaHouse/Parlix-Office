@@ -58,7 +58,7 @@ export function writePdf(
     ? `/Encrypt << /Filter /Standard /V 1 /R 2 /P -4 /O <${nobodyKnowsIt}> /U <${nobodyKnowsIt}> >> ` +
       `/ID [<${nobodyKnowsIt}> <${nobodyKnowsIt}>] `
     : ''
-  const parts = [Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1')]
+  const parts: Buffer[] = [Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1')]
   const offsets: number[] = []
   let length = parts[0]?.length ?? 0
   const write = (part: Buffer) => {

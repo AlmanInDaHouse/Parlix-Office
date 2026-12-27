@@ -21,11 +21,17 @@ Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada 
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
-Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de datos de ejemplo: `pnpm db:reset --si`. Una planta guardada nunca se pisa sola.
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas y la planta. Una planta guardada nunca se pisa sola.
+
+**El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
 ## Hecho
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
+
+**De la fase 1 · La oficina en 3D (001).** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos, se maneja con el teclado y pasa a la vista desde arriba. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. Faltan el editor (003) y la lista (004).
+
+**De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
@@ -38,16 +44,16 @@ Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de d
 
 ## En marcha
 
-| Carril  | Spec                      | En qué está                                                                                                                            |
-| ------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| escena  | 001 Escena                | Laboratorio con piezas, personas y estados. Midiendo y corrigiendo                                                                     |
-| nucleo  | 101 Cuentas               | Revisada: cinco bloqueantes. El peor, que un extraño podía quedarse con la cuenta de otra persona. Arreglándolos con un contrato nuevo |
-| nucleo  | 102 Worker y correo       | Empezada. Espera a la 101                                                                                                              |
-| escaneo | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Cámara y puntos a partir del vídeo                                                               |
+| Carril   | Spec                      | En qué está                                                                                                                                                                   |
+| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Cerrando la primera entrega: componentes propios, navegación y cartela                                                                                                        |
+| nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
+| agentes  | 202 Documentos            | Subir, buscar en español y que cada agente vea solo lo suyo. Probándolo                                                                                                       |
+| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos                                                                                         |
 
 ## Siguiente
 
-Revisar y juntar lo que entreguen. Después, 002 y 003 (catálogo y editor), 102 y 103 (worker y empresa) y 004 (interfaz). El orden completo, en `docs/specs/000-plan.md`.
+201 y 203 (agentes, tareas y orquestador), en cuanto entre la 202: ese carril es el que manda en la fecha del caso guía. A la vez, 002 y 003 (catálogo y editor) y la segunda entrega de la 004 (inspector, lista y organigrama). Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 
@@ -71,6 +77,7 @@ Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 
 ## Dudas
 
 - **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
+- **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
 - **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

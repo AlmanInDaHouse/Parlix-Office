@@ -10,42 +10,42 @@ La oficina como maqueta viva: cámara, luz, materiales, paredes, personas, agent
 
 **Cámara (R1)**
 
-- [ ] Ortográfica a 45° con 30–35° de elevación. El paso a la vista desde arriba es continuo, de unos 600 ms, y se puede interrumpir.
-- [ ] Desplazar arrastrando, zoom hacia el cursor con la rueda, pellizco con dos dedos, y flechas y +/− con el teclado. Tiene límites: no se puede perder la oficina de vista.
-- [ ] `focus` lleva la cámara hasta lo que se pide.
+- [x] Ortográfica a 45° con 30–35° de elevación. El paso a la vista desde arriba es continuo, de unos 600 ms, y se puede interrumpir.
+- [x] Desplazar arrastrando, zoom hacia el cursor con la rueda, pellizco con dos dedos, y flechas y +/− con el teclado. Tiene límites: no se puede perder la oficina de vista.
+- [x] `focus` lleva la cámara hasta lo que se pide.
 
 **Aspecto**
 
-- [ ] Apoyada en el tapete de `docs/direccion-visual.md`, en claro y en oscuro.
-- [ ] PBR con sol suave, sombras difusas, oclusión ambiental y luz de entorno alojada en el repo. Madera, cristal, metal y tela se distinguen sin leer el nombre.
-- [ ] `hour` cambia sol y color; de noche se encienden lámparas y pantallas.
-- [ ] Paredes a media altura; las que quedan delante, más bajas o transparentes, según hacia dónde mire la cámara. Puertas y ventanas se reconocen.
+- [x] Apoyada en el tapete de `docs/direccion-visual.md`, en claro y en oscuro.
+- [x] PBR con sol suave, sombras difusas, oclusión ambiental y luz de entorno alojada en el repo. Madera, cristal, metal y tela se distinguen sin leer el nombre.
+- [x] `hour` cambia sol y color; de noche se encienden lámparas y pantallas.
+- [x] Paredes a media altura; las que quedan delante, más bajas o transparentes, según hacia dónde mire la cámara. Puertas y ventanas se reconocen.
 
 **Personas y agentes (R4)**
 
-- [ ] Las personas usan `Avatar` y tienen proporciones humanas. Los agentes se distinguen de ellas a primera vista, sin leer.
-- [ ] Se sientan, teclean, andan y se quedan de pie hablando. En reposo casi no se mueven.
-- [ ] Los siete estados, «va lento» y «parado por una persona» se leen con color, icono y bocadillo, con la cámara en su posición inicial.
+- [x] Las personas usan `Avatar` y tienen proporciones humanas. Los agentes se distinguen de ellas a primera vista, sin leer.
+- [x] Se sientan, teclean, andan y se quedan de pie hablando. En reposo casi no se mueven.
+- [x] Los siete estados, «va lento» y «parado por una persona» se leen con color, icono y bocadillo, con la cámara en su posición inicial.
 
 **Movimiento (R5)**
 
-- [ ] `place` decide dónde está cada agente. Camina por pasillos y puertas; nunca atraviesa paredes ni muebles. `findPath` es una función pura con pruebas, incluida la de «no hay camino».
-- [ ] `signals` dibuja una señal de una mesa a otra, una sola vez por `id`.
-- [ ] Con `reducedMotion` nada se desplaza.
+- [x] `place` decide dónde está cada agente. Camina por pasillos y puertas; nunca atraviesa paredes ni muebles. `findPath` es una función pura con pruebas, incluida la de «no hay camino».
+- [x] `signals` dibuja una señal de una mesa a otra, una sola vez por `id`.
+- [x] Con `reducedMotion` nada se desplaza.
 
 **Selección (R6)**
 
-- [ ] Pulsar un agente, persona, equipo, sala u objeto llama a `onSelect`; lo seleccionado se ve marcado en los dos temas. Arrastrar no cuenta como pulsar.
+- [x] Pulsar un agente, persona, equipo, sala u objeto llama a `onSelect`; lo seleccionado se ve marcado en los dos temas. Arrastrar no cuenta como pulsar.
 
 **Rendimiento**
 
-- [ ] Sin cambios no se dibuja ningún fotograma: una prueba lo cuenta.
-- [ ] Medido en este equipo con 30 agentes y 300 objetos, en movimiento. Se escribe el número que salga; el objetivo es 60 fps.
-- [ ] La primera carga de la escena, con sus texturas, pesa menos de 8 MB. Lo comprueba un test sobre el build.
+- [x] Sin cambios no se dibuja ningún fotograma: una prueba lo cuenta.
+- [x] Medido en este equipo con 30 agentes y 300 objetos, en movimiento. Se escribe el número que salga; el objetivo es 60 fps. **El 27/12/2026: 52 a 1440 × 900 y 38 a 1920 × 1080, con otros trabajos en marcha en el equipo; una página vacía daba 57. Más libre, 59 y entre 46 y 52.** A 1080p no se llega: es de la 702.
+- [x] La primera carga de la escena, con sus texturas, pesa menos de 8 MB. Lo comprueba un test sobre el build. **Pesa 2,3 MB.**
 
 **Laboratorio**
 
-- [ ] `/lab`: Brisa Norte, todas las piezas del catálogo, todos los estados, hora, tema, reducir movimiento y contador de fps.
+- [x] `/lab`: Brisa Norte, todas las piezas del catálogo, todos los estados, hora, tema, reducir movimiento y contador de fps.
 
 ## Fuera de alcance
 

@@ -1,0 +1,167 @@
+import type { AgentLive } from '@office/contracts/api'
+import { describe, expect, it } from 'vitest'
+import { Crowd } from '../src/figures/Crowd.ts'
+import { distanceToNearest, obstaclesOf } from '../src/nav/grid.ts'
+import { door, floorOf, object, room, wall } from './floors.ts'
+
+const FRAME = 1 / 60
+const agent = (id: string, extra: Partial<AgentLive> = {}): AgentLive => ({
+  agentId: id,
+  name: id,
+  departmentId: null,
+  orchestrator: false,
+  color: '#3f9aa3',
+  state: 'idle',
+  place: { kind: 'desk' },
+  slow: false,
+  halted: false,
+  detail: null,
+  taskId: null,
+  deadlineAt: null,
+  since: '2026-12-27T09:00:00.000Z',
+  ...extra,
+})
+const visiting = (id: string) => ({ kind: 'visiting' as const, type: 'person' as const, id })
+
+/** An office with two rooms: agents in the first one, and a person in the other. */
+const seat = (type: 'agent' | 'person', id: string, x: number, z: number) => [
+  object(`${id}-mesa`, 'desk.straight-160', [x, z + 1.5]),
+  object(`${id}-silla`, 'chair.office', [x, z]),
+  object(`${id}-figura`, `avatar.${type}`, [x, z], { ref: { type, id } }),
+]
+const floor = floorOf({
+  rooms: [room('a', [0, 0, 10, 10]), room('b', [10, 0, 10, 10])],
+  walls: [wall('medio', [10, 0], [10, 10], { openings: [door(3.5)] })],
+  objects: [
+    ...seat('agent', 'uno', 3, 2),
+    ...seat('agent', 'dos', 7, 2),
+    ...seat('person', 'eva', 15, 4),
+  ],
+})
+
+function office(...agents: AgentLive[]) {
+  const crowd = new Crowd()
+  crowd.setFloor(floor)
+  crowd.setPeople([], agents)
+  return crowd
+}
+const positionOf = (crowd: Crowd, id: string) => {
+  const actor = crowd.actors.get(`agent:${id}`)
+  if (!actor) throw new Error(`${id} no está`)
+  return { x: actor.x, z: actor.z }
+}
+/** Lets time go by until nothing moves. Returns the seconds it took. */
+function settle(crowd: Crowd, onFrame: () => void = () => {}) {
+  for (let frame = 0; frame < 60 * 40; frame++) {
+    if (!crowd.step(FRAME)) return frame * FRAME
+    onFrame()
+  }
+  throw new Error('No se ha quedado quieta en 40 segundos')
+}
+
+describe('a crowd', () => {
+  it('starts with everybody in their place, without walking there', () => {
+    const crowd = office(agent('uno'))
+    expect(positionOf(crowd, 'uno')).toEqual({ x: 1.5, z: 1 })
+    expect(crowd.actors.has('person:eva')).toBe(true)
+    // The plan has a chair for it, and nobody has said how it is: it is there, and it is not lit.
+    expect(crowd.actors.get('agent:dos')?.look).toMatchObject({ light: null })
+    expect(crowd.step(FRAME)).toBe(false)
+  })
+
+  it('walks to whoever it visits, through the door, and comes back to the same spot', () => {
+    const crowd = office(agent('uno'))
+    const home = positionOf(crowd, 'uno')
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    const obstacles = obstaclesOf(floor).filter(({ kind }) => kind === 'wall')
+    let last = home
+    let crossed = false
+    const seconds = settle(crowd, () => {
+      const now = positionOf(crowd, 'uno')
+      // No jumps: at most three and a bit metres per second.
+      expect(Math.hypot(now.x - last.x, now.z - last.z)).toBeLessThan(3.4 * FRAME)
+      expect(distanceToNearest(obstacles, now)).toBeGreaterThan(0.12)
+      crossed ||= now.x > 5
+      last = now
+    })
+    expect(crossed).toBe(true)
+    expect(seconds).toBeLessThan(14)
+    const there = positionOf(crowd, 'uno')
+    expect(Math.hypot(there.x - 7.5, there.z - 2)).toBeLessThan(1.7)
+
+    crowd.setPeople([], [agent('uno')])
+    settle(crowd)
+    expect(positionOf(crowd, 'uno')).toEqual(home)
+  })
+
+  it('changes its mind on the way without jumping', () => {
+    const crowd = office(agent('uno'))
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    for (let i = 0; i < 90; i++) crowd.step(FRAME)
+    const before = positionOf(crowd, 'uno')
+    crowd.setPeople([], [agent('uno')])
+    crowd.step(FRAME)
+    const after = positionOf(crowd, 'uno')
+    expect(before).not.toEqual({ x: 1.5, z: 1 })
+    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.1)
+  })
+
+  it('makes room when two visit the same person', () => {
+    const crowd = office(agent('uno'), agent('dos'))
+    crowd.setPeople(
+      [],
+      ['uno', 'dos'].map((id) => agent(id, { place: visiting('eva') })),
+    )
+    settle(crowd)
+    const [a, b] = [positionOf(crowd, 'uno'), positionOf(crowd, 'dos')]
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.5)
+  })
+
+  it('does not walk through the wall when there is no way: it is simply there', () => {
+    const closed = floorOf({ ...floor, walls: [wall('medio', [10, 0], [10, 10])] })
+    const crowd = new Crowd()
+    crowd.setFloor(closed)
+    crowd.setPeople([], [agent('uno')])
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    crowd.step(FRAME)
+    expect(positionOf(crowd, 'uno').x).toBeGreaterThan(5)
+  })
+
+  it('with reduced motion everybody is where they have to be, at once', () => {
+    const crowd = office(agent('uno'))
+    crowd.still = true
+    crowd.setPeople([], [agent('uno', { place: visiting('eva'), state: 'working' })])
+    expect(crowd.step(FRAME)).toBe(false)
+    expect(positionOf(crowd, 'uno').x).toBeGreaterThan(5)
+  })
+
+  it('when motion is reduced halfway, whoever was walking is already there', () => {
+    const crowd = office(agent('uno'))
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    for (let i = 0; i < 60; i++) crowd.step(FRAME)
+    expect(positionOf(crowd, 'uno').x).toBeLessThan(5)
+    crowd.still = true
+    expect(crowd.step(FRAME)).toBe(false)
+    const there = positionOf(crowd, 'uno')
+    expect(Math.hypot(there.x - 7.5, there.z - 2)).toBeLessThan(1.7)
+  })
+
+  it('types for a while when it starts to work, and then it is still', () => {
+    const crowd = office(agent('uno'))
+    crowd.setPeople([], [agent('uno', { state: 'working', since: '2026-12-27T09:01:00.000Z' })])
+    expect(crowd.step(FRAME)).toBe(true)
+    const seconds = settle(crowd)
+    expect(seconds).toBeGreaterThan(3)
+    expect(seconds).toBeLessThan(12)
+    expect(positionOf(crowd, 'uno')).toEqual({ x: 1.5, z: 1 })
+  })
+
+  it('goes faster or slower with the clock, and stops with it', () => {
+    const crowd = office(agent('uno'))
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    for (let i = 0; i < 60; i++) crowd.step(FRAME)
+    const before = positionOf(crowd, 'uno')
+    crowd.step(0)
+    expect(positionOf(crowd, 'uno')).toEqual(before)
+  })
+})

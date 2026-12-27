@@ -1,6 +1,6 @@
 # Plan de specs
 
-Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4, y 601–699, de la 6. Las de las fases 5 y 7 se escriben cuando se acerquen.
+Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4; 601–699, de la 6, y 701–799, de la 7. Las de la fase 5 (501–599) se escriben cuando el primer tramo del escaneo diga qué cabe en este equipo.
 
 ## Fases 1 y 2, y el vídeo
 
@@ -40,6 +40,14 @@ Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 2
 | [601 Inventario](601-inventario.md)                     | nucleo   | R20, R21 | 103      |
 | [602 Pantallas de equipos](602-pantallas-de-equipos.md) | interfaz | R6, R20  | 601      |
 
+## Fase 7
+
+| Spec                                                    | Carril                    | Cubre               | Necesita      |
+| ------------------------------------------------------- | ------------------------- | ------------------- | ------------- |
+| [701 Alta guiada](701-alta-guiada.md)                   | agentes e interfaz        | R10                 | 003, 103, 201 |
+| [702 Rendimiento y pulido](702-rendimiento-y-pulido.md) | escena, interfaz y nucleo | R9, sección 9       | todo          |
+| [703 La demo de cinco minutos](703-demo.md)             | orquestador               | El caso guía entero | todo          |
+
 ## Orden
 
 Tres carriles escribiendo a la vez, como mucho, y sin compartir ficheros. Cuando uno acaba, entra el siguiente:
@@ -60,3 +68,4 @@ El camino más largo es el de **agentes**: es el que manda en la fecha del caso 
 - **Fase 3.** Pido algo al orquestador, lo veo repartirse y terminar en la oficina. Con modelos reales: hace falta la clave.
 - **Fase 4.** El caso guía completo, y las evals en verde.
 - **Fase 6.** Diez preguntas sobre equipos bien respondidas.
+- **Fase 7.** Una demo de cinco minutos que Manuel puede hacer solo, de principio a fin.

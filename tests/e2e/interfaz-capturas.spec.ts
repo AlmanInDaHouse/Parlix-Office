@@ -143,7 +143,7 @@ test('los componentes', async ({ page }) => {
   await shoot(page, 'pregunta')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Abrir la sala de reuniones' }).click()
-  await shoot(page, 'panel', page.getByRole('button', { name: 'Más de esta sala' }))
+  await shoot(page, 'panel', page.getByRole('heading', { name: 'Panel lateral' }), 'start')
 })
 
 test('con el contraste alto de Windows', async ({ page }) => {

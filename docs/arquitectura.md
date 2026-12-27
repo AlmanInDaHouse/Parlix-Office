@@ -99,12 +99,12 @@ Una conversación con un agente es de quien la tiene: ni su responsable la lee.
 
 ## Quién entra a la base de datos
 
-| Papel          | Para qué                       | Qué puede                                                          |
-| -------------- | ------------------------------ | ------------------------------------------------------------------ |
-| `parlix_owner` | Migraciones                    | Dueño de las tablas. También sometido a RLS                        |
-| `parlix_app`   | El servidor y el worker        | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada |
-| `parlix_auth`  | Cuentas (Better Auth)          | Solo el esquema `auth`                                             |
-| `postgres`     | Crear papeles y bases en local | Solo lo usa `ensureDatabase`                                       |
+| Papel          | Para qué                                                                                                               | Qué puede                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `parlix_owner` | Migraciones                                                                                                            | Dueño de las tablas. También sometido a RLS                                        |
+| `parlix_app`   | El servidor y el worker                                                                                                | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada                 |
+| `parlix_auth`  | Cuentas (Better Auth), y lo que cambia cuentas y empresa a la vez: crear una, aceptar una invitación, quitar a alguien | El esquema `auth` y, bajo RLS, las columnas justas de seis tablas (migración 0002) |
+| `postgres`     | Crear papeles y bases en local                                                                                         | Solo lo usa `ensureDatabase`                                                       |
 
 Las claves foráneas entre tablas de negocio incluyen `org_id`. Es necesario: Postgres comprueba las claves foráneas saltándose RLS, y sin eso una empresa podría apuntar a filas de otra con solo saber su identificador.
 
@@ -121,7 +121,13 @@ Las vigila `pnpm boundaries` (`.dependency-cruiser.mjs`). Web y servidor no se i
 
 ## La API
 
-Cada ruta está descrita una vez en `packages/contracts/src/api`: método, dirección, entrada y salida. El servidor construye la ruta a partir de ahí y valida también lo que responde; la web llama por nombre con `call('savePlan', …)`. La documentación OpenAPI sale sola en `/api/openapi.json`.
+Cada ruta está descrita una vez en `packages/contracts/src/api`: método, dirección, entrada y salida. El servidor construye la ruta a partir de ahí y valida también lo que responde. La documentación OpenAPI sale sola en `/api/openapi.json`.
+
+Cada ruta dice también quién puede llamarla (`access`): cualquiera, quien ha entrado o, si no se dice otra cosa, gente de una empresa. Estas últimas llevan siempre para qué empresa es la petición, en la cabecera `x-organization-id`. El canal en directo, el chat y las descargas lo llevan en la dirección, porque ahí el navegador no deja poner cabeceras. El servidor no lo adivina: sin empresa rechaza la petición, y a quien no está en ella le responde `not_member`. Así dos ventanas pueden tener abiertas dos empresas sin que una escriba en la otra.
+
+Una página trabaja en una sola empresa mientras vive. Entrar, salir o cambiar de empresa la empieza de nuevo, y no queda en pantalla nada de lo anterior. Entrar o salir empieza de nuevo también las demás ventanas del mismo navegador: si no, enseñarían un nombre y actuarían con otro.
+
+La web lee con `useQuery(read('getTask', …))` y cambia con `useMutation(write('updatePerson'))`. `apps/web/src/api/topics.ts` dice de qué está hecha cada respuesta y qué cambian cada acción y cada evento: con eso se vuelve a pedir lo que ha dejado de valer, y nada más. Cómo está cada agente no se pide: lo aplica el store, evento a evento.
 
 ## Infraestructura local
 

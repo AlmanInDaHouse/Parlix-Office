@@ -3,6 +3,7 @@ import type { ApiErrorCode } from '@office/contracts/api'
 export const STATUS = {
   invalid: 400,
   unauthenticated: 401,
+  not_member: 403,
   forbidden: 403,
   not_found: 404,
   conflict: 409,

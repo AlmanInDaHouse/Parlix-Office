@@ -22,7 +22,8 @@ export const Department = z.strictObject({
 export type Department = z.infer<typeof Department>
 
 export const DepartmentInput = z.strictObject({
-  name: Name,
+  /** It is written on the floor of its room, so it is as long as the name of a room can be. */
+  name: Name.max(80),
   color: HexColor,
   description: ShortText.nullable(),
 })
@@ -329,6 +330,7 @@ export const peopleEndpoints = {
     response: Done,
   }),
   previewInvitation: endpoint({
+    access: 'anyone',
     method: 'get',
     path: '/api/invitations/{invitationId}/preview',
     summary: 'Lo que ve quien recibe la invitación, sin haber entrado',
@@ -336,6 +338,7 @@ export const peopleEndpoints = {
     response: InvitationPreview,
   }),
   acceptInvitation: endpoint({
+    access: 'account',
     method: 'post',
     path: '/api/invitations/{invitationId}/accept',
     summary: 'Acepta la invitación con la cuenta que ha entrado, que debe tener el mismo correo',

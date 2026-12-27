@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import * as z from 'zod'
 import {
   ApprovalDecision,
+  DepartmentInput,
   type Endpoint,
   endpoints,
+  inOrganization,
   MailParty,
   QuestionAnswer,
   StepContextPart,
@@ -12,7 +14,7 @@ import {
   Usage,
   withheldPart,
 } from '../src/api/index.ts'
-import type { ContextPart } from '../src/index.ts'
+import { type ContextPart, Room } from '../src/index.ts'
 
 const all = Object.entries(endpoints) as [string, Endpoint][]
 
@@ -28,6 +30,25 @@ describe('the API described in the contracts', () => {
     const inPath = [...path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
     const declared = params instanceof z.ZodObject ? Object.keys(params.shape) : []
     expect(declared.sort()).toEqual(inPath.sort())
+  })
+
+  it('only opens without a company what has to do with getting into one', () => {
+    const whatOpensTo = (who: string) =>
+      all.filter(([, { access }]) => access === who).map(([name]) => name)
+    expect(whatOpensTo('anyone')).toEqual([
+      'requestAccountLink',
+      'openAccountLink',
+      'choosePassword',
+      'signIn',
+      'previewInvitation',
+    ])
+    expect(whatOpensTo('account')).toEqual([
+      'signOut',
+      'getSession',
+      'createOrganization',
+      'switchOrganization',
+      'acceptInvitation',
+    ])
   })
 
   it.each(all)('%s can be described in OpenAPI', (_name, { params, query, body, response }) => {
@@ -74,6 +95,16 @@ describe('the API described in the contracts', () => {
   })
 })
 
+describe('what a browser opens on its own', () => {
+  it.each([
+    ['/api/events/stream', '/api/events/stream?organization=o-1'],
+    ['/api/events/stream?after=7', '/api/events/stream?after=7&organization=o-1'],
+    ['/api/events/stream?organization=o-2', '/api/events/stream?organization=o-1'],
+  ])('says in the address which company it is for: %s', (path, address) => {
+    expect(inOrganization(path, 'o-1')).toBe(address)
+  })
+})
+
 describe('what an agent knew, for whoever could not open it by themselves', () => {
   const margins: ContextPart = {
     kind: 'document',
@@ -117,6 +148,22 @@ describe('what a person decides', () => {
     expect(answers({ optionId: null, text: 'Son 140 m²' })).toBe(true)
     expect(answers({ optionId: null, text: null })).toBe(false)
     expect(answers({ optionId: null, text: ' ' })).toBe(false)
+  })
+})
+
+describe('the name of a department', () => {
+  it('is never longer than what fits in the name of its room', () => {
+    const takes = (length: number) => {
+      const name = 'x'.repeat(length)
+      const department = { name, color: '#112233', description: null }
+      return [DepartmentInput.safeParse(department), Room.shape.name.safeParse(name)].map(
+        ({ success }) => success,
+      )
+    }
+    expect([takes(80), takes(81)]).toEqual([
+      [true, true],
+      [false, false],
+    ])
   })
 })
 

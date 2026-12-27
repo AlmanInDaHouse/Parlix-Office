@@ -19,7 +19,7 @@ La pantalla `/editor`, donde una persona sin experiencia monta su oficina. Traba
 - [ ] Guardar versión con nota; ver la lista, abrir una antigua y recuperarla. Si otra persona ha guardado antes (`conflict`), se explica y no se pierde lo hecho.
 - [ ] Cerrar sin guardar avisa, y el borrador sobrevive a una recarga.
 - [ ] Exportar e importar `office-plan/1` en un fichero. Un fichero malo dice qué le pasa.
-- [ ] Plantillas para empezar: vacía, y una de cuatro salas.
+- [ ] Para empezar: vacía, o una planta hecha por `arrangeOffice` con los departamentos, las personas y los agentes que haya, cada uno ya en su mesa. Si todavía no hay ninguno, con cuatro salas de ejemplo. Es la misma función que usará el alta guiada (R10).
 - [ ] Los elementos con `confidence` baja se ven dudosos y se confirman o corrigen de uno en uno.
 - [ ] Se puede hacer lo mismo con el teclado y con un formulario de medidas, sin arrastrar.
 - [ ] Prueba en el navegador: montar cuatro salas con puerta y puesto, guardar, recargar y encontrarlo igual. Se apunta cuánto se tarda a mano.

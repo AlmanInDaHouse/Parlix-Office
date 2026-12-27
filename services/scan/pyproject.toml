@@ -3,13 +3,20 @@ name = "office-scan"
 version = "0.0.0"
 description = "Del vídeo a la planta y a la vista real. Sin acceso a la base de datos."
 requires-python = "==3.12.*"
+# Todo cabe en 500 MB y nada necesita tarjeta gráfica dedicada. No hay PyTorch: la red de
+# profundidad está escrita sobre OpenVINO, que en este ordenador va el doble de rápido.
 dependencies = [
   "jsonschema[format]>=4.25,<5",
+  "moderngl==5.13.0",
+  "numpy==2.5.5",
+  "opencv-python-headless==5.1.0.95",
+  "openvino==2026.5.1",
+  "psutil==7.2.2",
+  "pycolmap==4.2.1",
 ]
 
-# Los modelos y sus librerías pesan varios GB: solo se instalan con «uv sync --extra vision».
-[project.optional-dependencies]
-vision = []
+[project.scripts]
+office-scan = "office_scan.cli:main"
 
 [dependency-groups]
 dev = [
@@ -23,6 +30,10 @@ build-backend = "uv_build"
 
 [tool.uv]
 package = true
+# La telemetría de OpenVINO solo la usa su conversor de modelos, que aquí no hace falta.
+override-dependencies = ["openvino-telemetry ; sys_platform == 'never'"]
+# Nada publicado hace menos de una semana.
+exclude-newer = "7 days"
 
 [tool.ruff]
 line-length = 100
@@ -37,4 +48,6 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+# Lo que necesita modelos, vídeo o minutos va marcado y solo corre si se pide: pytest -m pesada
+addopts = "-q -m 'not pesada' --strict-markers"
+markers = ["pesada: necesita modelos descargados, tarjeta gráfica o minutos"]

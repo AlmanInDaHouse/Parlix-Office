@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Color, type InstancedMesh, Matrix4 } from 'three'
 import type { Footprint } from '../geometry/footprint.ts'
-import type { Materials } from '../materials/materials.ts'
+import { type Materials, SEE_THROUGH } from '../materials/materials.ts'
 import { VISIBLE_AND_STATIC } from '../shell/Shell.tsx'
 import type { Stage } from '../stage.ts'
 import { placedAt } from './placedAt.ts'
@@ -36,7 +36,7 @@ export function Furniture({
   return groups.flatMap(([piece, placed]) =>
     drawingOf(piece).solids.map((solid) => (
       <Instances
-        key={`${piece}:${solid.material}:${solid.color}:${solid.tint}:${placed.length}`}
+        key={`${piece}:${solid.material}:${placed.length}`}
         solid={solid}
         placed={placed}
         materials={materials}
@@ -45,9 +45,10 @@ export function Furniture({
   )
 }
 
-const SEE_THROUGH = new Set(['glass', 'water', 'perforated'])
 const matrix = new Matrix4()
 const color = new Color()
+/** For whoever has no colour of its own: each part of it keeps the one it was drawn with. */
+const NONE = new Color(-1, -1, -1)
 
 function Instances({
   solid,
@@ -64,10 +65,11 @@ function Instances({
   useLayoutEffect(() => {
     const node = mesh.current
     if (!node) return
+    const takesColor = solid.geometry.hasAttribute('finish')
     placed.forEach((footprint, index) => {
       node.setMatrixAt(index, placedAt(footprint, matrix))
-      const own = solid.tint && footprint.object.color
-      node.setColorAt(index, color.set(own || solid.color))
+      const own = footprint.object.color
+      if (takesColor) node.setColorAt(index, own ? color.set(own) : NONE)
     })
     node.instanceMatrix.needsUpdate = true
     if (node.instanceColor) node.instanceColor.needsUpdate = true

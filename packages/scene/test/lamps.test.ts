@@ -5,6 +5,7 @@ import { daylightAt } from '../src/light/daylight.ts'
 import { type Lamp, lampsOf, lightAt, paintLamps } from '../src/light/lamps.ts'
 import { createOfficeLight } from '../src/light/shading.ts'
 import { turnOn } from '../src/light/turnOn.ts'
+import { GLOWS } from '../src/materials/paints.ts'
 import { door, floorOf, object, room, wall } from './floors.ts'
 
 const AREA = { minX: -1, minZ: -1, width: 12, depth: 7 }
@@ -49,20 +50,23 @@ describe('the light of the lamps', () => {
 describe('at night', () => {
   const at = (hour: number) => {
     const light = createOfficeLight()
-    const glowing = () => new MeshStandardMaterial({ emissive: '#ffffff', emissiveIntensity: 0 })
-    const materials = { lampshade: glowing(), screen: glowing(), light: glowing() }
-    turnOn(light, materials, daylightAt(hour).lamps)
+    const screen = new MeshStandardMaterial({ emissive: '#ffffff', emissiveIntensity: 0 })
+    turnOn(light, { screen }, daylightAt(hour).lamps)
+    // The first one is of what does not shine: whoever counts wrong turns the whole office on.
+    const [none, ...glows] = light.uniforms.officeGlows.value.map(({ r, g, b }) => r + g + b)
+    const { lamp = 0, pilot = 0 } = Object.fromEntries(GLOWS.map((name, i) => [name, glows[i]]))
     return {
       room: light.uniforms.officeLampsAmount.value,
-      lampshade: materials.lampshade.emissiveIntensity,
-      screen: materials.screen.emissiveIntensity,
-      pilot: materials.light.emissiveIntensity,
+      none,
+      lampshade: lamp,
+      screen: screen.emissiveIntensity,
+      pilot,
     }
   }
 
   it('the lamps light up, and the rooms with them', () => {
-    expect(at(12)).toMatchObject({ room: 0, lampshade: 0 })
-    expect(at(22).room).toBe(1)
+    expect(at(12)).toMatchObject({ room: 0, lampshade: 0, none: 0 })
+    expect(at(22)).toMatchObject({ room: 1, none: 0 })
     expect(at(22).lampshade).toBeGreaterThan(1)
   })
 

@@ -105,7 +105,7 @@ export class Api {
 
   /**
    * An endpoint for people inside a company. `permission` asks for it over the whole company; when it
-   * depends on the department, the handler checks it with `requirePermission`.
+   * depends on the department, the handler checks it with `requirePermission` or `reachOf`.
    */
   route<E extends Endpoint>(
     endpoint: E,
@@ -204,6 +204,19 @@ export function requirePermission(
   if (!can(context.session, permission, departmentId)) {
     throw new ApiFailure('forbidden', 'No tienes permiso para hacer esto.')
   }
+}
+
+/** The departments where somebody has a permission. Null is the whole company; nowhere, a refusal. */
+export function reachOf(
+  { session }: Pick<OrgContext, 'session'>,
+  permission: Permission,
+): string[] | null {
+  const grants = session.grants.filter((grant) => grant.permission === permission)
+  if (grants.length === 0) {
+    throw new ApiFailure('forbidden', 'No tienes permiso para hacer esto.')
+  }
+  const everywhere = grants.some(({ departmentIds }) => departmentIds === null)
+  return everywhere ? null : grants.flatMap(({ departmentIds }) => departmentIds ?? [])
 }
 
 function failureResponse(c: Context, failure: ApiFailure) {

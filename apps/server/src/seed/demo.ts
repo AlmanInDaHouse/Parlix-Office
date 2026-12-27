@@ -40,7 +40,7 @@ export async function seedCompany(
       await savePlan(
         tx,
         { plan: company.plan, baseVersion: null, note: 'Planta de ejemplo' },
-        { type: 'system', id: null, label: 'Empresa de ejemplo' },
+        { actor: { type: 'system', id: null, label: 'Empresa de ejemplo' }, within: null },
       )
     }
   })

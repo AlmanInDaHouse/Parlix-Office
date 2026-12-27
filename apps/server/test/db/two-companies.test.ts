@@ -1,8 +1,13 @@
 import { DEFAULT_AVATAR, type OfficePlan, type PlanSubject } from '@office/contracts'
-import { type EndpointName, EVENT_STREAM_PATH, endpoints } from '@office/contracts/api'
+import {
+  type EndpointName,
+  EVENT_STREAM_PATH,
+  endpoints,
+  streamRoutes,
+} from '@office/contracts/api'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accountEndpoints, CONFIRM_PATH } from '../../src/accounts/index.ts'
+import { CONFIRM_PATH } from '../../src/accounts/index.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
 import {
@@ -135,25 +140,85 @@ function planWith(plan: OfficePlan, change: { ref?: PlanSubject; departmentId?: 
 type Attack = (mine: Company, theirs: Company) => Promise<Result[]>
 type Attacks = Partial<Record<EndpointName, Attack>>
 
-/** Written with spec 103. Once they exist, whoever adds them takes them out and they get attacked. */
-const PENDING: EndpointName[] = [
-  'listDepartments',
-  'createDepartment',
-  'updateDepartment',
-  'deleteDepartment',
-  'listResponsibilities',
-  'createResponsibility',
-  'updateResponsibility',
-  'deleteResponsibility',
-  'listPeople',
-  'getPerson',
-  'createPerson',
-  'updatePerson',
-  'deletePerson',
-  'getMyRecord',
-  'updateMyRecord',
-  'listAudit',
-]
+const CHAT = 'POST /api/agents/:agentId/chat'
+/**
+ * What packages/contracts describes and nobody has built yet, by the spec that brings it. As soon as
+ * one of these answers, this file fails: whoever has built it takes it out of here and writes how to
+ * attack it. The attacks on the routes of 103 are already written.
+ */
+const PENDING = {
+  '103': [
+    'listDepartments',
+    'createDepartment',
+    'updateDepartment',
+    'deleteDepartment',
+    'listResponsibilities',
+    'createResponsibility',
+    'updateResponsibility',
+    'deleteResponsibility',
+    'listPeople',
+    'getPerson',
+    'createPerson',
+    'updatePerson',
+    'deletePerson',
+    'getMyRecord',
+    'updateMyRecord',
+    'listAudit',
+  ],
+  '201': [
+    'listTools',
+    'listAgents',
+    'getAgent',
+    'createAgent',
+    'updateAgent',
+    'updateOrchestrator',
+    'deleteAgent',
+    'listHalts',
+    'haltAgents',
+    'getPolicy',
+    'updateOrganizationPolicy',
+    'updateDepartmentPolicy',
+    'getUsage',
+  ],
+  '202': ['listDocuments', 'getDocument', 'uploadDocument', 'updateDocument', 'deleteDocument'],
+  '203': [
+    'listTasks',
+    'getTask',
+    'createTask',
+    'cancelTask',
+    'resumeTask',
+    'answerQuestion',
+    'getStepContext',
+  ],
+  '204': ['getChat', 'clearChat', CHAT],
+  '301': ['listWaiting', 'listApprovals', 'getApproval', 'decideApproval', 'reviseApproval'],
+  '302': [
+    'getMailbox',
+    'setMailbox',
+    'listMailThreads',
+    'getMailThread',
+    'listOutgoing',
+    'resolveOutgoing',
+  ],
+  '303': ['listHandoffs', 'getHandoff', 'resolveHandoff'],
+  '304': ['getReplayStart', 'getTransparencySheet'],
+  '601': [
+    'listDevices',
+    'getDevice',
+    'createDevice',
+    'updateDevice',
+    'deleteDevice',
+    'writeInventory',
+    'importDevices',
+    'importBom',
+    'getBom',
+    'deleteBom',
+  ],
+} satisfies Record<string, (EndpointName | typeof CHAT)[]>
+const pending = Object.entries(PENDING).flatMap(([spec, names]) =>
+  names.map((name) => ({ name: name as string, spec })),
+)
+const isBuilt = (name: string) => !pending.some((route) => route.name === name)
 
 const department = { name: 'granito nuevo', color: '#112233', description: null }
 const duty = { name: 'granito nueva', description: null }
@@ -188,9 +253,10 @@ const plain = {
   listResponsibilities: async ({ owner }) => [await owner.browser.call('listResponsibilities')],
   listPeople: async ({ owner }) => [await owner.browser.call('listPeople')],
   getMyRecord: async ({ member }) => [await member.browser.call('getMyRecord')],
-  listAudit: async ({ owner: { browser } }, { owner, departmentId }) => [
+  listAudit: async ({ owner: { browser } }, { owner, agentId, departmentId }) => [
     await browser.call('listAudit'),
-    await browser.call('listAudit', { query: { actorId: owner.userId } }),
+    await browser.call('listAudit', { query: { subjectId: owner.userId } }),
+    await browser.call('listAudit', { query: { agentId } }),
     await browser.call('listAudit', { query: { departmentId } }),
   ],
 } satisfies Attacks
@@ -326,31 +392,26 @@ const aimed = {
 /** Its link is what lets somebody see it, before having an account. It is looked at on its own. */
 const BY_LINK = 'previewInvitation'
 
-/** What is missing here does not compile. */
-const attacks: Record<Exclude<EndpointName, typeof BY_LINK>, Attack> = { ...plain, ...aimed }
-
-/** The routes that are not in packages/contracts. */
-const outside: Record<string, Attack> = {
-  [keyOf(accountEndpoints.signUp)]: async (_mine, { owner }) => {
+/** What belongs to no company: the accounts, by their name, and what does not answer in JSON. */
+const apart = {
+  signUp: async (_mine, { owner }) => {
     const body = { name: 'Intrusa', email: owner.email, password: 'la-clave-de-la-intrusa' }
-    return [await app.browser().request('POST', accountEndpoints.signUp.path, body)]
+    return [await app.browser().call('signUp', { body })]
   },
-  [keyOf(accountEndpoints.sendConfirmation)]: async (_mine, { owner: { email } }) => [
-    await app.browser().request('POST', accountEndpoints.sendConfirmation.path, { email }),
+  sendConfirmation: async (_mine, { owner: { email } }) => [
+    await app.browser().call('sendConfirmation', { body: { email } }),
   ],
-  [keyOf(accountEndpoints.signIn)]: async (_mine, { owner }) => [
-    await app.browser().signIn(owner.email, 'no-es-esta-clave'),
-  ],
-  [keyOf(accountEndpoints.signOut)]: async ({ owner }, them) => {
+  signIn: async (_mine, { owner }) => [await app.browser().signIn(owner.email, 'no-es-esta-clave')],
+  signOut: async ({ owner }, them) => {
     const browser = app.browser()
     await browser.signIn(owner.email)
     const body = { userId: them.owner.userId, organizationId: them.orgId }
-    return [await browser.request('POST', accountEndpoints.signOut.path, body)]
+    return [await browser.request('POST', endpoints.signOut.path, body)]
   },
   /** A real link of ours, changed so that it gives their account our address. */
   [`GET ${CONFIRM_PATH}`]: async (_mine, { owner }) => {
     const intruder = { name: 'Intrusa', email: 'intrusa@prueba.example', password: PASSWORD }
-    await app.browser().request('POST', accountEndpoints.signUp.path, intruder)
+    await app.browser().call('signUp', { body: intruder })
     const link = new URL(linkIn((await accountMails(test, intruder.email)).at(-1)))
     const [header, payload = '', signature] = link.searchParams.get('token')?.split('.') ?? []
     const said = JSON.parse(Buffer.from(payload, 'base64url').toString())
@@ -375,7 +436,15 @@ const outside: Record<string, Attack> = {
   'GET /api/openapi.json': async ({ owner }) => [
     await owner.browser.request('GET', '/api/openapi.json'),
   ],
-}
+} satisfies Record<string, Attack>
+
+/** The routes of packages/contracts: by name, or as they are written the ones that send a stream. */
+const inContracts = new Map<string, string>([
+  ...Object.entries(endpoints).map(([name, endpoint]) => [name, keyOf(endpoint)] as const),
+  ...streamRoutes.map((route) => [keyOf(route), keyOf(route)] as const),
+])
+/** The only ones that are not there. */
+const NOT_IN_CONTRACTS = [`GET ${CONFIRM_PATH}`, 'GET /api/openapi.json']
 
 /** As Hono and packages/contracts write it, each in its own way. */
 function keyOf({ method, path }: { method: string; path: string }) {
@@ -384,7 +453,6 @@ function keyOf({ method, path }: { method: string; path: string }) {
 /** What is not a route but a check that all of them share. */
 const SHARED = 'ALL /api/*'
 const routes = () => [...new Set(app.app.routes.map(keyOf))].filter((key) => key !== SHARED)
-const isWritten = (name: string) => !PENDING.includes(name as EndpointName)
 
 /** Every row of a company and of its people, in the business tables and in the ones of accounts. */
 async function photoOf({ orgId, owner, member, guest }: Company) {
@@ -429,11 +497,24 @@ async function attack(act: Attack) {
 }
 
 describe('the attack', () => {
-  it('covers every route there is, so that a new one is attacked too', () => {
-    const inContracts = Object.keys(endpoints) as EndpointName[]
-    expect([...Object.keys(attacks), BY_LINK].toSorted()).toEqual(inContracts.toSorted())
-    const known = inContracts.filter(isWritten).map((name) => keyOf(endpoints[name]))
-    expect(routes().toSorted()).toEqual([...known, ...Object.keys(outside)].toSorted())
+  it('covers every route in packages/contracts, or says which spec brings it', () => {
+    const attacked = [plain, aimed, apart].flatMap((group) => Object.keys(group))
+    const covered = new Set([...attacked, BY_LINK, ...pending.map(({ name }) => name)])
+    expect([...covered].toSorted()).toEqual([...inContracts.keys(), ...NOT_IN_CONTRACTS].toSorted())
+    expect(new Set(pending.map(({ name }) => name)).size, 'cada una, una vez').toBe(pending.length)
+  })
+
+  it('covers every route the server has, so that a new one is attacked too', () => {
+    const built = [...inContracts].filter(([name]) => isBuilt(name)).map(([, route]) => route)
+    expect(routes().toSorted()).toEqual([...built, ...NOT_IN_CONTRACTS].toSorted())
+  })
+
+  it.each(pending)('$name is still to come, with spec $spec', async ({ name }) => {
+    const [method = '', path = ''] = inContracts.get(name)?.split(' ') ?? []
+    const address = path.replace(/:\w+/g, mine.agentId)
+    const body = method === 'GET' ? undefined : {}
+    const { status, error } = await mine.owner.browser.request(method, address, body)
+    expect([status, error?.message]).toEqual([404, 'Esa ruta no existe.'])
   })
 
   it('has something to look for in every table', async () => {
@@ -448,7 +529,7 @@ describe('the attack', () => {
 })
 
 describe('one company, against another', () => {
-  it.each(Object.entries(plain).filter(([name]) => isWritten(name)))(
+  it.each(Object.entries(plain).filter(([name]) => isBuilt(name)))(
     '%s brings what is ours and nothing of theirs',
     async (_name, act) => {
       const [first, ...rest] = await attack(act)
@@ -457,7 +538,7 @@ describe('one company, against another', () => {
     },
   )
 
-  it.each(Object.entries(aimed).filter(([name]) => isWritten(name)))(
+  it.each(Object.entries(aimed).filter(([name]) => isBuilt(name)))(
     '%s is refused with their ids, and works with ours',
     async (_name, act) => {
       for (const { status, text } of await attack(act)) {
@@ -469,14 +550,8 @@ describe('one company, against another', () => {
     },
   )
 
-  it.each(Object.entries(outside))('%s says nothing about them', async (_key, act) => {
+  it.each(Object.entries(apart))('%s says nothing about them', async (_name, act) => {
     for (const { status, text } of await attack(act)) expect(status, text).toBeLessThan(500)
-  })
-
-  it.each(PENDING)('%s is still to come', async (name) => {
-    for (const { status } of await attack(attacks[name as keyof typeof attacks])) {
-      expect(status).toBe(404)
-    }
   })
 
   it('shows an invitation to whoever has its link, and only what the link is for', async () => {

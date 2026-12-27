@@ -258,6 +258,9 @@ describe('reading documents', () => {
       'Plazo en soporte',
     ])
     expect(await titles(seller.browser, { departmentId: support })).toEqual(['Plazo común'])
+    expect(await titles(company.owner.browser, { departmentId: 'inventado' })).toEqual([
+      'Plazo común',
+    ])
     expect(await titles(seller.browser, { departmentId: sales, q: 'plazo de entrega' })).toEqual(
       (await foundBy(sales, 'plazo de entrega')).filter((title) => title.startsWith('Plazo')),
     )

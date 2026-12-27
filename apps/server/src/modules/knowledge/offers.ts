@@ -1,5 +1,5 @@
 import { type ContextPart, type DataUsed, type OfferDraft, TOOLS } from '@office/contracts'
-import { isUuid, type OrgTx } from '../../db/index.ts'
+import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure, type Issue } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import { writeAudit } from '../audit/index.ts'
@@ -120,7 +120,7 @@ async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft) {
   )
   const cited = await rowsOf(
     tx,
-    [...new Set(offer.lines.map(({ documentId }) => documentId))].filter(isUuid),
+    offer.lines.map(({ documentId }) => documentId),
     reachOfAgent(agent),
   )
   const prices = new Map<string, Map<bigint, string[]>>()

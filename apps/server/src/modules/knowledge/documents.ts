@@ -147,8 +147,8 @@ export async function rowsOf(
   ids: string[],
   reach: Reach,
 ): Promise<Map<string, DocumentRow>> {
-  const areThey = and(inArray(document.id, ids), inReach(reach))
-  const rows = ids.length > 0 ? await tx.select().from(document).where(areThey) : []
+  const areThey = and(inArray(document.id, ids.filter(isUuid)), inReach(reach))
+  const rows = await tx.select().from(document).where(areThey)
   return new Map(rows.map((row) => [row.id, row]))
 }
 

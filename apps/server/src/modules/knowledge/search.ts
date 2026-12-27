@@ -1,6 +1,6 @@
 import type { DocumentCard } from '@office/contracts/api'
 import { inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
-import type { OrgTx } from '../../db/index.ts'
+import { isUuid, type OrgTx } from '../../db/index.ts'
 import { document, documentPassage } from './tables.ts'
 
 /** The departments whose documents are within reach, besides the common ones. Null: all of them. */
@@ -10,7 +10,7 @@ export type Reach = readonly string[] | null
 export const inReach = (reach: Reach): SQL | undefined =>
   reach === null
     ? sql`true`
-    : or(isNull(document.departmentId), inArray(document.departmentId, [...reach]))
+    : or(isNull(document.departmentId), inArray(document.departmentId, reach.filter(isUuid)))
 
 export interface Search {
   query: string

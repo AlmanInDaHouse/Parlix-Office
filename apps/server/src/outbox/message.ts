@@ -6,6 +6,3 @@ export interface OutgoingMessage {
   text: string
   html: string
 }
-
-/** `uncertain`: it may or may not have left when the process died, so a person decides (ADR 003). */
-export type OutgoingState = 'pending' | 'sending' | 'sent' | 'failed' | 'uncertain'

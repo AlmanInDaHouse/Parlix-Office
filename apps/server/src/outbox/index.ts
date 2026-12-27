@@ -5,7 +5,7 @@ import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
 export { composeMail, type MailDraft } from './compose.ts'
-export type { OutgoingMessage, OutgoingState } from './message.ts'
+export type { OutgoingMessage } from './message.ts'
 
 /**
  * The only way for something to leave the company (ADR 003). It is written in the transaction of the

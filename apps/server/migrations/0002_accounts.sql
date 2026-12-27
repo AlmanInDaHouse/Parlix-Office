@@ -98,15 +98,16 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 
 -- What goes out -----------------------------------------------------------------------------------
 -- ADR 003: written in the transaction of the action that causes it, and sent later by another step.
--- `uncertain` is a message that may or may not have left when the process died: a person decides.
+-- `doubtful` is a message that may or may not have left when the process died: a person decides.
+-- `discarded`, one that a person decided not to send.
 
 CREATE TABLE outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id uuid NOT NULL DEFAULT app.current_org() REFERENCES auth.organization (id),
   idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 200),
   message jsonb NOT NULL,
-  state text NOT NULL DEFAULT 'pending'
-    CHECK (state IN ('pending', 'sending', 'sent', 'failed', 'uncertain')),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'doubtful', 'discarded')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (org_id, idempotency_key)
 );
@@ -117,8 +118,8 @@ CREATE TABLE auth.outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   idempotency_key text NOT NULL UNIQUE CHECK (length(idempotency_key) BETWEEN 1 AND 200),
   message jsonb NOT NULL,
-  state text NOT NULL DEFAULT 'pending'
-    CHECK (state IN ('pending', 'sending', 'sent', 'failed', 'uncertain')),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'doubtful', 'discarded')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 GRANT SELECT, INSERT, UPDATE ON auth.outbox TO parlix_auth;

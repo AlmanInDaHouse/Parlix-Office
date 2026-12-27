@@ -1,6 +1,6 @@
-import type { Role } from '@office/contracts/api'
+import type { OutgoingStatus, Role } from '@office/contracts/api'
 import { boolean, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core'
-import type { OutgoingMessage, OutgoingState } from '../outbox/message.ts'
+import type { OutgoingMessage } from '../outbox/message.ts'
 
 /**
  * The tables of Better Auth and its organization plugin. It finds each one by the name it has in
@@ -101,7 +101,7 @@ export const accountOutbox = auth.table('outbox', {
   id: uuid().primaryKey().defaultRandom(),
   idempotencyKey: text('idempotency_key').notNull(),
   message: jsonb().$type<OutgoingMessage>().notNull(),
-  state: text().$type<OutgoingState>().notNull().default('pending'),
+  status: text().$type<OutgoingStatus>().notNull().default('pending'),
   createdAt: moment('created_at').notNull().defaultNow(),
 })
 

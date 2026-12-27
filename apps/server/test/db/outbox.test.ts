@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { OutgoingStatus } from '@office/contracts/api'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { accountOutbox } from '../../src/accounts/tables.ts'
 import { ensureOrganization } from '../../src/db/index.ts'
@@ -47,7 +49,7 @@ describe('enqueueOutgoing', () => {
 
     expect(await send('aviso')).toBe(true)
     expect(await waiting()).toMatchObject([
-      { idempotencyKey: 'aviso', state: 'pending', message: mail() },
+      { idempotencyKey: 'aviso', status: 'pending', message: mail() },
     ])
   })
 
@@ -71,13 +73,18 @@ describe('enqueueOutgoing', () => {
     expect([await a.send('misma'), await b.send('misma')]).toEqual([true, true])
   })
 
-  it('is ready for the five states of a message, and for no other', async () => {
+  it('knows the states a message can be in, and no other', async () => {
     const { run, send } = await newCompany()
     await send('estados')
-    for (const state of ['sending', 'sent', 'failed', 'uncertain', 'pending'] as const) {
-      await run((tx) => tx.update(outbox).set({ state }))
+    await enqueueAccountMail(test.accounts, 'estados', mail())
+    const { db } = test.accounts
+    for (const status of OutgoingStatus.options) {
+      await run((tx) => tx.update(outbox).set({ status }))
+      await db.update(accountOutbox).set({ status })
     }
-    await expect(run((tx) => tx.update(outbox).set({ state: 'lost' as never }))).rejects.toThrow()
+    const lost = { status: 'lost' as never }
+    await expect(run((tx) => tx.update(outbox).set(lost))).rejects.toThrow()
+    await expect(db.update(accountOutbox).set(lost)).rejects.toThrow()
   })
 })
 
@@ -87,8 +94,9 @@ describe('enqueueAccountMail', () => {
       enqueueAccountMail(test.accounts, 'verificar-ana', mail(subject))
     expect((await Promise.all([send(), send(), send()])).filter(Boolean)).toHaveLength(1)
     await expect(send('Otro')).rejects.toThrow('verificar-ana')
-    expect(await test.accounts.db.select().from(accountOutbox)).toMatchObject([
-      { state: 'pending', message: { subject: 'Hola' } },
+    const kept = test.accounts.db.select().from(accountOutbox)
+    expect(await kept.where(eq(accountOutbox.idempotencyKey, 'verificar-ana'))).toMatchObject([
+      { status: 'pending', message: { subject: 'Hola' } },
     ])
   })
 })

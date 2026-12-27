@@ -69,7 +69,7 @@ describe('inviting', () => {
       tx.select().from(outbox),
     )
     expect(rest).toEqual([])
-    expect(mail).toMatchObject({ idempotencyKey: `invitation:${data.id}`, state: 'pending' })
+    expect(mail).toMatchObject({ idempotencyKey: `invitation:${data.id}`, status: 'pending' })
     expect(mail?.message.to).toBe('laura.nueva@prueba.example')
     expect(mail?.message.subject).toContain('Brisa')
     expect(mail?.message.text).toContain(company.owner.email)

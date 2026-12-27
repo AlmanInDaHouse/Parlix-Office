@@ -4,6 +4,7 @@ import {
   ApprovalDecision,
   type Endpoint,
   endpoints,
+  inOrganization,
   MailParty,
   QuestionAnswer,
   StepContextPart,
@@ -28,6 +29,25 @@ describe('the API described in the contracts', () => {
     const inPath = [...path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
     const declared = params instanceof z.ZodObject ? Object.keys(params.shape) : []
     expect(declared.sort()).toEqual(inPath.sort())
+  })
+
+  it('only opens without a company what has to do with getting into one', () => {
+    const whatOpensTo = (who: string) =>
+      all.filter(([, { access }]) => access === who).map(([name]) => name)
+    expect(whatOpensTo('anyone')).toEqual([
+      'requestAccountLink',
+      'openAccountLink',
+      'choosePassword',
+      'signIn',
+      'previewInvitation',
+    ])
+    expect(whatOpensTo('account')).toEqual([
+      'signOut',
+      'getSession',
+      'createOrganization',
+      'switchOrganization',
+      'acceptInvitation',
+    ])
   })
 
   it.each(all)('%s can be described in OpenAPI', (_name, { params, query, body, response }) => {
@@ -71,6 +91,16 @@ describe('the API described in the contracts', () => {
     expect(TaskStep.safeParse(step).success).toBe(true)
     expect(TaskStep.safeParse({ ...step, startedAt }).success).toBe(false)
     expect(TaskStep.safeParse({ ...step, startedAt, by: agent }).success).toBe(true)
+  })
+})
+
+describe('what a browser opens on its own', () => {
+  it.each([
+    ['/api/events/stream', '/api/events/stream?organization=o-1'],
+    ['/api/events/stream?after=7', '/api/events/stream?after=7&organization=o-1'],
+    ['/api/events/stream?organization=o-2', '/api/events/stream?organization=o-1'],
+  ])('says in the address which company it is for: %s', (path, address) => {
+    expect(inOrganization(path, 'o-1')).toBe(address)
   })
 })
 

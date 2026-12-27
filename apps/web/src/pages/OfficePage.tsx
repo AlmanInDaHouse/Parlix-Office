@@ -19,13 +19,15 @@ const CONNECTION_LABEL = {
 }
 
 export function OfficePage() {
-  const session = useQuery(read('getSession'))
-  if (isRefusal(session.error)) return <SignedOut why="signed-out" />
-  if (session.data && !session.data.organization) return <SignedOut why="no-company" />
-  return <Office session={session.data} />
+  const { data: session, error } = useQuery(read('getSession'))
+  if (isRefusal(error))
+    return <SignedOut why={error.code === 'not_member' ? 'no-access' : 'signed-out'} />
+  if (!session) return <p className="p-6 text-soft">{error?.message ?? 'Cargando…'}</p>
+  if (!session.organization) return <SignedOut why="no-company" />
+  return <Office session={session} name={session.organization.name} />
 }
 
-function Office({ session }: { session: Session | undefined }) {
+function Office({ session, name }: { session: Session; name: string }) {
   useLiveOffice()
   const { connection, snapshot, recent } = useLive()
   const plan = useQuery(read('getPlan'))
@@ -35,15 +37,13 @@ function Office({ session }: { session: Session | undefined }) {
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(20rem,1fr)_auto] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[auto_minmax(0,1fr)]">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-line border-b px-5 py-3 md:col-span-2">
-        <h1 className="lettering-title text-lg">
-          {session?.organization?.name ?? 'Parlix Office'}
-        </h1>
+        <h1 className="lettering-title text-lg">{name}</h1>
         <p role="status" data-connection={connection} className="text-soft text-sm">
           {CONNECTION_LABEL[connection]}
         </p>
         <p className="ml-auto text-soft text-sm">
           Los agentes todavía no trabajan: llega en la fase 3.
-          {session?.models === 'simulated' && ' Modelo simulado: falta la clave.'}
+          {session.models === 'simulated' && ' Modelo simulado: falta la clave.'}
         </p>
       </header>
 

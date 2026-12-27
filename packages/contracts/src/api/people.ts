@@ -329,6 +329,7 @@ export const peopleEndpoints = {
     response: Done,
   }),
   previewInvitation: endpoint({
+    access: 'anyone',
     method: 'get',
     path: '/api/invitations/{invitationId}/preview',
     summary: 'Lo que ve quien recibe la invitación, sin haber entrado',
@@ -336,6 +337,7 @@ export const peopleEndpoints = {
     response: InvitationPreview,
   }),
   acceptInvitation: endpoint({
+    access: 'account',
     method: 'post',
     path: '/api/invitations/{invitationId}/accept',
     summary: 'Acepta la invitación con la cuenta que ha entrado, que debe tener el mismo correo',

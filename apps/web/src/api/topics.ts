@@ -2,7 +2,7 @@ import type { OfficeEventType } from '@office/contracts'
 import type { EndpointName } from '@office/contracts/api'
 
 export type Topic =
-  /** All of it: from now on the session is somebody else's, or works in another company. */
+  /** All of it: from now on it is somebody else, or another company. The page starts again. */
   | 'company'
   /** The snapshot that the scene and the list draw. It lives in the store, not among the queries. */
   | 'office'
@@ -35,8 +35,9 @@ export type Topic =
  * changes.
  */
 export const TOPICS: Record<EndpointName, readonly Topic[]> = {
-  signUp: [],
-  sendConfirmation: [],
+  requestAccountLink: [],
+  openAccountLink: [],
+  choosePassword: ['company'],
   signIn: ['company'],
   signOut: ['company'],
   getSession: ['session', 'members', 'people'],

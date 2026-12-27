@@ -40,9 +40,9 @@ export type Endpoints = typeof endpoints
 export type EndpointName = keyof Endpoints
 
 /**
- * The ones that do not answer with JSON, so they have no entry above: two channels and a file.
- * Whoever goes over the whole API, like the tests that attack it from another company, has to go
- * over these too.
+ * The ones that do not answer with JSON, so they have no entry above: two channels and a file. They
+ * all belong to a company, and say which with `inOrganization`. Whoever goes over the whole API, like
+ * the tests that attack it from another company, has to go over these too.
  */
 export const streamRoutes = [
   { method: 'get', path: EVENT_STREAM_PATH },

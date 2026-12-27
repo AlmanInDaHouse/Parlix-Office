@@ -80,7 +80,9 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Los formatos siguen en `/1` hasta que alguien guarde algo de verdad.** La ADR 007 pide un `/2` ante un cambio incompatible. `action` y `office-event` han cambiado antes de salir de este ordenador, y lo único guardado con la forma anterior son bases de datos de prueba, que se rehacen con `pnpm db:reset --si`. Desde la primera oficina real, la regla se cumple a la letra.
 
-**Recuperar la contraseña, más adelante.** Hoy la cambia quien ha entrado. Se añade antes de la demo, en la fase 7.
+**La contraseña se elige después de abrir el correo, no antes.** Al registrarse se pide solo la dirección. Si se pidiera también la contraseña, quien escribiera el correo de otra persona dejaría puesta la suya, y ella la confirmaría sin saberlo. El revisor lo hizo. El mismo enlace sirve para quien la ha olvidado.
+
+**Cada petición dice para qué empresa es.** Antes valía «la última que abriste»: con dos ventanas, o al perder una empresa mientras se miraba, lo que se pedía en una acababa en la otra. El revisor invitó así a una administradora a la empresa equivocada.
 
 **Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
 

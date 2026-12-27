@@ -1,6 +1,7 @@
 import type { ChatStreamEvent } from '@office/contracts/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { streamChat } from '../src/api/chat.ts'
+import { workIn } from '../src/api/company.ts'
 import { readServerSentEvents } from '../src/api/sse.ts'
 
 const agentId = '0a000003-0000-4000-8000-000000000001'
@@ -67,10 +68,11 @@ describe('the answer of an agent as it arrives', () => {
   })
 
   it('goes to the agent of that desk, in the body of a POST', async () => {
+    workIn('o-1')
     serve(new Response(inPieces(encode(answer), 64)))
     await collect(streamChat(agentId, { text: '¿Cuánto dura la garantía?' }))
     const [url, init] = vi.mocked(fetch).mock.calls[0] ?? []
-    expect(url).toBe(`/api/agents/${agentId}/chat`)
+    expect(url).toBe(`/api/agents/${agentId}/chat?organization=o-1`)
     expect(init).toMatchObject({ method: 'POST', body: '{"text":"¿Cuánto dura la garantía?"}' })
   })
 

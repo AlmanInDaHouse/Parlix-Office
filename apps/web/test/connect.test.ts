@@ -1,6 +1,7 @@
 import type { OfficeSnapshot } from '@office/contracts/api'
 import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { workIn } from '../src/api/company.ts'
 import { connectLive, reloadOffice } from '../src/live/connect.ts'
 import { useLive } from '../src/live/store.ts'
 
@@ -23,7 +24,9 @@ class FakeStream {
   closed = false
   onopen?: () => void
   onerror?: () => void
-  constructor() {
+  readonly url: string
+  constructor(url: string) {
+    this.url = url
     FakeStream.opened.push(this)
   }
   addEventListener() {}
@@ -70,13 +73,22 @@ describe('staying connected', () => {
     expect(useLive.getState().connection).toBe('closed')
   })
 
+  it('goes on from the snapshot, and says in the address of which company', async () => {
+    workIn('o-1')
+    answer = () => Response.json(snapshot)
+    stop = connectLive()
+    await minutes(0)
+    const urls = FakeStream.opened.map(({ url }) => url)
+    expect(urls).toEqual(['/api/events/stream?after=7&organization=o-1'])
+  })
+
   it('empties the office when the access is taken away while looking at it', async () => {
     answer = () => Response.json(snapshot)
     stop = connectLive()
     await minutes(0)
     expect(useLive.getState().snapshot).toEqual(snapshot)
 
-    answer = refuse(403, 'forbidden')
+    answer = refuse(403, 'not_member')
     FakeStream.opened[0]?.drop()
     await minutes(2)
     expect(asked).toBe(2)

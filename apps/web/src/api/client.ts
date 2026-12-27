@@ -4,8 +4,11 @@ import {
   type EndpointName,
   type Endpoints,
   endpoints,
+  ORGANIZATION_HEADER,
+  type Session,
 } from '@office/contracts/api'
 import type * as z from 'zod'
+import { currentCompany, workIn } from './company.ts'
 
 type Part<Key extends string, Schema> = Schema extends z.ZodType
   ? { [K in Key]: z.input<Schema> }
@@ -34,9 +37,13 @@ export class ApiCallError extends Error {
   }
 }
 
+const REFUSALS = ['unauthenticated', 'not_member', 'forbidden'] as const
+
 /** Nobody has signed in, or this account cannot do it. Asking again gives the same answer. */
-export const isRefusal = (error: unknown): error is ApiCallError =>
-  error instanceof ApiCallError && ['unauthenticated', 'forbidden'].includes(error.code)
+export const isRefusal = (
+  error: unknown,
+): error is ApiCallError & { code: (typeof REFUSALS)[number] } =>
+  error instanceof ApiCallError && REFUSALS.some((code) => code === error.code)
 
 /** Calls an endpoint by name. What it accepts and returns comes from packages/contracts. */
 export async function call<N extends EndpointName>(
@@ -57,14 +64,16 @@ export async function call<N extends EndpointName>(
     if (value !== undefined) search.set(key, String(value))
   }
 
+  const company = currentCompany()
   let response: Response
   try {
     response = await fetch(search.size > 0 ? `${path}?${search}` : path, {
       method: endpoint.method.toUpperCase(),
-      ...(body !== undefined && {
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
+      headers: {
+        ...(company && { [ORGANIZATION_HEADER]: company }),
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     })
   } catch {
     throw new ApiCallError('offline', 'No hay conexión con el servidor.')
@@ -87,5 +96,7 @@ export async function call<N extends EndpointName>(
       answer.error,
     )
   }
+  if (name === 'getSession' && !currentCompany())
+    workIn((answer.data as Session).organization?.id ?? null)
   return answer.data as CallOutput<N>
 }

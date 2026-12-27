@@ -24,14 +24,18 @@ Los permisos de `Session.grants` los calcula el servidor con esta tabla. Un prop
 
 ## Criterios
 
-- [ ] Registro, entrada, salida y verificación del correo, con contraseña. Sin entrar, toda ruta responde 401 menos las públicas.
+- [ ] **La contraseña la elige quien abre el correo.** Se pide solo la dirección y llega un enlace a `/cuenta#<token>`, de un solo uso y con una hora de vida. Con él se crea la cuenta, o se elige otra contraseña, y se entra. Usar uno invalida los demás de esa dirección y, si la cuenta existía, cierra sus otras sesiones. Mirar el enlace no lo gasta.
+- [ ] Nada de lo que escribe quien pide el enlace llega a la cuenta ni al correo. La respuesta es la misma tenga o no cuenta esa dirección, también con dos peticiones a la vez. El token se guarda resumido, y el texto del correo se borra al enviarlo.
+- [ ] Entrar y salir. Sin entrar, toda ruta responde 401 menos las que `access` abre a cualquiera.
+- [ ] **Cada petición dice para qué empresa es** (`ORGANIZATION_HEADER`, o `inOrganization` en lo que no responde en JSON). Si no lo dice, `invalid`; si quien pide no está en ella, `not_member`, exista o no. Perder una empresa nunca lleva a otra en silencio.
+- [ ] El permiso se mira con la petición ya leída, justo antes de ejecutarla.
 - [ ] `getSession`, `createOrganization`, `switchOrganization`, `listMembers`, `updateMember`, `removeMember`, y las seis rutas de invitaciones.
 - [ ] Crear una empresa crea su orquestador en la misma operación, y la cuenta queda como propietaria.
-- [ ] Aceptar una invitación exige una cuenta con ese mismo correo, ya verificado. Caduca, se puede anular y no se usa dos veces.
+- [ ] Aceptar una invitación exige haber entrado con ese mismo correo. Caduca, se puede anular y no se usa dos veces.
 - [ ] Un responsable guarda la planta solo si lo que cambia está en salas de sus departamentos.
 - [ ] Quitar a alguien de la empresa corta su canal en directo en segundos.
 - [ ] Cookies `HttpOnly` y `SameSite`, comprobación de origen en las rutas que escriben y límite de intentos al entrar.
-- [ ] El correo de invitación y el de verificación se escriben en la bandeja de salida (102). Hasta que exista, quedan en la tabla y la pantalla lo dice.
+- [ ] El correo de invitación y el del enlace se escriben en la bandeja de salida (102). Hasta que exista, quedan en la tabla y la pantalla lo dice.
 - [ ] `demo:seed` crea cuentas para Marta (propietaria), Laura (empleada), Nuria (responsable) y una auditora, con contraseña de ejemplo documentada en `docs/ESTADO.md`.
 - [ ] **Dos empresas**: una prueba recorre todas las rutas de `endpoints` y de Better Auth con la sesión de una y los identificadores de la otra. Ninguna devuelve ni cambia nada. Falla si aparece una ruta que no se ha atacado.
 

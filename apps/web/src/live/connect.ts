@@ -2,6 +2,7 @@ import { OfficeEvent } from '@office/contracts'
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
 import { focusManager } from '@tanstack/react-query'
 import { call, isRefusal } from '../api/client.ts'
+import { inThisCompany } from '../api/company.ts'
 import { receive, useLive } from './store.ts'
 
 const RETRY_MS = 1500
@@ -73,7 +74,7 @@ export function connectLive(fresh?: Freshness): () => void {
   }
 
   function follow(seq: number) {
-    const stream = new EventSource(`${EVENT_STREAM_PATH}?after=${seq}`)
+    const stream = new EventSource(inThisCompany(`${EVENT_STREAM_PATH}?after=${seq}`))
     source = stream
     stream.onopen = () => useLive.setState({ connection: 'live' })
     stream.onerror = () => {

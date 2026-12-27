@@ -1,7 +1,6 @@
 import type { Endpoint, EndpointName, Endpoints } from '@office/contracts/api'
 import { mutationOptions, type Query, type QueryClient, queryOptions } from '@tanstack/react-query'
 import { reloadOffice } from '../live/connect.ts'
-import { useLive } from '../live/store.ts'
 import {
   type ApiCallError,
   type Arguments,
@@ -33,22 +32,22 @@ export function write<N extends EndpointName>(name: N) {
   return mutationOptions<CallOutput<N>, ApiCallError, WriteInput<Endpoints[N]>>({
     mutationKey: [name],
     mutationFn: (input) => call(name, ...([input] as unknown as Arguments<Endpoints[N]>)),
-    // Whatever it was, it has left a line in the audit log.
-    onSuccess: (_answer, _input, _before, { client }) =>
-      markChanged(client, [...TOPICS[name], 'audit']),
+    onSuccess: (_answer, _input, _before, { client }) => {
+      // What is on screen belongs to somebody else, or to another company. Nothing of it is reused.
+      if (startsAgain(name)) return window.location.assign('/')
+      // Whatever it was, it has left a line in the audit log.
+      return markChanged(client, [...TOPICS[name], 'audit'])
+    },
   })
 }
+
+const startsAgain = (name: EndpointName) => TOPICS[name].includes('company')
 
 const topicsOf = ({ queryKey: [name] }: Query): readonly Topic[] =>
   TOPICS[name as EndpointName] ?? []
 
 /** Asks again for what is on screen and has to do with these; the rest, when somebody opens it. */
 export function markChanged(queries: QueryClient, topics: readonly Topic[]) {
-  if (topics.includes('company')) {
-    useLive.setState({ snapshot: null, recent: [] })
-    reloadOffice()
-    return queries.resetQueries()
-  }
   if (topics.includes('office')) reloadOffice()
   return queries.invalidateQueries({
     predicate: (query) => topicsOf(query).some((topic) => topics.includes(topic)),

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiCallError } from '../../src/api/client.ts'
 import {
   AgentStatus,
+  type AgentStatusProps,
   Announcer,
   announce,
   Blank,
@@ -43,6 +44,17 @@ describe('AgentStatus', () => {
     expect(container.textContent).toBe('Trabajando, va lento')
     rerender(<AgentStatus agent={{ state: 'working', slow: true, halted: true }} />)
     expect(container.textContent).toBe('Parado por una persona')
+  })
+
+  it('has the red pencil only when somebody has to answer, as in the office', () => {
+    const waits = (agent: AgentStatusProps['agent']) =>
+      render(<AgentStatus agent={agent} />).container.querySelector('[data-waits]') !== null
+    expect(AgentState.options.filter((state) => waits({ ...calm, state }))).toEqual([
+      'waiting_approval',
+      'waiting_person',
+    ])
+    // Somebody has already seen to it.
+    expect(waits({ state: 'waiting_approval', slow: false, halted: true })).toBe(false)
   })
 })
 

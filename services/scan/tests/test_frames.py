@@ -1,8 +1,10 @@
 """Which frames of a video are worth keeping. Invented camera movements, no video."""
 
+from pathlib import Path
+
 import numpy as np
 
-from office_scan.frames import choose, overlap
+from office_scan.frames import Video, choose, overlap, reading
 
 SIZE = (480, 270)
 
@@ -41,6 +43,13 @@ def test_the_sharpest_of_the_neighbourhood_wins() -> None:
 def test_everything_is_counted() -> None:
     choice = choose(np.random.default_rng(1).random(300), pan(4, 300), SIZE)
     assert len(choice.kept) + choice.repeated + choice.blurry == 300
+
+
+def test_only_a_4k_video_goes_through_the_graphics_card() -> None:
+    """It reads one twice as fast as the processor, but smaller ones, slower."""
+    for width, height, card in ((3840, 2160, True), (2160, 3840, True), (1920, 1080, False)):
+        video = Video(Path("video.mp4"), width, height, np.arange(30) / 30)
+        assert ("-hwaccel" in reading(video, 0.1, 0.2)) == card
 
 
 def test_losing_the_track_keeps_a_frame_on_each_side() -> None:

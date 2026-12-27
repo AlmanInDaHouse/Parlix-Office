@@ -17,6 +17,8 @@ WORKING_WIDTH = 1280
 # How much of the view must be new to keep another frame, and frames to choose from around a cut.
 NEW = 0.24
 AROUND = 6
+# Above this width a graphics card reads the video twice as fast as the processor. Below, slower.
+FULL_HD = 1920
 # Frames looked at before the first one that counts, to know how the hand was moving.
 RUN_UP = 15
 
@@ -134,6 +136,8 @@ def thumbnails(video: Video, first: int, last: int) -> Iterator[np.ndarray]:
 def reading(video: Video, start: float, end: float) -> list[str]:
     """ffmpeg's order to go through a stretch of the video, with some room on both sides."""
     order = ["ffmpeg", "-v", "error", "-copyts", "-ss", f"{max(start - video.gap, 0):.5f}"]
+    if max(video.width, video.height) > FULL_HD:
+        order += ["-hwaccel", "auto"]  # if there is no card for it, ffmpeg goes on without one
     order += ["-to", f"{end + video.gap:.5f}", "-i", str(video.path)]
     return [*order, "-fps_mode", "passthrough", "-f", "rawvideo"]
 

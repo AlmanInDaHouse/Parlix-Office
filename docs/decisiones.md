@@ -24,7 +24,7 @@ Lo que decide el orquestador sin preguntar, porque se puede deshacer. Lo caro de
 
 **El correo real no se activa con una variable.** El puerto de correo solo conecta con este ordenador. Quitar ese límite es un cambio de código, con permiso.
 
-**Turnos para lo pesado.** `pnpm verify` y `pnpm e2e` hacen cola entre todos los worktrees. Con 8 GB, dos navegadores a la vez tiran el equipo.
+**Turnos para lo pesado.** `pnpm verify` y `pnpm e2e` hacen cola entre todos los worktrees. Con 8 GB, dos navegadores a la vez tiran el equipo. Lo que dura dos o tres minutos pasa delante de lo largo, porque `verify` llegó a esperar 45 minutos para trabajar dos. Nadie se queda esperando sin fin: una orden que ya lleva una hora no deja pasar a nadie.
 
 **Tres carriles escribiendo, como dice el encargo.** El máximo de 15 agentes se entiende como techo contando revisores. Con esta memoria, más de tres irían más lentos, no más rápidos.
 

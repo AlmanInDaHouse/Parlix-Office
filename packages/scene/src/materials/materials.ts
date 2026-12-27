@@ -1,5 +1,12 @@
-import { Color, DoubleSide, MeshStandardMaterial, type MeshStandardMaterialParameters } from 'three'
+import {
+  ClampToEdgeWrapping,
+  Color,
+  DoubleSide,
+  MeshStandardMaterial,
+  type MeshStandardMaterialParameters,
+} from 'three'
 import { litBy, type OfficeLight } from '../light/shading.ts'
+import { drawing, repeating } from './mipmaps.ts'
 import type { Textures } from './textures.ts'
 
 /**
@@ -17,7 +24,8 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
     brick: make({ color: '#b98a72', roughness: 0.96 }),
     /** The section of a wall, as in a plan: what the saw has gone through is dark. */
     cut: make({ color: '#3c423f', roughness: 0.9 }),
-    oak: make({ map: textures.oak, color: '#f6ead0', roughness: 0.52 }),
+    // The photograph is reddish: this takes it back to the grey of raw oak.
+    oak: make({ map: textures.oak, color: new Color(0.9, 0.93, 0.9), roughness: 0.52 }),
     walnut: make({ map: textures.walnut, color: '#a07860', roughness: 0.46 }),
     maple: make({ map: textures.maple, color: '#e6ddcb', roughness: 0.6 }),
     metal: make({ color: '#b9bcbd', roughness: 0.34, metalness: 0.92 }),
@@ -26,10 +34,34 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
     lacquer: make({ color: '#ffffff', roughness: 0.48 }),
     dark: make({ color: '#26292b', roughness: 0.5 }),
     fabric: make({
-      color: new Color(1.5, 1.5, 1.5),
+      // The inverse of the average of the photograph, so that a tint looks like the colour it says.
+      color: new Color(3.18, 3.42, 3.13),
       map: textures.linen,
       normalMap: textures.linenNormal,
       roughness: 0.98,
+    }),
+    stone: make({ color: '#5a5d5c', roughness: 0.34 }),
+    /** Gives light at night: the head of a lamp. */
+    lampshade: make({
+      color: '#efe7d8',
+      roughness: 0.8,
+      emissive: '#ffc98a',
+      emissiveIntensity: 0,
+    }),
+    /** Pilot lights, always on. */
+    light: make({ color: '#1d2a26', roughness: 0.4, emissive: '#7fe3bd', emissiveIntensity: 1.4 }),
+    screen: make({
+      color: '#0d1214',
+      roughness: 0.22,
+      emissive: '#ffffff',
+      emissiveMap: screenPicture(),
+      emissiveIntensity: 0.5,
+    }),
+    water: make({
+      color: '#a9cfe0',
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.55,
     }),
     leaf: make({ color: '#ffffff', roughness: 0.7, side: DoubleSide }),
     glass: make({
@@ -43,14 +75,37 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
     }),
     /** The edge of a sheet of glass, where it looks green. */
     glassEdge: make({
-      color: '#8fc2b4',
+      color: '#9dc4b9',
       roughness: 0.2,
       emissive: '#5d9c8c',
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.1,
     }),
   }
 }
 
 export function disposeMaterials(materials: Materials) {
+  materials.screen.emissiveMap?.dispose()
   for (const material of Object.values(materials)) material.dispose()
+}
+
+/** Something that looks like work from far away and says nothing from close up. */
+function screenPicture() {
+  const { canvas, context } = drawing(256, 160)
+  const paint = (color: string, ...area: [number, number, number, number]) => {
+    context.fillStyle = color
+    context.fillRect(...area)
+  }
+  paint('#dfe8ea', 0, 0, 256, 160)
+  paint('#2f4c55', 0, 0, 256, 12)
+  paint('#b9c9cd', 0, 12, 52, 148)
+  for (let i = 0; i < 7; i++) paint(i === 1 ? '#3b7f77' : '#8ea5aa', 8, 24 + i * 16, 36, 5)
+  for (let i = 0; i < 8; i++) paint('#7d9398', 66, 28 + i * 14, 70 + ((i * 53) % 46), 4)
+  paint('#f6fafa', 190, 26, 54, 60)
+  for (let i = 0; i < 5; i++)
+    paint('#4f9a8d', 197 + i * 9, 78 - ((i * 37) % 34) - 8, 6, ((i * 37) % 34) + 8)
+  paint('#f6fafa', 190, 96, 54, 50)
+  const texture = repeating(canvas, 1)
+  texture.wrapS = ClampToEdgeWrapping
+  texture.wrapT = ClampToEdgeWrapping
+  return texture
 }

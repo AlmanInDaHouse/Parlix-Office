@@ -164,6 +164,23 @@ describe('doorLeaves', () => {
     expect(leaf?.open.z).toBeLessThan(-0.8)
   })
 
+  it('is folded back against its wall when it would close the corridor', () => {
+    const corridor = (width: number) =>
+      doorLeaves(
+        floorOf({
+          walls: [
+            wall('w', [0, 0], [10, 0], { openings: [door(2)] }),
+            wall('de-enfrente', [0, width], [10, width]),
+          ],
+        }),
+        FRONT_RIGHT,
+      )[0]
+    const [narrow, wide] = [corridor(2), corridor(4)]
+    expect(narrow?.open.z).toBeLessThan(0.25)
+    expect(narrow?.open.x).toBeLessThan(1.2)
+    expect(wide?.open.z).toBeGreaterThan(0.8)
+  })
+
   it('has two leaves when it is double', () => {
     const leaves = leavesOf({ leaf: 'double', widthMeters: 1.6 } as never)
     expect(leaves.map((leaf) => [leaf.hinge.x, leaf.width])).toEqual([

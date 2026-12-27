@@ -115,16 +115,16 @@ const FRAGMENT_LIGHT = /* glsl */ `
 {
   vec3 officeNormal = transformNormalByInverseViewMatrix( normal, viewMatrix );
   vec4 sky = officeSkyAt( vOfficePosition + officeNormal * officeSkyCell );
-  reflectedLight.indirectDiffuse *=
-    officeOcclusion( officeOpenness( sky, officeNormal ), material.diffuseColor );
+  float openness = officeOpenness( sky, officeNormal );
+  reflectedLight.indirectDiffuse *= officeOcclusion( openness, material.diffuseColor );
   vec3 officeMirror = transformNormalByInverseViewMatrix(
     reflect( - geometryViewDir, normal ), viewMatrix );
   reflectedLight.indirectSpecular *= officeOpenness( sky, officeMirror );
 
   vec2 lampAt = ( vOfficePosition.xz + officeNormal.xz * 0.1 - officeLampsMin ) / officeLampsSize;
   vec4 lamp = texture2D( officeLamps, lampAt );
-  // Lamps hang above the cut: tops get their light in full, sides get it at an angle.
-  float facing = 0.62 + 0.38 * officeNormal.y;
+  // Lamps hang above the cut: tops get their light in full, sides at an angle, corners less of it.
+  float facing = ( 0.62 + 0.38 * officeNormal.y ) * mix( 0.25, 1.0, openness );
   reflectedLight.indirectDiffuse +=
     lamp.rgb * ( officeLampsAmount * facing ) * BRDF_Lambert( material.diffuseColor );
 }

@@ -14,7 +14,7 @@ export const SLAB = 0.24
 const LEDGE = 0.16
 
 /** The camera of the isometric view looks from the south-east: the walls on that side are lowered. */
-const TO_CAMERA = { x: 1, z: 1 }
+export const TO_CAMERA = { x: 1, z: 1 }
 
 interface Props {
   stage: Stage

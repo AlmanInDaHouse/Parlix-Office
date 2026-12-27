@@ -50,6 +50,10 @@ export interface DoorLeaf {
 
 const EPSILON = 1e-4
 const DOOR_ANGLE = (84 * Math.PI) / 180
+/** Folded back against its wall: what one does with a door that would close the corridor. */
+const FLAT_ANGLE = (177 * Math.PI) / 180
+/** What someone needs to pass between the edge of an open door and the wall in front of it. */
+const PASSAGE = 0.65
 export const DOOR_THICKNESS = 0.04
 
 const isAlongX = (wall: Pick<Wall, 'a' | 'b'>) => wall.a.z === wall.b.z
@@ -189,6 +193,52 @@ function winsCorner(one: Wall, other: Wall) {
   return isAlongX(one)
 }
 
+/** How the wall that a point has behind it is cut, looking up to half a metre in that direction. */
+export function cutBehind(
+  floor: Floor,
+  toCamera: FloorPoint,
+  at: FloorPoint,
+  behind: FloorPoint,
+): WallSide | null {
+  const looksAlongX = Math.abs(behind.x) > Math.abs(behind.z)
+  let found: { away: number; side: WallSide } | null = null
+  for (const wall of floor.walls) {
+    if (isAlongX(wall) === looksAlongX) continue
+    const [wallAt, along, from] = isAlongX(wall)
+      ? [toWorld(wall.a.z), at.x, toWorld(Math.min(wall.a.x, wall.b.x))]
+      : [toWorld(wall.a.x), at.z, toWorld(Math.min(wall.a.z, wall.b.z))]
+    const away = looksAlongX ? (wallAt - at.x) * behind.x : (wallAt - at.z) * behind.z
+    const inside = along - from
+    if (away < -0.1 || away > 0.5 || inside < 0 || inside > wallLengthMeters(wall)) continue
+    if (found && found.away <= away) continue
+    const sides = sidesOf(wall, floor, toCamera)
+    const startsAtA = isAlongX(wall) ? wall.a.x < wall.b.x : wall.a.z < wall.b.z
+    const tile = Math.min(sides.length - 1, Math.floor(inside / TILE_METERS))
+    const side = sides[startsAtA ? tile : sides.length - 1 - tile]
+    if (side) found = { away, side }
+  }
+  return found?.side ?? null
+}
+
+/** From a wall to the next one in front of it, looking from `at` to the side where `aside` is. */
+function roomInFront(floor: Floor, wall: Wall, at: FloorPoint, aside: FloorPoint): number {
+  const alongX = isAlongX(wall)
+  const [here, along, sense] = alongX
+    ? [at.z, at.x, Math.sign(aside.z - at.z)]
+    : [at.x, at.z, Math.sign(aside.x - at.x)]
+  let nearest = Number.POSITIVE_INFINITY
+  for (const other of floor.walls) {
+    if (other === wall || isAlongX(other) !== alongX) continue
+    const [line, from, to] = alongX
+      ? [other.a.z, other.a.x, other.b.x]
+      : [other.a.x, other.a.z, other.b.z]
+    const away = (toWorld(line) - here) * sense
+    if (away <= EPSILON || !between(along, toWorld(from), toWorld(to))) continue
+    nearest = Math.min(nearest, away - (wall.thicknessMeters + other.thicknessMeters) / 2)
+  }
+  return nearest
+}
+
 /** The doors of a floor, standing open so that people can go through. */
 export function doorLeaves(floor: Floor, toCamera: FloorPoint): DoorLeaf[] {
   return floor.walls.flatMap((wall) => {
@@ -208,18 +258,25 @@ export function doorLeaves(floor: Floor, toCamera: FloorPoint): DoorLeaf[] {
         const [hinge, open] = [at(from, offset), at(to, offset)]
         return [{ openingId: opening.id, hinge, open, closed: open, width, sliding: true, side }]
       }
-      const leaf = (hinge: number, towards: 1 | -1, size: number): DoorLeaf => ({
-        openingId: opening.id,
-        hinge: at(hinge),
-        open: at(
-          hinge + towards * size * Math.cos(DOOR_ANGLE),
-          aside * size * Math.sin(DOOR_ANGLE),
-        ),
-        closed: at(hinge + towards * size),
-        width: size,
-        sliding: false,
-        side,
-      })
+      const leaf = (offset: number, towards: 1 | -1, size: number): DoorLeaf => {
+        const hinge = at(offset)
+        const isTight = roomInFront(floor, wall, hinge, at(offset, aside)) < size + PASSAGE
+        const angle = isTight ? FLAT_ANGLE : DOOR_ANGLE
+        // Folded back it lies beside the wall, not inside it.
+        const lift = isTight ? aside * (wall.thicknessMeters / 2 + DOOR_THICKNESS) : 0
+        return {
+          openingId: opening.id,
+          hinge: at(offset, lift),
+          open: at(
+            offset + towards * size * Math.cos(angle),
+            lift + aside * size * Math.sin(angle),
+          ),
+          closed: at(offset + towards * size, lift),
+          width: size,
+          sliding: false,
+          side,
+        }
+      }
       if (opening.leaf === 'double') {
         return [leaf(start, 1, width / 2), leaf(start + width, -1, width / 2)]
       }

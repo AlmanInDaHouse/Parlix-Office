@@ -3,7 +3,7 @@ import { DBOS } from '@dbos-inc/dbos-sdk'
 import { sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { ensureOrganization, takeTurn } from '../../src/db/index.ts'
+import { ensureOrganization, type OrgTx, takeTurn } from '../../src/db/index.ts'
 import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/index.ts'
 import { note, notesOf } from './errand.ts'
@@ -27,13 +27,14 @@ const saves: Flow = {
   },
 }
 /** It does not finish saving until the test lets go of the lock with its name. */
+const noteSlowly = async (tx: OrgTx, id: string, label: string) => {
+  await note(tx, label)
+  await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${id}))`)
+}
 const savesSlowly: Flow = {
   name: 'test.saves_slowly.v2',
   run: async (flow, id) => {
-    await flow.withOrg('save', async (tx) => {
-      await note(tx, id)
-      await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${id}))`)
-    })
+    await flow.withOrg('save', (tx) => noteSlowly(tx, id, id))
   },
 }
 const waits: Flow = {
@@ -65,7 +66,7 @@ const asks: Flow = {
       })
       return Promise.race([doorOf(id).promise, left.promise])
     })
-    await flow.withOrg('saved', (tx) => note(tx, `${id} got ${answer}`))
+    await flow.withOrg('saved', (tx) => noteSlowly(tx, id, `${id} got ${answer}`))
     await flow.waitForWake(3600)
     await flow.withOrg('end', (tx) => note(tx, `${id} was woken`))
   },
@@ -306,6 +307,8 @@ describe('a flow that breaks', () => {
     expect(await timesOnceOver(saves, 'after the orphan')).toBe(1)
     expect(await stateOf(unknown, 'orphan')).toBe('waiting')
     expect(complaints.mock.calls.flat().join('\n')).toContain('test.unknown')
+    // It says so each time that it looks. The rest of these tests would hear it.
+    await admin.query("UPDATE flow SET state = 'finished' WHERE id = 'orphan'")
   })
 })
 
@@ -472,6 +475,8 @@ describe('whatever happens to DBOS, our database is the truth', () => {
       })
     const times = () =>
       count(admin, "SELECT FROM flow_step WHERE flow_id = 'looking' AND name = 'look'")
+    await rest()
+    await work({ graceMs: 0 })
     await start(looks, 'looking')
     for (const number of [1, 2]) {
       await expect.poll(times, PATIENCE).toBe(number)
@@ -480,16 +485,18 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     await expect.poll(times, PATIENCE).toBe(3)
     await start(stumbles, 'has fallen')
     await expect.poll(notes, PATIENCE).toContain('has fallen: Falla el paso «fail»')
+    // This one has its answer and has been woken, but it has not got there yet: DBOS has been told, and
+    // nobody else is going to tell it again.
+    await admin.query("SELECT pg_advisory_lock(hashtext('survivor'))")
+    doorOf('survivor').resolve('it')
     await start(asks, 'survivor')
-    await expect.poll(() => timesAsked('survivor'), PATIENCE).toBe(1)
-    // DBOS has already been told, and nobody else is going to tell it again.
+    await expect.poll(blocked, PATIENCE).toBe(1)
     await wake(asks, 'survivor')
     const given = "SELECT FROM flow WHERE id = 'survivor' AND wakes_given = 1"
     await expect.poll(() => count(admin, given), PATIENCE).toBe(1)
-    const resting = rest()
-    doorOf('survivor').resolve('it')
-    await resting
+    await rest()
     await dbos.query('TRUNCATE dbos.workflow_status, dbos.operation_outputs CASCADE')
+    await admin.query("SELECT pg_advisory_unlock(hashtext('survivor'))")
     // It comes after two others that were heard: they are not to take it for theirs.
     await answer(3)
     await work()

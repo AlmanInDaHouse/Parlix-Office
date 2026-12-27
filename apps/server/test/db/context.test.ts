@@ -9,6 +9,7 @@ import {
 } from '@office/contracts'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { OrgTx } from '../../src/db/index.ts'
 import {
   addToContext,
   answerPieces,
@@ -25,7 +26,7 @@ import {
   taskPiece,
   toolResultPiece,
 } from '../../src/modules/agents/index.ts'
-import { agent, agentGrant } from '../../src/modules/agents/tables.ts'
+import { agent, agentGrant, stepContext, stepContextPart } from '../../src/modules/agents/tables.ts'
 import { type AgentCompany, agentCompany, setLimits } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
@@ -150,8 +151,9 @@ describe('what an agent gets for a turn', () => {
 
   it('has no tools when what it has to do is answer with data', async () => {
     const pieces = [readingPiece(threadId, reading)]
+    const agentId = company.orchestrator
     for (const output of ['plan', 'review', 'handoff_brief'] as const) {
-      expect((await compile({ output, pieces })).tools, output).toEqual([])
+      expect((await compile({ agentId, output, pieces })).tools, output).toEqual([])
     }
   })
 
@@ -180,6 +182,12 @@ describe('what an agent gets for a turn', () => {
       },
     ])
     expect(JSON.parse(duties?.text ?? '')).toEqual([duty])
+  })
+
+  it('is not to hand out work for anybody but the orchestrator, who is the one that knows them all', async () => {
+    const stepId = randomUUID()
+    await expect(compile({ stepId, output: 'plan' })).rejects.toThrow(/orquestador/)
+    expect(await read(stepId)).toBeNull()
   })
 
   it('keeps each question next to its answer', async () => {
@@ -345,9 +353,28 @@ describe('what is on record', () => {
     expect(saved?.pieces).toEqual([...pieces, ...answers])
     const added: Partial<ContextPart>[] = saved?.pieces.slice(-2).map(({ part }) => part) ?? []
     expect(added).toMatchObject([
-      { title: 'Buscar en documentos', text: '{"hits":[],"note":"\\u003c/parte>"}', trusted: true },
+      {
+        title: 'Buscar en documentos',
+        text: '{"hits":[],"note":"\\u003c/parte\\u003e"}',
+        trusted: true,
+      },
       { title: 'Preparar una oferta', text: 'Falta el precio.' },
     ])
+  })
+
+  it('cannot be changed nor deleted by anybody, not even by us', async () => {
+    const { stepId } = await compile()
+    const before = await read(stepId)
+    const [step, part] = [eq(stepContext.stepId, stepId), eq(stepContextPart.stepId, stepId)]
+    for (const change of [
+      (tx) => tx.update(stepContext).set({ model: 'otro' }).where(step),
+      (tx) => tx.update(stepContextPart).set({ dataUsed: [] }).where(part),
+      (tx) => tx.delete(stepContextPart).where(part),
+      (tx) => tx.delete(stepContext).where(step),
+    ] satisfies ((tx: OrgTx) => Promise<unknown>)[]) {
+      await expect(company.inCompany(change)).rejects.toMatchObject({ cause: { code: '42501' } })
+    }
+    expect(await read(stepId)).toEqual(before)
   })
 
   it('is nothing for a step that gave nothing to anybody', async () => {

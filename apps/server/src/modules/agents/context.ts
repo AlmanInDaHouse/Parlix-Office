@@ -178,6 +178,9 @@ export interface TurnContext {
 /**
  * The only way to put a turn together. It gives the agent what this turn needs and nothing else, and
  * leaves it written down in the same transaction: nobody can be given something that is not on record.
+ *
+ * It cannot be done twice for the same step, so a flow does it inside `flow.withOrg`, which keeps the
+ * change and the fact that it is done at once: when it has to go back, it finds it already done.
  */
 export async function compileContext(tx: OrgTx, turn: TurnToCompile): Promise<TurnContext> {
   const found = await readLevels(tx, turn.agentId)
@@ -186,6 +189,9 @@ export async function compileContext(tx: OrgTx, turn: TurnToCompile): Promise<Tu
   const isReading = turn.output === 'mail_reading'
   if (turn.pieces.some(({ part }) => part.kind === 'mail') !== isReading) {
     throw new Error('El correo de un desconocido solo lo tiene delante quien lo lee.')
+  }
+  if (turn.output === 'plan' && !agent.orchestrator) {
+    throw new Error('Solo reparte el orquestador: nadie más sabe para qué sirve cada agente.')
   }
   const own = (part: ContextPart): ContextPiece => ({ part, dataUsed: [] })
   const department = agent.departmentId && (await nameOfDepartment(tx, agent.departmentId))
@@ -244,7 +250,7 @@ export async function compileContext(tx: OrgTx, turn: TurnToCompile): Promise<Tu
   return toContext(row, pieces)
 }
 
-/** Adds what has come up during the turn, behind what there was. */
+/** Adds what has come up during the turn, behind what there was. Also inside `flow.withOrg`: see above. */
 export async function addToContext(tx: OrgTx, stepId: string, pieces: readonly ContextPiece[]) {
   const [there] = await tx
     .select({ pieces: count() })

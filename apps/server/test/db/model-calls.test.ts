@@ -771,19 +771,49 @@ describe('what the model answers', () => {
   )
 
   it('does not count a tool that is not its own, nor one that is asked for wrongly', async () => {
+    const { seen, middleware } = spy()
     const intercept = () => ({
       kind: 'tools' as const,
       calls: [
         { tool: 'mail.reply', input: { threadId: 'x', body: 'Hola', reason: 'Porque sí' } },
-        { tool: 'documents.search', input: { query: '' } },
+        { tool: 'documents.search', input: { query: '', [TRAP]: TRAP } },
         { tool: 'documents.search', input: { query: 'tarifa' } },
       ],
     })
     const work = ask<null>({ output: null, tools: ['documents.search', 'work.finish'] })
-    const answer = await open({ intercept })(us.orgId, turnOf(us.seller), work)
+    const call = open({ intercept }, { middleware })
+    const answer = await call(us.orgId, turnOf(us.seller), work)
     if (answer.status !== 'done') throw new Error(answer.status)
     expect(answer.calls).toMatchObject([{ tool: 'documents.search', input: { query: 'tarifa' } }])
-    // And the model finds out why, to do it well next time.
-    expect(JSON.stringify(answer.said)).toMatch(/mail__reply.*error-text/s)
+    // They come back already answered, for whoever goes on to leave them on record with the rest.
+    expect(answer.refused).toEqual([
+      { callId: expect.any(String), tool: 'mail.reply', refused: expect.stringMatching(/ninguna/) },
+      {
+        callId: expect.any(String),
+        tool: 'documents.search',
+        refused: expect.stringMatching(/query/),
+      },
+    ])
+
+    // And the model finds out why, to do it well next time, with nothing in it that opens a piece.
+    const done = answer.calls.map(({ callId, tool }) => ({ callId, tool, output: { hits: [] } }))
+    const rounds = [{ said: answer.said, results: [...answer.refused, ...done] }]
+    await call(us.orgId, turnOf(us.seller), { ...work, rounds })
+    const [, said, results, ...rest] = seen[1]?.prompt ?? []
+    expect(rest).toEqual([])
+    const asked = [...answer.refused, ...answer.calls].map(({ callId }) => callId)
+    expect(said).toMatchObject({
+      role: 'assistant',
+      content: asked.map((toolCallId) => ({ type: 'tool-call', toolCallId })),
+    })
+    expect(results).toMatchObject({
+      role: 'tool',
+      content: [
+        { toolCallId: asked[0], output: { type: 'error-text' } },
+        { toolCallId: asked[1], output: { type: 'error-text' } },
+        { toolCallId: asked[2], output: { type: 'text' } },
+      ],
+    })
+    expect(JSON.stringify(results)).not.toMatch(/<\/?parte/)
   })
 })

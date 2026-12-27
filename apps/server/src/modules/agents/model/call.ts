@@ -18,6 +18,7 @@ import {
   type ModelMessage,
   NoObjectGeneratedError,
   NoOutputGeneratedError,
+  NoSuchToolError,
   Output,
   type ToolModelMessage,
   type ToolSet,
@@ -75,6 +76,8 @@ export type ModelAnswer<T extends StructuredTurn | null = StructuredTurn | null>
       said: JsonValue[]
       text: string
       calls: ToolCall[]
+      /** What it asked for wrongly, already answered. It goes back, and on record, with the other results. */
+      refused: ToolResult[]
       /** Null when the turn has no data to answer with, or when it asks for tools first. */
       data: DataOf<T> | null
     }
@@ -124,14 +127,22 @@ export function openModelCalls(dependencies: Dependencies): CallModel {
         abortSignal: AbortSignal.any([halts.signal, late, ...(signal ? [signal] : [])]),
       })
       const calls = result.toolCalls.filter(({ invalid }) => !invalid)
+      const wrong = result.toolCalls.filter(({ invalid }) => invalid)
+      // The library answers the wrong ones by itself, with what the model wrote just as it wrote it.
+      const said = result.responseMessages.filter(({ role }) => role === 'assistant')
       return {
         status: 'done',
-        said: asJson(result.responseMessages) as JsonValue[],
+        said: asJson(said) as JsonValue[],
         text: result.text,
         calls: calls.map(({ toolCallId, toolName, input }) => ({
           callId: toolCallId,
           tool: fromModelToolName(toolName) as CallableTool,
           input: asJson(input),
+        })),
+        refused: wrong.map(({ toolCallId, toolName, error }) => ({
+          callId: toolCallId,
+          tool: fromModelToolName(toolName),
+          refused: whyItIsWrong(error),
         })),
         data: (ask.output && result.toolCalls.length === 0 ? result.output : null) as never,
       }
@@ -345,6 +356,12 @@ function whereItIsWrong(error: unknown): string | null {
   }
   return null
 }
+
+/** For the model, which can do it well the next time. */
+const whyItIsWrong = (error: unknown) =>
+  NoSuchToolError.isInstance(error)
+    ? 'No tienes ninguna herramienta que se llame así.'
+    : ['No es lo que pide esta herramienta.', whereItIsWrong(error)].filter(Boolean).join('\n')
 
 /** A word this long is an identifier or a key, and nobody needs it to know what has happened. */
 const LONG_WORD = /[\w-]{32,}/g

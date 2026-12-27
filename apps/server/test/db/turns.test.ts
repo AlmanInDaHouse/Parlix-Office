@@ -111,7 +111,14 @@ async function worked({ agent: name, role, ...turn }: Turn) {
     if (answer.status !== 'done') throw new Error(`Ha acabado en ${answer.status}`)
     const end = answer.calls.find(({ tool }) => tool === FINISH_TOOL.name)
     if (end) return { stepId: step.stepId, used, result: WorkResult.parse(end.input) }
-    const results: ModelRound['results'][number][] = []
+    const results = [...answer.refused]
+    await inCompany((tx) =>
+      addToContext(
+        tx,
+        step.stepId,
+        results.map((result) => toolResultPiece(result, [])),
+      ),
+    )
     for (const asking of answer.calls) {
       used.push(asking.tool)
       results.push({ callId: asking.callId, tool: asking.tool, output: await use(step, asking) })

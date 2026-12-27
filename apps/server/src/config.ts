@@ -43,7 +43,7 @@ const Environment = Variables.refine(
   },
 )
 
-export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth' | 'dbos'
+export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth' | 'worker' | 'dbos'
 
 export interface Config {
   role: 'api' | 'worker' | 'all'

@@ -35,18 +35,20 @@ it('makes our database and that of DBOS, each only for its own, and deletes both
   expect(await migrate(config)).toEqual([])
 
   const [ours, flows] = [config.name, flowsDatabase(config)]
-  const who = async (database: string) => ({
-    owner: await enter('owner', database),
-    app: await enter('app', database),
-    auth: await enter('auth', database),
-    dbos: await enter('dbos', database),
-  })
-  expect(await who(ours)).toEqual({ owner: 'entra', app: 'entra', auth: 'entra', dbos: '42501' })
-  expect(await who(flows)).toEqual({ owner: '42501', app: '42501', auth: '42501', dbos: 'entra' })
+  const who = async (database: string) => {
+    const roles = ['owner', 'app', 'auth', 'worker', 'dbos'] as const
+    const answers = await Promise.all(roles.map((role) => enter(role, database)))
+    return Object.fromEntries(roles.map((role, i) => [role, answers[i]]))
+  }
+  const mine = { owner: 'entra', app: 'entra', auth: 'entra', worker: 'entra' }
+  expect(await who(ours)).toEqual({ ...mine, dbos: '42501' })
+  const notMine = { owner: '42501', app: '42501', auth: '42501', worker: '42501' }
+  expect(await who(flows)).toEqual({ ...notMine, dbos: 'entra' })
 
   await dropLocalDatabase(config)
   for (const database of [ours, flows]) expect(await enter('admin', database)).toBe('3D000')
-})
+  // It waits for the disk several times, and it may not be the only one.
+}, 60_000)
 
 it('deletes nothing that is not the database of this product in this computer', async () => {
   for (const other of [{ name: 'postgres' }, { host: 'db.example.com' }]) {

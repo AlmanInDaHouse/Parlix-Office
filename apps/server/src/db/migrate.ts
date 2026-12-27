@@ -34,9 +34,12 @@ async function withClient<T>(config: pg.ClientConfig, fn: (client: pg.Client) =>
   }
 }
 
+/** The ones that the server uses to get into ours. */
+export const OURS = ['parlix_app', 'parlix_auth', 'parlix_worker']
+
 /**
  * Creates the roles and the two databases, ours and that of DBOS, if they are missing. It is the only
- * code that connects as the superuser. None of the roles can skip RLS, the one the server uses owns
+ * code that connects as the superuser. None of the roles can skip RLS, the ones the server uses own
  * nothing, and the one of DBOS does not get into ours, nor any of ours into its own.
  */
 export async function ensureDatabase(config: Config['database']) {
@@ -44,7 +47,7 @@ export async function ensureDatabase(config: Config['database']) {
     // Several processes may do this at once (tests, worktrees): one at a time.
     await client.query("SELECT pg_advisory_lock(hashtext('parlix-office:bootstrap'))")
     const password = client.escapeLiteral(config.password)
-    for (const role of ['parlix_owner', 'parlix_app', 'parlix_auth', 'parlix_dbos']) {
+    for (const role of ['parlix_owner', ...OURS, 'parlix_dbos']) {
       const { rowCount } = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role])
       const options = `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD ${password}`
       await client.query(`${rowCount ? 'ALTER' : 'CREATE'} ROLE ${role} ${options}`)
@@ -61,7 +64,7 @@ export async function ensureDatabase(config: Config['database']) {
       await client.query(`REVOKE CONNECT, TEMPORARY ON DATABASE ${database} FROM PUBLIC`)
     }
     await client.query(
-      `GRANT CONNECT ON DATABASE ${client.escapeIdentifier(config.name)} TO parlix_app, parlix_auth`,
+      `GRANT CONNECT ON DATABASE ${client.escapeIdentifier(config.name)} TO ${OURS.join(', ')}`,
     )
   })
   await withClient(connectionFor(config, 'admin'), async (client) => {

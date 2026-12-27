@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type Accounts, openAccounts } from '../../src/db/accounts.ts'
+import { isOutage } from '../../src/db/index.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 const orgId = randomUUID()
@@ -33,13 +34,15 @@ it.each(['the server', 'the accounts'])(
         await next
       })
 
-    await expect(cutHalfWay((tx) => tx.execute(sql`SELECT pg_sleep(60)`))).rejects.toThrow()
-    // Nobody is asking for anything when it is cut, so nobody is there to be told.
+    const asking = cutHalfWay((tx) => tx.execute(sql`SELECT pg_sleep(60)`))
+    await expect(asking).rejects.toSatisfy(isOutage)
+    // Nobody is asking for anything when it is cut, so nobody is there to be told. Whoever asks next is
+    // told that the connection is no good, without any code.
     const later = cutHalfWay(async (tx) => {
       await expect.poll(async () => (await admin.query(ALIVE, [test.config.name])).rowCount).toBe(0)
       await tx.execute(sql`SELECT 1`)
     })
-    await expect(later).rejects.toThrow()
+    await expect(later).rejects.toSatisfy(isOutage)
 
     const { rows } = await withOrg(orgId, (tx) => tx.execute(sql`SELECT 1 AS alive`))
     expect(rows).toEqual([{ alive: 1 }])

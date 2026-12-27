@@ -1,0 +1,195 @@
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { openClient } from '../../src/db/client.ts'
+import {
+  askPostgres,
+  ensureOrganization,
+  isOutage,
+  listCompanies,
+  openDatabase,
+  openFlowsPool,
+  takeTurn,
+} from '../../src/db/index.ts'
+import { THE_LISTENER } from './bench.ts'
+import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { openProxy } from './proxy.ts'
+
+let test: TestDatabase
+let admin: pg.Client
+let proxy: Awaited<ReturnType<typeof openProxy>>
+/** The same database, with a network in between that can be spoilt. */
+let far: TestDatabase['config']
+beforeAll(async () => {
+  test = await createTestDatabase({ flows: true })
+  admin = await test.connect('admin')
+})
+beforeEach(async () => {
+  proxy = await openProxy(test.config)
+  far = { ...test.config, port: proxy.port }
+})
+afterEach(() => proxy.close())
+afterAll(() => test?.destroy())
+
+const cut = async (which: string) => {
+  const query = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE starts_with(datname, $1) AND pid <> pg_backend_pid() AND ${which}`
+  return (await admin.query(query, [test.config.name])).rowCount
+}
+/** Takes the turn, or fails if somebody has it. */
+async function mustTake(config: TestDatabase['config'], checkEveryMs?: number) {
+  const turn = await takeTurn(config, { checkEveryMs })
+  if (!turn) throw new Error('El turno tendría que estar libre')
+  return turn
+}
+
+describe('the turn', () => {
+  it('is for one at a time, and free again as soon as it is released', async () => {
+    const turn = await mustTake(test.config, 50)
+    expect(await takeTurn(test.config)).toBeNull()
+    await turn.check()
+    // Letting it go is not losing it, neither then, although it is asking for it, nor later.
+    const checking = turn.check()
+    await turn.release()
+    await (await mustTake(test.config)).release()
+    await checking
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(turn.lost.aborted).toBe(false)
+  })
+
+  it('is lost when its connection is cut', async () => {
+    const turn = await mustTake(test.config)
+    expect(await cut("query LIKE '%hashtext(''parlix-office:worker'')%'")).toBe(1)
+    await expect.poll(() => turn.lost.aborted).toBe(true)
+    await turn.release()
+  })
+
+  it('is lost too when nobody answers there, although nobody has said so', async () => {
+    const turn = await mustTake(far, 200)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(turn.lost.aborted).toBe(false)
+    expect(proxy.kill('pg_try_advisory_lock')).toBe(1)
+    // By now it belongs to somebody else.
+    const next = await mustTake(test.config)
+    await expect.poll(() => turn.lost.aborted, { timeout: 5000 }).toBe(true)
+    // There is nobody to say goodbye to, and it does not wait for them.
+    await turn.release()
+    await next.release()
+  })
+
+  it('is not lost because this process has been busy with something else', async () => {
+    const turn = await mustTake(test.config, 300)
+    const checking = turn.check()
+    // When it looks up its time is over, and the answer has been there for a while.
+    const until = Date.now() + 500
+    while (Date.now() < until);
+    await checking
+    expect(turn.lost.aborted).toBe(false)
+    await turn.release()
+  })
+})
+
+describe('whoever listens', () => {
+  it('leaves nothing open if it is told to stop while it is coming back', async () => {
+    const database = openDatabase(far)
+    const stop = await database.listen('work', { onNotice() {}, onReconnect() {} })
+    const waiting = proxy.hold()
+    expect(await cut(THE_LISTENER)).toBe(1)
+    await expect.poll(waiting, { timeout: 5000 }).toBe(1)
+    await stop()
+    proxy.letGo()
+    await expect.poll(proxy.open, { timeout: 5000 }).toBe(0)
+    await database.close()
+  })
+})
+
+describe('the ones that DBOS gets', () => {
+  // Vitest fails if an error is left without an owner, which is what would kill the server.
+  it('can be closed just when they go from one to another, which is when nobody is looking', async () => {
+    const { pool } = openFlowsPool(far)
+    const ask = (what: string) =>
+      Promise.all(
+        Array.from({ length: pool.options.max }, () => pool.query(`SELECT '${what}' AS what`)),
+      )
+    try {
+      await ask('hello')
+      expect(proxy.dismiss('hello')).toBe(pool.options.max)
+      const first = ask('first')
+      const next = expect(askPostgres(() => ask('next'))).rejects.toSatisfy(isOutage)
+      expect((await first)[0]?.rows).toEqual([{ what: 'first' }])
+      await next
+      await ask('afterwards')
+    } finally {
+      await pool.end()
+    }
+  })
+
+  it('stop waiting for whoever does not answer as soon as they are cut', async () => {
+    const { pool, cut: cutThem } = openFlowsPool(far)
+    try {
+      await pool.query("SELECT 'hello'")
+      expect(proxy.kill('hello')).toBe(1)
+      const asking = askPostgres(() => pool.query('SELECT 1'))
+      const failing = expect(asking).rejects.toSatisfy(isOutage)
+      cutThem()
+      await failing
+      await pool.query('SELECT 1')
+    } finally {
+      await pool.end()
+    }
+  })
+})
+
+describe('a connection of its own', () => {
+  it('says that it is an outage when there is nobody there, before and after it opens', async () => {
+    const client = await openClient(far, 'app')
+    const answer = client.query('SELECT pg_sleep(60)')
+    const failing = expect(answer).rejects.toSatisfy(isOutage)
+    await expect.poll(() => cut("query LIKE '%pg_sleep(60)'")).toBe(1)
+    await failing
+    await expect(client.query('SELECT 1')).rejects.toSatisfy(isOutage)
+    await client.close()
+    await proxy.close()
+    await expect(openClient(far, 'app')).rejects.toSatisfy(isOutage)
+    proxy = await openProxy(test.config)
+  })
+})
+
+describe('listCompanies', () => {
+  it('gives them all, and there is nothing else that its role can do', async () => {
+    const ids = [randomUUID(), randomUUID(), randomUUID()]
+    for (const id of ids) await ensureOrganization(test.config, { id, name: id, slug: id })
+    // It asks with its own role, and not with that of the accounts, which can do much more.
+    await admin.query('REVOKE SELECT ON auth.organization FROM parlix_auth')
+    expect((await listCompanies(test.config)).toSorted()).toEqual(ids.toSorted())
+    await admin.query('GRANT SELECT ON auth.organization TO parlix_auth')
+
+    const { rows } = await admin.query(`
+      SELECT format('%s.%s.%s', c.relnamespace::regnamespace, c.relname, a.attname) AS "column",
+        p.name AS can
+      FROM pg_class c
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p(name)
+      WHERE c.relkind IN ('r', 'p', 'v', 'm')
+        AND c.relnamespace IN ('public'::regnamespace, 'app'::regnamespace, 'auth'::regnamespace)
+        AND has_column_privilege('parlix_worker', c.oid, a.attnum, p.name)`)
+    expect(rows).toEqual([{ column: 'auth.organization.id', can: 'SELECT' }])
+    const others = await admin.query(`
+      SELECT c.relname FROM pg_class c
+      CROSS JOIN unnest(ARRAY['DELETE', 'TRUNCATE', 'TRIGGER']) AS p(name)
+      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND c.relnamespace <> 'pg_catalog'::regnamespace
+        AND has_table_privilege('parlix_worker', c.oid, p.name)`)
+    expect(others.rows).toEqual([])
+    const worker = await test.connect('worker')
+    for (const query of [
+      'SELECT name FROM auth.organization',
+      'SELECT id FROM auth.outbox',
+      'SELECT id FROM public.flow',
+      'SET ROLE parlix_app',
+      'SET ROLE parlix_auth',
+      'CREATE TABLE public.mine ()',
+    ]) {
+      await expect(worker.query(query), query).rejects.toMatchObject({ code: '42501' })
+    }
+  })
+})

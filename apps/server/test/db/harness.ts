@@ -12,7 +12,7 @@ import {
   migrate,
   openDatabase,
 } from '../../src/db/index.ts'
-import { readMigrations } from '../../src/db/migrate.ts'
+import { OURS, readMigrations } from '../../src/db/migrate.ts'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const TEST_PREFIX = 'parlix_test_'
@@ -106,7 +106,7 @@ export async function createTestDatabase({ flows = false } = {}): Promise<TestDa
   await asAdmin(async (admin) => {
     await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template} OWNER parlix_owner`)
     await admin.query(`REVOKE CONNECT, TEMPORARY ON DATABASE ${name} FROM PUBLIC`)
-    await admin.query(`GRANT CONNECT ON DATABASE ${name} TO parlix_app, parlix_auth`)
+    await admin.query(`GRANT CONNECT ON DATABASE ${name} TO ${OURS.join(', ')}`)
     if (!flows) return
     const [copy, original] = [flowsDatabase(config), flowsDatabase({ ...config, name: template })]
     await admin.query(`CREATE DATABASE ${copy} TEMPLATE ${original} OWNER parlix_dbos`)

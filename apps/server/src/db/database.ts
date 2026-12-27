@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
-import pg from 'pg'
 import type { Config } from '../config.ts'
-import { connectionFor, openPool } from './connection.ts'
+import { type Client, openClient } from './client.ts'
+import { openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 /** What is said on each channel of Postgres. A notice only means «look again»: what counts is written. */
@@ -25,16 +25,19 @@ export interface Database {
     channel: C,
     handlers: { onNotice: (notice: Notices[C]) => void; onReconnect: () => void },
   ): Promise<() => Promise<void>>
+  /** Undoes whatever is half way and waits for nobody: see `Connections`. It can go on being used. */
+  cut(): void
   close(): Promise<void>
 }
 
 export function openDatabase(config: Config['database']): Database {
-  const pool = openPool(config, 'app', 10)
+  const { pool, cut } = openPool(config, 'app', { max: 10 })
   const db = drizzle({ client: pool })
   const stopListening = new Set<() => Promise<void>>()
 
   return {
     withOrg: (orgId, fn, options) => inOrgTransaction(db, orgId, fn, options),
+    cut,
 
     async listen(channel, handlers) {
       const stop = await listenTo(config, channel, handlers as Handlers)
@@ -62,26 +65,27 @@ async function listenTo(
   channel: keyof Notices,
   { onNotice, onReconnect }: Handlers,
 ) {
-  let client: pg.Client | null = null
+  let client: Client | null = null
   let stopped = false
   let retry: NodeJS.Timeout | undefined
 
   const connect = async () => {
-    const next = new pg.Client(connectionFor(config, 'app'))
-    next.on('notification', ({ payload }) => {
-      if (payload) onNotice(JSON.parse(payload))
+    const next = await openClient(config, 'app', {
+      onNotice: (payload) => onNotice(JSON.parse(payload)),
+      onLost() {
+        if (client !== next || stopped) return
+        client = null
+        reconnectLater()
+      },
     })
-    const lost = () => {
-      if (client !== next || stopped) return
-      client = null
-      reconnectLater()
+    try {
+      await next.query(`LISTEN ${channel}`)
+    } catch (error) {
+      await next.close()
+      throw error
     }
-    next.on('error', lost)
-    next.on('end', lost)
-    await next.connect()
-    await next.query(`LISTEN ${channel}`)
     // Told to stop while it was coming back.
-    if (stopped) return next.end()
+    if (stopped) return next.close()
     client = next
   }
 
@@ -102,6 +106,6 @@ async function listenTo(
   return async () => {
     stopped = true
     clearTimeout(retry)
-    await client?.end()
+    await client?.close()
   }
 }

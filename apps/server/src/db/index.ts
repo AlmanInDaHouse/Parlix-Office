@@ -1,9 +1,10 @@
 // The way in for accounts is not here: without a company it reads those of all of them, so only a few
 // can import db/accounts.ts. `pnpm boundaries` says who.
 export { ensureOrganization } from './accounts.ts'
-export { flowsDatabase, flowsUrl } from './connection.ts'
+export { listCompanies } from './companies.ts'
+export { flowsDatabase, flowsUrl, openFlowsPool } from './connection.ts'
 export { type Database, type Notices, openDatabase } from './database.ts'
 export { ensureDatabase, migrate } from './migrate.ts'
 export { isUuid, type OrgTx } from './org-transaction.ts'
-export { insist, isOutage } from './outage.ts'
+export { askPostgres, insist, isOutage } from './outage.ts'
 export { type Turn, takeTurn } from './turn.ts'

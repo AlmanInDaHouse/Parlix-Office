@@ -1,42 +1,95 @@
-import { describe, expect, it, vi } from 'vitest'
-import { insist, isOutage } from '../../src/db/outage.ts'
+import { DrizzleQueryError } from 'drizzle-orm'
+import pg from 'pg'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askPostgres, insist, isOutage, PostgresFailed } from '../../src/db/outage.ts'
 
-const failure = (code: string, cause?: Error) =>
-  Object.assign(new Error('Failed query', { cause }), code ? { code } : {})
+const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+afterEach(() => complaints.mockClear())
 
-describe('isOutage', () => {
-  it.each(['08006', '53300', '57P01', '57P03', '40001', '40P01', 'ECONNREFUSED', 'ECONNRESET'])(
-    '%s passes by itself, also from within another error',
+/** What Postgres answers, as it comes out of `pg`. */
+const answer = (code: string) =>
+  Object.assign(new pg.DatabaseError('lo que sea', 10, 'error'), { code })
+/** What the system says when there is nobody there. */
+const noConnection = (code: string) => Object.assign(new Error(`connect ${code}`), { code })
+const ofQuery = (cause: Error) => new DrizzleQueryError('select $1', ['x'], cause)
+
+/** As `pg` 8 says it, without any code. */
+const CUTS = [
+  'Connection terminated',
+  'Connection terminated unexpectedly',
+  'Client has encountered a connection error and is not queryable',
+  'Client was closed and is not queryable',
+  'timeout expired',
+]
+
+describe('an outage of Postgres', () => {
+  it.each(['08006', '53300', '57P01', '57P03', '58030', '40001', '40P01'])(
+    'is that it says %s',
     (code) => {
-      expect(isOutage(failure(code))).toBe(true)
-      expect(isOutage(failure('', failure(code)))).toBe(true)
+      expect(isOutage(answer(code))).toBe(true)
+      expect(isOutage(ofQuery(answer(code)))).toBe(true)
+      expect(isOutage(new Error('otra cosa', { cause: ofQuery(answer(code)) }))).toBe(true)
     },
   )
-  it.each(['23505', '42501', '22P02', '57014', '3D000', ''])('%s does not', (code) => {
-    expect(isOutage(failure('', failure(code)))).toBe(false)
+  it.each(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT'])(
+    'is that asking it gives %s, and not that asking somebody else does',
+    async (code) => {
+      expect(isOutage(ofQuery(noConnection(code)))).toBe(true)
+      const asking = askPostgres(() => Promise.reject(noConnection(code)))
+      await expect(asking).rejects.toSatisfy(isOutage)
+      const fetching = new TypeError('fetch failed', { cause: noConnection(code) })
+      for (const other of [noConnection(code), fetching]) expect(isOutage(other)).toBe(false)
+    },
+  )
+  it.each(CUTS)('is that its connection says «%s»', (message) => {
+    expect(isOutage(ofQuery(new Error(message)))).toBe(true)
+    expect(isOutage(new PostgresFailed(new Error(message)))).toBe(true)
+    expect(isOutage(new Error(message))).toBe(false)
+  })
+  it.each(['23505', '42501', '22P02', '57014', '3D000', 'P0001'])('is not %s', (code) => {
+    expect(isOutage(ofQuery(answer(code)))).toBe(false)
+    expect(isOutage(new PostgresFailed(answer(code)))).toBe(false)
+  })
+  it('is nothing that nobody knows', () => {
+    for (const other of [new Error('algo'), ofQuery(new Error('algo')), undefined, 'ECONNRESET']) {
+      expect(isOutage(other)).toBe(false)
+    }
   })
 })
 
 describe('insist', () => {
   const open = new AbortController().signal
+  const cut = ofQuery(answer('57P01'))
 
   it('does it again until it works', async () => {
-    const work = vi.fn().mockRejectedValueOnce(failure('57P01')).mockResolvedValue('hecho')
+    const work = vi.fn().mockRejectedValueOnce(cut).mockResolvedValue('hecho')
     await expect(insist(work, open)).resolves.toBe('hecho')
     expect(work).toHaveBeenCalledTimes(2)
+    expect(complaints).not.toHaveBeenCalled()
   })
 
   it('gives up at once if what fails is something else', async () => {
-    const work = vi.fn().mockRejectedValue(failure('23505'))
+    const work = vi.fn().mockRejectedValue(answer('23505'))
     await expect(insist(work, open)).rejects.toMatchObject({ code: '23505' })
     expect(work).toHaveBeenCalledTimes(1)
+  })
+
+  it('unless whoever asks knows what is for good: then it says it, and does it again', async () => {
+    const work = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('nadie lo ha visto nunca'))
+      .mockRejectedValue(new RangeError('para siempre'))
+    const isForGood = (error: unknown) => error instanceof RangeError
+    await expect(insist(work, open, isForGood)).rejects.toThrow('para siempre')
+    expect(work).toHaveBeenCalledTimes(2)
+    expect(complaints).toHaveBeenCalledTimes(1)
   })
 
   it('does not do it again, nor for the first time, once it is told to stop', async () => {
     const stop = new AbortController()
     const work = vi.fn(async () => {
       stop.abort()
-      throw failure('57P01')
+      throw cut
     })
     await expect(insist(work, stop.signal)).rejects.toThrow()
     await expect(insist(work, stop.signal)).rejects.toThrow()

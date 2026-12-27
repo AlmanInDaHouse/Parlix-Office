@@ -25,7 +25,7 @@ export interface Accounts {
 }
 
 export function openAccounts(config: Config['database']): Accounts {
-  const pool = openPool(config, 'auth', 5)
+  const { pool } = openPool(config, 'auth', { max: 5 })
   const db = drizzle({ client: pool })
   return {
     db,

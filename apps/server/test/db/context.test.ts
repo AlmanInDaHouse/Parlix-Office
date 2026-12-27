@@ -265,6 +265,7 @@ describe('what counts as used', () => {
     const found = toolResultPiece({ callId: '1', tool: 'documents.search', output: { hits: [] } }, [
       leaflet,
     ])
+    expect(found.part.trusted).toBe(false)
     await company.inCompany((tx) => addToContext(tx, first.stepId, [found]))
     const after = await read(first.stepId)
     const second = previousPiece({

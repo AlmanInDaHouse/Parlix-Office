@@ -13,6 +13,7 @@ import { agent, agentState, usage } from '../../src/modules/agents/tables.ts'
 import type { ModelPort, RoleModel } from '../../src/ports/model.ts'
 import { type AgentCompany, addSpending, agentCompany, setLimits } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { door, untilWaiting } from './waiting.ts'
 
 let test: TestDatabase
 let hub: EventHub
@@ -96,14 +97,6 @@ const budgetStops = () =>
       (event) => event.type === 'budget.stopped',
     ),
   )
-/** Something to wait for, and what lets it go on. */
-function door() {
-  let open = () => {}
-  const opened = new Promise<void>((resolve) => {
-    open = resolve
-  })
-  return { opened, open }
-}
 
 describe('the money of a call', () => {
   it('is set aside before calling, with the most it can cost, and put right afterwards', async () => {
@@ -122,6 +115,11 @@ describe('the money of a call', () => {
 
   it('lets through only what there is money for, however many ask at once', async () => {
     await us.inCompany((tx) => setLimits(tx, { perTaskUsd: 1, perDayUsd: 0.3 }))
+    // Nobody can set anything aside until more have asked than there is money for. Whoever did not wait
+    // for the others would have looked by then, and seen money that is not going to be there.
+    const admin = await test.connect('admin')
+    await admin.query('BEGIN')
+    await admin.query('LOCK TABLE usage IN SHARE MODE')
     const { opened, open: letGo } = door()
     let inside = 0
     let answered = 0
@@ -137,7 +135,7 @@ describe('the money of a call', () => {
       },
     })
     const agents = [us.seller, us.helper, us.orchestrator]
-    const answers = await Promise.all(
+    const asked = Promise.all(
       Array.from({ length: 10 }, async (_, index) => {
         const answer = await call(us.orgId, turnOf(agents[index % 3] ?? ''), ask())
         answered += 1
@@ -145,6 +143,9 @@ describe('the money of a call', () => {
         return answer.status
       }),
     )
+    await untilWaiting(test, 4)
+    await admin.query('COMMIT')
+    const answers = await asked
     expect(answers.toSorted()).toEqual([
       ...Array.from({ length: 3 }, () => 'done'),
       ...Array.from({ length: 7 }, () => 'over_budget'),
@@ -310,8 +311,16 @@ describe('each limit', () => {
     const call = open({ usdPerCall: 0.1, intercept })
     const stop = { ...limit.stop, spentUsd: 0.2 }
     expect(await call(us.orgId, turn, ask())).toEqual({ status: 'over_budget', ...stop })
+    const [warning, ...more] = await budgetStops()
+    expect(warning).toMatchObject({
+      target: limit.target(us),
+      taskId: turn.task?.id,
+      data: stop,
+    })
+    expect(more).toEqual([])
     // The step of a flow may be done again: it is the same stop, not another one.
     expect(await call(us.orgId, turn, ask())).toEqual({ status: 'over_budget', ...stop })
+    expect(await budgetStops()).toEqual([warning])
 
     expect(intercept).not.toHaveBeenCalled()
     expect(await spending()).toMatchObject([{ usd: 0.2 }])
@@ -320,9 +329,6 @@ describe('each limit', () => {
       taskId: turn.task?.id,
       detail: limit.detail,
     })
-    expect(await budgetStops()).toMatchObject([
-      { target: limit.target(us), taskId: turn.task?.id, data: stop },
-    ])
   })
 
   it.each(Object.entries(LIMITS).filter(([, { inTask }]) => inTask))(

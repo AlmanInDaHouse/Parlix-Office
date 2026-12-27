@@ -1,8 +1,10 @@
 import { generateText } from 'ai'
 import { describe, expect, it, vi } from 'vitest'
+import { openModels } from '../../src/modules/agents/model/open.ts'
 import {
   MODEL_ROLES,
   type ModelPort,
+  onlyWithoutRetention,
   openOpenRouter,
   parseModels,
   readModels,
@@ -110,6 +112,18 @@ describe('what leaves for OpenRouter', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  // The address is written in the port, but what sends the request is a library that somebody updates.
+  it.each([
+    'https://proveedor.example/api/v1/chat/completions',
+    'https://openrouter.ai.proveedor.example/api/v1/chat/completions',
+    'http://openrouter.ai/api/v1/chat/completions',
+  ])('does not leave for %s, whoever changes the address', async (address) => {
+    const send = vi.fn()
+    const body = JSON.stringify({ provider: { zdr: true, data_collection: 'deny' } })
+    await expect(onlyWithoutRetention(send)(address, { body })).rejects.toThrow(/OpenRouter/)
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('does not go anywhere else, not even when they send it there', async () => {
     const { port, sent } = fakeOpenRouter()
     await ask(port)
@@ -119,6 +133,11 @@ describe('what leaves for OpenRouter', () => {
     expect(headers.filter((name) => /referer|title|origin/.test(name))).toEqual([])
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer clave-de-prueba')
   })
+})
+
+it('without a key the models are the simulated ones, and with it the real ones: it is said which', () => {
+  expect(openModels({ apiKey: null, atOnce: true }).kind).toBe('simulated')
+  expect(openModels({ apiKey: 'clave-de-prueba', atOnce: true }).kind).toBe('live')
 })
 
 describe('what a call costs', () => {

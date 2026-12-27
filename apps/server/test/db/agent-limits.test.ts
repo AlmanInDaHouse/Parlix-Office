@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentInput, OrganizationPolicy, PolicyLevel } from '@office/contracts/api'
+import type { AgentInput, OrganizationPolicy, Permission, PolicyLevel } from '@office/contracts/api'
 import { desc } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { toOrgContext } from '../../src/http/context.ts'
 import { DEFAULT_POLICY, NOTHING_OF_ITS_OWN } from '../../src/modules/agents/limits.ts'
+import { updatePolicy } from '../../src/modules/agents/policy.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { untilWaiting } from './waiting.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -133,6 +136,34 @@ describe('the limits of a company', () => {
       expect((await setDepartment({ perDayUsd: 1 }, who)).status, who.name).toBe(403)
     }
     expect((await setDepartment({ perDayUsd: 1 }, manager)).status).toBe(200)
+  })
+
+  it('need whoever runs the money and whoever runs the agents, if some day they are not the same', async () => {
+    const { data: session } = await company.owner.browser.call('getSession')
+    const without = (missing: Permission | null) =>
+      toOrgContext(test.database, company.orgId, {
+        ...session,
+        grants: session.grants.filter(({ permission }) => permission !== missing),
+      })
+    for (const missing of ['budget.edit', 'agents.edit'] as const) {
+      const change = updatePolicy(without(missing), null, { ...DEFAULT_POLICY, perDayUsd: 9 })
+      await expect(change, missing).rejects.toMatchObject({ code: 'forbidden' })
+    }
+    const changed = await updatePolicy(without(null), null, { ...DEFAULT_POLICY, perDayUsd: 9 })
+    expect(changed.organization.perDayUsd).toBe(9)
+  })
+
+  it('are looked at with what somebody else is leaving at that very moment', async () => {
+    const admin = await test.connect('admin')
+    await admin.query('BEGIN')
+    await admin.query('LOCK TABLE policy IN SHARE MODE')
+    const lowering = setCompany({ perDayUsd: 1 })
+    await untilWaiting(test, 1, lowering)
+    const asking = setDepartment({ perDayUsd: 1.5 })
+    await untilWaiting(test, 2, asking)
+    await admin.query('COMMIT')
+    expect((await lowering).status).toBe(200)
+    expect((await asking).error?.message).toBe('La empresa da como mucho 1,00 $ al día.')
   })
 
   it('need a department that exists', async () => {

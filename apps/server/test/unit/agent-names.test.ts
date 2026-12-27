@@ -13,6 +13,12 @@ it.each([
   expect(personCalled(name, people)).toBe(person)
 })
 
+it('it does not matter how that person wrote it, nor what came along when it was pasted', () => {
+  const pasted = 'Lau\u200bra Beni\u0301tez'
+  expect(personCalled('Laura Benítez', [pasted])).toBe(pasted)
+  expect(personCalled('laura', [pasted])).toBe(pasted)
+})
+
 it.each([
   'Agente de ventas',
   'Analista',

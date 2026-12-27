@@ -126,10 +126,13 @@ const Private = z.object({
  * The last thing before a request leaves. Whoever wrote it, and whatever a library changed on the way,
  * it only goes to OpenRouter and only if it says that nothing is kept nor used to train.
  */
-function onlyWithoutRetention(send: typeof globalThis.fetch): typeof globalThis.fetch {
+export function onlyWithoutRetention(send: typeof globalThis.fetch): typeof globalThis.fetch {
   return async (input, init) => {
     const { origin } = new URL(input instanceof Request ? input.url : input)
-    if (origin !== OPENROUTER || !Private.safeParse(bodyOf(init)).success) {
+    if (origin !== OPENROUTER) {
+      throw new Error('Una petición para un modelo solo sale hacia OpenRouter.')
+    }
+    if (!Private.safeParse(bodyOf(init)).success) {
       throw new Error('Petición sin retención cero o sin prohibir el entrenamiento: no sale.')
     }
     return send(input, { ...init, redirect: 'error' })

@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { HaltScope } from '@office/contracts/api'
 import { asc, desc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setHalt } from '../../src/modules/agents/halts.ts'
 import { isHalted, setAgentState } from '../../src/modules/agents/index.ts'
 import { agent } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { addAgent } from './agents.ts'
 import { openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { door, untilWaiting } from './waiting.ts'
 
 type Who = Pick<Awaited<ReturnType<TestCompany['join']>>, 'browser' | 'userId' | 'name'>
 
@@ -74,6 +76,23 @@ const lastAudit = () =>
     return row
   })
 
+const system = { type: 'system' as const, id: null, label: 'Prueba' }
+/** What happens when somebody does something just while another person is stopping or starting. */
+async function meanwhile<T>(halted: boolean, scope: HaltScope, start: () => Promise<T>) {
+  const [changed, end] = [door(), door()]
+  const changing = inCompany(async (tx) => {
+    await setHalt(tx, system, { scope, halted, reason: null })
+    changed.open()
+    await end.opened
+  })
+  await changed.opened
+  const started = start()
+  await untilWaiting(test, 1, started)
+  end.open()
+  await changing
+  return started
+}
+
 describe('stopping', () => {
   it.each([
     ['an agent', () => only(seller), ['seller']],
@@ -102,7 +121,7 @@ describe('stopping', () => {
   })
 
   it('does not touch what an agent was doing, and starting again goes on from there', async () => {
-    const actor = { type: 'system' as const, id: null, label: 'Prueba' }
+    const actor = system
     const deadlineAt = new Date('2027-03-01T10:00:00Z')
     const taskId = randomUUID()
     const doing = { agentId: seller, state: 'working', detail: 'Leyendo la tarifa' } as const
@@ -142,6 +161,38 @@ describe('stopping', () => {
     expect(await shown()).toEqual(['helper'])
     await browser.call('updateAgent', { params, body })
     expect(await shown()).toEqual(expect.arrayContaining(['Agente nuevo', 'helper']))
+  })
+
+  it('is also how an agent that has been deleted stays: nothing else is done for it', async () => {
+    await inCompany((tx) => tx.delete(agent).where(eq(agent.id, helper)))
+    expect(await inCompany((tx) => isHalted(tx, helper))).toBe(true)
+  })
+
+  it('while somebody starts everybody again does not leave the office showing half of each', async () => {
+    await change(true, everything)
+    await meanwhile(false, everything, () => change(true, all(company.sales)))
+    expect(await halted()).toEqual(['seller'])
+    expect(await shown()).toEqual(['seller'])
+  })
+
+  it('reaches whoever is arriving at that very moment, new or from somewhere else', async () => {
+    const { browser } = company.owner
+    const body = {
+      name: 'Agente nuevo',
+      departmentId: company.support,
+      color: '#335577',
+      instructions: '',
+      tools: [],
+      autonomy: null,
+      perTaskUsd: null,
+      perDayUsd: null,
+    }
+    await meanwhile(true, all(company.support), () => browser.call('createAgent', { body }))
+    expect((await shown()).toSorted()).toEqual(['Agente nuevo', 'helper'])
+    await meanwhile(false, all(company.support), () =>
+      browser.call('updateAgent', { params: { agentId: seller }, body }),
+    )
+    expect(await shown()).toEqual([])
   })
 
   it('is up to whoever runs that part, and nobody else', async () => {

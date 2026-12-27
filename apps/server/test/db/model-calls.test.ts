@@ -191,7 +191,10 @@ describe('the money of a call', () => {
     const call = open({ usdPerCall: Number.NaN }, { ceilingUsd: () => 0.2 })
     expect(await call(us.orgId, turnOf(us.seller), ask())).toMatchObject({ status: 'done' })
     expect(await spending()).toMatchObject([{ usd: 0.2, settled: false }])
-    expect(said).toHaveBeenCalledOnce()
+    // Which one and what kind of failure. Never the failure itself, which brings what was being written.
+    expect(said.mock.calls).toEqual([
+      [expect.stringMatching(/^No se ha podido ajustar el gasto [0-9a-f-]{36}: \S+$/)],
+    ])
     said.mockRestore()
   })
 })

@@ -190,7 +190,10 @@ function metered(
           database
             .withOrg(orgId, (tx) => settle(tx, usageId, cost))
             // What was set aside stays, which is more, and the answer has already been paid for.
-            .catch((error) => console.error(`No se ha podido ajustar el gasto ${usageId}`, error))
+            // The failure itself is not told: it brings along what was being written.
+            .catch(({ code, name }: NodeJS.ErrnoException) =>
+              console.error(`No se ha podido ajustar el gasto ${usageId}: ${code ?? name}`),
+            )
         try {
           const result = await doGenerate()
           await putRight({

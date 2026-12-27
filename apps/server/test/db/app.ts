@@ -182,7 +182,10 @@ export class Browser {
           ...(body !== undefined && { 'content-type': 'application/json' }),
           ...headers,
         },
-        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(body !== undefined && {
+          body: body instanceof ReadableStream ? body : JSON.stringify(body),
+          duplex: 'half',
+        }),
       },
       { incoming: { socket: { remoteAddress: this.address } } },
     )
@@ -217,6 +220,26 @@ export class Browser {
   signIn(email: string, password = PASSWORD) {
     return this.request('POST', '/api/auth/sign-in/email', { email, password })
   }
+}
+
+/** A body that stops half way. The rest leaves when `meanwhile` is done, once the first half is read. */
+export function inTwoHalves(text: string, meanwhile: () => Promise<unknown>) {
+  const bytes = new TextEncoder().encode(text)
+  const middle = Math.floor(bytes.length / 2)
+  let sent = 0
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (sent === middle) await meanwhile()
+        const next = sent === 0 ? bytes.subarray(0, middle) : bytes.subarray(sent)
+        if (next.length === 0) return controller.close()
+        sent += next.length
+        controller.enqueue(next)
+      },
+    },
+    // Nothing leaves until somebody reads, so the order is always the same.
+    { highWaterMark: 0 },
+  )
 }
 
 /** Opens the live channel and keeps what arrives. `ended` says how long it took to be cut, or null. */

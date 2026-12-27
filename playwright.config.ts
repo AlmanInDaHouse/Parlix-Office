@@ -12,6 +12,7 @@ if (!process.env.PARLIX_E2E) {
     PARLIX_API_PORT: String(Number(process.env.PARLIX_API_PORT ?? 8787) + 10),
     PARLIX_WEB_PORT: String(Number(process.env.PARLIX_WEB_PORT ?? 5173) + 10),
     OPENROUTER_API_KEY: '',
+    PARLIX_DEV_ENTRY: '1',
   })
 }
 const apiPort = process.env.PARLIX_API_PORT
@@ -24,8 +25,11 @@ export default defineConfig({
   workers: 1,
   timeout: 30_000,
   reporter: [['list']],
+  // Every test starts signed in as Marta. The ones about signing in empty their own `storageState`.
+  globalSetup: './tests/e2e/helpers/enter.ts',
   use: {
     baseURL: `http://localhost:${webPort}`,
+    storageState: 'test-results/marta.json',
     // The Chrome that is already installed. Without a window it still draws with the real GPU.
     channel: 'chrome',
     launchOptions: { args: ['--use-angle=default', '--enable-gpu', '--ignore-gpu-blocklist'] },

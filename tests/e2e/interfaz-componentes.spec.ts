@@ -89,15 +89,22 @@ test('una pregunta empieza por la respuesta que no rompe nada', async ({ page })
   await expect(question).toBeHidden()
   await expect(page.getByTestId('respuesta')).toHaveText('Se queda')
   await opener.click()
+  // It takes as long as we want it to.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
   await question.getByRole('button', { name: 'Borrar la sala' }).click()
-  // It is being done: whoever says no now would believe that it has been stopped.
   await expect(question.getByRole('button', { name: 'Borrando…' })).toBeVisible()
+  // Whoever could say no now would believe that it has been stopped.
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await question.getByRole('button', { name: 'Dejarla como está' }).click()
-  await question.getByRole('button', { name: 'Cerrar' }).click()
-  await expect(question).toBeVisible()
+  for (const name of ['Dejarla como está', 'Cerrar']) {
+    const no = question.getByRole('button', { name })
+    await expect(no).toBeDisabled()
+    await no.click({ force: true })
+  }
+  await expect(question.getByRole('button', { name: 'Borrando…' })).toBeVisible()
   await expect(page.getByTestId('respuesta')).toHaveText('Se queda')
+  await page.clock.runFor(1000)
   await expect(page.getByTestId('respuesta')).toHaveText('Borrada')
   await expect(question).toBeHidden()
   await expect(opener).toBeFocused()

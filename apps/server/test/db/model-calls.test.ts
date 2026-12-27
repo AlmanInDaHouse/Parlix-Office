@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { type AddressInfo, createServer } from 'node:net'
 import { type ContextPart, mailPart, type Review } from '@office/contracts'
+import type { HaltScope } from '@office/contracts/api'
 import { APICallError, type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
 import { asc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -490,8 +491,8 @@ describe('each limit', () => {
   })
 })
 
-const stop = (us: AgentCompany, scope: Parameters<typeof setHalt>[2]['scope'], halted = true) =>
-  us.inCompany((tx) => setHalt(tx, marta, { scope, halted, reason: null }))
+const stop = (us: AgentCompany, scope: HaltScope, halted = true) =>
+  us.inCompany((tx) => setHalt(tx, marta, 'organization', { scope, halted, reason: null }))
 const SCOPES = {
   'the agent': (us: AgentCompany) => ({ type: 'agent' as const, id: us.seller }),
   'its department': (us: AgentCompany) => ({ type: 'department' as const, id: us.sales }),

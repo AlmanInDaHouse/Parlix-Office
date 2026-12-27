@@ -83,7 +83,9 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx.insert(agentState).values({ agentId })
   await tx.insert(agentGrant).values({ agentId, tool: 'documents.search' })
   await tx.insert(policy).values({ departmentId, forbiddenTools: ['mail.reply'] })
-  await tx.insert(halt).values({ departmentId, haltedBy: system, reason: 'Prueba' })
+  await tx
+    .insert(halt)
+    .values({ departmentId, level: 'organization', haltedBy: system, reason: 'Prueba' })
   const [taskId, stepId] = [randomUUID(), randomUUID()]
   await tx.insert(usage).values({
     agentId,

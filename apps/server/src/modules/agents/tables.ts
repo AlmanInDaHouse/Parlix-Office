@@ -7,6 +7,7 @@ import type {
   EventActor,
   ToolName,
 } from '@office/contracts'
+import type { Halt } from '@office/contracts/api'
 import { sql } from 'drizzle-orm'
 import {
   boolean,
@@ -82,6 +83,7 @@ export const halt = pgTable('halt', {
   orgId: orgId(),
   departmentId: uuid('department_id'),
   agentId: uuid('agent_id'),
+  level: text().$type<Halt['level']>().notNull(),
   haltedBy: jsonb('halted_by').$type<EventActor>().notNull(),
   reason: text(),
   haltedAt: moment('halted_at').notNull().defaultNow(),

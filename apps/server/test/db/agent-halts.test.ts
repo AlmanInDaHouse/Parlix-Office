@@ -77,11 +77,16 @@ const lastAudit = () =>
   })
 
 const system = { type: 'system' as const, id: null, label: 'Prueba' }
+/** What is on, as whoever stopped it left it. */
+const stops = async () => {
+  const { data } = await company.owner.browser.call('listHalts')
+  return data.halts.map(({ scope, level, by, reason }) => [scope.type, level, by.label, reason])
+}
 /** What happens when somebody does something just while another person is stopping or starting. */
 async function meanwhile<T>(halted: boolean, scope: HaltScope, start: () => Promise<T>) {
   const [changed, end] = [door(), door()]
   const changing = inCompany(async (tx) => {
-    await setHalt(tx, system, { scope, halted, reason: null })
+    await setHalt(tx, system, 'organization', { scope, halted, reason: null })
     changed.open()
     await end.opened
   })
@@ -231,11 +236,101 @@ describe('stopping', () => {
     })
     const count = () => inCompany((tx) => tx.$count(auditLog))
     const before = await count()
-    await change(true, only(seller))
+    await change(true, only(seller), manager)
     await change(false, only(helper))
     expect(await count()).toBe(before)
     await change(false, only(seller))
     expect(await lastAudit()).toMatchObject({ action: 'agents.resumed', subject: { id: seller } })
+  })
+})
+
+describe('what two people stop', () => {
+  /** An agent and a department that the one who runs sales can stop, and so can the owner. */
+  const both: [string, () => HaltScope][] = [
+    ['an agent', () => only(seller)],
+    ['a department', () => all(company.sales)],
+  ]
+
+  it.each(both)('is stopped twice, each with its reason: %s', async (_, scope) => {
+    const { owner } = company
+    await change(true, scope(), manager, 'Ha contestado mal')
+    const { status, data } = await change(true, scope(), owner, 'Hasta que lo hablemos')
+    expect(status).toBe(200)
+    expect(data.halts).toHaveLength(2)
+    expect(await stops()).toEqual([
+      [scope().type, 'organization', owner.name, 'Hasta que lo hablemos'],
+      [scope().type, 'department', 'Raúl Peña', 'Ha contestado mal'],
+    ])
+    expect(await lastAudit()).toMatchObject({
+      action: 'agents.halted',
+      actor: { id: owner.userId },
+      data: { reason: 'Hasta que lo hablemos' },
+    })
+  })
+
+  it.each(both)(
+    'goes on being stopped when whoever runs the department lifts theirs: %s',
+    async (_, scope) => {
+      await change(true, scope(), company.owner, 'Hasta que lo hablemos')
+      await change(true, scope(), manager, 'Ha contestado mal')
+      const { status, data } = await change(false, scope(), manager)
+      expect(status).toBe(200)
+      // The answer says that it is still stopped, and who to ask.
+      expect(data.halts).toMatchObject([
+        { scope: scope(), level: 'organization', by: { label: company.owner.name } },
+      ])
+      expect(await halted()).toEqual(['seller'])
+      expect(await shown()).toEqual(['seller'])
+      expect(await lastAudit()).toMatchObject({
+        action: 'agents.resumed',
+        actor: { id: manager.userId },
+        data: { lifted: [{ level: 'department', by: 'Raúl Peña' }] },
+      })
+    },
+  )
+
+  it.each(both)(
+    'is not started again by whoever has no say in it, who is told whose it is: %s',
+    async (_, scope) => {
+      await change(true, scope(), company.owner)
+      const count = () => inCompany((tx) => tx.$count(auditLog))
+      const before = await count()
+      const { status, error } = await change(false, scope(), manager)
+      expect([status, error?.code]).toEqual([403, 'forbidden'])
+      expect(error?.message).toContain(company.owner.name)
+      expect(await halted()).toEqual(['seller'])
+      expect(await count()).toBe(before)
+    },
+  )
+
+  it.each(both)('is started again at once by whoever runs the company: %s', async (_, scope) => {
+    await change(true, scope(), manager, 'Ha contestado mal')
+    await change(true, scope(), company.owner)
+    const { data } = await change(false, scope(), company.owner)
+    expect(data.halts).toEqual([])
+    expect(await halted()).toEqual([])
+    const lifted = [
+      { level: 'department', by: 'Raúl Peña' },
+      { level: 'organization', by: company.owner.name },
+    ]
+    expect((await lastAudit())?.data).toEqual({
+      reason: null,
+      lifted: expect.arrayContaining(lifted),
+    })
+  })
+
+  it('is up to whoever runs the department where the agent is now', async () => {
+    const other = await company.join('manager', {
+      name: 'Nuria Campos',
+      manages: [company.support],
+    })
+    await change(true, only(seller), manager)
+    await inCompany((tx) =>
+      tx.update(agent).set({ departmentId: company.support }).where(eq(agent.id, seller)),
+    )
+    expect((await change(false, only(seller), manager)).status).toBe(403)
+    expect((await change(false, only(seller), other)).data.halts).toEqual([])
+    expect(await halted()).toEqual([])
   })
 })
 
@@ -253,6 +348,7 @@ describe('what is stopped', () => {
     const [first, ...rest] = data.halts
     expect(first).toEqual({
       scope: { type: 'organization' },
+      level: 'organization',
       by,
       reason: 'Inventario anual',
       at: expect.any(String),

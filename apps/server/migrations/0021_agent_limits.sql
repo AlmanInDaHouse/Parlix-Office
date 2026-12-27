@@ -42,6 +42,7 @@ SELECT app.isolate('policy', 'SELECT, INSERT, UPDATE');
 
 -- Stops -------------------------------------------------------------------------------------------
 -- One row for each stop that is on. Lifting the one of the company leaves the rest where they are.
+-- The same thing can be stopped twice: by whoever runs its department, and by whoever runs the company.
 
 CREATE TABLE halt (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -49,11 +50,16 @@ CREATE TABLE halt (
   -- Without either of them, the whole company.
   department_id uuid,
   agent_id uuid,
+  -- Who has a say in it: only whoever can stop everything, or whoever runs that department too.
+  level text NOT NULL CHECK (level IN ('organization', 'department')),
   halted_by jsonb NOT NULL,
   reason text CHECK (length(reason) <= 280),
   halted_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT halt_has_one_scope CHECK (department_id IS NULL OR agent_id IS NULL),
-  UNIQUE NULLS NOT DISTINCT (org_id, department_id, agent_id),
+  CONSTRAINT halt_of_the_company_is_of_its_level CHECK (
+    level = 'organization' OR num_nonnulls(department_id, agent_id) = 1
+  ),
+  UNIQUE NULLS NOT DISTINCT (org_id, department_id, agent_id, level),
   FOREIGN KEY (org_id, department_id) REFERENCES department (org_id, id) ON DELETE CASCADE,
   FOREIGN KEY (org_id, agent_id) REFERENCES agent (org_id, id) ON DELETE CASCADE
 );

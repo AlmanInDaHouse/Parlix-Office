@@ -103,3 +103,36 @@ test('con el contraste alto de Windows se sigue viendo qué está elegido', asyn
     page.getByRole('button', { name: 'Deshacer' }),
   )
 })
+
+test('con «reducir movimiento» no se mueve nada sin parar', async ({ page }) => {
+  const moving = () =>
+    page.evaluate(() => {
+      const endless = document.getAnimations().map(({ effect }) => effect?.getTiming().iterations)
+      return endless.filter((times) => times === Number.POSITIVE_INFINITY).length
+    })
+  await page.goto('/componentes')
+  await expect.poll(moving).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(moving).toBe(0)
+})
+
+test.describe('en una pantalla que se toca', () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
+
+  test('lo que se pulsa se acierta con el dedo', async ({ page }) => {
+    for (const path of ['/', '/componentes']) {
+      await page.goto(path)
+      await expect(
+        page.locator('main button').first().or(page.locator('main canvas')),
+      ).toBeVisible()
+      const small = await page
+        .locator('button:visible, nav[aria-label="Principal"] a')
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.getBoundingClientRect().height < 44)
+            .map((node) => node.ariaLabel ?? node.textContent),
+        )
+      expect(small, path).toEqual([])
+    }
+  })
+})

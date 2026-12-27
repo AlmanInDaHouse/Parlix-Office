@@ -36,11 +36,15 @@ export class Stage {
   /** The same, when what has changed also casts a shadow. */
   castShadows: () => void = () => {}
 
+  /** Called at the end of every frame, with everything in its place: what floats over the canvas. */
+  readonly onDraw = new Set<() => void>()
+
   #bounds: WorldBounds = { center: [0, 0], width: 10, depth: 10 }
   #limits: CameraLimits = limitsFor(this.#bounds, this.size)
   /** Showing the whole office, untouched: then it follows the size of the window. */
   #isFramed = true
   #isRunning = false
+  #fit = 40
 
   /** Called by whoever is still moving during a frame, so that there is another one. */
   keepGoing() {
@@ -59,6 +63,7 @@ export class Stage {
     this.size = size
     this.#bounds = bounds
     this.#limits = limitsFor(bounds, size)
+    this.#fit = framePose(bounds, size, VIEW_ANGLES.isometric).zoom
     const pose = this.#isFramed
       ? framePose(bounds, size, VIEW_ANGLES[this.view])
       : clampPose(this.rig.pose, this.#limits)
@@ -73,6 +78,11 @@ export class Stage {
       ? framePose(this.#bounds, this.size, VIEW_ANGLES[view])
       : VIEW_ANGLES[view]
     this.#go(target, VIEW_SECONDS)
+  }
+
+  /** How close it is, next to seeing the whole office: 1 is all of it, 2 is twice as close. */
+  get closeness() {
+    return this.rig.pose.zoom / this.#fit
   }
 
   /** The whole office again. */

@@ -4,7 +4,7 @@ import { type Daylight, daylightAt } from '../src/light/daylight.ts'
 
 const hours = Array.from({ length: 24 * 12 + 1 }, (_, i) => i / 12)
 const brightness = ({ key, sky }: Daylight) =>
-  key.intensity * Math.sin(key.elevation) + sky.intensity
+  key.intensity * Math.sin(key.elevation) + sky.intensity * sky.horizon[1]
 const warmth = ([r, , b]: readonly [number, number, number]) => r / b
 
 describe('daylightAt', () => {

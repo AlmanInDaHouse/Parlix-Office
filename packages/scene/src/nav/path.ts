@@ -5,39 +5,38 @@ import { COMFORT, cellAt, centerOf, FIGURE_RADIUS, type NavGrid, roomInCell } fr
 const SEAT_REACH = 0.75
 /** Meanwhile one also gets closer to the wall behind than when walking past it. */
 const SQUEEZE = 0.1
+/** Just enough to pass. A hair more, because in 32 bits 0.24 is a hair less than 0.24. */
+const ENOUGH = FIGURE_RADIUS + 1e-4
 /** Going along a wall costs this much more than walking down the middle. */
 const NARROW = 1.6
 
-const SIDES: readonly [dx: number, dz: number, length: number][] = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-]
+/** The eight neighbours of a cell. The last four are diagonals. */
+const ASIDE = [1, -1, 0, 0, 1, 1, -1, -1]
+const AHEAD = [0, 0, 1, -1, 1, -1, 1, -1]
 
-/** How much room there is in a cell for someone whose way starts or ends at these points. */
-function roomFor(grid: NavGrid, ends: readonly FloorPoint[]) {
-  const { columns, rows, clearance, clearanceOverSeats } = grid
-  // Seats only open for whoever leaves one or arrives at one.
-  const seats = ends.filter((end) => {
-    const { column, row } = cellAt(grid, end)
-    return roomInCell(grid, clearance, column, row) < FIGURE_RADIUS
-  })
-  return (column: number, row: number) => {
-    if (column < 0 || row < 0 || column >= columns || row >= rows) return 0
-    const index = row * columns + column
-    const room = clearance[index] ?? 0
-    if (room >= FIGURE_RADIUS || seats.length === 0) return room
-    const over = clearanceOverSeats[index] ?? 0
-    if (over < SQUEEZE) return room
-    const { x, z } = centerOf(grid, column, row)
-    const isBySeat = seats.some((seat) => Math.hypot(x - seat.x, z - seat.z) < SEAT_REACH)
-    return isBySeat ? Math.max(over, FIGURE_RADIUS) : room
+/** How much room there is in each cell for someone whose way starts or ends at these points. */
+function roomFor(grid: NavGrid, ends: readonly FloorPoint[]): Float32Array {
+  const { cell, columns, rows, clearance, clearanceOverSeats } = grid
+  let room = clearance
+  for (const seat of ends) {
+    const { column, row } = cellAt(grid, seat)
+    // Seats only open for whoever leaves one or arrives at one.
+    if (roomInCell(grid, clearance, column, row) >= FIGURE_RADIUS) continue
+    if (room === clearance) room = clearance.slice()
+    const reach = Math.ceil(SEAT_REACH / cell)
+    for (let z = Math.max(0, row - reach); z <= Math.min(rows - 1, row + reach); z++) {
+      for (let x = Math.max(0, column - reach); x <= Math.min(columns - 1, column + reach); x++) {
+        const index = z * columns + x
+        const over = clearanceOverSeats[index] ?? 0
+        const center = centerOf(grid, x, z)
+        const isNear = Math.hypot(center.x - seat.x, center.z - seat.z) < SEAT_REACH
+        if (isNear && over >= SQUEEZE) {
+          room[index] = Math.max(room[index] ?? 0, over, ENOUGH)
+        }
+      }
+    }
   }
+  return room
 }
 
 /**
@@ -47,9 +46,9 @@ function roomFor(grid: NavGrid, ends: readonly FloorPoint[]) {
 export function findPath(grid: NavGrid, from: FloorPoint, to: FloorPoint): FloorPoint[] | null {
   const { columns, rows } = grid
   const [start, goal] = [cellAt(grid, from), cellAt(grid, to)]
-  const roomAt = roomFor(grid, [from, to])
-  if (roomAt(start.column, start.row) < FIGURE_RADIUS) return null
-  if (roomAt(goal.column, goal.row) < FIGURE_RADIUS) return null
+  const room = roomFor(grid, [from, to])
+  if (roomInCell(grid, room, start.column, start.row) < FIGURE_RADIUS) return null
+  if (roomInCell(grid, room, goal.column, goal.row) < FIGURE_RADIUS) return null
 
   const cost = new Float32Array(columns * rows).fill(Number.POSITIVE_INFINITY)
   const cameFrom = new Int32Array(columns * rows).fill(-1)
@@ -67,23 +66,28 @@ export function findPath(grid: NavGrid, from: FloorPoint, to: FloorPoint): Floor
     closed[index] = 1
     const column = index % columns
     const row = (index - column) / columns
-    const spent = cost[index] ?? 0
-    for (const [dx, dz, length] of SIDES) {
-      const next = index + dz * columns + dx
-      const room = roomAt(column + dx, row + dz)
-      if (room < FIGURE_RADIUS || closed[next]) continue
+    const spent = cost[index] as number
+    for (let side = 0; side < 8; side++) {
+      const dx = ASIDE[side] as number
+      const dz = AHEAD[side] as number
+      const x = column + dx
+      const z = row + dz
+      if (x < 0 || z < 0 || x >= columns || z >= rows) continue
+      const next = z * columns + x
+      const free = room[next] as number
+      if (free < FIGURE_RADIUS || closed[next]) continue
       // Never across the corner of something.
-      if (dx !== 0 && dz !== 0) {
-        if (roomAt(column + dx, row) < FIGURE_RADIUS) continue
-        if (roomAt(column, row + dz) < FIGURE_RADIUS) continue
-      }
-      const total = spent + length * (1 + (NARROW * (COMFORT - room)) / COMFORT)
-      if (total >= (cost[next] ?? 0)) continue
-      cost[next] = total
+      const isDiagonal = side > 3
+      if (isDiagonal && (room[index + dx] as number) < FIGURE_RADIUS) continue
+      if (isDiagonal && (room[index + dz * columns] as number) < FIGURE_RADIUS) continue
+      const step = (isDiagonal ? Math.SQRT2 : 1) * (1 + (NARROW * (COMFORT - free)) / COMFORT)
+      if (spent + step >= (cost[next] as number)) continue
+      cost[next] = spent + step
       cameFrom[next] = index
-      const [awayX, awayZ] = [Math.abs(column + dx - goal.column), Math.abs(row + dz - goal.row)]
+      const awayX = Math.abs(x - goal.column)
+      const awayZ = Math.abs(z - goal.row)
       const guess = Math.max(awayX, awayZ) + (Math.SQRT2 - 1) * Math.min(awayX, awayZ)
-      queue.push(next, total + guess)
+      queue.push(next, spent + step + guess)
     }
   }
   if (startIndex !== goalIndex && cameFrom[goalIndex] === -1) return null
@@ -94,24 +98,23 @@ export function findPath(grid: NavGrid, from: FloorPoint, to: FloorPoint): Floor
     index = cameFrom[index] ?? -1
   }
   path.push(from)
-  return straighten(path.reverse(), grid, (point) => {
-    const { column, row } = cellAt(grid, point)
-    return roomAt(column, row)
-  })
+  return straighten(path.reverse(), grid, room)
 }
 
 /** Pulls the thread: keeps only the corners that are needed, without getting closer to anything. */
 function straighten(
   path: readonly FloorPoint[],
-  { cell }: NavGrid,
-  roomAt: (point: FloorPoint) => number,
+  { cell, columns, minX, minZ }: NavGrid,
+  room: Float32Array,
 ): FloorPoint[] {
-  const rooms = path.map(roomAt)
+  const roomAt = (x: number, z: number) =>
+    room[Math.floor((z - minZ) / cell) * columns + Math.floor((x - minX) / cell)] ?? 0
+  const rooms = path.map(({ x, z }) => roomAt(x, z))
   const isClear = (a: FloorPoint, b: FloorPoint, needed: number) => {
     const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (cell / 2))
     for (let step = 1; step < steps; step++) {
       const t = step / steps
-      if (roomAt({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }) < needed) return false
+      if (roomAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) < needed) return false
     }
     return true
   }

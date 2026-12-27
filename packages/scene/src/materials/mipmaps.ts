@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
+import { CanvasTexture, ClampToEdgeWrapping, RepeatWrapping, SRGBColorSpace } from 'three'
 
 /**
  * A canvas that lives in the computer's memory and not in the graphics card's.
@@ -17,7 +17,7 @@ export function drawing(width: number, height: number) {
   return { canvas, context }
 }
 
-/** A texture that repeats every \`meters\`, with all its smaller copies already made. */
+/** A texture that repeats every `meters`, with all its smaller copies already made. */
 export function repeating(
   source: HTMLCanvasElement | HTMLImageElement,
   meters: number,
@@ -41,5 +41,13 @@ export function repeating(
   texture.repeat.setScalar(1 / meters)
   texture.anisotropy = 8
   if (isColor) texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+/** The same for something that is seen whole and does not repeat. */
+export function picture(source: HTMLCanvasElement): CanvasTexture {
+  const texture = repeating(source, 1)
+  texture.wrapS = ClampToEdgeWrapping
+  texture.wrapT = ClampToEdgeWrapping
   return texture
 }

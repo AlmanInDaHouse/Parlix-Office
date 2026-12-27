@@ -1,12 +1,6 @@
-import {
-  ClampToEdgeWrapping,
-  Color,
-  DoubleSide,
-  MeshStandardMaterial,
-  type MeshStandardMaterialParameters,
-} from 'three'
+import { Color, DoubleSide, MeshStandardMaterial, type MeshStandardMaterialParameters } from 'three'
 import { litBy, type OfficeLight } from '../light/shading.ts'
-import { drawing, repeating } from './mipmaps.ts'
+import { drawing, picture } from './mipmaps.ts'
 import type { Textures } from './textures.ts'
 
 /**
@@ -104,8 +98,5 @@ function screenPicture() {
   for (let i = 0; i < 5; i++)
     paint('#4f9a8d', 197 + i * 9, 78 - ((i * 37) % 34) - 8, 6, ((i * 37) % 34) + 8)
   paint('#f6fafa', 190, 96, 54, 50)
-  const texture = repeating(canvas, 1)
-  texture.wrapS = ClampToEdgeWrapping
-  texture.wrapT = ClampToEdgeWrapping
-  return texture
+  return picture(canvas)
 }

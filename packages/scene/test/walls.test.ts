@@ -119,6 +119,29 @@ describe('openings', () => {
     expect(covers(parts, 3, 0)).toBe(1)
   })
 
+  it('leaves doors and gaps open and windows closed when one wall has all of them', () => {
+    const wallWithAll = wall('w', [0, 0], [20, 0], {
+      openings: [
+        { kind: 'gap', id: 'g', offsetMeters: 6, widthMeters: 1, source: 'manual' },
+        windowAt(3),
+        door(1),
+      ],
+    })
+    const onTheFloor = wallParts(floorOf({ walls: [wallWithAll] }), FRONT_RIGHT)
+      .filter(({ bottom }) => bottom === 0)
+      .map(({ x, length }): [number, number] => [x - length / 2, x + length / 2])
+      .sort(([a], [b]) => a - b)
+    const stretches: [number, number][] = []
+    for (const [from, to] of onTheFloor) {
+      const last = stretches.at(-1)
+      if (last && from - last[1] < 0.001) last[1] = to
+      else stretches.push([from, to])
+    }
+    expect(stretches.flat().map((meters) => Math.round(meters * 100) / 100)).toEqual([
+      0, 1, 1.9, 6, 7, 10,
+    ])
+  })
+
   it('keeps the wall under a window and puts glass above it, up to the cut', () => {
     const inWindow = withOpening(windowAt(2)).filter((part) => part.openingId === 'v2')
     expect(inWindow.map(({ kind, bottom, top }) => ({ kind, bottom, top }))).toEqual([

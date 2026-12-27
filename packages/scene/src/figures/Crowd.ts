@@ -423,6 +423,12 @@ export function poseNow({ look, pose, pace, phase, gesture }: Actor): Pose {
   return next
 }
 
+/** How high a figure gets right now, in metres: it changes when it sits down. */
+export function topOf({ look: { build }, pose }: Actor): number {
+  const hips = pose[AT.hips + 1] ?? 0
+  return hips + (build.spine + build.neck) * Math.cos(pose[AT.lean] ?? 0) + build.head[1]
+}
+
 /** Nobody says what people are doing, so it only varies so that they are not all the same. */
 function personArms(id: string): ArmsName {
   const options: ArmsName[] = ['rest', 'together', 'rest']

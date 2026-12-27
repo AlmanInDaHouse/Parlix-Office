@@ -1,3 +1,4 @@
+import { accountEndpoints } from './accounts.ts'
 import { agentEndpoints } from './agents.ts'
 import { auditEndpoints } from './audit.ts'
 import { commsEndpoints } from './comms.ts'
@@ -9,6 +10,7 @@ import { peopleEndpoints } from './people.ts'
 import { sessionEndpoints } from './session.ts'
 import { CHAT_STREAM_PATH, workEndpoints } from './work.ts'
 
+export * from './accounts.ts'
 export * from './agents.ts'
 export * from './audit.ts'
 export * from './comms.ts'
@@ -22,6 +24,7 @@ export * from './session.ts'
 export * from './work.ts'
 
 export const endpoints = {
+  ...accountEndpoints,
   ...sessionEndpoints,
   ...officeEndpoints,
   ...peopleEndpoints,

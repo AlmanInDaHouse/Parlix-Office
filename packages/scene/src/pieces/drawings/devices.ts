@@ -1,8 +1,5 @@
-import type { PieceSpec } from '../../catalog/index.ts'
 import { board, surface } from '../bodies.ts'
 import { type Draw, Sketch } from '../sketch.ts'
-
-type Size = PieceSpec['size']
 
 const BOTH = [-1, 1] as const
 /** Something that was drawn standing up and lies against what is in front of it. */
@@ -250,7 +247,7 @@ const UNIT = 0.0445
  * Perforated doors in front and behind, so that whichever way it is turned the camera sees what it
  * holds: machines one over the other, and their pilot lights.
  */
-export const rack: Draw = ({ size: { w, d, h } }: { size: Size }) => {
+export const rack: Draw = ({ size: { w, d, h } }) => {
   const [wall, sill, lintel] = [0.035, 0.09, h - 0.06]
   const [middle, high] = [(sill + lintel) / 2, lintel - sill]
   const sketch = new Sketch()

@@ -52,9 +52,9 @@ export const deskLamp: Draw = ({ size: { d, h } }) => {
     )
     .lathe(
       [
-        [0, -0.062],
         [0.09, -0.066],
-      ].reverse() as [number, number][],
+        [0, -0.062],
+      ],
       [0, h - 0.041, d / 2 - 0.105],
     )
 }

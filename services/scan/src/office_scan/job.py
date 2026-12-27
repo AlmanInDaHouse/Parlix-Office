@@ -110,7 +110,7 @@ class Job:
     def __init__(self, folder: Path, stages: Sequence[str], turn: float = 0) -> None:
         """`turn` is how many seconds it can work before giving way to others; 0 is no limit."""
         self.folder, self.names = folder, tuple(stages)
-        self.deadline = clock() + turn if turn else float("inf")
+        self.deadline, self.busy = clock() + turn if turn else float("inf"), False
         self.note = folder / "estado.json"
         folder.mkdir(parents=True, exist_ok=True)
         saved = json.loads(self.note.read_text("utf-8")) if self.note.exists() else {}
@@ -144,15 +144,20 @@ class Job:
     def done(self, name: str) -> bool:
         return bool(self.stages.get(name, {}).get("done"))
 
-    def breathe(self) -> None:
-        """Called between pieces of work that are already saved."""
-        if clock() > self.deadline:
+    def breathe(self, whole: bool = False) -> None:
+        """Called before each piece of work, once the ones before it are saved.
+
+        `whole`: this one takes minutes and cannot be cut, so it gets a turn of its own.
+        """
+        if clock() > self.deadline or (whole and self.busy):
             raise OutOfTime
+        self.busy = self.deadline < float("inf")
 
     def run(self, name: str, work: Callable[["Job"], None]) -> None:
         if self.done(name):
             return
-        self.breathe()
+        if clock() > self.deadline:
+            raise OutOfTime
         finished = False
         with Watch() as watch:
             try:

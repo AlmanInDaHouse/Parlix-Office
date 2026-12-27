@@ -41,6 +41,26 @@ def test_it_goes_on_where_it_was_cut(tmp_path: Path) -> None:
     assert job.done("camara")
 
 
+def test_what_cannot_be_cut_gets_a_turn_of_its_own(tmp_path: Path) -> None:
+    def work(job: Job) -> None:
+        if not (tmp_path / "antes.txt").exists():
+            job.breathe()
+            (tmp_path / "antes.txt").write_text("hecho", "utf-8")
+        job.breathe(whole=True)
+
+    with pytest.raises(OutOfTime):
+        Job(tmp_path, STAGES, turn=600).run("camara", work)
+    job = Job(tmp_path, STAGES, turn=600)
+    job.run("camara", work)
+    assert job.done("camara")
+
+
+def test_without_turns_nothing_waits_for_the_next_one(tmp_path: Path) -> None:
+    job = Job(tmp_path, STAGES)
+    job.breathe()
+    job.breathe(whole=True)
+
+
 def test_time_and_memory_add_up_between_turns(tmp_path: Path) -> None:
     def stops(job: Job) -> None:
         raise OutOfTime

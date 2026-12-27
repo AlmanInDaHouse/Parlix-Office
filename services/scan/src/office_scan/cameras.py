@@ -16,7 +16,7 @@ from office_scan import gather, views
 from office_scan.job import Job, write_whole
 from office_scan.pairs import biggest_group, lookalikes, neighbours, summaries
 
-FOLDER, MODEL = "colmap", "modelo"
+FOLDER, MODEL, CALIBRATED = "colmap", "modelo", "lente-calculada"
 FEATURES = 3000
 # A phone at 1×, held sideways, sees about 65°. It is only where the search starts. The limits are
 # those of any phone without zoom or wide angle. All three, over the width of the frame.
@@ -104,7 +104,11 @@ def build(job: Job, folder: Path) -> None:
     """
     if (folder / MODEL).exists():
         return
-    job.breathe()
+    if not (folder / CALIBRATED).exists():
+        job.breathe()
+        calibrate(folder / "base.db")
+        (folder / CALIBRATED).touch()
+    job.breathe(whole=True)
     unused = folder / "sin-usar"
     unused.mkdir(exist_ok=True)
     options = pycolmap.GlobalPipelineOptions()
@@ -112,7 +116,6 @@ def build(job: Job, folder: Path) -> None:
     options.random_seed = 1
     options.mapper.global_positioning.use_gpu = False
     options.mapper.bundle_adjustment.ceres.use_gpu = False
-    calibrate(folder / "base.db")
     found = pycolmap.global_mapping(folder / "base.db", job.folder / gather.FRAMES, unused, options)
     shutil.rmtree(unused)
     if not found:

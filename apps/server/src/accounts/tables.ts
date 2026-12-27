@@ -89,7 +89,15 @@ export const invitation = auth.table('invitation', {
   createdAt: moment('created_at').notNull().defaultNow(),
 })
 
-/** Ours, not Better Auth's: how many times someone has knocked on a door lately. See limits.ts. */
+/** Ours, not Better Auth's: what whoever opens a mail chooses a password with. See links.ts. */
+export const accountLink = auth.table('account_link', {
+  tokenHash: text('token_hash').primaryKey(),
+  email: text().notNull(),
+  next: text(),
+  expiresAt: moment('expires_at').notNull(),
+})
+
+/** Ours too: how many times someone has knocked on a door lately. See limits.ts. */
 export const attempt = auth.table('attempt', {
   key: text().primaryKey(),
   count: integer().notNull(),

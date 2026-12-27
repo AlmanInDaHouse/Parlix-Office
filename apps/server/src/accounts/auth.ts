@@ -1,16 +1,12 @@
-import { createHash } from 'node:crypto'
 import { PASSWORD_LENGTH, Role } from '@office/contracts/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { getCookies } from 'better-auth/cookies'
 import { betterAuth } from 'better-auth/minimal'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { organization } from 'better-auth/plugins/organization'
-import { and, eq } from 'drizzle-orm'
-import type { Accounts } from '../db/index.ts'
-import { enqueueAccountMail } from '../outbox/index.ts'
+import type { Accounts } from '../db/accounts.ts'
 import { createLimits } from './limits.ts'
-import { alreadySignedUpMail, confirmationMail } from './mails.ts'
-import { accountsSchema, user } from './tables.ts'
+import { accountsSchema } from './tables.ts'
 
 const BASE_PATH = '/api/auth'
 const DAY = 86_400
@@ -33,8 +29,8 @@ export interface Identity {
 export type Auth = ReturnType<typeof createAuth>
 
 /**
- * Better Auth keeps passwords, sessions and confirmations. The rest of the server does not see it: it
- * asks `identify` who is there, and only accounts/routes.ts passes requests to it.
+ * Better Auth checks passwords and keeps sessions. The rest of the server does not see it: it asks
+ * `identify` who is there, and only accounts/routes.ts passes requests to it.
  */
 export function createAuth({ accounts, webOrigin, secret }: AuthOptions) {
   const options = {
@@ -50,23 +46,12 @@ export function createAuth({ accounts, webOrigin, secret }: AuthOptions) {
     }),
     emailAndPassword: {
       enabled: true,
+      // A password is chosen with the mail already open, in links.ts. There, whoever types an address
+      // that is not theirs cannot leave one ready for its owner to confirm.
+      disableSignUp: true,
       requireEmailVerification: true,
       minPasswordLength: PASSWORD_LENGTH.min,
       maxPasswordLength: PASSWORD_LENGTH.max,
-      onExistingUserSignUp: async ({ user: { id, email } }) => {
-        const hour = new Date().toISOString().slice(0, 13)
-        const mail = alreadySignedUpMail(email, `${webOrigin}/entrar`)
-        await enqueueAccountMail(accounts, `already-signed-up:${id}:${hour}`, mail)
-      },
-    },
-    emailVerification: {
-      expiresIn: DAY,
-      // Following the link proves the inbox, not who chose the password: that is asked afterwards.
-      autoSignInAfterVerification: false,
-      sendVerificationEmail: async ({ user: { email }, url, token }) => {
-        const key = createHash('sha256').update(token).digest('hex')
-        await enqueueAccountMail(accounts, `confirm:${key}`, confirmationMail(email, url))
-      },
     },
     session: {
       expiresIn: 7 * DAY,
@@ -128,16 +113,6 @@ export function createAuth({ accounts, webOrigin, secret }: AuthOptions) {
     /** Passes on a request that has already been checked. The answer is Better Auth's, in English. */
     pass(path: string, init: RequestInit = {}): Promise<Response> {
       return server.handler(new Request(`${webOrigin}${BASE_PATH}${path}`, init))
-    },
-
-    /**
-     * An address nobody has confirmed belongs to nobody. Signing up again starts from scratch, so the
-     * password of whoever typed it before is not left waiting for its owner to confirm it.
-     */
-    async forgetUnconfirmed(email: string) {
-      await accounts.db
-        .delete(user)
-        .where(and(eq(user.email, email), eq(user.emailVerified, false)))
     },
 
     /** Every route Better Auth brings, open or not. For the test that checks the rest are closed. */

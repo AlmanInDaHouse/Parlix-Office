@@ -1,4 +1,6 @@
-export { type Accounts, type AccountsTx, ensureOrganization, openAccounts } from './accounts.ts'
+// The way in for accounts is not here: without a company it reads those of all of them, so only a few
+// can import db/accounts.ts. `pnpm boundaries` says who.
+export { ensureOrganization } from './accounts.ts'
 export { type Database, type EventNotice, openDatabase } from './database.ts'
 export { ensureDatabase, migrate } from './migrate.ts'
 export { isUuid, type OrgTx } from './org-transaction.ts'

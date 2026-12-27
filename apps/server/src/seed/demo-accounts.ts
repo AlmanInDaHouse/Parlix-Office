@@ -3,7 +3,7 @@ import { brisaNorte } from '@office/testkit'
 import { hashPassword } from 'better-auth/crypto'
 import { account, member, user } from '../accounts/tables.ts'
 import { type Config, isLocalDatabase } from '../config.ts'
-import type { Accounts } from '../db/index.ts'
+import type { Accounts } from '../db/accounts.ts'
 import { departmentManager } from '../modules/org/tables.ts'
 import { linkRecord } from '../modules/people/index.ts'
 

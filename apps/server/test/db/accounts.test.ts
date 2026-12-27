@@ -125,6 +125,42 @@ describe('a password', () => {
     expect((await app.browser().signIn(email, password)).status).toBe(200)
   })
 
+  it('leaves outside whoever was getting in with the old one at that very moment', async () => {
+    const { email } = await createAccount(test)
+    const token = await linkTo(email)
+    const [admin, porter] = [await test.connect('admin'), await test.connect('admin')]
+    // Every session that is about to open waits here, with its password already checked.
+    await admin.query(`
+      CREATE FUNCTION auth.wait_for_porter() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN PERFORM pg_advisory_xact_lock_shared(4242); RETURN NEW; END $$;
+      CREATE TRIGGER porter BEFORE INSERT ON auth.session
+        FOR EACH ROW EXECUTE FUNCTION auth.wait_for_porter()`)
+    await porter.query('SELECT pg_advisory_lock(4242)')
+    const waiting = async () => {
+      const { rows } = await admin.query(`
+        SELECT 1 FROM pg_locks JOIN pg_database d ON d.oid = database
+        WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted AND datname = current_database()`)
+      return rows.length
+    }
+    try {
+      const [thief, owner] = [app.browser(), app.browser()]
+      const entering = thief.signIn(email)
+      await expect.poll(waiting).toBe(1)
+      const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
+      await expect.poll(waiting).toBe(2)
+      await porter.query('SELECT pg_advisory_unlock(4242)')
+
+      expect((await choosing).status).toBe(200)
+      expect((await owner.call('getSession')).status).toBe(200)
+      await entering
+      expect((await thief.call('getSession')).status).toBe(401)
+      expect((await entering).status).toBe(401)
+    } finally {
+      await porter.query('SELECT pg_advisory_unlock_all()')
+      await admin.query('DROP FUNCTION auth.wait_for_porter() CASCADE')
+    }
+  })
+
   it('cannot be left ready by somebody else for the owner to confirm', async () => {
     const [email, stranger] = [newAddress(), app.browser()]
     const left = { name: 'Una intrusa', password: 'la-clave-de-la-intrusa' }

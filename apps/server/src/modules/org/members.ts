@@ -1,7 +1,7 @@
 import type { Member, MemberInput } from '@office/contracts/api'
 import { and, asc, eq } from 'drizzle-orm'
 import { member, session, user } from '../../accounts/tables.ts'
-import type { Accounts, AccountsTx } from '../../db/index.ts'
+import type { Accounts, AccountsTx } from '../../db/accounts.ts'
 import { wakeStreams } from '../../events/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { writeAudit } from '../audit/index.ts'

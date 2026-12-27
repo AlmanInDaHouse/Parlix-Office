@@ -1,6 +1,6 @@
 import { peopleEndpoints, sessionEndpoints } from '@office/contracts/api'
 import type { Auth } from '../../accounts/index.ts'
-import type { Accounts } from '../../db/index.ts'
+import type { Accounts } from '../../db/accounts.ts'
 import { type Api, DONE } from '../../http/api.ts'
 import { createCompany, switchCompany } from './company.ts'
 import {
@@ -19,12 +19,14 @@ export interface OrgRoutesDependencies {
 }
 
 export function orgRoutes(api: Api, { auth, accounts, webOrigin }: OrgRoutesDependencies) {
+  const { limits } = auth
+
   api.signedIn(sessionEndpoints.getSession, { company: 'optional' }, (_input, call, identity) =>
     api.sessionOf(identity, call.organizationId),
   )
 
   api.signedIn(sessionEndpoints.createOrganization, {}, async ({ body }, _call, identity) =>
-    api.sessionOf(identity, await createCompany(accounts, identity, body.name)),
+    api.sessionOf(identity, await createCompany({ accounts, limits }, identity, body.name)),
   )
 
   api.signedIn(sessionEndpoints.switchOrganization, {}, async ({ body }, _call, identity) => {
@@ -51,10 +53,9 @@ export function orgRoutes(api: Api, { auth, accounts, webOrigin }: OrgRoutesDepe
     invitations: await listInvitations(accounts, context),
   }))
 
-  api.route(peopleEndpoints.createInvitation, managed, async ({ body }, context) => {
-    await auth.limits.count('invitation/account', body.email.toLowerCase())
-    return createInvitation(accounts, context, body, webOrigin)
-  })
+  api.route(peopleEndpoints.createInvitation, managed, ({ body }, context) =>
+    createInvitation({ accounts, limits, webOrigin }, context, body),
+  )
 
   api.route(peopleEndpoints.cancelInvitation, managed, async ({ params }, context) => {
     await cancelInvitation(accounts, context, params.invitationId)

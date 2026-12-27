@@ -2,15 +2,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { type Config, type DatabaseRole, loadConfig, loadEnvFile } from '../../src/config.ts'
+import { type Accounts, openAccounts } from '../../src/db/accounts.ts'
 import { connectionFor } from '../../src/db/connection.ts'
-import {
-  type Accounts,
-  type Database,
-  ensureDatabase,
-  migrate,
-  openAccounts,
-  openDatabase,
-} from '../../src/db/index.ts'
+import { type Database, ensureDatabase, migrate, openDatabase } from '../../src/db/index.ts'
 import { readMigrations } from '../../src/db/migrate.ts'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))

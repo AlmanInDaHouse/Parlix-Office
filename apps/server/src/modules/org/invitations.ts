@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Invitation, InvitationInput, InvitationPreview } from '@office/contracts/api'
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
-import type { Identity } from '../../accounts/index.ts'
+import type { Identity, Limits } from '../../accounts/index.ts'
 import { invitation, member, organization, session, user } from '../../accounts/tables.ts'
-import { type Accounts, type AccountsTx, isUuid } from '../../db/index.ts'
+import type { Accounts, AccountsTx } from '../../db/accounts.ts'
+import { isUuid } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { enqueueOutgoing } from '../../outbox/index.ts'
 import { writeAudit } from '../audit/index.ts'
@@ -31,15 +32,17 @@ export function listInvitations(accounts: Accounts, { orgId }: Asker): Promise<I
 
 /** The invitation, what it gives and its mail, all at once: none of the three goes without the rest. */
 export function createInvitation(
-  accounts: Accounts,
+  { accounts, limits, webOrigin }: { accounts: Accounts; limits: Limits; webOrigin: string },
   asker: Asker,
   input: InvitationInput,
-  webOrigin: string,
 ): Promise<Invitation> {
   const email = input.email.toLowerCase()
   return managingMembers(accounts, asker, async (tx) => {
     await refuseRepeated(tx, email)
     await checkGiven(tx, input, null)
+    // By company and not by address: `buzon+1@` is the same inbox, and what one company does cannot
+    // stop another from inviting the same person.
+    await limits.count('invitation/company', tx.orgId, tx)
 
     const id = randomUUID()
     const expiresAt = new Date(Date.now() + VALID_DAYS * 86_400_000)

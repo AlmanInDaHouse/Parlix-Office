@@ -1,6 +1,6 @@
 import { type SQL, sql } from 'drizzle-orm'
 import { accountOutbox } from '../accounts/tables.ts'
-import type { Accounts, OrgTx } from '../db/index.ts'
+import type { OrgTx } from '../db/index.ts'
 import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
@@ -18,11 +18,11 @@ export function enqueueOutgoing(tx: OrgTx, idempotencyKey: string, message: Outg
 
 /** The same for the mail of an account, which may not have a company to write it in. */
 export function enqueueAccountMail(
-  { db }: Pick<Accounts, 'db'>,
+  tx: Pick<OrgTx, 'execute'>,
   idempotencyKey: string,
   message: OutgoingMessage,
 ) {
-  return addOnce(db, sql`${accountOutbox}`, idempotencyKey, message)
+  return addOnce(tx, sql`${accountOutbox}`, idempotencyKey, message)
 }
 
 async function addOnce(

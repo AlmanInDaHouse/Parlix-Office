@@ -1,7 +1,8 @@
 /** pnpm db:migrate | pnpm demo:seed | pnpm db:reset --si */
 import { brisaNorte } from '@office/testkit'
 import { loadConfig, loadEnvFile } from '../src/config.ts'
-import { ensureDatabase, migrate, openAccounts, openDatabase } from '../src/db/index.ts'
+import { openAccounts } from '../src/db/accounts.ts'
+import { ensureDatabase, migrate, openDatabase } from '../src/db/index.ts'
 import { dropLocalDatabase } from '../src/db/reset.ts'
 import { seedCompany } from '../src/seed/demo.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, seedDemoAccounts } from '../src/seed/demo-accounts.ts'

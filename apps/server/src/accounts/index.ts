@@ -1,3 +1,5 @@
 export { type Auth, createAuth, type Identity } from './auth.ts'
+export { forgetExpired, forgetOnTime } from './expired.ts'
+export type { Limits } from './limits.ts'
 export { accountRoutes } from './routes.ts'
 export { readAuthSecret } from './secret.ts'

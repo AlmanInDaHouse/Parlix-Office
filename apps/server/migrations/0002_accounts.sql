@@ -57,9 +57,21 @@ CREATE TABLE auth.verification (
 );
 CREATE INDEX verification_by_identifier ON auth.verification (identifier);
 
--- How many times someone has tried to sign in or to get a mail lately, by network address and by
--- account. Keys are keyed hashes and rows are useful for minutes: this is a lock on the door, not a
--- record of who comes in.
+-- What whoever opens a mail chooses a password with, for a new account or for the one that address has.
+-- Only a hash of it is kept: reading this table is not enough to use one. What somebody typed when they
+-- asked for it is not here either, because they may not be the owner of the address.
+CREATE TABLE auth.account_link (
+  token_hash text PRIMARY KEY,
+  email text NOT NULL CHECK (email = lower(email)),
+  -- The page of ours to go on to afterwards.
+  next text CHECK (next LIKE '/%'),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX account_link_by_email ON auth.account_link (email);
+
+-- How many times something has been tried lately: signing in, asking for a mail, creating a company.
+-- Keys are keyed hashes and rows are useful for hours at most: this is a lock on the door, not a record
+-- of who comes in.
 CREATE TABLE auth.attempt (
   key text PRIMARY KEY,
   count integer NOT NULL,
@@ -92,8 +104,8 @@ CREATE TABLE auth.invitation (
 CREATE INDEX invitation_recent ON auth.invitation (organization_id, created_at DESC);
 
 GRANT SELECT, INSERT, UPDATE, DELETE
-  ON auth."user", auth.session, auth.account, auth.verification, auth.attempt, auth.member,
-     auth.invitation
+  ON auth."user", auth.session, auth.account, auth.verification, auth.account_link, auth.attempt,
+     auth.member, auth.invitation
   TO parlix_auth;
 
 -- What goes out -----------------------------------------------------------------------------------
@@ -113,7 +125,7 @@ CREATE TABLE outbox (
 );
 SELECT app.isolate('outbox', 'SELECT, INSERT, UPDATE');
 
--- The same, for the mail of an account that has no company yet: confirming an address, for example.
+-- The same, for the mail of an account that has no company yet: the link to choose its password.
 CREATE TABLE auth.outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   idempotency_key text NOT NULL UNIQUE CHECK (length(idempotency_key) BETWEEN 1 AND 200),

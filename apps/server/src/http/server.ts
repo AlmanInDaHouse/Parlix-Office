@@ -1,13 +1,14 @@
 import type { Session } from '@office/contracts/api'
 import { type Auth, accountRoutes } from '../accounts/index.ts'
-import type { Accounts, Database } from '../db/index.ts'
+import type { Accounts } from '../db/accounts.ts'
+import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { officeRoutes } from '../modules/office/index.ts'
 import { orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
 
-export interface HttpDependencies {
+interface HttpDependencies {
   database: Database
   accounts: Accounts
   hub: EventHub
@@ -24,7 +25,7 @@ export function createHttpApp(dependencies: HttpDependencies) {
     readSession: sessionReader(dependencies),
   })
 
-  accountRoutes(api, auth)
+  accountRoutes(api, dependencies)
   orgRoutes(api, dependencies)
   eventStream(api, hub)
   officeRoutes(api)

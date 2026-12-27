@@ -1,33 +1,59 @@
 import { createHmac } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
-import type { Accounts } from '../db/index.ts'
+import type { Accounts } from '../db/accounts.ts'
 import { ApiFailure } from '../http/failure.ts'
 import { attempt } from './tables.ts'
 
+const MINUTE = 60
+const HOUR = 60 * MINUTE
+
 /**
- * By address, so that one computer cannot try many accounts. By account, so that many computers cannot
- * try the same one, and so that nobody can use us to fill somebody's inbox. Whoever insists on failing
- * can keep an account from signing in for a while; sessions already open do not notice.
+ * Each door counts what somebody could abuse. Signing in counts three things: the address, so that one
+ * computer does not try many accounts; an account from an address, so that nobody guesses one; and the
+ * account from everywhere, much wider, because whoever fails on purpose must not shut its owner out.
  */
 const LIMITS = {
-  'sign-in/address': { max: 20, seconds: 60 },
-  'sign-in/account': { max: 10, seconds: 15 * 60 },
-  'mail/address': { max: 10, seconds: 60 },
-  'mail/account': { max: 5, seconds: 60 * 60 },
-  // Apart from the one above: whoever invites cannot use up the confirmations of the person invited.
-  'invitation/account': { max: 5, seconds: 60 * 60 },
+  'sign-in/address': { max: 20, seconds: MINUTE, says: 'Demasiados intentos seguidos.' },
+  'sign-in/pair': { max: 10, seconds: 15 * MINUTE, says: 'Demasiados intentos con este correo.' },
+  'sign-in/account': {
+    max: 100,
+    seconds: 15 * MINUTE,
+    says: 'Demasiados intentos con este correo.',
+  },
+  'mail/address': { max: 10, seconds: MINUTE, says: 'Has pedido demasiados enlaces seguidos.' },
+  // The mails are few, so that nobody fills somebody else's inbox with us.
+  'mail/account': {
+    max: 5,
+    seconds: HOUR,
+    says: 'Ya se han enviado varios enlaces a este correo. Mira también en el correo no deseado.',
+  },
+  'invitation/company': {
+    max: 100,
+    seconds: 24 * HOUR,
+    says: 'Tu empresa ha enviado demasiadas invitaciones en un día.',
+  },
+  'company/account': {
+    max: 5,
+    seconds: 24 * HOUR,
+    says: 'Has creado demasiadas empresas en un día.',
+  },
 }
 type Door = keyof typeof LIMITS
 
-export function createLimits({ db }: Pick<Accounts, 'db'>, secret: string) {
+export type Limits = ReturnType<typeof createLimits>
+
+export function createLimits(accounts: Pick<Accounts, 'db'>, secret: string) {
   /** Keyed, because a plain hash of an address or a mail is easy to look up. */
   const keyOf = (door: Door, who: string) =>
     createHmac('sha256', secret).update(`${door}\n${who}`).digest('base64url')
 
   return {
-    /** Counts one more attempt, and refuses it when there have been too many. */
-    async count(door: Door, who: string) {
-      const { max, seconds } = LIMITS[door]
+    /**
+     * Counts one more, and refuses it when there have been too many. Inside the transaction of what it
+     * counts, only what goes well counts.
+     */
+    async count(door: Door, who: string, db: Pick<Accounts['db'], 'insert'> = accounts.db) {
+      const { max, seconds, says } = LIMITS[door]
       const over = sql`${attempt.expiresAt} <= now()`
       const expiresAt = sql`now() + make_interval(secs => ${seconds})`
       const [row] = await db
@@ -45,29 +71,23 @@ export function createLimits({ db }: Pick<Accounts, 'db'>, secret: string) {
           left: sql<number>`ceil(extract(epoch FROM ${attempt.expiresAt} - now()))::int`,
         })
       if (!row) throw new Error('El intento no se ha contado')
-      if (row.count === 1) await this.sweep()
       if (row.count > max) {
-        const whose = door.endsWith('/account') ? 'con este correo' : 'seguidos'
         throw new ApiFailure(
           'rate_limited',
-          `Demasiados intentos ${whose}. Espera ${waitOf(row.left)} y vuelve a probar.`,
+          `${says} Espera ${waitOf(row.left)} y vuelve a probar.`,
         )
       }
     },
 
     async forget(door: Door, who: string) {
-      await db.delete(attempt).where(eq(attempt.key, keyOf(door, who)))
-    },
-
-    /** Rows of windows that are over. It skips the ones in use instead of waiting for them. */
-    async sweep() {
-      await db.execute(sql`
-        DELETE FROM ${attempt} WHERE key IN (
-          SELECT key FROM ${attempt} WHERE expires_at <= now() FOR UPDATE SKIP LOCKED
-        )`)
+      await accounts.db.delete(attempt).where(eq(attempt.key, keyOf(door, who)))
     },
   }
 }
 
-const waitOf = (seconds: number) =>
-  seconds > 90 ? `${Math.ceil(seconds / 60)} minutos` : `${Math.max(seconds, 2)} segundos`
+/** In whole units and never short: whoever waits that long can go on. */
+function waitOf(seconds: number) {
+  if (seconds <= 90) return `${Math.max(seconds, 2)} segundos`
+  if (seconds <= 90 * MINUTE) return `${Math.ceil(seconds / MINUTE)} minutos`
+  return `${Math.ceil(seconds / HOUR)} horas`
+}

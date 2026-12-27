@@ -1,8 +1,8 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { and, eq, exists } from 'drizzle-orm'
-import type { Identity } from '../../accounts/index.ts'
+import type { Identity, Limits } from '../../accounts/index.ts'
 import { member, organization, session } from '../../accounts/tables.ts'
-import type { Accounts } from '../../db/index.ts'
+import type { Accounts } from '../../db/accounts.ts'
 import { isUuid } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { furnishCompany } from '../../seed/new-company.ts'
@@ -10,12 +10,13 @@ import { writeAudit } from '../audit/index.ts'
 
 /** The company, its owner and its orchestrator: all three or none. This session will start in it. */
 export async function createCompany(
-  accounts: Accounts,
+  { accounts, limits }: { accounts: Accounts; limits: Limits },
   { user, sessionId }: Identity,
   name: string,
 ): Promise<string> {
   const id = randomUUID()
   await accounts.withOrg(id, async (tx) => {
+    await limits.count('company/account', user.id, tx)
     await tx.insert(organization).values({ id, name, slug: slugFor(name) })
     await tx.insert(member).values({ organizationId: id, userId: user.id, role: 'owner' })
     await furnishCompany(tx)

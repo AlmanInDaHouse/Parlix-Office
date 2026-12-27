@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
-import { createAuth, readAuthSecret } from './accounts/index.ts'
+import { createAuth, forgetOnTime, readAuthSecret } from './accounts/index.ts'
 import { loadConfig, loadEnvFile } from './config.ts'
-import { openAccounts, openDatabase } from './db/index.ts'
+import { openAccounts } from './db/accounts.ts'
+import { openDatabase } from './db/index.ts'
 import { createEventHub } from './events/index.ts'
 import { createHttpApp } from './http/server.ts'
 
@@ -30,7 +31,9 @@ if (config.role !== 'worker') {
   const server = serve({ fetch: app.fetch, port: config.apiPort, hostname: '127.0.0.1' }, (info) =>
     console.info(`API en http://127.0.0.1:${info.port} (papel: ${config.role})`),
   )
+  const stopForgetting = forgetOnTime(accounts)
   closing.push(async () => {
+    stopForgetting()
     if ('closeAllConnections' in server) server.closeAllConnections()
     server.close()
     await Promise.all([hub.close(), accounts.close()])

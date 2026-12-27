@@ -38,8 +38,11 @@ const DEPTH_SIZE = 1024
 const MARGIN = 2.4
 const MIN_CELL = 0.12
 const MAX_CELLS = 256
-/** Heights of the layers over the floor. There is one more, just over the table. */
-const LAYER = { count: 15, first: 0.07, step: 0.135 }
+/**
+ * Heights of the layers over the floor. There is one more, just over the table. The last one goes over
+ * the tallest piece: under its roof, it would leave the roof as dark as its inside.
+ */
+export const LAYER = { count: 17, first: 0.07, step: 0.135 }
 
 /**
  * Ambient occlusion for something that hardly ever changes. The office is photographed from a hundred

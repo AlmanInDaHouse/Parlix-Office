@@ -11,6 +11,7 @@ import type { OfficeLight } from './shading.ts'
 /** How far out of the building the light of a window is still seen, on the mat. */
 const OUTSIDE = 3
 const SCREEN_BY_DAY = 0.62
+const PILOT_BY_DAY = 1.4
 
 /** Turns the electric light on: what lamps cast around them, and the glow of the lamps themselves. */
 export function Lamplight({
@@ -59,6 +60,7 @@ export function Lamplight({
     light.uniforms.officeLampsAmount.value = amount
     materials.lampshade.emissiveIntensity = amount * 1.25
     materials.screen.emissiveIntensity = SCREEN_BY_DAY + amount * 0.5
+    materials.light.emissiveIntensity = PILOT_BY_DAY + amount * 2
     stage.wake()
   }, [stage, light, materials, amount])
   return null

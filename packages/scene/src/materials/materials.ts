@@ -1,6 +1,6 @@
 import { Color, DoubleSide, MeshStandardMaterial, type MeshStandardMaterialParameters } from 'three'
 import { litBy, type OfficeLight } from '../light/shading.ts'
-import { drawing, picture } from './mipmaps.ts'
+import { drawing, picture, repeating } from './mipmaps.ts'
 import type { Textures } from './textures.ts'
 
 /**
@@ -24,6 +24,15 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
     maple: make({ map: textures.maple, color: '#e6ddcb', roughness: 0.6 }),
     metal: make({ color: '#b9bcbd', roughness: 0.34, metalness: 0.92 }),
     steel: make({ color: '#3a3e40', roughness: 0.42, metalness: 0.55 }),
+    /** Sheet metal full of holes: from far away, a veil over what is behind. */
+    perforated: make({
+      color: '#4a5154',
+      map: holes(),
+      roughness: 0.5,
+      metalness: 0.4,
+      transparent: true,
+      depthWrite: false,
+    }),
     /** Painted boards and plastics. Takes the colour of each piece. */
     lacquer: make({ color: '#ffffff', roughness: 0.48 }),
     dark: make({ color: '#26292b', roughness: 0.5 }),
@@ -42,7 +51,7 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
       emissive: '#ffc98a',
       emissiveIntensity: 0,
     }),
-    /** Pilot lights, always on. */
+    /** Pilot lights: always on, and at night they stand out. */
     light: make({ color: '#1d2a26', roughness: 0.4, emissive: '#7fe3bd', emissiveIntensity: 1.4 }),
     screen: make({
       color: '#0d1214',
@@ -79,7 +88,24 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
 
 export function disposeMaterials(materials: Materials) {
   materials.screen.emissiveMap?.dispose()
+  materials.perforated.map?.dispose()
   for (const material of Object.values(materials)) material.dispose()
+}
+
+/** Round holes in staggered rows, two centimetres apart. */
+function holes() {
+  const { canvas, context } = drawing(128, 128)
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, 128, 128)
+  context.globalCompositeOperation = 'destination-out'
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column <= 4; column++) {
+      context.beginPath()
+      context.arc(column * 32 + (row % 2) * 16, row * 32 + 16, 12, 0, 2 * Math.PI)
+      context.fill()
+    }
+  }
+  return repeating(canvas, 0.08)
 }
 
 /** Something that looks like work from far away and says nothing from close up. */

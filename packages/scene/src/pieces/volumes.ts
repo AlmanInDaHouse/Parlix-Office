@@ -281,17 +281,8 @@ const device: Draw = ({ id, size: { w, d, h } }) => {
         .box([0, 0.3, d / 2], [w - 0.04, 0.006, 0.004])
         .of('screen')
         .shape(screen(0.16, 0.09), [w / 2 - 0.12, 1.045, d / 2 - 0.05], { turn: [-0.7, 0, 0] })
-    case 'device.rack-42u': {
-      sketch.of('dark').box([0, h / 2, -0.01], [w, h, d - 0.02])
-      sketch.of('steel')
-      for (let i = 0; i < 12; i++)
-        sketch.box([0, 0.17 + i * 0.15, d / 2 - 0.01], [w - 0.09, 0.12, 0.02])
-      sketch.of('light')
-      for (let i = 0; i < 12; i++) {
-        sketch.box([w / 2 - 0.1, 0.2 + i * 0.15, d / 2 + 0.001], [0.05, 0.01, 0.004])
-      }
-      return sketch
-    }
+    case 'device.rack-42u':
+      return rack(sketch, { w, d, h })
     case 'device.access-point':
       return sketch
         .of('lacquer', { color: '#f0f0ec' })
@@ -301,6 +292,54 @@ const device: Draw = ({ id, size: { w, d, h } }) => {
     default:
       return sketch.of('dark').box([0, h / 2, 0], [w, h, d])
   }
+}
+
+/** Heights of what is mounted in the rack, in units of 44.5 mm, from the floor up. */
+const MOUNTED = [4, 2, 2, 1, 1, 2, 4, 2, 1, 2, 2, 1, 4, 1, 2, 2, 1, 1, 2, 1, 2, 1]
+const UNIT = 0.0445
+
+/**
+ * Perforated doors in front and behind, so that whichever way it is turned the camera sees what it
+ * holds: machines one over the other, and their pilot lights.
+ */
+function rack(sketch: Sketch, { w, d, h }: PieceSpec['size']) {
+  const [wall, sill, lintel] = [0.035, 0.09, h - 0.06]
+  const [middle, high] = [(sill + lintel) / 2, lintel - sill]
+  sketch
+    .of('lacquer', { color: '#697175' })
+    .box([0, sill / 2, 0], [w - 0.03, sill, d - 0.03])
+    .box([0, (h + lintel) / 2, 0], [w, h - lintel, d])
+  for (const side of [-1, 1]) {
+    sketch.box([side * (w - wall) * 0.5, middle, 0], [wall, high, d])
+    sketch.box([0, middle, side * (d / 2 - 0.012)], [0.03, high, 0.024])
+  }
+
+  let bottom = sill + 0.01
+  MOUNTED.forEach((units, i) => {
+    const [tall, back] = [units * UNIT, d / 2 - 0.05]
+    const y = bottom + tall / 2
+    if (i % 3 === 1) sketch.of('steel')
+    else sketch.of('lacquer', { color: i % 3 === 0 ? '#aab1b3' : '#7d8588' })
+    sketch.box([0, y, 0], [w - 2 * wall, tall - 0.008, 2 * back])
+    sketch.of('light')
+    for (const side of [-1, 1]) {
+      for (let k = 0; k <= i % 3; k++) {
+        sketch.box([side * (0.2 - k * 0.04), y, side * back], [0.026, 0.016, 0.006])
+      }
+    }
+    bottom += tall
+  })
+
+  sketch.of('steel')
+  for (const z of [-0.24, 0.04]) sketch.tube([0, h + 0.002, z], 0.11, 0.004)
+  sketch.box([0, h + 0.002, 0.34], [w - 0.2, 0.004, 0.08])
+  for (const side of [-1, 1]) sketch.box([side * (w / 2), middle, 0], [0.003, 0.01, d - 0.06])
+
+  sketch.of('perforated')
+  for (const side of [-1, 1]) {
+    sketch.box([0, middle, side * (d / 2 - 0.004)], [w - 2 * wall, high, 0.004])
+  }
+  return sketch
 }
 
 /** A screen is a rectangle that gives light: its picture goes from corner to corner. */

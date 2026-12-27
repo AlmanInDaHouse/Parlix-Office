@@ -45,7 +45,7 @@ export function Furniture({
   )
 }
 
-const SEE_THROUGH = new Set(['glass', 'water'])
+const SEE_THROUGH = new Set(['glass', 'water', 'perforated'])
 const matrix = new Matrix4()
 const color = new Color()
 const scale = new Vector3()

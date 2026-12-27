@@ -4,10 +4,10 @@ import { commsEndpoints } from './comms.ts'
 import { decisionEndpoints } from './decisions.ts'
 import { inventoryEndpoints } from './inventory.ts'
 import { knowledgeEndpoints } from './knowledge.ts'
-import { officeEndpoints } from './office.ts'
+import { EVENT_STREAM_PATH, officeEndpoints } from './office.ts'
 import { peopleEndpoints } from './people.ts'
 import { sessionEndpoints } from './session.ts'
-import { workEndpoints } from './work.ts'
+import { CHAT_STREAM_PATH, workEndpoints } from './work.ts'
 
 export * from './agents.ts'
 export * from './audit.ts'
@@ -35,3 +35,12 @@ export const endpoints = {
 }
 export type Endpoints = typeof endpoints
 export type EndpointName = keyof Endpoints
+
+/**
+ * The two that answer with a stream, so they have no entry above. Whoever goes over the whole API,
+ * like the tests that attack it from another company, has to go over these too.
+ */
+export const streamRoutes = [
+  { method: 'get', path: EVENT_STREAM_PATH },
+  { method: 'post', path: CHAT_STREAM_PATH },
+] as const

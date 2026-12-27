@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { Action } from '../action.ts'
 import { Id, IsoDateTime, JsonValue } from '../common.ts'
 import { Handoff } from '../handoff.ts'
-import { EventActor } from '../office-event.ts'
+import { ApprovalResolvedEvent, EventActor, HandoffResolvedEvent } from '../office-event.ts'
 import { endpoint } from './endpoint.ts'
 
 // --- «Te esperan N cosas» (R7) ---------------------------------------------------------------
@@ -27,26 +27,10 @@ export type WaitingItem = z.infer<typeof WaitingItem>
 /** SHA-256 of `canonicalActionContent`. Deciding sends it back, so nobody approves something else. */
 export const ContentHash = z.string().regex(/^[0-9a-f]{64}$/)
 
-/** The same content, ready to be read. The server makes it from the action, never the agent. */
-export const ActionPreview = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('mail'),
-    threadId: Id.nullable(),
-    to: z.string(),
-    subject: z.string(),
-    /** The sentence that says an AI is writing. Code adds it and nobody can edit it. */
-    notice: z.string().nullable(),
-    body: z.string(),
-    signature: z.string(),
-  }),
-  z.strictObject({
-    kind: z.literal('fields'),
-    fields: z.array(z.strictObject({ label: z.string(), value: z.string() })),
-  }),
+export const ApprovalStatus = z.enum([
+  'pending',
+  ...ApprovalResolvedEvent.shape.data.shape.decision.unwrap().options,
 ])
-export type ActionPreview = z.infer<typeof ActionPreview>
-
-export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expired', 'superseded'])
 export type ApprovalStatus = z.infer<typeof ApprovalStatus>
 
 export const Approval = z.strictObject({
@@ -57,10 +41,9 @@ export const Approval = z.strictObject({
   departmentId: Id.nullable(),
   taskId: Id.nullable(),
   taskTitle: z.string().nullable(),
-  /** What will be done, why and with which data. */
+  /** What will be done, why and with which data. `previewOf` turns it into something to read. */
   action: Action,
   contentHash: ContentHash,
-  preview: ActionPreview,
   /** Which rule of the gate asks for a person. `ruleText` says it in words. */
   rule: z.enum(['autonomy', 'new_recipient', 'rule_of_two']),
   ruleText: z.string(),
@@ -74,12 +57,15 @@ export const Approval = z.strictObject({
 })
 export type Approval = z.infer<typeof Approval>
 
-export const ApprovalDecision = z.strictObject({
-  decision: z.enum(['approved', 'rejected']),
-  /** Of what the person had in front. If it is no longer the current content: `conflict`. */
-  contentHash: ContentHash,
-  note: z.string().trim().max(1000).nullable(),
-})
+const Note = z.string().trim().max(1000)
+/** Of what the person had in front. If it is no longer the current content: `conflict`. */
+const seen = { contentHash: ContentHash }
+
+export const ApprovalDecision = z.discriminatedUnion('decision', [
+  z.strictObject({ ...seen, decision: z.literal('approved'), note: Note.nullable() }),
+  /** The agent may propose something else, and it needs to know what was wrong. */
+  z.strictObject({ ...seen, decision: z.literal('rejected'), note: Note.min(1) }),
+])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 
 export const ApprovalRevision = z.strictObject({
@@ -91,7 +77,10 @@ export type ApprovalRevision = z.infer<typeof ApprovalRevision>
 
 // --- Handoffs (R5, R18) ----------------------------------------------------------------------
 
-export const HandoffStatus = z.enum(['pending', 'accepted', 'corrected', 'returned', 'expired'])
+export const HandoffStatus = z.enum([
+  'pending',
+  ...HandoffResolvedEvent.shape.data.shape.outcome.unwrap().options,
+])
 export type HandoffStatus = z.infer<typeof HandoffStatus>
 
 /** What the person may correct. Who was chosen and why belong to the orchestrator. */
@@ -118,10 +107,10 @@ export const HandoffCard = z.strictObject({
   resolved: z
     .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
     .nullable(),
+  /** The one that took its place, when the client wrote again before it was answered. */
+  supersededBy: Id.nullable(),
 })
 export type HandoffCard = z.infer<typeof HandoffCard>
-
-const Note = z.string().trim().max(1000)
 
 export const HandoffAnswer = z.discriminatedUnion('outcome', [
   z.strictObject({ outcome: z.literal('accepted'), note: Note.nullable() }),
@@ -193,7 +182,8 @@ export const decisionEndpoints = {
     query: z.strictObject({
       ...page,
       view: z.enum(['pending', 'resolved']).default('pending'),
-      personId: Id.optional(),
+      /** Mine or everybody's. Those of one particular person cannot be asked for (section 12). */
+      whose: z.enum(['mine', 'all']).default('all'),
     }),
     response: z.strictObject({
       handoffs: z.array(HandoffCard),

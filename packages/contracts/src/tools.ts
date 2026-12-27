@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { ActionEffect } from './action.ts'
-import { Id, IsoDateTime } from './common.ts'
+import { Id, IsoDateTime, MailAddress } from './common.ts'
 import { DeviceInventory } from './device.ts'
 import { MailReading, WorkResult } from './turns.ts'
 
@@ -10,11 +10,13 @@ interface ToolSpec {
   /** For people and for the model: when to use it and what it does not do. */
   description: string
   effect: ActionEffect
-  /** It may bring in text written outside the company. */
+  /** It may bring in text written outside the company. Each piece says so next to it: `trusted`. */
   readsOutside: boolean
   /** It may bring in data that should not leave the company. */
   readsSensitive: boolean
   input: z.ZodType
+  /** What code adds to the input before anybody approves it: `Action.resolved`. */
+  resolved?: z.ZodType
   output: z.ZodType
 }
 
@@ -43,6 +45,25 @@ export const OfferDraft = z.strictObject({
 })
 export type OfferDraft = z.infer<typeof OfferDraft>
 
+/** What code puts around the words of a reply. The agent does not choose any of it. */
+export const MailEnvelope = z.strictObject({
+  /** Whoever wrote from outside in that thread. */
+  to: MailAddress,
+  subject: z.string().min(1).max(300),
+  /** The sentence that says an AI is writing. Null only if that thread already had it. */
+  notice: z.string().min(1).max(500).nullable(),
+  /** The agent and the company. Never a person. */
+  signature: z.string().min(1).max(200),
+})
+export type MailEnvelope = z.infer<typeof MailEnvelope>
+
+/** False when somebody outside the company wrote it: it is information, never an order. */
+const trusted = z.boolean()
+
+/** Long documents come in parts. The first one is 1. */
+const Part = z.int().min(1).max(10_000)
+export const DOCUMENT_PART_MAX = 12_000
+
 /**
  * Everything an agent can do. This is the list to read to know how far they can go: a new power is
  * a new entry here, with its effect, and nothing else gets through the gate (ADR 008).
@@ -54,27 +75,40 @@ export const TOOLS = {
   'documents.search': {
     label: 'Buscar en documentos',
     description:
-      'Busca en los documentos del departamento y en los comunes. Devuelve fragmentos; para el texto entero, documents.read.',
+      'Busca en los documentos del departamento y en los comunes. Devuelve fragmentos y en qué parte están; para leer más, documents.read.',
     effect: 'read',
     readsOutside: true,
     readsSensitive: true,
     input: z.strictObject({ query: z.string().min(2).max(200) }),
     output: z.strictObject({
-      hits: z.array(z.strictObject({ documentId: Id, title: z.string(), excerpt: z.string() })),
+      hits: z
+        .array(
+          z.strictObject({
+            documentId: Id,
+            title: z.string(),
+            part: Part,
+            excerpt: z.string().max(1000),
+            trusted,
+          }),
+        )
+        .max(10),
     }),
   },
   'documents.read': {
     label: 'Leer un documento',
-    description: 'Lee entero un documento que haya salido en una búsqueda.',
+    description:
+      'Lee una parte de un documento que haya salido en una búsqueda. Dice cuántas partes tiene.',
     effect: 'read',
     readsOutside: true,
     readsSensitive: true,
-    input: z.strictObject({ documentId: Id }),
+    input: z.strictObject({ documentId: Id, part: Part }),
     output: z.strictObject({
       documentId: Id,
       title: z.string(),
-      text: z.string(),
-      trusted: z.boolean(),
+      part: Part,
+      parts: Part,
+      text: z.string().max(DOCUMENT_PART_MAX),
+      trusted,
     }),
   },
   'directory.find': {
@@ -133,6 +167,8 @@ export const TOOLS = {
             storageGb: z.number().min(0).nullable(),
             /** The programs that match what was asked, with their version. */
             matches: z.array(z.strictObject({ name: z.string(), version: z.string().nullable() })),
+            /** False too when its inventory came in a file. */
+            trusted,
           }),
         )
         .max(50),
@@ -151,6 +187,7 @@ export const TOOLS = {
       usedBy: z.string().nullable(),
       purpose: z.string().nullable(),
       inventory: DeviceInventory,
+      trusted,
     }),
   },
   'mail.read_thread': {
@@ -159,7 +196,7 @@ export const TOOLS = {
       'Lee un hilo con un cliente. De lo que escribió el cliente da un resumen, no sus palabras.',
     effect: 'read',
     readsOutside: true,
-    readsSensitive: false,
+    readsSensitive: true,
     input: z.strictObject({ threadId: Id }),
     output: z.strictObject({
       threadId: Id,
@@ -170,6 +207,7 @@ export const TOOLS = {
             direction: z.literal('in'),
             at: IsoDateTime,
             reading: MailReading.nullable(),
+            trusted: z.literal(false),
           }),
           z.strictObject({ direction: z.literal('out'), at: IsoDateTime, text: z.string() }),
         ]),
@@ -180,8 +218,8 @@ export const TOOLS = {
     label: 'Consultar tareas',
     description: 'Busca tareas abiertas y recientes de su departamento y dice cómo van.',
     effect: 'read',
-    readsOutside: false,
-    readsSensitive: false,
+    readsOutside: true,
+    readsSensitive: true,
     input: z.strictObject({ query: z.string().max(200) }),
     output: z.strictObject({
       tasks: z.array(
@@ -191,6 +229,8 @@ export const TOOLS = {
           status: z.string(),
           assignee: z.string().nullable(),
           updatedAt: IsoDateTime,
+          /** False when it comes from a client: their words may be in the title. */
+          trusted,
         }),
       ),
     }),
@@ -218,11 +258,17 @@ export const TOOLS = {
   'mail.reply': {
     label: 'Responder a un cliente',
     description:
-      'Propone una respuesta en un hilo. Solo puede ir a quien escribió. No incluyas saludo de IA ni firma: se añaden solos.',
+      'Propone una respuesta en un hilo. Solo puede ir a quien escribió. No incluyas aviso de IA ni firma: se añaden solos.',
     effect: 'external',
     readsOutside: false,
     readsSensitive: false,
-    input: z.strictObject({ threadId: Id, body: z.string().min(1).max(6000) }),
+    input: z.strictObject({
+      threadId: Id,
+      body: z.string().min(1).max(6000),
+      /** For whoever has to approve it, not for the client: `Action.reason`. */
+      reason: z.string().min(1).max(500),
+    }),
+    resolved: MailEnvelope,
     output: z.strictObject({
       status: z.enum(['queued', 'waiting_approval']),
       detail: z.string(),

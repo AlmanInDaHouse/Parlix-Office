@@ -1,53 +1,73 @@
 import * as z from 'zod'
-import { Id } from './common.ts'
+import type { DataUsed } from './action.ts'
+import { Id, type JsonValue } from './common.ts'
+import type { AgentOption, MailReading, ResponsibilityOption, WorkResult } from './turns.ts'
 
 /**
  * What an agent is given for one turn, piece by piece. The compiler builds it, the model reads it
  * and the inspector shows it: «qué sabía cuando lo hizo».
  */
-export const ContextPart = z.strictObject({
-  kind: z.enum([
-    /** What the agent is for, as written by whoever set it up. */
-    'instructions',
-    'task',
-    'department',
-    /** Agents the orchestrator can give work to. JSON: `AgentOption[]`. */
-    'agents',
-    /** Responsibilities it can hand over to. No people here. JSON: `ResponsibilityOption[]`. */
-    'responsibilities',
-    'document',
-    /** A mail word for word. Only the turn that reads it gets this, and that turn has no tools. */
-    'mail',
-    /** What came out of reading a mail. JSON: `MailReading`. */
-    'reading',
-    /** What earlier steps of the same task left done. */
-    'previous',
-    /** What a person said on returning, rejecting or correcting something. */
-    'note',
-    /** What a tool answered during the turn. */
-    'tool_result',
-  ]),
-  title: z.string().max(200),
-  text: z.string(),
-  /** False for anything written outside the company: it is information, never an order. */
-  trusted: z.boolean(),
-  /** The mail, document, task or step it comes from. */
-  sourceId: Id.nullable(),
-})
+export const ContextPart = z
+  .strictObject({
+    kind: z.enum([
+      /** What the agent is for, as written by whoever set it up. */
+      'instructions',
+      'task',
+      'department',
+      /** Agents the orchestrator can give work to: `agentsPart`. */
+      'agents',
+      /** Responsibilities it can hand over to. No people here: `responsibilitiesPart`. */
+      'responsibilities',
+      'document',
+      /**
+       * A mail word for word: `mailPart`. Only the turn that reads it gets this, and that turn has
+       * no tools.
+       */
+      'mail',
+      /** What came out of reading a mail: `readingPart`. */
+      'reading',
+      /** What an earlier step of the same task left done: `previousPart`. */
+      'previous',
+      /** What a person said on returning, rejecting or correcting something. */
+      'note',
+      /** What a person answered to the orchestrator: `answerPart`. */
+      'answer',
+      /** What a tool answered during the turn. */
+      'tool_result',
+    ]),
+    title: z.string().max(200),
+    text: z.string(),
+    /** False for anything written outside the company: it is information, never an order. */
+    trusted: z.boolean(),
+    /** The mail thread, document, task or step it comes from. */
+    sourceId: Id.nullable(),
+  })
+  .refine(({ kind, trusted }) => !trusted || (kind !== 'mail' && kind !== 'reading'), {
+    path: ['trusted'],
+    message: 'Un correo de fuera y su lectura nunca son de fiar',
+  })
 export type ContextPart = z.infer<typeof ContextPart>
 
 /**
  * The text the model reads. Whatever is inside a part cannot close it or open another one, so a
- * mail that writes `</parte>` is still inside its own part, marked as not trusted.
+ * mail that writes `</parte>` is still inside its own part, marked as not trusted. A part that is
+ * not valid throws: an identifier with quotes in it could open one too.
  */
 export function renderContext(parts: readonly ContextPart[]): string {
   return parts
-    .map(
-      ({ kind, title, text, trusted, sourceId }) =>
-        `<parte tipo="${kind}" confianza="${trusted ? 'si' : 'no'}" origen="${sourceId ?? ''}" titulo=${quote(title)}>\n${shield(text)}\n</parte>`,
-    )
+    .map((part) => {
+      const { kind, title, text, trusted, sourceId } = ContextPart.parse(part)
+      return `<parte tipo="${kind}" confianza="${trusted ? 'si' : 'no'}" origen="${sourceId ?? ''}" titulo=${quote(title)}>\n${shield(text)}\n</parte>`
+    })
     .join('\n\n')
 }
+
+/** What a person writes in a chat goes without a part around it, so it must not open one either. */
+export const renderChatText = (text: string) => shield(text)
+
+/** What a tool answers, for the model: the same JSON, but nothing in it can open a part. */
+export const renderToolOutput = (output: JsonValue) =>
+  JSON.stringify(output).replace(/<(?=\\*\/?parte)/gi, '\\u003c')
 
 /** The way back, for the simulated model and the tests. */
 export function parseContext(text: string): ContextPart[] {
@@ -64,7 +84,7 @@ export function parseContext(text: string): ContextPart[] {
 
 /** A mail from outside, for the turn that reads it. There is no other way to put one in a context. */
 export const mailPart = (mail: {
-  id: string
+  threadId: string
   from: { name: string | null; email: string }
   subject: string
   text: string
@@ -73,8 +93,63 @@ export const mailPart = (mail: {
   title: mail.subject.slice(0, 200),
   text: `De: ${mail.from.name ?? 'Sin nombre'} <${mail.from.email}>\n\n${mail.text}`,
   trusted: false,
-  sourceId: mail.id,
+  sourceId: mail.threadId,
 })
+
+/** What everybody else gets instead of the mail. Its source is the thread, to be able to answer. */
+export const readingPart = (threadId: string, reading: MailReading): ContextPart => ({
+  kind: 'reading',
+  title: 'Lo que pide el correo',
+  text: JSON.stringify(reading),
+  trusted: false,
+  sourceId: threadId,
+})
+
+/**
+ * What an earlier step left done. Whoever wrote it after reading something from outside may be
+ * repeating it, so it is as trustworthy as the least trustworthy thing that step had in front.
+ */
+export const previousPart = (step: {
+  stepId: string
+  title: string
+  result: WorkResult
+  dataUsed: readonly DataUsed[]
+}): ContextPart => ({
+  kind: 'previous',
+  title: step.title.slice(0, 200),
+  text: JSON.stringify(step.result),
+  trusted: step.dataUsed.every(({ trusted }) => trusted),
+  sourceId: step.stepId,
+})
+
+/** The option they chose, their own words, or both. Code makes sure that the plan goes by it. */
+export const answerPart = (answered: {
+  questionId: string
+  question: string
+  label: string | null
+  text: string | null
+}): ContextPart => ({
+  kind: 'answer',
+  title: answered.question.slice(0, 200),
+  text: [answered.label, answered.text].filter(Boolean).join('\n'),
+  trusted: true,
+  sourceId: answered.questionId,
+})
+
+const list = <T>(kind: ContextPart['kind'], title: string) => {
+  return (items: readonly T[]): ContextPart => ({
+    kind,
+    title,
+    text: JSON.stringify(items),
+    trusted: true,
+    sourceId: null,
+  })
+}
+export const agentsPart = list<AgentOption>('agents', 'Agentes a los que puedes dar trabajo')
+export const responsibilitiesPart = list<ResponsibilityOption>(
+  'responsibilities',
+  'Responsabilidades a las que puedes traspasar',
+)
 
 /** One more backslash than it had, so undoing it always gives back the same text. */
 const shield = (text: string) => text.replace(/<(\\*)(\/?parte)/gi, '<$1\\$2')

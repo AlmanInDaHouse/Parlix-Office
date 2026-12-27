@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { ActionEffect } from '../action.ts'
 import { Autonomy } from '../autonomy.ts'
 import { HexColor, Id, IsoDateTime, Usd } from '../common.ts'
+import { EventActor } from '../office-event.ts'
 import { ToolName } from '../tools.ts'
 import { Done, endpoint } from './endpoint.ts'
 
@@ -88,17 +89,34 @@ export const Policy = z.strictObject({
 })
 export type Policy = z.infer<typeof Policy>
 
+export const HaltScope = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('organization') }),
+  z.strictObject({ type: z.literal('department'), id: Id }),
+  z.strictObject({ type: z.literal('agent'), id: Id }),
+])
+export type HaltScope = z.infer<typeof HaltScope>
+
 /** R26. Stopping keeps the work where it is; starting again continues from there. */
 export const HaltRequest = z.strictObject({
-  scope: z.discriminatedUnion('type', [
-    z.strictObject({ type: z.literal('organization') }),
-    z.strictObject({ type: z.literal('department'), id: Id }),
-    z.strictObject({ type: z.literal('agent'), id: Id }),
-  ]),
+  scope: HaltScope,
   halted: z.boolean(),
   reason: z.string().trim().max(280).nullable(),
 })
 export type HaltRequest = z.infer<typeof HaltRequest>
+
+/**
+ * A stop that is on. Each scope has its own, so lifting the one of the company does not wake up an
+ * agent that somebody stopped on purpose.
+ */
+export const Halt = z.strictObject({
+  scope: HaltScope,
+  by: EventActor,
+  reason: z.string().nullable(),
+  at: IsoDateTime,
+  /** The agents it reaches today. */
+  agentIds: z.array(Id),
+})
+export type Halt = z.infer<typeof Halt>
 
 const usage = { usd: Usd, calls: z.int().min(0) }
 
@@ -194,12 +212,18 @@ export const agentEndpoints = {
     params: agentParams,
     response: Done,
   }),
+  listHalts: endpoint({
+    method: 'get',
+    path: '/api/halts',
+    summary: 'Qué está parado, quién lo paró y por qué',
+    response: z.strictObject({ halts: z.array(Halt) }),
+  }),
   haltAgents: endpoint({
     method: 'post',
-    path: '/api/agents/halt',
+    path: '/api/halts',
     summary: 'Para o reanuda un agente, un departamento o la empresa entera',
     body: HaltRequest,
-    response: z.strictObject({ agentIds: z.array(Id) }),
+    response: z.strictObject({ halts: z.array(Halt) }),
   }),
   getPolicy: endpoint({
     method: 'get',

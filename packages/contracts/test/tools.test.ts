@@ -4,7 +4,10 @@ import {
   Action,
   FINISH_TOOL,
   fromModelToolName,
+  MailEnvelope,
+  ORCHESTRATOR_TOOLS,
   OrchestratorPlan,
+  Review,
   TOOLS,
   ToolName,
   toModelToolName,
@@ -12,6 +15,7 @@ import {
 } from '../src/index.ts'
 
 const names = ToolName.options
+const needsSomebody = (name: ToolName) => !['read', 'internal'].includes(TOOLS[name].effect)
 
 describe('what agents can do', () => {
   it.each([...names, FINISH_TOOL.name])(
@@ -30,12 +34,35 @@ describe('what agents can do', () => {
   })
 
   it('has a closed list of ways to affect anything outside: today, answering a mail', () => {
-    const effectful = names.filter((name) => !['read', 'internal'].includes(TOOLS[name].effect))
-    expect(effectful).toEqual(['mail.reply'])
+    expect(names.filter(needsSomebody)).toEqual(['mail.reply'])
   })
 
-  it('does not let whoever answers a mail choose who gets it', () => {
-    expect(Object.keys(TOOLS['mail.reply'].input.shape).sort()).toEqual(['body', 'threadId'])
+  it('makes the agent say why it wants to do what a person may have to approve', () => {
+    for (const name of names) {
+      const input = TOOLS[name].input.shape
+      expect([name, 'reason' in input]).toEqual([name, needsSomebody(name)])
+    }
+  })
+
+  it('does not let whoever answers a mail choose who gets it, how it starts or who signs', () => {
+    const chosen = Object.keys(TOOLS['mail.reply'].input.shape)
+    expect(chosen.sort()).toEqual(['body', 'reason', 'threadId'])
+    expect(TOOLS['mail.reply'].resolved).toBe(MailEnvelope)
+    for (const field of Object.keys(MailEnvelope.shape)) expect(chosen).not.toContain(field)
+  })
+
+  it.each(names)('%s says next to each thing whether it comes from outside, if it can', (name) => {
+    const output = JSON.stringify(z.toJSONSchema(TOOLS[name].output))
+    expect(output.includes('"trusted"')).toBe(TOOLS[name].readsOutside)
+  })
+
+  it('takes for granted that nothing an agent reads here is public', () => {
+    for (const name of names)
+      expect([name, TOOLS[name].readsSensitive]).toEqual([name, TOOLS[name].effect === 'read'])
+  })
+
+  it('leaves the orchestrator with nothing to do the work itself', () => {
+    expect([...ORCHESTRATOR_TOOLS].sort()).toEqual(['directory.find', 'work.find', 'work.request'])
   })
 })
 
@@ -63,19 +90,34 @@ describe('what each turn answers', () => {
   }
   const accepts = (change: object) => OrchestratorPlan.safeParse({ ...plan, ...change }).success
 
+  const nothing = { steps: [], handoffTo: null }
+  const question = { about: 'responsibility', text: '¿De quién es?', suggestions: [] }
+  const close = { decision: 'close', closeReason: 'Es publicidad.' }
+
   it('takes a plan with steps, a direct handoff, a question or a close', () => {
     expect(accepts({})).toBe(true)
     expect(accepts({ steps: [] })).toBe(true)
-    expect(accepts({ decision: 'ask', question: { text: '¿Quién lo lleva?', options: [] } })).toBe(
-      true,
-    )
-    expect(accepts({ decision: 'close', closeReason: 'Es publicidad.' })).toBe(true)
+    expect(accepts({ ...nothing, decision: 'ask', question })).toBe(true)
+    expect(accepts({ ...nothing, ...close })).toBe(true)
   })
 
   it('refuses a plan that does nothing or says two things at once', () => {
-    expect(accepts({ steps: [], handoffTo: null })).toBe(false)
-    expect(accepts({ decision: 'ask' })).toBe(false)
+    expect(accepts(nothing)).toBe(false)
+    expect(accepts({ ...nothing, decision: 'ask' })).toBe(false)
     expect(accepts({ closeReason: 'Es publicidad.' })).toBe(false)
+    expect(accepts({ decision: 'ask', question })).toBe(false)
+    expect(accepts(close)).toBe(false)
+  })
+
+  it('does not let the model ask which person: that is for code to find out', () => {
+    const who = { ...question, about: 'person' }
+    expect(accepts({ ...nothing, decision: 'ask', question: who })).toBe(false)
+  })
+
+  it('makes a review say what is wrong, so that somebody can put it right', () => {
+    expect(Review.safeParse({ ok: true, problems: [] }).success).toBe(true)
+    expect(Review.safeParse({ ok: false, problems: ['No cuadra el total'] }).success).toBe(true)
+    expect(Review.safeParse({ ok: false, problems: [] }).success).toBe(false)
   })
 
   it('has nowhere to name a person: only a responsibility', () => {

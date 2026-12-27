@@ -1,12 +1,22 @@
 import * as z from 'zod'
-import { Id, IsoDateTime } from '../common.ts'
+import { Id, IsoDateTime, MailAddress } from '../common.ts'
 import { endpoint } from './endpoint.ts'
 
-export const MailParty = z.strictObject({ name: z.string().nullable(), email: z.email() })
+export const MailParty = z.strictObject({ name: z.string().nullable(), email: MailAddress })
 export type MailParty = z.infer<typeof MailParty>
 
-/** `doubtful`: the process died while sending and nobody can tell. A person decides (ADR 003). */
-export const OutgoingStatus = z.enum(['pending', 'sending', 'sent', 'failed', 'doubtful'])
+/**
+ * `doubtful`: the process died while sending and nobody can tell. A person decides (ADR 003).
+ * `discarded`: a person decided not to send it.
+ */
+export const OutgoingStatus = z.enum([
+  'pending',
+  'sending',
+  'sent',
+  'failed',
+  'doubtful',
+  'discarded',
+])
 export type OutgoingStatus = z.infer<typeof OutgoingStatus>
 
 const message = {
@@ -44,8 +54,8 @@ export const MailThreadCard = z.strictObject({
   id: Id,
   subject: z.string(),
   client: MailParty,
-  /** Null while the orchestrator has not decided whose it is. */
-  departmentId: Id.nullable(),
+  /** First that of the agent who gets it; then, those its tasks go through. It only grows. */
+  departmentIds: z.array(Id).min(1),
   /** The last task it gave rise to. */
   taskId: Id.nullable(),
   messageCount: z.int().min(1),
@@ -61,7 +71,7 @@ export const OutgoingMail = z.strictObject({
   subject: z.string(),
   status: OutgoingStatus,
   attempts: z.int().min(0),
-  /** Why it failed or why it is doubtful, for people. */
+  /** Why it failed, why it is doubtful or what it is waiting for, for people. */
   detail: z.string().nullable(),
   threadId: Id.nullable(),
   createdAt: IsoDateTime,
@@ -69,12 +79,34 @@ export const OutgoingMail = z.strictObject({
 })
 export type OutgoingMail = z.infer<typeof OutgoingMail>
 
+/** Where clients write to and which agent reads it. One per company. */
+export const Mailbox = z.strictObject({
+  address: MailAddress,
+  /** It has to have `mail.reply`. */
+  agentId: Id,
+})
+export type Mailbox = z.infer<typeof Mailbox>
+
 const page = {
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 }
 
 export const commsEndpoints = {
+  getMailbox: endpoint({
+    method: 'get',
+    path: '/api/mail/mailbox',
+    summary: 'La dirección a la que escriben los clientes. Null: todavía no hay',
+    response: z.strictObject({ mailbox: Mailbox.nullable() }),
+  }),
+  setMailbox: endpoint({
+    method: 'put',
+    path: '/api/mail/mailbox',
+    summary: 'Cambia la dirección o el agente que la lee. Si es de otra empresa, conflict',
+    /** `agents.edit` for the whole company. */
+    body: Mailbox,
+    response: z.strictObject({ mailbox: Mailbox }),
+  }),
   listMailThreads: endpoint({
     method: 'get',
     path: '/api/mail/threads',
@@ -103,6 +135,7 @@ export const commsEndpoints = {
     method: 'post',
     path: '/api/outbox/{outgoingId}/resolve',
     summary: 'Decide qué pasó con un envío dudoso o fallido',
+    /** `approvals.decide` in its department; for the mail of an account, `members.manage`. */
     params: z.strictObject({ outgoingId: Id }),
     /** `sent`: it did arrive. `retry`: it did not, send it again. `discard`: leave it unsent. */
     body: z.strictObject({ outcome: z.enum(['sent', 'retry', 'discard']) }),

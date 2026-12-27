@@ -7,13 +7,22 @@
         "seq": 1,
         "at": "2026-12-26T09:00:00+01:00",
         "type": "agent.state",
-        "actor": { "type": "system", "id": null, "label": "Parlix Office" },
-        "target": { "type": "agent", "id": "ag-atencion" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "Parlix Office"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
         "taskId": "t-1",
         "data": {
           "state": "working",
           "previous": "idle",
-          "place": { "kind": "desk" },
+          "place": {
+            "kind": "desk"
+          },
           "slow": false,
           "halted": false,
           "detail": "Leyendo el correo de Hotel Miramar",
@@ -28,13 +37,54 @@
         "seq": 2,
         "at": "2026-12-26T09:10:00Z",
         "type": "agent.state",
-        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
-        "target": { "type": "agent", "id": "ag-orquestador" },
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-orquestador"
+        },
+        "taskId": "t-1",
+        "data": {
+          "state": "working",
+          "previous": "working",
+          "place": {
+            "kind": "visiting",
+            "type": "person",
+            "id": "p-laura"
+          },
+          "slow": false,
+          "halted": false,
+          "detail": null,
+          "deadlineAt": null
+        }
+      }
+    },
+    {
+      "title": "Le ha dejado la tarjeta y espera en su mesa",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 3,
+        "at": "2026-12-26T09:10:00Z",
+        "type": "agent.state",
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-orquestador"
+        },
         "taskId": "t-1",
         "data": {
           "state": "waiting_person",
           "previous": "working",
-          "place": { "kind": "visiting", "type": "person", "id": "p-laura" },
+          "place": {
+            "kind": "desk"
+          },
           "slow": false,
           "halted": false,
           "detail": null,
@@ -46,11 +96,18 @@
       "title": "Entra una tarea por correo",
       "document": {
         "schema": "office-event/1",
-        "seq": 3,
+        "seq": 4,
         "at": "2026-12-26T09:00:00Z",
         "type": "task.created",
-        "actor": { "type": "external", "id": null, "label": "Hotel Miramar" },
-        "target": { "type": "department", "id": "dep-atencion" },
+        "actor": {
+          "type": "external",
+          "id": null,
+          "label": "Hotel Miramar"
+        },
+        "target": {
+          "type": "department",
+          "id": "dep-atencion"
+        },
         "taskId": "t-1",
         "data": {
           "title": "Piden presupuesto para 14 despachos",
@@ -63,11 +120,18 @@
       "title": "Un paso terminado con su coste",
       "document": {
         "schema": "office-event/1",
-        "seq": 4,
+        "seq": 5,
         "at": "2026-12-26T09:02:00Z",
         "type": "task.step",
-        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
-        "target": { "type": "agent", "id": "ag-marketing" },
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-marketing"
+        },
         "taskId": "t-1",
         "data": {
           "stepId": "s-2",
@@ -84,11 +148,18 @@
       "title": "Traspaso a una persona",
       "document": {
         "schema": "office-event/1",
-        "seq": 5,
+        "seq": 6,
         "at": "2026-12-26T09:10:00Z",
         "type": "handoff.requested",
-        "actor": { "type": "agent", "id": "ag-orquestador", "label": "Orquestador" },
-        "target": { "type": "person", "id": "p-laura" },
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "person",
+          "id": "p-laura"
+        },
         "taskId": "t-1",
         "data": {
           "handoffId": "h-1",
@@ -102,11 +173,18 @@
       "title": "Laura la devuelve",
       "document": {
         "schema": "office-event/1",
-        "seq": 6,
+        "seq": 7,
         "at": "2026-12-26T10:00:00Z",
         "type": "handoff.resolved",
-        "actor": { "type": "person", "id": "p-laura", "label": "Laura" },
-        "target": { "type": "agent", "id": "ag-orquestador" },
+        "actor": {
+          "type": "person",
+          "id": "p-laura",
+          "label": "Laura"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-orquestador"
+        },
         "taskId": "t-1",
         "data": {
           "handoffId": "h-1",
@@ -119,15 +197,22 @@
       "title": "Pide permiso para enviar",
       "document": {
         "schema": "office-event/1",
-        "seq": 7,
+        "seq": 8,
         "at": "2026-12-26T09:01:00Z",
         "type": "approval.requested",
-        "actor": { "type": "agent", "id": "ag-atencion", "label": "Atención" },
-        "target": { "type": "agent", "id": "ag-atencion" },
+        "actor": {
+          "type": "agent",
+          "id": "ag-atencion",
+          "label": "Atención"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
         "taskId": "t-1",
         "data": {
           "approvalId": "ap-1",
-          "tool": "mail.send",
+          "tool": "mail.reply",
           "effect": "external",
           "reason": "Responder al cliente y pedir los metros cuadrados",
           "expiresAt": null
@@ -138,24 +223,42 @@
       "title": "Alguien lo aprueba",
       "document": {
         "schema": "office-event/1",
-        "seq": 8,
+        "seq": 9,
         "at": "2026-12-26T09:03:00Z",
         "type": "approval.resolved",
-        "actor": { "type": "user", "id": "u-1", "label": "Nuria" },
-        "target": { "type": "agent", "id": "ag-atencion" },
+        "actor": {
+          "type": "user",
+          "id": "u-1",
+          "label": "Nuria"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
         "taskId": "t-1",
-        "data": { "approvalId": "ap-1", "decision": "approved", "note": null }
+        "data": {
+          "approvalId": "ap-1",
+          "decision": "approved",
+          "note": null
+        }
       }
     },
     {
       "title": "Correo recibido",
       "document": {
         "schema": "office-event/1",
-        "seq": 9,
+        "seq": 10,
         "at": "2026-12-26T08:59:00Z",
         "type": "mail.received",
-        "actor": { "type": "external", "id": null, "label": "Hotel Miramar" },
-        "target": { "type": "agent", "id": "ag-atencion" },
+        "actor": {
+          "type": "external",
+          "id": null,
+          "label": "Hotel Miramar"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
         "taskId": null,
         "data": {
           "threadId": "th-1",
@@ -169,10 +272,14 @@
       "title": "Correo enviado tras aprobarlo",
       "document": {
         "schema": "office-event/1",
-        "seq": 10,
+        "seq": 11,
         "at": "2026-12-26T09:04:00Z",
         "type": "mail.sent",
-        "actor": { "type": "agent", "id": "ag-atencion", "label": "Atención" },
+        "actor": {
+          "type": "agent",
+          "id": "ag-atencion",
+          "label": "Atención"
+        },
         "target": null,
         "taskId": "t-1",
         "data": {
@@ -188,13 +295,24 @@
       "title": "Parado por presupuesto",
       "document": {
         "schema": "office-event/1",
-        "seq": 11,
+        "seq": 12,
         "at": "2026-12-26T09:06:00Z",
         "type": "budget.stopped",
-        "actor": { "type": "system", "id": null, "label": "Parlix Office" },
-        "target": { "type": "organization", "id": "org-1" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "Parlix Office"
+        },
+        "target": {
+          "type": "organization",
+          "id": "org-1"
+        },
         "taskId": "t-1",
-        "data": { "scope": "day", "limitUsd": 2, "spentUsd": 2.004 }
+        "data": {
+          "scope": "day",
+          "limitUsd": 2,
+          "spentUsd": 2.004
+        }
       }
     }
   ],
@@ -207,10 +325,21 @@
         "seq": 0,
         "at": "2026-12-26T09:06:00Z",
         "type": "budget.stopped",
-        "actor": { "type": "system", "id": null, "label": "x" },
-        "target": { "type": "agent", "id": "a" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "x"
+        },
+        "target": {
+          "type": "agent",
+          "id": "a"
+        },
         "taskId": null,
-        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+        "data": {
+          "scope": "task",
+          "limitUsd": 1,
+          "spentUsd": 1
+        }
       }
     },
     {
@@ -221,7 +350,11 @@
         "seq": 1,
         "at": "2026-12-26T09:06:00Z",
         "type": "person.idle",
-        "actor": { "type": "system", "id": null, "label": "x" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "x"
+        },
         "target": null,
         "taskId": null,
         "data": {}
@@ -235,13 +368,22 @@
         "seq": 1,
         "at": "2026-12-26T09:06:00Z",
         "type": "agent.state",
-        "actor": { "type": "system", "id": null, "label": "x" },
-        "target": { "type": "person", "id": "p-laura" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "x"
+        },
+        "target": {
+          "type": "person",
+          "id": "p-laura"
+        },
         "taskId": null,
         "data": {
           "state": "idle",
           "previous": null,
-          "place": { "kind": "desk" },
+          "place": {
+            "kind": "desk"
+          },
           "slow": false,
           "halted": false,
           "detail": null,
@@ -257,10 +399,18 @@
         "seq": 1,
         "at": "2026-12-26T09:06:00Z",
         "type": "task.created",
-        "actor": { "type": "system", "id": null, "label": "x" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "x"
+        },
         "target": null,
         "taskId": "t",
-        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+        "data": {
+          "scope": "task",
+          "limitUsd": 1,
+          "spentUsd": 1
+        }
       }
     },
     {
@@ -271,10 +421,54 @@
         "seq": 1,
         "at": "2026-12-26T09:06:00",
         "type": "budget.stopped",
-        "actor": { "type": "system", "id": null, "label": "x" },
-        "target": { "type": "agent", "id": "a" },
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "x"
+        },
+        "target": {
+          "type": "agent",
+          "id": "a"
+        },
         "taskId": null,
-        "data": { "scope": "task", "limitUsd": 1, "spentUsd": 1 }
+        "data": {
+          "scope": "task",
+          "limitUsd": 1,
+          "spentUsd": 1
+        }
+      }
+    },
+    {
+      "title": "Esperar de pie en la mesa de una persona: se vería cuánto tarda",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 2,
+        "at": "2026-12-26T09:10:00Z",
+        "type": "agent.state",
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-orquestador"
+        },
+        "taskId": "t-1",
+        "data": {
+          "state": "waiting_person",
+          "previous": "working",
+          "place": {
+            "kind": "visiting",
+            "type": "person",
+            "id": "p-laura"
+          },
+          "slow": false,
+          "halted": false,
+          "detail": null,
+          "deadlineAt": null
+        }
       }
     }
   ]

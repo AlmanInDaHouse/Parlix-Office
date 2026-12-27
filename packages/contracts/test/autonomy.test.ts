@@ -33,6 +33,11 @@ describe('effective autonomy', () => {
     )
   })
 
+  it('asks about everything that leaves, deletes or spends unless somebody has said otherwise', () => {
+    const { external, delete: removal, spend } = AUTONOMY_RULES[effectiveAutonomy([])]
+    expect([external, removal, spend]).toEqual(['ask', 'ask', 'ask'])
+  })
+
   it('gives each step up at least what the one below had', () => {
     const strictness = { refuse: 0, ask: 1, ask_new: 2, allow: 3 }
     const rows = Object.values(AUTONOMY_RULES)

@@ -27,15 +27,22 @@ export const TaskParty = z.strictObject({
 })
 export type TaskParty = z.infer<typeof TaskParty>
 
+/**
+ * A task can be read by whoever asked for it, whoever is given it, and whoever has `work.read` in
+ * any of its departments. The same goes for its steps, its thread and the texts of its events.
+ */
 export const TaskCard = z.strictObject({
   id: Id,
   title: z.string(),
   status: TaskStatus,
   origin: TaskCreatedEvent.shape.data.shape.origin,
   requestedBy: EventActor,
+  /** The one it came out of. It spends from its budget, and cannot give rise to another one. */
+  parentTaskId: Id.nullable(),
   /** Who has it now. Null before the orchestrator reads it, and once it is closed. */
   assignee: TaskParty.nullable(),
-  departmentId: Id.nullable(),
+  /** Every one it has gone through, in order. It only grows. Empty until somebody works on it. */
+  departmentIds: z.array(Id),
   budgetUsd: Usd,
   spentUsd: Usd,
   createdAt: IsoDateTime,
@@ -46,20 +53,26 @@ export type TaskCard = z.infer<typeof TaskCard>
 
 const step = TaskStepEvent.shape.data.shape
 
-export const TaskStep = z.strictObject({
-  id: Id,
-  index: step.index,
-  kind: step.kind,
-  status: step.status,
-  title: z.string(),
-  summary: z.string().nullable(),
-  by: TaskParty.nullable(),
-  costUsd: Usd,
-  startedAt: IsoDateTime.nullable(),
-  finishedAt: IsoDateTime.nullable(),
-  /** Whether there is a record of what the agent was given (`getStepContext`). */
-  hasContext: z.boolean(),
-})
+export const TaskStep = z
+  .strictObject({
+    id: Id,
+    index: step.index,
+    kind: step.kind,
+    status: step.status,
+    title: z.string(),
+    summary: z.string().nullable(),
+    by: TaskParty.nullable(),
+    costUsd: Usd,
+    /** Null when a person did it: how long people take is not measured (section 12). */
+    startedAt: IsoDateTime.nullable(),
+    finishedAt: IsoDateTime.nullable(),
+    /** Whether there is a record of what the agent was given (`getStepContext`). */
+    hasContext: z.boolean(),
+  })
+  .refine(({ by, startedAt }) => by?.type !== 'person' || startedAt === null, {
+    path: ['startedAt'],
+    message: 'De lo que hace una persona no se dice cuánto tardó',
+  })
 export type TaskStep = z.infer<typeof TaskStep>
 
 /** When nobody is clearly in charge, the orchestrator asks instead of guessing. */
@@ -67,12 +80,28 @@ export const Question = z.strictObject({
   id: Id,
   taskId: Id,
   agentId: Id,
+  /**
+   * What the answer is for. `responsibility`: which one this belongs to; it holds for this task.
+   * `person`: who is in charge of a responsibility that nobody has declared, or more than one
+   * person has, or whose handoff has run out of time. Whoever did not have it gets it on their
+   * record, so a handoff always goes by what is declared (R18). `information`: something needed to
+   * go on.
+   */
+  about: z.enum(['responsibility', 'person', 'information']),
   text: z.string(),
+  /**
+   * For a responsibility or a person, code makes the list each time it is read, with what whoever
+   * asks may choose. For information, they are only suggestions.
+   */
   options: z.array(z.strictObject({ id: Id, label: z.string(), detail: z.string().nullable() })),
+  /** `withdrawn`: the task was cancelled before anybody answered. */
+  status: z.enum(['pending', 'answered', 'withdrawn']),
   askedAt: IsoDateTime,
   answer: z
     .strictObject({
       optionId: Id.nullable(),
+      /** The option as it read when it was chosen. */
+      label: z.string().nullable(),
       text: z.string().nullable(),
       by: EventActor,
       at: IsoDateTime,
@@ -80,6 +109,17 @@ export const Question = z.strictObject({
     .nullable(),
 })
 export type Question = z.infer<typeof Question>
+
+export const QuestionAnswer = z
+  .strictObject({
+    /** Needed when it is about a responsibility or a person. */
+    optionId: Id.nullable(),
+    text: z.string().trim().min(1).max(1000).nullable(),
+  })
+  .refine(({ optionId, text }) => optionId !== null || text !== null, {
+    message: 'Elige una opción o escribe una respuesta',
+  })
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>
 
 export const TaskDetail = z.strictObject({
   task: TaskCard,
@@ -89,6 +129,8 @@ export const TaskDetail = z.strictObject({
   questions: z.array(Question),
   approvalIds: z.array(Id),
   handoffIds: z.array(Id),
+  /** What its agents have asked other departments for. */
+  childTaskIds: z.array(Id),
   threadId: Id.nullable(),
   /** Offers and other documents that came out of it. */
   documentIds: z.array(Id),
@@ -187,7 +229,9 @@ export const workEndpoints = {
   cancelTask: endpoint({
     method: 'post',
     path: '/api/tasks/{taskId}/cancel',
-    summary: 'Cancela una tarea abierta. Lo que ya salió fuera no se deshace',
+    summary:
+      'Cancela una tarea abierta y retira lo que esperaba a alguien. Lo que ya salió fuera no se deshace',
+    /** Whoever asked for it, or whoever has `tasks.request` and can read it. The same to resume. */
     params: taskParams,
     response: TaskCard,
   }),
@@ -204,8 +248,12 @@ export const workEndpoints = {
     method: 'post',
     path: '/api/questions/{questionId}/answer',
     summary: 'Contesta a lo que pregunta el orquestador',
+    /**
+     * Whoever has `tasks.request` and can read the task; about information, also whoever asked for
+     * it. Choosing somebody who did not have the responsibility needs `people.edit` over them.
+     */
     params: z.strictObject({ questionId: Id }),
-    body: z.strictObject({ optionId: Id.nullable(), text: z.string().trim().max(1000).nullable() }),
+    body: QuestionAnswer,
     response: Question,
   }),
   getStepContext: endpoint({

@@ -66,9 +66,18 @@ export const OrchestratorPlan = z
       .max(5),
     /** Which responsibility gets the result. Null when no person has to go on with it. */
     handoffTo: Id.nullable(),
-    /** For `ask`: nobody is clearly in charge, or something is needed to go on. */
+    /** For `ask`, and it cannot be about people: finding out who is in charge is not up to it. */
     question: z
-      .strictObject({ text: z.string().min(1).max(600), options: z.array(Line).max(6) })
+      .strictObject({
+        /**
+         * `responsibility`: which one this belongs to is not clear. Code offers the list.
+         * `information`: something is needed to go on, and somebody in the company may know.
+         */
+        about: z.enum(['responsibility', 'information']),
+        text: z.string().min(1).max(600),
+        /** Answers to choose from. Only for `information`. */
+        suggestions: z.array(Line).max(6),
+      })
       .nullable(),
     /** For `close`: why there is nothing to do. */
     closeReason: Line.nullable(),
@@ -77,6 +86,10 @@ export const OrchestratorPlan = z
     path: ['steps'],
     message: 'Un plan de trabajo necesita al menos un paso o un traspaso',
   })
+  .refine(
+    (plan) => plan.decision === 'work' || (plan.steps.length === 0 && plan.handoffTo === null),
+    { path: ['decision'], message: 'Solo un plan de trabajo reparte pasos o traspasa' },
+  )
   .refine((plan) => (plan.decision === 'ask') === (plan.question !== null), {
     path: ['question'],
     message: 'La pregunta va con «ask», y solo con «ask»',
@@ -95,7 +108,12 @@ export const WorkResult = z.strictObject({
 export type WorkResult = z.infer<typeof WorkResult>
 
 /** Another agent's work, looked at by one that did not do it. */
-export const Review = z.strictObject({ ok: z.boolean(), problems: z.array(Line).max(10) })
+export const Review = z
+  .strictObject({ ok: z.boolean(), problems: z.array(Line).max(10) })
+  .refine(({ ok, problems }) => ok || problems.length > 0, {
+    path: ['problems'],
+    message: 'Si no está bien, hay que decir qué falla',
+  })
 export type Review = z.infer<typeof Review>
 
 /** The words of a handoff card. The client, the attachments, the person and the date are code's. */

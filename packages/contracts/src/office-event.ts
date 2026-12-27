@@ -48,23 +48,40 @@ const base = {
 }
 const ShortText = z.string().min(1).max(300)
 
+/** The same rule as the refinement below, for whoever only has the JSON Schema. */
+const waitsAtAPersonsDesk = {
+  properties: {
+    state: { const: 'waiting_person' },
+    place: { properties: { type: { const: 'person' } }, required: ['type'] },
+  },
+}
+
 export const AgentStateEvent = z.strictObject({
   ...base,
   type: z.literal('agent.state'),
   target: targetOf('agent'),
   taskId: Id.nullable(),
-  data: z.strictObject({
-    state: AgentState,
-    previous: AgentState.nullable(),
-    place: AgentPlace,
-    /** Past the expected time but still sending heartbeats: slow, not stuck. */
-    slow: z.boolean(),
-    /** Stopped by a person with the stop button (R26). */
-    halted: z.boolean(),
-    /** What the speech bubble says. */
-    detail: ShortText.nullable(),
-    deadlineAt: IsoDateTime.nullable(),
-  }),
+  data: z
+    .strictObject({
+      state: AgentState,
+      previous: AgentState.nullable(),
+      place: AgentPlace,
+      /** Past the expected time but still sending heartbeats: slow, not stuck. */
+      slow: z.boolean(),
+      /** Stopped by a person with the stop button (R26). */
+      halted: z.boolean(),
+      /** What the speech bubble says. */
+      detail: ShortText.nullable(),
+      deadlineAt: IsoDateTime.nullable(),
+    })
+    // It leaves the card and waits at its own desk. Standing there would show everybody how long
+    // that person takes to answer (section 12).
+    .refine(
+      ({ state, place }) =>
+        state !== 'waiting_person' || place.kind !== 'visiting' || place.type !== 'person',
+      { path: ['place'], message: 'Un agente no espera en la mesa de una persona' },
+    )
+    .meta({ not: waitsAtAPersonsDesk }),
 })
 
 export const TaskCreatedEvent = z.strictObject({
@@ -74,7 +91,8 @@ export const TaskCreatedEvent = z.strictObject({
   taskId: Id,
   data: z.strictObject({
     title: ShortText,
-    origin: z.enum(['mail', 'chat', 'person']),
+    /** `agent`: a department agent that needs something from another one. */
+    origin: z.enum(['mail', 'chat', 'person', 'agent']),
     budgetUsd: Usd,
   }),
 })
@@ -111,11 +129,18 @@ export const HandoffRequestedEvent = z.strictObject({
 export const HandoffResolvedEvent = z.strictObject({
   ...base,
   type: z.literal('handoff.resolved'),
-  target: targetOf('person', 'agent'),
+  /** Null, like the outcome, for whoever cannot read the work: see `withoutDetails`. */
+  target: targetOf('person', 'agent').nullable(),
   taskId: Id,
   data: z.strictObject({
     handoffId: Id,
-    outcome: z.enum(['accepted', 'corrected', 'returned', 'expired']),
+    /**
+     * `superseded`: another card took its place, with newer data. `withdrawn`: it is no longer needed,
+     * because the task was cancelled.
+     */
+    outcome: z
+      .enum(['accepted', 'corrected', 'returned', 'expired', 'superseded', 'withdrawn'])
+      .nullable(),
     note: z.string().max(1000).nullable(),
   }),
 })
@@ -142,8 +167,12 @@ export const ApprovalResolvedEvent = z.strictObject({
   taskId: Id.nullable(),
   data: z.strictObject({
     approvalId: Id,
-    /** `superseded`: the content changed after asking, so a new approval replaces this one. */
-    decision: z.enum(['approved', 'rejected', 'expired', 'superseded']),
+    /**
+     * `superseded`: the content changed after asking, so a new approval replaces this one.
+     * `withdrawn`: nobody needs it any more, because a person took over or the task was cancelled.
+     * Null for whoever cannot read the work.
+     */
+    decision: z.enum(['approved', 'rejected', 'expired', 'superseded', 'withdrawn']).nullable(),
     note: z.string().max(1000).nullable(),
   }),
 })

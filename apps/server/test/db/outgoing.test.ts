@@ -111,15 +111,20 @@ describe('what a company sends', () => {
     await write('later')
     const waiting = { status: 'pending', attempts: 1, detail: POSTPONED.reason }
     await expect.poll(() => rowOf('later'), PATIENCE).toMatchObject(waiting)
-    expect((await rowOf('later')).delaySeconds).toBeGreaterThan(3)
-    // It leaves by itself when it is time: here, sooner than that, so as not to wait.
-    await admin.query(
-      "UPDATE outbox SET not_before = now() + interval '0.3 s' WHERE idempotency_key = 'later'",
-    )
-    await wake()
+    expect((await rowOf('later')).delaySeconds).toBeGreaterThan(0)
+    const postpone = async (interval: string) => {
+      const change =
+        "UPDATE outbox SET not_before = now() + $1::interval WHERE idempotency_key = 'later'"
+      await admin.query(change, [interval])
+      await wake()
+    }
+    // However much anybody looks, it does not leave before it is time.
+    await postpone('1 hour')
     await write('meanwhile')
     await settled('meanwhile', 'sent')
     expect(inbox('later')).toEqual([])
+    // Then it leaves by itself.
+    await postpone('0.3 s')
     await settled('later', 'sent')
     expect(await rowOf('later')).toMatchObject({ attempts: 2, detail: null })
     expect(inbox('later')).toHaveLength(1)

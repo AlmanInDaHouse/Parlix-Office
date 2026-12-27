@@ -14,6 +14,9 @@ export default defineConfig({
           globalSetup: ['test/db/global-setup.ts'],
           testTimeout: 15_000,
           hookTimeout: 30_000,
+          // By itself it gives up after a second. What works does not take any longer, and a busy computer
+          // is not a bug.
+          expect: { poll: { timeout: 10_000, interval: 25 } },
           maxWorkers: 2,
         },
       },

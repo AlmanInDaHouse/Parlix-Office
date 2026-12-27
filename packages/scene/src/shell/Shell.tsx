@@ -1,11 +1,10 @@
-import type { Floor, FloorFinish } from '@office/contracts'
+import type { Floor } from '@office/contracts'
 import { useEffect, useMemo } from 'react'
 import { MeshStandardMaterial } from 'three'
 import { STATIC_LAYER } from '../light/SkyVolume.ts'
 import { litBy, type OfficeLight } from '../light/shading.ts'
-import { finishOf } from '../materials/finishes.ts'
 import type { Materials } from '../materials/materials.ts'
-import type { Photos } from '../materials/textures.ts'
+import type { Finishes } from '../materials/useFinishes.ts'
 import type { Stage } from '../stage.ts'
 import { buildShell, buildSlab } from './buildShell.ts'
 
@@ -20,11 +19,11 @@ interface Props {
   stage: Stage
   floor: Floor
   materials: Materials
-  photos: Photos
+  finishes: Finishes
   light: OfficeLight
 }
 
-export function Shell({ stage, floor, materials, photos, light }: Props) {
+export function Shell({ stage, floor, materials, finishes, light }: Props) {
   const shell = useMemo(() => buildShell(floor, TO_CAMERA), [floor])
   const slab = useMemo(() => buildSlab(floor, SLAB, LEDGE), [floor])
   useEffect(
@@ -37,23 +36,19 @@ export function Shell({ stage, floor, materials, photos, light }: Props) {
     [shell, slab],
   )
 
-  const finishes = shell.floors.map(({ finish }) => finish).join()
   const floorMaterials = useMemo(
     () =>
       new Map(
-        (finishes ? finishes.split(',') : []).map((name) => {
-          const { map, roughness } = finishOf(name as FloorFinish, photos)
-          return [name, litBy(light, new MeshStandardMaterial({ map, roughness }))]
-        }),
+        [...finishes].map(([name, { map, roughness }]) => [
+          name,
+          litBy(light, new MeshStandardMaterial({ map, roughness })),
+        ]),
       ),
-    [finishes, photos, light],
+    [finishes, light],
   )
   useEffect(
     () => () => {
-      for (const material of floorMaterials.values()) {
-        material.map?.dispose()
-        material.dispose()
-      }
+      for (const material of floorMaterials.values()) material.dispose()
     },
     [floorMaterials],
   )

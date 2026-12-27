@@ -1,4 +1,4 @@
-import { type Floor, type FloorFinish, roomAreaSquareMeters } from '@office/contracts'
+import { type Floor, roomAreaSquareMeters } from '@office/contracts'
 import type { DepartmentCard } from '@office/contracts/api'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
@@ -6,8 +6,10 @@ import { BufferAttribute, BufferGeometry, type CanvasTexture, MeshStandardMateri
 import { VIEW_ANGLES } from '../camera/rig.ts'
 import type { Footprint } from '../geometry/footprint.ts'
 import { litBy, type OfficeLight } from '../light/shading.ts'
-import { drawing, picture } from '../materials/mipmaps.ts'
+import { averageOf, drawing, picture } from '../materials/mipmaps.ts'
+import type { Finishes } from '../materials/useFinishes.ts'
 import type { Stage } from '../stage.ts'
+import { type Ink, inkOn } from './ink.ts'
 import { type LetteringBlock, placeLettering, scoreOf } from './placeLettering.ts'
 
 type Room = Floor['rooms'][number]
@@ -18,25 +20,14 @@ const EM = 84
 const LINE = 1.04
 /** The area goes under the name, smaller. */
 const AREA = { size: 0.6, height: 0.78 }
-const MARK = { size: 0.42, indent: 0.62 }
+/** The square with the colour of the department goes before the area, or before the name without it. */
+const MARK = { size: 0.42, indent: 0.6 }
 /** On carpets too: they are 12 mm thick. */
 const OVER_FLOOR = 0.015
 /** The plan has its own place for a name when it is this much better than the one of the model. */
-const WORTH_MOVING = 1.15
+const WORTH_MOVING = 1.1
 
-const PALE = 'rgb(255 255 255'
-const DARK = 'rgb(26 38 33'
-const INK: Record<FloorFinish, string> = {
-  oak: PALE,
-  walnut: PALE,
-  concrete: DARK,
-  terrazzo: DARK,
-  tile: DARK,
-  'carpet-grey': PALE,
-  'carpet-blue': PALE,
-  'carpet-green': PALE,
-  'carpet-clay': PALE,
-}
+const NO_FLOOR = [255, 255, 255] as const
 
 const meters = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 })
 
@@ -50,12 +41,14 @@ export function Lettering({
   floor,
   footprints,
   departments,
+  finishes,
   light,
 }: {
   stage: Stage
   floor: Floor
   footprints: readonly Footprint[]
   departments: readonly DepartmentCard[]
+  finishes: Finishes
   light: OfficeLight
 }) {
   const canvas = useThree((state) => state.gl.domElement)
@@ -81,7 +74,7 @@ export function Lettering({
 
   const painted = useMemo(() => {
     if (!isReady) return null
-    const { texture, geometry, views } = paint(floor, footprints, departments, font)
+    const { texture, geometry, views } = paint(floor, footprints, departments, finishes, font)
     const material = litBy(
       light,
       new MeshStandardMaterial({
@@ -93,7 +86,7 @@ export function Lettering({
       }),
     )
     return { texture, geometry, views, material, turn: -1 }
-  }, [isReady, floor, footprints, departments, font, light])
+  }, [isReady, floor, footprints, departments, finishes, font, light])
   useEffect(() => {
     stage.wake()
     return () => {
@@ -128,7 +121,7 @@ export function Lettering({
 
 /** One way of writing the name of a room. */
 interface Words extends LetteringBlock {
-  lines: readonly string[]
+  names: readonly string[]
   area: string | null
   /** It reads from the front to the back, like the texts on the side of a plan. */
   isTurned: boolean
@@ -145,8 +138,10 @@ function paint(
   floor: Floor,
   footprints: readonly Footprint[],
   departments: readonly DepartmentCard[],
+  finishes: Finishes,
   font: Font,
 ): Painted {
+  const inks = new Map([...finishes].map(([name, { map }]) => [name, inkOn(averageOf(map))]))
   const colors = new Map(departments.map(({ departmentId, color }) => [departmentId, color]))
   const markOf = ({ departmentId }: Room) => (departmentId && colors.get(departmentId)) || null
   const ruler = drawing(1, 1).context
@@ -179,7 +174,8 @@ function paint(
   let top = 0
   names.forEach(({ room, spot }, i) => {
     const { w, d } = sheets[i] ?? { w: 1, d: 1 }
-    write(context, spot.block, { top, w, d, ink: INK[room.floor], mark: markOf(room), font })
+    const ink = inks.get(room.floor) ?? inkOn(NO_FLOOR)
+    write(context, spot.block, { top, w, d, ink, mark: markOf(room), font })
     const { x, z } = spot
     const y = OVER_FLOOR
     positions.push(x, y, z, x, y, z + spot.d, x + spot.w, y, z + spot.d, x + spot.w, y, z)
@@ -212,27 +208,44 @@ function waysToWrite(
   font: Font,
 ): Words[] {
   const area = `${meters.format(roomAreaSquareMeters(room))} m²`
-  const indent = hasMark ? MARK.indent : 0
+  const mark = hasMark ? MARK.indent : 0
   const widthOf = (text: string, size: number, weight: number) => {
     ruler.font = font(size * EM, weight)
-    return ruler.measureText(text).width / EM
+    return ruler.measureText(text).width / EM + 0.06
   }
   const words = room.name.split(' ')
   const broken = words
     .slice(1)
     .map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])
-  return [[room.name], ...broken].flatMap((lines) => {
-    const wide = Math.max(...lines.map((line) => widthOf(line, 1, 600)))
-    return [area, null].flatMap((small): Words[] => {
-      const w = indent + Math.max(wide, small ? widthOf(small, AREA.size, 500) : 0) + 0.06
-      const d = lines.length * LINE + (small ? AREA.height : 0.08)
-      const weight = (lines.length === 1 ? 1 : 0.95) * (small ? 1 : 0.8)
+  return [[room.name], ...broken].flatMap((names) =>
+    [area, null].flatMap((small): Words[] => {
+      const lines = names.map((name, i) => ({
+        x: 0,
+        z: i * LINE,
+        w: (small ? 0 : mark) + widthOf(name, 1, 600),
+        d: LINE,
+      }))
+      const under = names.length * LINE
+      if (small)
+        lines.push({ x: 0, z: under, w: mark + widthOf(small, AREA.size, 500), d: AREA.height })
+      const w = Math.max(...lines.map((line) => line.w))
+      const d = under + (small ? AREA.height : 0.08)
+      const weight = (names.length === 1 ? 1 : 0.95) * (small ? 1 : 0.8)
       return [
-        { lines, area: small, isTurned: false, w, d, weight },
-        { lines, area: small, isTurned: true, w: d, d: w, weight: weight * 0.85 },
+        { names, area: small, isTurned: false, w, d, weight, lines },
+        {
+          names,
+          area: small,
+          isTurned: true,
+          w: d,
+          d: w,
+          weight: weight * 0.85,
+          // It starts at the front, and its first line is the one on the left.
+          lines: lines.map((line) => ({ x: line.z, z: w - line.w, w: line.d, d: line.w })),
+        },
       ]
-    })
-  })
+    }),
+  )
 }
 
 /** With the air between letters that small sizes need. */
@@ -243,7 +256,7 @@ function space(context: CanvasRenderingContext2D) {
 
 function write(
   context: CanvasRenderingContext2D,
-  { lines, area }: Words,
+  { names, area }: Words,
   {
     top,
     w,
@@ -251,29 +264,33 @@ function write(
     ink,
     mark,
     font,
-  }: { top: number; w: number; d: number; ink: string; mark: string | null; font: Font },
+  }: { top: number; w: number; d: number; ink: Ink; mark: string | null; font: Font },
 ) {
+  const paint = (strength: number) => `rgb(${ink.color.join(' ')} / ${strength})`
+  const indent = mark ? EM * MARK.indent : 0
+  const square = (y: number) => {
+    if (!mark) return
+    context.fillStyle = mark
+    context.fillRect(EM * 0.04, y, EM * MARK.size, EM * MARK.size)
+  }
   context.save()
   context.beginPath()
   context.rect(0, top, w, d)
   context.clip()
   // Transparent, but of the same colour: otherwise the edge of each letter would go grey.
-  context.fillStyle = `${ink} / 0.008)`
+  context.fillStyle = paint(0.008)
   context.fillRect(0, top, w, d)
-  if (mark) {
-    context.fillStyle = mark
-    context.fillRect(3, top + EM * 0.41, EM * MARK.size, EM * MARK.size)
-  }
-  const indent = mark ? EM * MARK.indent : 0
-  context.fillStyle = `${ink} / 0.8)`
+  if (!area) square(top + EM * 0.41)
+  context.fillStyle = paint(ink.strength)
   context.font = font(EM, 600)
-  for (const [i, line] of lines.entries()) {
-    context.fillText(line, indent, top + EM * (0.83 + i * LINE))
+  for (const [i, name] of names.entries()) {
+    context.fillText(name, area ? 0 : indent, top + EM * (0.83 + i * LINE))
   }
   if (area) {
+    const baseline = top + EM * (names.length * LINE + AREA.size * 0.86)
     context.font = font(EM * AREA.size, 500)
-    context.fillStyle = `${ink} / 0.62)`
-    context.fillText(area, indent, top + EM * (lines.length * LINE + AREA.size * 0.86))
+    context.fillText(area, indent, baseline)
+    square(baseline - EM * MARK.size)
   }
   context.restore()
 }

@@ -1,6 +1,10 @@
+import { TILE_METERS } from '@office/contracts'
 import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
+import { VIEW_ANGLES } from '../src/camera/rig.ts'
 import { footprintOf } from '../src/geometry/footprint.ts'
+import { hit } from '../src/input/pick.ts'
+import { towards } from '../src/light/SkyDome.ts'
 import { type LetteringBlock, placeLettering } from '../src/marks/placeLettering.ts'
 import { floorOf, object, room, wall } from './floors.ts'
 
@@ -46,6 +50,21 @@ describe('the name of a room, painted on its floor', () => {
         spot.z + spot.d < z - d / 2
       expect(isApart, object.id).toBe(true)
     }
+  })
+
+  it('only needs clear floor under what is written, not in the empty end of a short line', () => {
+    // Two bins in front leave a narrow strip along the back, and some room before the first one.
+    const floor = floorOf({
+      rooms: [room('a', [0, 0, 12, 3])],
+      objects: [object('una', 'decor.bin', [4.4, 2.4]), object('otra', 'decor.bin', [8.8, 2.4])],
+    })
+    const whole: LetteringBlock = { w: 9, d: 3, weight: 1 }
+    const lines = [
+      { x: 0, z: 0, w: 9, d: 1 },
+      { x: 0, z: 1, w: 2, d: 2 },
+    ]
+    const heightOf = (block: LetteringBlock) => place(floor, [block])?.height ?? 0
+    expect(heightOf({ ...whole, lines })).toBeGreaterThan(heightOf(whole) + 0.1)
   })
 
   it('is not hidden from the camera by the wall in front', () => {
@@ -102,20 +121,21 @@ describe('the name of a room, painted on its floor', () => {
     expect(behind('glass')?.height ?? 0).toBeGreaterThan(behind('plaster')?.height ?? 0)
   })
 
-  it.each([
+  describe.each([
     ['top', []],
     // Between the furniture and the wall in front, all that is left of this floor are thin strips.
     ['isometric', ['Despacho del jefe']],
-  ] as const)('finds room for the names of Brisa Norte: %s', (view, without) => {
+  ] as const)('in Brisa Norte, from the %s view', (view, without) => {
     const [floor] = brisaNorte.plan.floors
     if (!floor) throw new Error('sin planta')
+    const isFigure = ({ piece }: { piece: string }) => piece.startsWith('avatar.')
     const footprints = footprintsOf({
       ...floor,
-      objects: floor.objects.filter(({ piece }) => !piece.startsWith('avatar.')),
+      objects: floor.objects.filter((each) => !isFigure(each)),
     })
     const started = performance.now()
-    const missing = floor.rooms.filter(({ name }) => {
-      const long = name.length * 0.52
+    const names = floor.rooms.map((room) => {
+      const long = room.name.length * 0.52
       const [one, two] = [
         { w: long, d: 1.9, weight: 1 },
         { w: long * 0.6, d: 2.9, weight: 0.95 },
@@ -125,10 +145,36 @@ describe('the name of a room, painted on its floor', () => {
         b,
         { w: b.d, d: b.w, weight: b.weight * 0.85 },
       ])
-      const [room] = floor.rooms.filter((candidate) => candidate.name === name)
-      return room && !placeLettering(room, floor, footprints, blocks, view)
+      return { name: room.name, spot: placeLettering(room, floor, footprints, blocks, view) }
     })
-    expect(performance.now() - started).toBeLessThan(400)
-    expect(missing.map(({ name }) => name)).toEqual(without)
+    const spent = performance.now() - started
+
+    it('finds room for the names, and quickly', () => {
+      expect(spent).toBeLessThan(400)
+      expect(names.filter(({ spot }) => !spot).map(({ name }) => name)).toEqual(without)
+    })
+
+    it('paints them where neither the furniture nor whoever sits at it covers a letter', () => {
+      const seated = floor.objects.filter(isFigure).map(({ id, position }) => ({
+        object: { id },
+        x: position.x * TILE_METERS,
+        z: position.z * TILE_METERS,
+        ...{ rotation: 0, w: 0.5, d: 0.5, bottom: 0, top: 1.35 },
+      }))
+      const covered = names.flatMap(({ name, spot }) => {
+        if (!spot) return []
+        const hiding = [...footprints, ...seated].filter((thing) => {
+          for (let across = 0; across <= 1; across += 0.05) {
+            for (let along = 0; along <= 1; along += 0.1) {
+              const [x, z] = [spot.x + spot.w * across, spot.z + spot.d * along]
+              if (hit({ x, z, towards: towards(VIEW_ANGLES[view]) }, thing) !== null) return true
+            }
+          }
+          return false
+        })
+        return hiding.map(({ object: { id } }) => `${name}: ${id}`)
+      })
+      expect(covered).toEqual([])
+    })
   })
 })

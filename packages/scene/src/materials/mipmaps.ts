@@ -1,4 +1,10 @@
-import { CanvasTexture, ClampToEdgeWrapping, RepeatWrapping, SRGBColorSpace } from 'three'
+import {
+  CanvasTexture,
+  ClampToEdgeWrapping,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Texture,
+} from 'three'
 
 /**
  * A canvas that lives in the computer's memory and not in the graphics card's.
@@ -42,6 +48,15 @@ export function repeating(
   texture.anisotropy = 8
   if (isColor) texture.colorSpace = SRGBColorSpace
   return texture
+}
+
+/** What a texture looks like from so far away that it is a single point: its smallest copy. */
+export function averageOf({ mipmaps }: Texture): [r: number, g: number, b: number] {
+  const last = mipmaps?.at(-1)
+  const context = last instanceof HTMLCanvasElement && last.getContext('2d')
+  if (!context) throw new Error('Esta textura no trae hechas sus copias pequeñas')
+  const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data
+  return [r, g, b]
 }
 
 /** The same for something that is seen whole and does not repeat. */

@@ -22,6 +22,7 @@ import { find, topPointOf, viewOf } from './marks/locate.ts'
 import { Signals } from './marks/Signals.tsx'
 import { createMaterials, disposeMaterials } from './materials/materials.ts'
 import { useTextures } from './materials/textures.ts'
+import { useFinishes } from './materials/useFinishes.ts'
 import { STYLE } from './overlay/style.ts'
 import { type NameTag, Tags } from './overlay/Tags.tsx'
 import { Furniture } from './pieces/Furniture.tsx'
@@ -192,6 +193,7 @@ function Model({
   const light = useMemo(createOfficeLight, [])
   const materials = useMemo(() => createMaterials(light, textures), [light, textures])
   useEffect(() => () => disposeMaterials(materials), [materials])
+  const finishes = useFinishes(floor, photos)
   const step = Math.round(hour / STEP_HOURS)
   const now = useMemo(() => daylightAt(step * STEP_HOURS), [step])
   const bounds = useMemo(() => worldBounds(floor), [floor])
@@ -211,12 +213,13 @@ function Model({
         amount={now.lamps}
       />
       <Table bounds={bounds} y={-SLAB} theme={theme} light={light} />
-      <Shell stage={stage} floor={floor} materials={materials} photos={photos} light={light} />
+      <Shell stage={stage} floor={floor} materials={materials} finishes={finishes} light={light} />
       <Lettering
         stage={stage}
         floor={floor}
         footprints={footprints}
         departments={departments}
+        finishes={finishes}
         light={light}
       />
       <Furniture stage={stage} footprints={footprints} materials={materials} />

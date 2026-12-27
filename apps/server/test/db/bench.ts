@@ -15,7 +15,6 @@ import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/i
 import { notesOf } from './errand.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
-export const PATIENCE = { timeout: 10_000, interval: 25 }
 export const THE_TURN = "query LIKE '%parlix-office:worker%'"
 /** What says, through a proxy, the connection of the turn and no other. */
 export const ASKS_FOR_THE_TURN = "hashtext('parlix-office:worker')"
@@ -92,7 +91,7 @@ export function openBench(flows: readonly Flow[]) {
       test.database.withOrg(orgId, (tx) => wakeFlow(tx, flow, id)),
     /** How many times it has left a mark, once it is over. */
     async timesOnceOver(flow: Pick<Flow, 'name'>, id: string, label = id) {
-      await expect.poll(() => stateOf(flow, id), PATIENCE).toBe('finished')
+      await expect.poll(() => stateOf(flow, id)).toBe('finished')
       return (await notes()).filter((other) => other === label).length
     },
 

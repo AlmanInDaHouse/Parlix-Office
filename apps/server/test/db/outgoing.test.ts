@@ -14,7 +14,7 @@ import {
 import type { Delivery } from '../../src/ports/mail.ts'
 import { createSimulatedMail, type Planned } from '../../src/ports/simulated-mail.ts'
 import type { WorkerOptions } from '../../src/worker/index.ts'
-import { ASKS_FOR_THE_TURN, openBench, PATIENCE } from './bench.ts'
+import { ASKS_FOR_THE_TURN, openBench } from './bench.ts'
 import type { TestDatabase } from './harness.ts'
 import { openProxy } from './proxy.ts'
 
@@ -70,7 +70,7 @@ const rowOf = async (key: string, table = 'outbox') => {
   return rows[0]
 }
 const settled = (key: string, status: string, table?: string) =>
-  expect.poll(() => rowOf(key, table), PATIENCE).toMatchObject({ status })
+  expect.poll(() => rowOf(key, table)).toMatchObject({ status })
 const DELIVERED = { outcome: 'delivered' } as const
 const POSTPONED = { outcome: 'postponed', reason: 'Ahora no lo aceptan.' } as const
 const UNKNOWN = { outcome: 'unknown' } as const
@@ -110,7 +110,7 @@ describe('what a company sends', () => {
     plan('later', POSTPONED)
     await write('later')
     const waiting = { status: 'pending', attempts: 1, detail: POSTPONED.reason }
-    await expect.poll(() => rowOf('later'), PATIENCE).toMatchObject(waiting)
+    await expect.poll(() => rowOf('later')).toMatchObject(waiting)
     expect((await rowOf('later')).delaySeconds).toBeGreaterThan(0)
     const postpone = async (interval: string) => {
       const change =
@@ -198,7 +198,7 @@ describe('one that was cut half way', () => {
     plan('cut', UNKNOWN)
     await write('cut')
     const detail = 'Se cortó antes de que saliera.'
-    await expect.poll(() => rowOf('cut'), PATIENCE).toMatchObject({ status: 'pending', detail })
+    await expect.poll(() => rowOf('cut')).toMatchObject({ status: 'pending', detail })
     await admin.query("UPDATE outbox SET not_before = NULL WHERE idempotency_key = 'cut'")
     await wake()
     await settled('cut', 'sent')
@@ -260,7 +260,7 @@ describe('what has to wait', () => {
     await write('of none')
     for (const key of ['of another action', 'of none']) await settled(key, 'sent')
     const waiting = { status: 'pending', attempts: 0, detail: 'El agente está parado.' }
-    await expect.poll(() => rowOf('held'), PATIENCE).toMatchObject(waiting)
+    await expect.poll(() => rowOf('held')).toMatchObject(waiting)
     held.delete(actionId)
     await wake()
     await settled('held', 'sent')
@@ -272,12 +272,12 @@ describe('what has to wait', () => {
     const actionId = randomUUID()
     plan('stopped later', POSTPONED)
     await write('stopped later', { actionId })
-    await expect.poll(() => rowOf('stopped later'), PATIENCE).toMatchObject({ attempts: 1 })
+    await expect.poll(() => rowOf('stopped later')).toMatchObject({ attempts: 1 })
     held.set(actionId, 'El agente está parado.')
     await admin.query("UPDATE outbox SET not_before = NULL WHERE idempotency_key = 'stopped later'")
     await wake()
     const waiting = { status: 'pending', attempts: 1, detail: 'El agente está parado.' }
-    await expect.poll(() => rowOf('stopped later'), PATIENCE).toMatchObject(waiting)
+    await expect.poll(() => rowOf('stopped later')).toMatchObject(waiting)
   })
 
   it('is not forgotten if what held it back is over while somebody was asking', async () => {
@@ -303,9 +303,7 @@ describe('what has to wait', () => {
     const actionId = randomUUID()
     held.set(actionId, () => Promise.reject(new TypeError('no se puede mirar')))
     await write('who can tell', { actionId })
-    await expect
-      .poll(() => saidIn(complaints), PATIENCE)
-      .toMatch(/No se ha podido .* envío .*: TypeError/)
+    await expect.poll(() => saidIn(complaints)).toMatch(/No se ha podido .* envío .*: TypeError/)
     expect(await rowOf('who can tell')).toMatchObject({ status: 'pending', attempts: 0 })
     held.delete(actionId)
     await wake()
@@ -348,7 +346,7 @@ describe('the mail of the accounts', () => {
     plan('patient', POSTPONED)
     await link('patient')
     await expect
-      .poll(() => rowOf('patient', 'auth.outbox'), PATIENCE)
+      .poll(() => rowOf('patient', 'auth.outbox'))
       .toMatchObject({ status: 'pending', attempts: 1, message: messageFor('patient') })
   })
 
@@ -419,7 +417,7 @@ describe('when the worker is over', () => {
     const next = await test.connect('dbos')
     await next.query("SELECT pg_advisory_lock(hashtext('parlix-office:worker'))")
     slow.end()
-    await expect.poll(() => saidIn(warnings), PATIENCE).toContain('ha perdido su turno')
+    await expect.poll(() => saidIn(warnings)).toContain('ha perdido su turno')
     expect(inbox('about to leave')).toEqual([])
     expect(await rowOf('about to leave')).toMatchObject({ status: 'sending', attempts: 1 })
 

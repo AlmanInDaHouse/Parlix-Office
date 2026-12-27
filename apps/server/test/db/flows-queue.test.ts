@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import type pg from 'pg'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { type Flow, startFlow } from '../../src/flows/index.ts'
-import { openBench, PATIENCE } from './bench.ts'
+import { openBench } from './bench.ts'
 import { note } from './errand.ts'
 import type { TestDatabase } from './harness.ts'
 import { asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
@@ -63,19 +63,19 @@ it('nobody else waits for them: neither other queues, nor other companies, nor t
   await queueUp('Bea', asks, 'of another company', theirs)
   await start(asks, 'on its own')
   const others = ['first', 'of another queue', 'of another company', 'on its own']
-  await expect.poll(() => others.map(timesAsked), PATIENCE).toEqual([1, 1, 1, 1])
+  await expect.poll(() => others.map(timesAsked)).toEqual([1, 1, 1, 1])
   expect(timesAsked('second')).toBe(0)
   await finish('first')
-  await expect.poll(() => timesAsked('second'), PATIENCE).toBe(1)
+  await expect.poll(() => timesAsked('second')).toBe(1)
   await finish('second')
 })
 
 it('one that sleeps keeps its turn, and one that is over leaves it, also after a restart', async () => {
   await queueUp('Dora', waits, 'sleeps')
-  await expect.poll(notes, PATIENCE).toContain('sleeps waits')
+  await expect.poll(notes).toContain('sleeps waits')
   await queueUp('Dora', saves, 'behind it')
   await queueUp('Eva', asks, 'is left there')
-  await expect.poll(() => timesAsked('is left there'), PATIENCE).toBe(1)
+  await expect.poll(() => timesAsked('is left there')).toBe(1)
   await queueUp('Eva', saves, 'its turn comes')
   await rest()
   await admin.query("UPDATE flow SET state = 'finished' WHERE id = 'is left there'")
@@ -103,7 +103,7 @@ it('there are never two at once, although the one that came first is saved later
   })
   await isAsked.promise
   await queueUp('Gala', asks, 'saved first')
-  await expect.poll(() => timesAsked('saved first'), PATIENCE).toBe(1)
+  await expect.poll(() => timesAsked('saved first')).toBe(1)
   isTime.resolve()
   await saving
   // By now it has been looked at.
@@ -113,7 +113,7 @@ it('there are never two at once, although the one that came first is saved later
   const known = "SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/came first'"
   expect(await count(dbos, known)).toBe(0)
   await finish('saved first')
-  await expect.poll(() => timesAsked('came first'), PATIENCE).toBe(1)
+  await expect.poll(() => timesAsked('came first')).toBe(1)
   await finish('came first')
 })
 

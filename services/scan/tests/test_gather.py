@@ -1,0 +1,73 @@
+"""The first step, from end to end, with a two second video made on the spot."""
+
+import subprocess
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from office_scan import gather
+from office_scan.job import Job
+from office_scan.redact import Region, load
+
+SIZE = (320, 180)
+PAPER = (150, 60, 200, 120)  # where the secret is in the first frame; it moves with the view
+SPEED = 3
+
+
+@pytest.fixture
+def clip(tmp_path: Path) -> Path:
+    rng = np.random.default_rng(3)
+    wall = cv2.resize(rng.integers(60, 190, (60, 160), np.uint8), (640, 240))
+    wall = np.repeat(wall[..., None], 3, axis=2)
+    left, top, right, bottom = PAPER
+    wall[top:bottom, left:right] = (0, 0, 255)
+    wall[top:bottom:6, left:right] = wall[top + 1 : bottom : 6, left:right] = (0, 255, 255)
+    path = tmp_path / "video.mp4"
+    order = ["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "320x180"]
+    order += ["-r", "30", "-i", "-", "-pix_fmt", "yuv444p", "-crf", "12", str(path)]
+    frames = [wall[:180, SPEED * number :][:, :320] for number in range(50)]
+    data = b"".join(frame.tobytes() for frame in frames)
+    subprocess.run(order, input=data, check=True)  # noqa: S603
+    return path
+
+
+def forgetful(image: np.ndarray) -> list[Region]:
+    """Sees the paper by its colour, except in one frame of each two."""
+    forgetful.calls += 1
+    rows, cols = np.nonzero((image[..., 2] > 200) & (image[..., 0] < 60))
+    if forgetful.calls % 2 == 0 or not len(rows):
+        return []
+    return [Region.box("paper", cols.min(), rows.min(), cols.max() + 1, rows.max() + 1)]
+
+
+def test_no_frame_in_the_folder_shows_what_was_private(clip: Path, tmp_path: Path) -> None:
+    forgetful.calls = 0
+    job = Job(tmp_path / "escaneo", ("fotogramas",))
+    job.use(video=str(clip))
+    job.run("fotogramas", lambda job: gather.gather(job, [forgetful]))
+    note = gather.read(job.folder)
+    assert len(note["names"]) >= 3
+    assert len(note["kept"]) + note["blurry"] + note["repeated"] == 50
+    pictures = {path for path in job.folder.rglob("*") if path.suffix in (".jpg", ".png")}
+    assert pictures == {
+        job.folder / folder / f"{name}{end}"
+        for name in note["names"]
+        for folder, end in ((gather.FRAMES, ""), (gather.MASKS, ".png"))
+    }
+    for index, name in zip(note["kept"], note["names"], strict=True):
+        image = load(job.folder / gather.FRAMES / name)
+        left, top, right, bottom = PAPER
+        there = image[top:bottom, max(left - SPEED * index, 0) : max(right - SPEED * index, 0)]
+        if there.shape[1] > 10:
+            assert there[..., 1].astype(float).std(axis=0).max() < 25, name
+
+
+def test_movements_are_chained_in_both_directions() -> None:
+    right, down = [[1, 0, 10], [0, 1, 0]], [[1, 0, 0], [0, 1, 7]]
+    there = gather.between([right, down, None], 0, 2)
+    assert there is not None and np.allclose(there[:, 2], (10, 7))
+    back = gather.between([right, down, None], 2, 0)
+    assert back is not None and np.allclose(back[:, 2], (-10, -7))
+    assert gather.between([right, down, None], 1, 3) is None

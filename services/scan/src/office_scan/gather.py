@@ -1,0 +1,107 @@
+"""First step: from the video to redacted frames. Nothing after this ever opens the video."""
+
+import itertools
+import json
+from collections.abc import Sequence
+from dataclasses import astuple
+from pathlib import Path
+
+import numpy as np
+
+from office_scan import frames, redact
+from office_scan.job import Job
+from office_scan.redact import Detector, Region
+
+FRAMES, MASKS = "fotogramas", "mascaras"
+CHUNK = 40
+# What a frame shows is covered too in this many frames before and after it.
+AROUND = 2
+
+
+def read(folder: Path) -> dict:
+    return json.loads((folder / f"{FRAMES}.json").read_text("utf-8"))
+
+
+def gather(job: Job, detectors: Sequence[Detector]) -> None:
+    video = frames.probe(Path(job.inputs["video"]))
+    chosen, listing = job.folder / f"{FRAMES}.json", job.folder / "regiones.json"
+    if not chosen.exists():
+        job.breathe()
+        chosen.write_text(json.dumps(select(video)), "utf-8")
+    note = read(job.folder)
+    regions: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
+    for first in range(len(regions), len(note["kept"]), CHUNK):
+        job.breathe()
+        some = note["kept"][first : first + CHUNK]
+        for _, image in frames.pictures(video, some, frames.SEARCHING_WIDTH):
+            scale = note["size"][0] / image.shape[1]
+            seen = [region for detect in detectors for region in detect(image)]
+            change = np.array([[scale, 0, 0], [0, scale, 0]])
+            regions.append([astuple(one.moved(change, scale)) for one in seen])
+        listing.write_text(json.dumps(regions), "utf-8")
+    found = [
+        [Region(kind, tuple(map(tuple, corners)), margin) for kind, corners, margin in one]
+        for one in regions
+    ]
+    write(job, video, note, found)
+
+
+def select(video: frames.Video) -> dict:
+    thumb = video.size_at(frames.THUMBNAIL)
+    size = video.size_at(frames.WORKING_WIDTH)
+    sharpness, steps = frames.glance(video)
+    choice = frames.choose(sharpness, steps, thumb)
+    return {
+        "kept": choice.kept,
+        "times": video.times[choice.kept].tolist(),
+        "names": [f"{index:06}.jpg" for index in choice.kept],
+        "moves": moves(steps, choice.kept, size[0] / thumb[0]),
+        "size": size,
+        "seconds": video.seconds,
+        "blurry": choice.blurry,
+        "repeated": choice.repeated,
+    }
+
+
+def moves(steps: np.ndarray, kept: Sequence[int], scale: float) -> list[list | None]:
+    """How the view moves between each kept frame and the next, in pixels of the working size."""
+    result: list[list | None] = []
+    for before, after in itertools.pairwise(kept):
+        moved = np.eye(3)
+        for step in steps[before + 1 : after + 1]:
+            moved = np.vstack([step, [0, 0, 1]]) @ moved
+        moved[:2, 2] *= scale
+        result.append(moved[:2].tolist() if np.isfinite(moved).all() else None)
+    return result
+
+
+def between(moves: Sequence[list | None], start: int, end: int) -> np.ndarray | None:
+    """How the view moves from one kept frame to another, 2×3, or None if the track was lost."""
+    total = np.eye(3)
+    for step in moves[min(start, end) : max(start, end)]:
+        if step is None:
+            return None
+        total = np.vstack([step, [0, 0, 1]]) @ total
+    return (total if start < end else np.linalg.inv(total))[:2]
+
+
+def write(job: Job, video: frames.Video, note: dict, regions: list[list[Region]]) -> None:
+    """Saves the frames, covering also what only the ones around have seen."""
+    for name in (FRAMES, MASKS):
+        (job.folder / name).mkdir(exist_ok=True)
+    places = [job.folder / FRAMES / name for name in note["names"]]
+    missing = [number for number, place in enumerate(places) if not place.exists()]
+    for first in range(0, len(missing), CHUNK):
+        job.breathe()
+        group = missing[first : first + CHUNK]
+        images = frames.pictures(video, [note["kept"][number] for number in group])
+        for number, (_, image) in zip(group, images, strict=True):
+            near = list(regions[number])
+            for other in range(max(number - AROUND, 0), min(number + AROUND + 1, len(places))):
+                moved = between(note["moves"], other, number) if other != number else None
+                if moved is not None:
+                    near += redact.carried(regions[other], moved)
+            picture = redact.redact(image, (), also=near)
+            mask = job.folder / MASKS / f"{places[number].name}.png"
+            redact.save_mask(picture.regions, tuple(note["size"]), mask)
+            redact.save(picture, places[number])

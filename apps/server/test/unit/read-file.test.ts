@@ -64,10 +64,36 @@ describe('a CSV', () => {
     )
   })
 
+  it('can have as many rows as fit, and one very long does not make all of them long', async () => {
+    const rows = await readFile(
+      utf8(`Código;Precio\n${'BN-S25;620,00\n'.repeat(150_000)}`),
+      'text/csv',
+    )
+    expect(rows.match(/\n/g)).toHaveLength(150_002)
+    const uneven = await readFile(
+      utf8(`a${';'.repeat(20_000)}\n${'b\n'.repeat(20_000)}`),
+      'text/csv',
+    )
+    expect(uneven.length).toBeLessThan(1_000_000)
+  })
+
   it('is not taken when its quotes do not add up: the prices could end up in another row', async () => {
     expect(await refusal(readFile(utf8('Qué;Precio\n"Split;620\nOtro;5\n'), 'text/csv'))).toMatch(
       /comillas/,
     )
+  })
+})
+
+describe('a file made to take forever', () => {
+  // The server attends to everybody in turns: while it is on this, nobody else gets an answer.
+  it.each<[string, string, 'text/plain' | 'text/csv']>([
+    ['spaces that end nowhere', `a${' '.repeat(2_000_000)}b`, 'text/plain'],
+    ['quotes in the middle of a cell', `${'a"'.repeat(1_000_000)}`, 'text/csv'],
+    ['quotes that are never closed', `${'"a'.repeat(1_000_001)}`, 'text/csv'],
+  ])('is read like any other: %s', async (_name, text, format) => {
+    const started = performance.now()
+    await readFile(utf8(text), format).catch(() => {})
+    expect(performance.now() - started).toBeLessThan(3000)
   })
 })
 

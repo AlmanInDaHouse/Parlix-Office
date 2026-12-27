@@ -115,3 +115,11 @@ describe('a long document is read in parts', () => {
     expect(second).toMatch(/^## Piezas\n\| Código \| Pieza \| Precio \|\n\| --- .*\n\| P-\d+ /)
   })
 })
+
+describe('a text made to take forever', () => {
+  it('is split like any other', () => {
+    const started = performance.now()
+    toPassages(`| a |\n|${'-'.repeat(2_000_000)}x\n`)
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+})

@@ -4,13 +4,17 @@ export function csvToTable(text: string): string | null {
   return rows && toTable(rows)
 }
 
-/** The first row is the header, unless it is said that there is none. */
-export function toTable(rows: string[][], header = true): string {
-  const width = Math.max(0, ...rows.map((row) => row.length))
+/**
+ * The first row is the header, unless it is said that there is none. Only the header is as wide as the
+ * widest row: with all of them, a small file could take up all the memory.
+ */
+export function toTable([first, ...others]: string[][], header = true): string {
+  if (!first) return ''
+  const width = others.reduce((most, row) => Math.max(most, row.length), first.length)
   const line = (cells: string[]) => `| ${cells.join(' | ')} |\n`
-  const lines = rows.map((row) => line(Array.from({ length: width }, (_, at) => asCell(row[at]))))
-  if (header && lines.length > 0) lines.splice(1, 0, line(Array(width).fill('---')))
-  return lines.join('')
+  const wide = Array.from({ length: width }, (_, at) => asCell(first[at]))
+  const top = header ? [wide, wide.map(() => '---')] : [wide]
+  return [...top.map(line), ...others.map((row) => line(row.map(asCell)))].join('')
 }
 
 /** A row is a line: what is inside a cell can neither break it nor open another one. */
@@ -30,10 +34,12 @@ function parse(text: string, separator: string): string[][] | null {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
+  let blank = true
   let quoted = false
   const endCell = () => {
     row.push(cell)
     cell = ''
+    blank = true
   }
   const endRow = () => {
     endCell()
@@ -46,12 +52,16 @@ function parse(text: string, separator: string): string[][] | null {
       if (char !== '"') cell += char
       else if (text[at + 1] === '"') cell += text[at++]
       else quoted = false
-    } else if (char === '"' && !cell.trim()) {
+    } else if (char === '"' && blank) {
       quoted = true
+      blank = false
       cell = ''
     } else if (char === separator) endCell()
     else if (char === '\n') endRow()
-    else cell += char
+    else {
+      cell += char
+      blank &&= !char?.trim()
+    }
   }
   endRow()
   return quoted ? null : rows

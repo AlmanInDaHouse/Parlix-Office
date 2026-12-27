@@ -87,8 +87,8 @@ interface Block {
 }
 
 const TITLE = /^ {0,3}(#{1,6})\s+\S/
-const ROW = /^\s*\|/
-const LINE_UNDER_HEADER = /^\s*\|[\s:|-]*-[\s:|-]*$/
+export const ROW = /^\s*\|/
+export const LINE_UNDER_HEADER = /^(?=.*-)\s*\|[\s:|-]*$/
 const ITEM = /^\s*(?:[-*+•]|\d{1,3}[.)])\s/
 const CODE = /^\s*(?:```|~~~)/
 

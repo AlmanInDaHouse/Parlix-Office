@@ -54,6 +54,15 @@ def encoder(target: Path) -> subprocess.Popen:
     return subprocess.Popen([*order, str(target)], stdin=subprocess.PIPE)  # noqa: S603
 
 
+def plan_of(answer: Path) -> dict:
+    """The office of a video: the one saved next to it, or the example of today if it is new.
+
+    The example changes from time to time. Half a video in each office has no exact answer.
+    """
+    saved = answer / "planta.json"
+    return load_plan(saved) if saved.exists() else furnish(load_plan(PLAN_FILE))
+
+
 def shoot(out: Path, rooms: Sequence[str] | None = None, budget: float = 0) -> float:
     """Makes the video in pieces and returns how much is done, from 0 to 1.
 
@@ -63,7 +72,7 @@ def shoot(out: Path, rooms: Sequence[str] | None = None, budget: float = 0) -> f
     answer, pieces = out / "verdad", out / "trozos"
     if (out / VIDEO).exists():
         return 1.0
-    plan = furnish(load_plan(PLAN_FILE))
+    plan = plan_of(answer)
     scene, faces = build_scene(plan)
     if not (answer / "recorrido.npz").exists():
         write_answer(answer, plan, scene, faces, record(plan["floors"][0], scene, rooms=rooms))

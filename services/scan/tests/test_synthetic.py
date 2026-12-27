@@ -1,5 +1,6 @@
 """The synthetic office is the ruler: if it is bent, no measure is worth anything."""
 
+import json
 import shutil
 import subprocess
 from functools import cache
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 
 from office_scan.contracts import problems
+from office_scan.synthetic import video
 from office_scan.synthetic.render import LIGHTMAP, Lens, Renderer, Shot, pack
 from office_scan.synthetic.scene import Scene, build_scene, furnish, load_plan, private_corners
 from office_scan.synthetic.video import PLAN_FILE
@@ -111,3 +113,17 @@ def test_the_drawn_depth_is_the_real_distance(tmp_path: Path) -> None:
         assert 60 < picture.mean() < 200
     finally:
         renderer.close()
+
+
+def test_a_video_that_is_half_made_goes_on_with_the_plan_it_started_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The example office changes from time to time. The answer of a video, never."""
+    before = video.plan_of(tmp_path)
+    (tmp_path / "planta.json").write_text(json.dumps(before), "utf-8")
+    today = json.loads(PLAN_FILE.read_text("utf-8"))
+    today["floors"][0]["objects"] = today["floors"][0]["objects"][5:]
+    (tmp_path / "hoy.json").write_text(json.dumps(today), "utf-8")
+    monkeypatch.setattr(video, "PLAN_FILE", tmp_path / "hoy.json")
+    assert video.plan_of(tmp_path) == before
+    assert video.plan_of(tmp_path / "otro") != before

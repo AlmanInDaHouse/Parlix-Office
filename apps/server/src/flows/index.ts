@@ -42,7 +42,12 @@ export interface Flow {
   run(flow: FlowRun, id: string): Promise<void>
 }
 
-/** What a flow works with. It belongs to one company and reaches no other. */
+/**
+ * What a flow works with. It belongs to one company and reaches no other.
+ *
+ * A step that throws has failed for good, also after a restart, and all that the flow gets to know is which
+ * one it was: what it needs to know about something that went wrong, the step gives back.
+ */
 export interface FlowRun {
   readonly orgId: string
   /**

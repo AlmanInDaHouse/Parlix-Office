@@ -90,7 +90,7 @@ const stumbles: Flow = {
     const problem = await fail.catch((error: Error) => error.message)
     await flow.withOrg('say so', (tx) => note(tx, `${id}: ${problem}`))
     await flow.waitForWake(3600)
-    await flow.withOrg('end', (tx) => note(tx, `${id} was woken`))
+    await flow.withOrg('end', (tx) => note(tx, `${id}, again: ${problem}`))
   },
 }
 /** Asks for another one and waits for it. */
@@ -354,7 +354,8 @@ describe('a worker that stops', () => {
     await work({ listCompanies })
     expect(await timesOnceOver(saves, 'nobody there')).toBe(1)
     expect(await timesOnceOver(asks, 'in time', 'in time got it')).toBe(1)
-    expect(await timesOnceOver(stumbles, 'has stumbled', 'has stumbled was woken')).toBe(1)
+    const stumbled = 'has stumbled, again: Falla el paso «fail»'
+    expect(await timesOnceOver(stumbles, 'has stumbled', stumbled)).toBe(1)
     for (const id of ['in time', 'has stumbled']) expect(timesAsked(id), id).toBe(1)
     // Whoever finished in time is not told to leave it there afterwards.
     expect(asked).not.toContain('in time, left there')
@@ -378,6 +379,7 @@ describe('a worker that stops', () => {
     await expect.poll(() => timesAsked('too long'), PATIENCE).toBe(1)
     await rest()
     expect(asked).toContain('too long, left there')
+    expect(complaints.mock.calls.flat().join('\n')).not.toContain('too long')
     expect(await stateOf(asks, 'too long')).toBe('running')
     doorOf('too long').resolve('it at last')
     await wake(asks, 'too long')
@@ -476,6 +478,8 @@ describe('whatever happens to DBOS, our database is the truth', () => {
       await answer(number)
     }
     await expect.poll(times, PATIENCE).toBe(3)
+    await start(stumbles, 'has fallen')
+    await expect.poll(notes, PATIENCE).toContain('has fallen: Falla el paso «fail»')
     await start(asks, 'survivor')
     await expect.poll(() => timesAsked('survivor'), PATIENCE).toBe(1)
     // DBOS has already been told, and nobody else is going to tell it again.
@@ -490,6 +494,11 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     await answer(3)
     await work()
     expect(await timesOnceOver(looks, 'looking', 'looking has them all')).toBe(1)
+    // What failed, failed: it is not tried again.
+    await wake(stumbles, 'has fallen')
+    const fallen = 'has fallen, again: Falla el paso «fail»'
+    expect(await timesOnceOver(stumbles, 'has fallen', fallen)).toBe(1)
+    expect(timesAsked('has fallen')).toBe(1)
     expect(await timesOnceOver(asks, 'survivor', 'survivor was woken')).toBe(1)
     expect(await timesOnceOver(asks, 'survivor', 'survivor got it')).toBe(1)
     expect(timesAsked('survivor')).toBe(1)

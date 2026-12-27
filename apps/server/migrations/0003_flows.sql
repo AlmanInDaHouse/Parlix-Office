@@ -21,15 +21,16 @@ CREATE TABLE flow (
 CREATE INDEX flow_open ON flow (org_id) WHERE state IN ('waiting', 'running');
 SELECT app.isolate('flow', 'SELECT, INSERT, UPDATE');
 
--- What each step gave, until the flow is over. It is saved in the same transaction as what the step
--- changes: that is why one that was cut right after saving is not done again. DBOS knows which ones are
--- done, but later, and not what they gave: in its database there are no companies.
+-- What each step gave, or that it failed, until the flow is over. It is saved in the same transaction as
+-- what the step changes: that is why one that was cut right after saving is not done again. DBOS knows
+-- which ones are done, but later, and not what they gave: in its database there are no companies.
 CREATE TABLE flow_step (
   org_id uuid NOT NULL DEFAULT app.current_org(),
   flow text NOT NULL,
   flow_id text NOT NULL,
   number integer NOT NULL,
   name text NOT NULL,
+  failed boolean NOT NULL DEFAULT false,
   -- As it was given, to the letter: jsonb would put the keys in another order. Nothing, if it gave nothing.
   result json,
   PRIMARY KEY (org_id, flow, flow_id, number),

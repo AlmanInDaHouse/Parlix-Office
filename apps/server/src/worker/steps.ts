@@ -15,6 +15,13 @@ export interface Session {
   during<T>(work: () => Promise<T>): Promise<T>
 }
 
+/** What went wrong may carry data of the company, and DBOS keeps this one. */
+class StepFailed extends Error {
+  constructor(step: string) {
+    super(`Falla el paso «${step}»`)
+  }
+}
+
 /**
  * The steps of a flow. DBOS remembers which ones are done, and gets nothing else: what they gave stays in
  * our database, where each company sees its own, and is saved together with what they change.
@@ -28,16 +35,31 @@ export function stepsOf(
   const inOrg = <T>(work: (tx: OrgTx) => Promise<T>) =>
     insist(() => database.withOrg(orgId, work), over)
 
+  /** Cut is not the same as failed, and nobody must write down that it was: it is left hanging. */
+  async function unlessCut<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (error) {
+      if (over.aborted) return forEver()
+      throw error
+    }
+  }
+
   async function find(tx: OrgTx, number: number, step: string) {
     const [done] = await tx
       // As text, because Drizzle reads again as JSON a text that already came from there.
-      .select({ name: flowStep.name, result: sql<string | null>`${flowStep.result}::text` })
+      .select({
+        name: flowStep.name,
+        failed: flowStep.failed,
+        result: sql<string | null>`${flowStep.result}::text`,
+      })
       .from(flowStep)
       .where(isStep(number))
     if (!done) return null
     if (done.name !== step) {
       throw new Error(`Ha cambiado de pasos: el ${number} era «${done.name}» y ahora es «${step}»`)
     }
+    if (done.failed) throw new StepFailed(step)
     return { result: done.result === null ? undefined : JSON.parse(done.result) }
   }
 
@@ -48,10 +70,10 @@ export function stepsOf(
   }
 
   /** Says whether it is the first one. If another one is writing it right now, it waits to know. */
-  async function write(tx: OrgTx, number: number, step: string, result?: unknown) {
+  async function write(tx: OrgTx, number: number, step: string, result?: unknown, failed = false) {
     const { rowCount } = await tx
       .insert(flowStep)
-      .values({ flow: name, flowId: id, number, name: step, result: asColumn(result) })
+      .values({ flow: name, flowId: id, number, name: step, failed, result: asColumn(result) })
       .onConflictDoNothing()
     return rowCount === 1
   }
@@ -63,17 +85,17 @@ export function stepsOf(
   async function once<T>(step: string, work: (number: number) => Promise<T>): Promise<T> {
     const number = ++count
     let now: { result: T } | undefined
-    const attempt = async () => {
-      try {
-        now = { result: await work(number) }
-      } catch (error) {
-        // Cut is not the same as failed, and DBOS must not write down that it was.
-        if (over.aborted) return forEver()
-        console.error(`Falla el paso «${step}» del flujo ${name} (${id}):`, error)
-        // The one above may carry data, and DBOS keeps this one.
-        throw new Error(`Falla el paso «${step}»`)
-      }
-    }
+    const attempt = () =>
+      unlessCut(async () => {
+        try {
+          now = { result: await work(number) }
+        } catch (error) {
+          if (over.aborted || error instanceof StepFailed) throw error
+          console.error(`Falla el paso «${step}» del flujo ${name} (${id}):`, error)
+          await inOrg((tx) => write(tx, number, step, undefined, true))
+          throw new StepFailed(step)
+        }
+      })
     await during(() => DBOS.runStep(attempt, { name: step }))
     return now ? now.result : inOrg((tx) => read(tx, number, step))
   }

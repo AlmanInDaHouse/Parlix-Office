@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { integer, json, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core'
+import { boolean, integer, json, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core'
 
 const orgId = () => uuid('org_id').notNull().default(sql`app.current_org()`)
 
@@ -27,6 +27,7 @@ export const flowStep = pgTable(
     flowId: text('flow_id').notNull(),
     number: integer().notNull(),
     name: text().notNull(),
+    failed: boolean().notNull().default(false),
     result: json(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.flow, table.flowId, table.number] })],

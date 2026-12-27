@@ -1,4 +1,47 @@
 {
   "$comment": "Cada fichero de esta carpeta está aquí con su origen, su licencia y su huella. «pnpm licenses:check» falla si falta alguno. Solo CC0 o hecho por nosotros.",
-  "files": []
+  "files": [
+    {
+      "path": "textures/oak.webp",
+      "source": "https://polyhaven.com/a/oak_veneer_04",
+      "author": "Jenelle van Heerden",
+      "license": "CC0-1.0",
+      "sha256": "84e0e5b634169c686fd9dc0b41cba3f420e759b815e2ff0c2db2e4dcdeb1ad25"
+    },
+    {
+      "path": "textures/oak-dark.webp",
+      "source": "https://polyhaven.com/a/oak_veneer_05",
+      "author": "Jenelle van Heerden",
+      "license": "CC0-1.0",
+      "sha256": "3f7de14464997756a974fc0314e3ad21956589c2ee07af9accb3ed5e7d37d00f"
+    },
+    {
+      "path": "textures/walnut.webp",
+      "source": "https://polyhaven.com/a/walnut_veneer_02",
+      "author": "Jenelle van Heerden",
+      "license": "CC0-1.0",
+      "sha256": "3bb4f3355944507e0b8bf0814c8c70a39a557cdc8acccde62988f934bdb5f026"
+    },
+    {
+      "path": "textures/maple.webp",
+      "source": "https://polyhaven.com/a/white_maple_veneer",
+      "author": "Jenelle van Heerden",
+      "license": "CC0-1.0",
+      "sha256": "693bc44168b59b7414c2f1edcfe04913c66d2d30d8f023f5a0f6888e420b3119"
+    },
+    {
+      "path": "textures/linen.webp",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "author": "colormass, Rico Cilliers",
+      "license": "CC0-1.0",
+      "sha256": "560aefac55c4381fb12976bc64a909222b5c5cff33f52acb9e17df151421b767"
+    },
+    {
+      "path": "textures/linen-normal.webp",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "author": "colormass, Rico Cilliers",
+      "license": "CC0-1.0",
+      "sha256": "c989d628ef1913093a1634bb813418d9d78b69b4570c3650eff69356ce29bd1d"
+    }
+  ]
 }

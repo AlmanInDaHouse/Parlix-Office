@@ -1,4 +1,6 @@
 export { type Spot, seatOf, spotFor } from './geometry/places.ts'
+export { hourOf } from './light/daylight.ts'
 export { OfficeScene } from './OfficeScene.tsx'
 export { sceneProbe } from './probe.ts'
+export { sceneStats } from './stage.ts'
 export type { OfficeSceneProps, SceneSelection, SceneSignal } from './types.ts'

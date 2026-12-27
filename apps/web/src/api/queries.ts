@@ -54,7 +54,7 @@ type WriteInput<E extends Endpoint> = object extends CallInput<E> ? undefined : 
 /**
  * `useMutation(write('updatePerson'))`. It is not done until what it left out of date has been
  * asked again, so a form never closes over an old list. `next` is for what starts the page again: a
- * `Page` of this web to go on to, checked with its contract if it comes in an address.
+ * `PagePath` to go on to, checked with its contract if it comes in an address.
  */
 export function write<N extends EndpointName>(name: N, { next = '/' }: { next?: string } = {}) {
   return mutationOptions<CallOutput<N>, ApiCallError, WriteInput<Endpoints[N]>>({

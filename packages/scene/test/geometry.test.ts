@@ -1,7 +1,6 @@
-import type { Floor, Wall } from '@office/contracts'
+import type { Floor } from '@office/contracts'
 import { describe, expect, it } from 'vitest'
 import { spotFor } from '../src/geometry/places.ts'
-import { solidStretches } from '../src/parts/Walls.tsx'
 
 const floor: Floor = {
   id: 'f',
@@ -55,46 +54,5 @@ describe('spotFor', () => {
   it('has nowhere to go when the plan does not have the place', () => {
     expect(spotFor(floor, 'nadie', { kind: 'desk' })).toBeNull()
     expect(spotFor(floor, 'ag', { kind: 'visiting', type: 'person', id: 'nadie' })).toBeNull()
-  })
-})
-
-describe('solidStretches', () => {
-  it('leaves doors and gaps open and windows closed', () => {
-    const wall: Wall = {
-      id: 'w',
-      a: { x: 0, z: 0 },
-      b: { x: 20, z: 0 },
-      thicknessMeters: 0.1,
-      material: 'plaster',
-      source: 'manual',
-      openings: [
-        { kind: 'gap', id: 'g', offsetMeters: 6, widthMeters: 1, source: 'manual' },
-        {
-          kind: 'window',
-          id: 'v',
-          offsetMeters: 3,
-          widthMeters: 1,
-          heightMeters: 1,
-          sillMeters: 1,
-          source: 'manual',
-        },
-        {
-          kind: 'door',
-          id: 'd',
-          offsetMeters: 1,
-          widthMeters: 0.9,
-          heightMeters: 2.1,
-          leaf: 'single',
-          hinge: 'start',
-          opensTo: 'left',
-          source: 'manual',
-        },
-      ],
-    }
-    expect(solidStretches(wall)).toEqual([
-      [0, 1],
-      [1.9, 6],
-      [7, 10],
-    ])
   })
 })

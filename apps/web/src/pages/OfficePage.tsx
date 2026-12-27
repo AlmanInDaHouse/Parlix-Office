@@ -11,6 +11,8 @@ import { whyOut } from './why-out.ts'
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
 const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
 
+const LOADING = <p className="p-6 text-soft">Montando la oficina…</p>
+
 const CONNECTION_LABEL = {
   connecting: 'Conectando…',
   live: 'En directo',
@@ -49,8 +51,8 @@ function Office({ session, name }: { session: Session; name: string }) {
 
       <main className="relative min-w-0 overflow-hidden">
         {plan.data?.current ? (
-          <Suspense fallback={<p className="p-6 text-soft">Montando la oficina…</p>}>
-            <OfficeCanvas plan={plan.data.current.plan} agents={agents} />
+          <Suspense fallback={LOADING}>
+            <OfficeCanvas plan={plan.data.current.plan} agents={agents} loading={LOADING} />
           </Suspense>
         ) : (
           <p className="p-6 text-soft">

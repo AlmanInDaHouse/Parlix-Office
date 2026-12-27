@@ -34,13 +34,17 @@ for (const [path, ready] of [
       expect(await tooWide(page)).toEqual([])
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
-        // Half way from one colour to the other, nothing has enough contrast.
+        // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
+        // little scale of what is on its way never ends, and is not waited for.
         await page.evaluate(() =>
           Promise.all(
             document
               .getAnimations()
-              .filter((animation) => animation instanceof CSSTransition)
-              .map(({ finished }) => finished),
+              .filter(
+                ({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+              )
+              // What leaves the page half way does not finish either.
+              .map(({ finished }) => finished.catch(() => {})),
           ),
         )
         const { violations } = await new AxeBuilder({ page }).analyze()

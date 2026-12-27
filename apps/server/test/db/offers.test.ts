@@ -400,6 +400,11 @@ describe('where prices come from', () => {
     await expect(answer).rejects.toThrow(/no existe, o no puedes leerlo/)
   })
 
+  it('has a title that fits also once it is clean: there are letters that are written with two', async () => {
+    const message = await refusal(draft({ title: '\u0958'.repeat(160) }))
+    expect(message).toContain('El título es demasiado largo.')
+  })
+
   it('says everything that is wrong at once, so that it is put right at once', async () => {
     const message = await refusal(
       draft({

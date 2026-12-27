@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import type { OfferDraft } from '@office/contracts'
+import { OfferDraft } from '@office/contracts'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure, type Issue } from '../../http/failure.ts'
 import { type DocumentRow, readText, rowsOf } from './documents.ts'
@@ -39,6 +39,10 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
   let isWithoutPrice = false
 
   if (!offer.title) problems.push({ path: ['title'], message: 'Falta el título.' })
+  // Clean, it can be longer than it was: some letters are written with two.
+  else if (!OfferDraft.shape.title.safeParse(offer.title).success) {
+    problems.push({ path: ['title'], message: 'El título es demasiado largo.' })
+  }
   const lines = offer.lines.flatMap(
     ({ concept, unit, documentId, ...line }, index): Line | never[] => {
       const wrong = (field: string, message: string) => {

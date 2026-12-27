@@ -132,6 +132,21 @@ describe('creating an agent', () => {
     })
   })
 
+  it('is measured once it is clean, because there are letters that are written with two', async () => {
+    const { browser } = company.owner
+    for (const [field, max] of [
+      ['name', 120],
+      ['instructions', 20_000],
+    ] as const) {
+      const body = input({ [field]: '\u0958'.repeat(max) })
+      const { status, error } = await browser.call('createAgent', { body })
+      expect(status, field).toBe(400)
+      expect(error?.issues).toEqual([
+        { path: [field], message: `No puede pasar de ${max} caracteres.` },
+      ])
+    }
+  })
+
   it('is for whoever runs the department, and nobody else', async () => {
     const before = await everything()
     for (const [who, departmentId] of [

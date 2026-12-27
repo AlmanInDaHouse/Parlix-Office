@@ -1,5 +1,5 @@
 import type { EventActor, ToolName } from '@office/contracts'
-import type { Agent, AgentInput, OrchestratorInput } from '@office/contracts/api'
+import { type Agent, AgentInput, type OrchestratorInput } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
@@ -164,6 +164,9 @@ async function save(
   return readAgent(tx, row.id)
 }
 
+/** Looked at again once it is clean, which can make it longer: some letters are written with two. */
+const Written = AgentInput.pick({ name: true, instructions: true })
+
 /** What somebody wants for an agent, or the failure that says what cannot be. */
 async function check(
   tx: OrgTx,
@@ -171,8 +174,12 @@ async function check(
   before: Fields | null,
   staff: readonly string[],
 ): Promise<void> {
-  const { name, departmentId } = fields
+  const { name, departmentId, instructions } = fields
   if (!name) throw invalid('name', 'Escribe un nombre.')
+  const { error } = Written.safeParse({ name, instructions })
+  if (error) {
+    throw refused(error.issues.map(({ path, message }) => ({ path: path.map(String), message })))
+  }
   if (departmentId !== null && (await nameOfDepartment(tx, departmentId)) === null) {
     throw invalid('departmentId', 'Ese departamento no existe.')
   }

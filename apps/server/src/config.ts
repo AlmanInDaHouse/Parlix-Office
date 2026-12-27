@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import * as z from 'zod'
 
 const Port = z.coerce.number().int().min(1).max(65535)
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
 
-const Environment = z.object({
+const Variables = z.object({
+  NODE_ENV: z.string().default(''),
   PARLIX_ROLE: z.enum(['api', 'worker', 'all']).default('all'),
   PARLIX_DB_NAME: z
     .string()
@@ -24,7 +28,19 @@ const Environment = z.object({
     .trim()
     .default('')
     .refine((secret) => secret === '' || secret.length >= 32, 'Necesita al menos 32 caracteres.'),
+  /** Adds the way in of seed/dev-entry.ts. `pnpm dev` and the browser tests set it, nobody else. */
+  PARLIX_DEV_ENTRY: z.enum(['', '0', '1']).default(''),
 })
+
+const Environment = Variables.refine(
+  (e) =>
+    e.PARLIX_DEV_ENTRY !== '1' ||
+    (e.NODE_ENV !== 'production' && LOCAL_HOSTS.has(e.PARLIX_PG_HOST)),
+  {
+    path: ['PARLIX_DEV_ENTRY'],
+    message: 'Deja entrar sin contraseña: ni en producción ni con la base de datos en otro equipo.',
+  },
+)
 
 export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth'
 
@@ -37,6 +53,21 @@ export interface Config {
   mailpitPort: number
   openRouterKey: string | null
   authSecret: string | null
+  devEntry: boolean
+}
+
+/** What is only for development asks this first. */
+export const isLocalDatabase = ({ host }: Config['database']) => LOCAL_HOSTS.has(host)
+
+/** Adds what `.env.local` says, if it exists. Variables that are already set win. */
+export function loadEnvFile(file: string | URL) {
+  if (!existsSync(file)) return
+  if (parseEnv(readFileSync(file, 'utf8')).PARLIX_DEV_ENTRY) {
+    throw new Error(
+      'PARLIX_DEV_ENTRY no va en .env.local, porque se quedaría encendida. La pone «pnpm dev» cada vez que arranca.',
+    )
+  }
+  process.loadEnvFile(file)
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -60,5 +91,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mailpitPort: e.PARLIX_MAILPIT_PORT,
     openRouterKey: e.OPENROUTER_API_KEY.trim() || null,
     authSecret: e.PARLIX_AUTH_SECRET || null,
+    devEntry: e.PARLIX_DEV_ENTRY === '1',
   }
 }

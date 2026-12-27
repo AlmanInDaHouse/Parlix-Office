@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { type Config, type DatabaseRole, loadConfig } from '../../src/config.ts'
+import { type Config, type DatabaseRole, loadConfig, loadEnvFile } from '../../src/config.ts'
 import { connectionFor } from '../../src/db/connection.ts'
 import {
   type Accounts,
@@ -25,8 +24,7 @@ const HOUR = 3_600_000
 const TEMPLATE_PREFIX = `parlix_template_${createHash('sha256').update(ROOT).digest('hex').slice(0, 8)}_`
 
 function baseConfig(): Config['database'] {
-  const envFile = `${ROOT}.env.local`
-  if (existsSync(envFile)) process.loadEnvFile(envFile)
+  loadEnvFile(`${ROOT}.env.local`)
   return loadConfig().database
 }
 

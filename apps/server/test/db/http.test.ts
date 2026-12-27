@@ -137,12 +137,13 @@ describe('the plan', () => {
     expect([late.status, late.error?.code]).toEqual([409, 'conflict'])
   })
 
-  it('lets only one of two simultaneous saves win', async () => {
+  it('lets only one of many simultaneous saves win, and answers them all', async () => {
     const { browser } = await newCompany()
     await browser.open()
     const request = { plan, baseVersion: 1, note: null }
-    const results = await Promise.all([save(browser, request), save(browser, request)])
-    expect(results.map((response) => response.status).sort()).toEqual([200, 409])
+    // More than there are connections: whoever has its turn needs nothing from those who wait for it.
+    const results = await Promise.all(Array.from({ length: 24 }, () => save(browser, request)))
+    expect(results.map((response) => response.status).sort()).toEqual([200, ...Array(23).fill(409)])
   })
 
   it('explains what is wrong with a plan that breaks the rules', async () => {

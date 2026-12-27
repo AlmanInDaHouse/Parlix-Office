@@ -20,13 +20,14 @@ interface SessionDependencies {
  * from the next one, without waiting for anybody to sign in again.
  */
 export function sessionReader(dependencies: SessionDependencies): ApiOptions['readSession'] {
-  return (identity, organizationId) => read(dependencies, identity, organizationId)
+  return (identity, organizationId, tx) => read(dependencies, identity, organizationId, tx)
 }
 
 async function read(
   { accounts, database, models }: SessionDependencies,
   { user, activeOrganizationId }: Identity,
   organizationId: string | null,
+  tx?: OrgTx,
 ): Promise<Session | null> {
   const companies = await accounts.db
     .select({
@@ -51,14 +52,13 @@ async function read(
   }
   if (!current) return { ...session, organization: null, role: null, personId: null, grants: [] }
 
-  const { record, managedDepartmentIds } = await database.withOrg(
-    current.ref.id,
-    async (tx) => ({
-      record: await recordOfAccount(tx, user.id),
-      managedDepartmentIds: await departmentsRunBy(tx, user.id),
-    }),
-    { readOnly: true },
-  )
+  const inCompany = async (tx: OrgTx) => ({
+    record: await recordOfAccount(tx, user.id),
+    managedDepartmentIds: await departmentsRunBy(tx, user.id),
+  })
+  const { record, managedDepartmentIds } = tx
+    ? await inCompany(tx)
+    : await database.withOrg(current.ref.id, inCompany, { readOnly: true })
   return {
     ...session,
     organization: current.ref,

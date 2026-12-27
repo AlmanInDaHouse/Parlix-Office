@@ -121,7 +121,12 @@ describe('whoever takes their time to send something', () => {
     )
   })
 
-  it.each<[string, (owner: Browser, userId: string) => Promise<unknown>, string]>([
+  /** What leaves somebody without the right to change the plan. The owner does it in another window. */
+  const losses: [
+    string,
+    (owner: Browser, userId: string) => Promise<{ status: number }>,
+    string,
+  ][] = [
     [
       'is removed',
       (owner, userId) => owner.call('removeMember', { params: { userId } }),
@@ -136,25 +141,64 @@ describe('whoever takes their time to send something', () => {
         }),
       'forbidden',
     ],
-  ])('does not save the plan when meanwhile somebody %s', async (_what, takeAway, code) => {
-    const { orgId, owner, sales, join } = await app.company()
+  ]
+  /** A company with its plan, and somebody who runs a department and has something to change in it. */
+  async function halfWay() {
+    const company = await app.company()
+    const { owner, sales, join } = company
     const nuria = await join('manager', { manages: [sales] })
     const plan = planOf(sales)
     await owner.browser.call('savePlan', { body: { plan, baseVersion: null, note: null } })
-    const [floor] = plan.floors
-    floor?.objects.push(thing('nueva', 2))
+    plan.floors[0]?.objects.push(thing('nueva', 2))
+    return { ...company, nuria, plan }
+  }
 
-    const text = JSON.stringify({ plan, baseVersion: 1, note: null })
-    const { status, error } = await nuria.browser.request(
-      'PUT',
-      endpoints.savePlan.path,
-      inTwoHalves(text, () => takeAway(owner.browser, nuria.userId)),
-      { [ORGANIZATION_HEADER]: orgId },
-    )
-    expect([status, error?.code]).toEqual([403, code])
-    const { data } = await owner.browser.call('listPlanVersions')
-    expect(data.versions).toHaveLength(1)
-  })
+  it.each(losses)(
+    'does not save the plan when meanwhile somebody %s',
+    async (_what, takeAway, code) => {
+      const { orgId, owner, nuria, plan } = await halfWay()
+
+      const text = JSON.stringify({ plan, baseVersion: 1, note: null })
+      const { status, error } = await nuria.browser.request(
+        'PUT',
+        endpoints.savePlan.path,
+        inTwoHalves(text, () => takeAway(owner.browser, nuria.userId)),
+        { [ORGANIZATION_HEADER]: orgId },
+      )
+      expect([status, error?.code]).toEqual([403, code])
+      const { data } = await owner.browser.call('listPlanVersions')
+      expect(data.versions).toHaveLength(1)
+    },
+  )
+
+  it.each(losses)(
+    'nor when they had sent it all and were waiting for others to save: somebody %s',
+    async (_what, takeAway, code) => {
+      const { orgId, owner, nuria, plan } = await halfWay()
+      const admin = await test.connect('admin')
+      await admin.query("SELECT pg_advisory_lock(hashtext('floor_plan'), hashtext($1))", [orgId])
+      const body = { plan, baseVersion: 1, note: null }
+      const asked = [
+        nuria.browser.call('savePlan', { body }),
+        nuria.browser.call('savePlan', { body }),
+        nuria.browser.call('restorePlanVersion', { params: { version: 1 } }),
+      ]
+      const waiting = async () =>
+        (
+          await admin.query(`
+            SELECT FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+        ).rowCount
+      await expect.poll(waiting).toBe(asked.length)
+      expect((await takeAway(owner.browser, nuria.userId)).status).toBe(200)
+      await admin.query('SELECT pg_advisory_unlock_all()')
+
+      const answers = (await Promise.all(asked)).map(({ status, error }) => [status, error?.code])
+      expect(answers).toEqual(asked.map(() => [403, code]))
+      const { data } = await owner.browser.call('listPlanVersions')
+      expect(data.versions).toHaveLength(1)
+    },
+  )
 })
 
 describe('whoever sends too much', () => {

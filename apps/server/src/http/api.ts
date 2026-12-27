@@ -13,7 +13,7 @@ import {
 import type { Context } from 'hono'
 import * as z from 'zod'
 import type { Identity } from '../accounts/index.ts'
-import type { Database } from '../db/index.ts'
+import type { Database, OrgTx } from '../db/index.ts'
 import { report } from '../report.ts'
 import { BODY_LIMIT, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
@@ -38,9 +38,14 @@ export interface ApiOptions {
   identify(request: Request): Promise<Identity | null>
   /**
    * What an account is in a company, read again each time. Null when it is not in it, whether that
-   * company exists or not. Without one it says where the account would start.
+   * company exists or not. Without one it says where the account would start. Inside a transaction of
+   * that company, it reads through it.
    */
-  readSession(identity: Identity, organizationId: string | null): Promise<Session | null>
+  readSession(
+    identity: Identity,
+    organizationId: string | null,
+    tx?: OrgTx,
+  ): Promise<Session | null>
   /** Where the web lives. Nothing is written from anywhere else. */
   webOrigin: string
 }
@@ -110,8 +115,8 @@ export class Api {
   }
 
   /** What an account is in a company or, without one, where it would start. */
-  async sessionOf(identity: Identity, organizationId: string | null): Promise<Session> {
-    const session = await this.#options.readSession(identity, organizationId)
+  async sessionOf(identity: Identity, organizationId: string | null, tx?: OrgTx): Promise<Session> {
+    const session = await this.#options.readSession(identity, organizationId, tx)
     if (!session) {
       throw new ApiFailure(
         'not_member',
@@ -125,7 +130,11 @@ export class Api {
    * Somebody who is right now in the company they ask for, or the failure that says why not. It never
    * looks for another one to put in its place.
    */
-  async enter(request: Request, organizationId: string | undefined): Promise<OrgContext> {
+  async enter(
+    request: Request,
+    organizationId: string | undefined,
+    tx?: OrgTx,
+  ): Promise<OrgContext> {
     const identity = await this.identify(request)
     if (!organizationId) {
       throw new ApiFailure(
@@ -133,8 +142,10 @@ export class Api {
         'La petición no dice para qué empresa es. Vuelve a cargar la página.',
       )
     }
-    const session = await this.sessionOf(identity, organizationId)
-    return toOrgContext(this.#options.database, organizationId, session)
+    const session = await this.sessionOf(identity, organizationId, tx)
+    return toOrgContext(this.#options.database, organizationId, session, (tx) =>
+      this.enter(request, organizationId, tx),
+    )
   }
 
   /** An endpoint for the people of a company, which the request says in a header. */

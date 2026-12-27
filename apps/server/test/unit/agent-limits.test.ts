@@ -7,6 +7,7 @@ import {
   type Levels,
   NOTHING_OF_ITS_OWN,
 } from '../../src/modules/agents/limits.ts'
+import { roundUp } from '../../src/modules/agents/money.ts'
 
 interface Said {
   organization?: Partial<OrganizationPolicy>
@@ -97,5 +98,18 @@ describe('what really applies to an agent', () => {
         department: { forbiddenTools: ['documents.search'] },
       }).tools,
     ).toEqual([])
+  })
+})
+
+describe('money', () => {
+  it.each([
+    [0.000_000_1, 0.000_001],
+    [0.123_456_1, 0.123_457],
+    [0.1, 0.1],
+    // It is a little over in the way a computer keeps it, and nobody has spent that.
+    [0.1 + 0.2, 0.3],
+    [0, 0],
+  ])('is rounded up, or thousands of tiny calls would cost nothing: %s', (usd, kept) => {
+    expect(roundUp(usd)).toBe(kept)
   })
 })

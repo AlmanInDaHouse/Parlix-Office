@@ -3,12 +3,14 @@ import { type OfficePlan, ORCHESTRATOR_TOOLS, TOOLS } from '@office/contracts'
 import { type AgentInput, type OrchestratorInput, PlanVersion } from '@office/contracts/api'
 import { desc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { OrgTx } from '../../src/db/index.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agent, agentGrant } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { addSpending, setLimits } from './agents.ts'
 import { createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { door, untilWaiting } from './waiting.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -62,6 +64,21 @@ const lastAudit = () =>
     const [row] = await tx.select().from(auditLog).orderBy(desc(auditLog.at)).limit(1)
     return row
   })
+/** What somebody asks for while another change is half way, and what comes out once it is done. */
+async function meanwhile<T>(change: (tx: OrgTx) => Promise<unknown>, start: () => Promise<T>) {
+  const [changed, end] = [door(), door()]
+  const changing = inCompany(async (tx) => {
+    await change(tx)
+    changed.open()
+    await end.opened
+  })
+  await changed.opened
+  const started = start()
+  await untilWaiting(test, 1, started)
+  end.open()
+  await changing
+  return started
+}
 /** How many of each thing there are, to be sure that a refusal leaves everything as it was. */
 const everything = () =>
   inCompany(async (tx) => ({
@@ -283,6 +300,21 @@ describe('changing an agent', () => {
     })
   })
 
+  it('while somebody else is changing it waits, and writes down what it really was before', async () => {
+    const { id } = await created()
+    const params = { agentId: id }
+    const body = input({ name: 'Agente de ofertas' })
+    const { status } = await meanwhile(
+      (tx) => tx.update(agent).set({ color: '#112233' }).where(eq(agent.id, id)),
+      () => manager.browser.call('updateAgent', { params, body }),
+    )
+    expect(status).toBe(200)
+    expect((await lastAudit())?.data).toEqual({
+      before: { name: 'Agente de ventas', color: '#112233' },
+      after: { name: 'Agente de ofertas', color: '#335577' },
+    })
+  })
+
   it('that changes nothing leaves no trace', async () => {
     const { id } = await created()
     const before = await everything()
@@ -382,6 +414,16 @@ describe('deleting an agent', () => {
       expect((await company.owner.browser.call('deleteAgent', { params })).status).toBe(200)
     },
   )
+
+  it('waits for whoever is giving it work at that very moment, and then it cannot', async () => {
+    const { id } = await created()
+    const actor = { type: 'system' as const, id: null, label: 'Prueba' }
+    const { status, error } = await meanwhile(
+      (tx) => setAgentState(tx, { agentId: id, state: 'working', actor }),
+      () => company.owner.browser.call('deleteAgent', { params: { agentId: id } }),
+    )
+    expect([status, error?.code]).toEqual([409, 'conflict'])
+  })
 
   it('is for whoever runs its department', async () => {
     const { id } = await created({ departmentId: company.support })

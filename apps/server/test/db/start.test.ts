@@ -41,6 +41,8 @@ async function start(env: Record<string, string>, ready = 'API en ', script = 's
       PARLIX_DB_NAME: test.config.name,
       PARLIX_API_PORT: String(port),
       PARLIX_AUTH_SECRET: 'secreto-'.repeat(6),
+      // Not even if this computer has a real one: nothing leaves from here.
+      OPENROUTER_API_KEY: '',
       ...env,
     },
     ready,
@@ -74,6 +76,15 @@ describe('the server, started for real', SLOW, () => {
       user: { name: 'Marta Quiroga' },
       organization: { id: brisaNorte.id },
       role: 'owner',
+      models: 'simulated',
+    })
+  })
+
+  it('tells everybody that the models are real when it has a key', async () => {
+    const server = await start({ PARLIX_DEV_ENTRY: '1', OPENROUTER_API_KEY: 'sk-or-v1-de-prueba' })
+    const cookie = cookieOf(await server.get(DEV_ENTRY_PATH))
+    expect(await (await server.get('/api/session', cookie)).json()).toMatchObject({
+      models: 'live',
     })
   })
 })

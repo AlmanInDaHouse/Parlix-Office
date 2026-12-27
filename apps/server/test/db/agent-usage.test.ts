@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Usage } from '@office/contracts/api'
 import { getTableColumns } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { OrgTx } from '../../src/db/index.ts'
 import { usage } from '../../src/modules/agents/tables.ts'
 import { addSpending, setLimits } from './agents.ts'
 import { openTestApp, type TestApp, type TestCompany } from './app.ts'
@@ -131,13 +132,35 @@ describe('what agents have cost', () => {
       totalUsd: 0.1,
       byDepartment: [{ departmentId: sales, usd: 0.1, calls: 1 }],
       byAgent: [{ agentId: ana }],
+      byModel: [{ model: 'prueba', usd: 0.1, calls: 1 }],
       // It is the limit that stops everybody, so everybody who spends has to see it coming.
       today: { spentUsd: 1.3 },
     })
+    expect(data.byDay.map(({ usd }) => usd).filter(Boolean)).toEqual([0.1])
     const auditor = await company.join('auditor')
     expect((await ask({}, auditor)).data.totalUsd).toBe(1.3)
     const employee = await company.join('employee', { worksIn: sales })
     expect((await ask({}, employee)).status).toBe(403)
+  })
+
+  it('is not given to another one, nor forgotten: only how much it was can be put right', async () => {
+    await spend({ agentId: ana, departmentId: company.sales, taskId: randomUUID(), usd: 0.1 })
+    const inCompany = (run: (tx: OrgTx) => Promise<unknown>) =>
+      test.database.withOrg(company.orgId, run)
+    const denied = { cause: { code: '42501' } }
+    for (const values of [
+      { agentId: bea },
+      { departmentId: company.support },
+      { taskId: null, budgetTaskId: null },
+      { stepId: randomUUID() },
+      { model: 'otro' },
+      { at: new Date(0) },
+    ]) {
+      await expect(inCompany((tx) => tx.update(usage).set(values))).rejects.toMatchObject(denied)
+    }
+    await expect(inCompany((tx) => tx.delete(usage))).rejects.toMatchObject(denied)
+    await inCompany((tx) => tx.update(usage).set({ usd: 0.2, settled: true, inputTokens: 5 }))
+    expect((await ask()).data.byAgent).toEqual([{ agentId: ana, usd: 0.2, calls: 1 }])
   })
 
   it.each([

@@ -13,7 +13,7 @@ import { type ModelAsk, openModelCalls } from '../../src/modules/agents/model/ca
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
 import { agent, agentState, usage } from '../../src/modules/agents/tables.ts'
 import { type ModelPort, openOpenRouter, type RoleModel } from '../../src/ports/model.ts'
-import { type AgentCompany, addSpending, agentCompany, setLimits } from './agents.ts'
+import { type AgentCompany, addAgent, addSpending, agentCompany, setLimits } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { freePort } from './processes.ts'
 import { door, untilWaiting } from './waiting.ts'
@@ -252,6 +252,16 @@ describe('the money of a call', () => {
     expect(await spending()).toEqual([kept, kept, kept, kept])
   })
 
+  it('is set aside by the size of all that is sent, also the tools and the format', async () => {
+    const { seen, middleware } = spy()
+    const change = { ceilingUsd: (bytes: number) => bytes / 1e6, costUsd: () => null, middleware }
+    await open({}, change)(us.orgId, turnOf(us.seller), ask({ tools: ['documents.search'] }))
+    const { prompt, tools, responseFormat } = seen[0] ?? {}
+    expect([tools?.length, responseFormat?.type]).toEqual([1, 'json'])
+    const bytes = Buffer.byteLength(JSON.stringify({ prompt, tools, responseFormat }))
+    expect((await spending())[0]?.usd).toBe(bytes / 1e6)
+  })
+
   it('stays set aside when the answer does not say what it cost', async () => {
     const call = open({}, { ceilingUsd: () => 0.2, costUsd: () => null })
     expect(await call(us.orgId, turnOf(us.seller), ask())).toMatchObject({ status: 'done' })
@@ -442,6 +452,26 @@ describe('each limit', () => {
     },
   )
 
+  it('counts what a call spends in the department of whoever makes it', async () => {
+    await us.inCompany((tx) => setLimits(tx, { departmentId: us.sales, perDayUsd: 0.15 }))
+    const colleague = await us.inCompany((tx) => addAgent(tx, { departmentId: us.sales }))
+    const call = open({ usdPerCall: 0.1 })
+    const spend = (agentId: string) => call(us.orgId, turnOf(agentId), ask())
+    expect(await spend(colleague)).toMatchObject({ status: 'done' })
+    const full = { status: 'over_budget', scope: 'department', limitUsd: 0.15, spentUsd: 0.1 }
+    expect(await spend(us.seller)).toEqual(full)
+    expect(await spend(us.helper)).toMatchObject({ status: 'done' })
+  })
+
+  it('counts what a task spends in the budget of the one it came out of', async () => {
+    const [first, call] = [randomUUID(), open({ usdPerCall: 0.15 })]
+    const spend = (agentId: string) =>
+      call(us.orgId, turnOf(agentId, { budgetTaskId: first }), ask())
+    expect(await spend(us.seller)).toMatchObject({ status: 'done' })
+    const full = { status: 'over_budget', scope: 'task', limitUsd: 0.25, spentUsd: 0.15 }
+    expect(await spend(us.helper)).toEqual(full)
+  })
+
   it('does not count what others spend in other things, nor what was spent yesterday', async () => {
     await us.inCompany(async (tx) => {
       await setLimits(tx, { perDayUsd: 1 })
@@ -531,6 +561,46 @@ describe('a call of an agent that somebody stops', () => {
     // It may have been charged.
     expect(await spending()).toMatchObject([{ usd: 0.2, settled: false }])
   })
+
+  it.each<[string, Simulated, boolean]>([
+    ['it answers', {}, false],
+    ['it fails', { intercept: () => Promise.reject(new Error('no contesta')) }, false],
+    ['it does not even start', {}, true],
+  ])(
+    'is listening from before it looks, and no more once it is over: %s',
+    async (_, simulated, isStopped) => {
+      if (isStopped) await stop(us, { type: 'agent', id: us.seller })
+      const written = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const happened: string[] = []
+      const call = openModelCalls({
+        models: openSimulatedModels(simulated),
+        hub: {
+          subscribe(orgId) {
+            const { next, close } = hub.subscribe(orgId)
+            happened.push('listens')
+            return {
+              next,
+              close() {
+                happened.push('leaves')
+                close()
+              },
+            }
+          },
+        },
+        database: {
+          withOrg(...given) {
+            happened.push('looks')
+            return test.database.withOrg(...given)
+          },
+        },
+      })
+      await call(us.orgId, turnOf(us.seller), ask())
+      // Between looking and listening somebody could stop it, and it would go on.
+      expect(happened.slice(0, 2)).toEqual(['listens', 'looks'])
+      expect(happened.at(-1)).toBe('leaves')
+      written.mockRestore()
+    },
+  )
 
   it('goes on when the one who is stopped is another, whatever happens around it', async () => {
     const { opened: started, open: hasStarted } = door()

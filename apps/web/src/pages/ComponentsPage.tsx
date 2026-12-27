@@ -242,6 +242,11 @@ function Buttons() {
           <IconButton label="Alejar" icon="minus" />
         </Row>
       </Case>
+      <Case name="Contra el borde de una caja: su nombre no se corta">
+        <div className="flex w-40 justify-end overflow-hidden border border-line">
+          <IconButton label="Ver la planta desde arriba" icon="search" />
+        </div>
+      </Case>
       <Case name="Un enlace que pesa como un botón">
         <a href="#botones" className={buttonLook()}>
           Abrir la lista

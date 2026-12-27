@@ -19,7 +19,11 @@ export function PageTitle({
     <h1
       ref={heading}
       tabIndex={-1}
-      className={cx('outline-none', isHidden ? 'sr-only' : 'lettering-title text-2xl')}
+      className={cx(
+        // Also when a panel covers the page on a phone: for whoever hears it, it is still this page.
+        'visible outline-none',
+        isHidden ? 'sr-only' : 'lettering-title text-2xl',
+      )}
     >
       {children}
     </h1>

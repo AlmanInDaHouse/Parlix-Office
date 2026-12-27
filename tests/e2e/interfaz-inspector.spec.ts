@@ -92,6 +92,26 @@ test('lo que se pulsa en la oficina se abre al lado, y al pulsar fuera se cierra
   await expect(panel(page, 'Agentes')).toBeVisible()
 })
 
+test('se pulsa en cualquier sitio de la fila, y no solo en el nombre', async ({ page }) => {
+  // What is pressed is what the name puts over all of the row, so Playwright has to be told to go on.
+  const press = (words: Locator) => words.click({ force: true })
+  await page.goto('/')
+  await press(page.locator(`[data-agent="${IT}"]`).getByText('Libre'))
+  await expect(panel(page, 'Agente de IT')).toBeVisible()
+
+  await page.goto('/lista')
+  const row = table(page, 'Personas').getByRole('row', { name: /^Laura Benítez/ })
+  await press(row.getByText('Responsable comercial'))
+  await expect(panel(page, 'Laura Benítez')).toBeVisible()
+  // What goes somewhere else on its own still goes there.
+  await row.getByRole('link', { name: 'Marketing y ventas' }).click()
+  await expect(panel(page, 'Marketing y ventas')).toContainText('68 m²')
+
+  await page.goto('/organigrama')
+  await press(page.getByText('Atención telefónica'))
+  await expect(panel(page, 'Sofía Lemos')).toBeVisible()
+})
+
 test('lo abierto está en la dirección: se comparte, se recarga y se vuelve atrás', async ({
   page,
 }) => {
@@ -102,6 +122,11 @@ test('lo abierto está en la dirección: se comparte, se recarga y se vuelve atr
   await expect(panel(page, 'Marketing y ventas')).toContainText('68 m²')
   await page.goBack()
   await expect(panel(page, 'Laura Benítez')).toBeVisible()
+
+  // Far down in the list, and in sight.
+  await page.goto('/lista?ver=room:cocina')
+  await expect(panel(page, 'Cocina y descanso')).toBeVisible()
+  await expect(table(page, 'Salas').locator('[aria-current="true"]')).toBeInViewport({ ratio: 1 })
 
   await page.goto('/?vista=planta&ver=room:cocina')
   await expect(page.getByRole('radio', { name: 'Planta' })).toBeChecked()
@@ -162,5 +187,20 @@ test.describe('en un móvil', () => {
     await sheet.getByRole('button', { name: 'Cerrar' }).tap()
     await expect(row).toBeFocused()
     expect((await row.boundingBox())?.y).toBe(before)
+  })
+
+  test('en la oficina, lo que elige la vista no tapa a quien está elegido', async ({ page }) => {
+    await page.goto(`/?ver=agent:${IT}`)
+    const view = page.getByRole('group', { name: 'Vista' })
+    await expect(view).toBeInViewport({ ratio: 1 })
+    const isOver = async () => {
+      const [a, b] = [await view.boundingBox(), await bubble(page, 'Agente de IT').boundingBox()]
+      if (!a || !b) return true
+      return (
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+      )
+    }
+    await expect(bubble(page, 'Agente de IT')).toBeInViewport({ ratio: 1 })
+    await expect.poll(isOver).toBe(false)
   })
 })

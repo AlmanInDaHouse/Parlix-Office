@@ -53,7 +53,13 @@ for (const [path, ready] of [
           ),
         )
         const { violations } = await new AxeBuilder({ page }).analyze()
-        expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([])
+        // What an open bubble of the office shows is in its name, but there is no space in it between
+        // one word and the next, and axe reads «ITLibre». It is asked for to the scene.
+        const isBubble = (html: string) => html.includes('class="office-tag"')
+        const ours = violations
+          .map(({ id, nodes }) => [id, nodes.map(({ html }) => html)] as const)
+          .filter(([id, all]) => id !== 'label-content-name-mismatch' || !all.every(isBubble))
+        expect(ours).toEqual([])
       }
     }
   })
@@ -133,6 +139,16 @@ test('con el contraste alto de Windows se sigue viendo qué está elegido', asyn
     answers.filter({ has: page.getByRole('radio', { checked: true }) }),
     answers.filter({ has: page.getByRole('radio', { checked: false }) }).first(),
   )
+
+  await page.goto('/organigrama?ver=person:0a000003-0000-4000-8000-000000000003')
+  const [open, other] = ['Laura Benítez', 'Diego Sanz'].map((name) =>
+    page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name }) })
+      .last(),
+  ) as [Locator, Locator]
+  await expect(open).toHaveAttribute('aria-current', 'true')
+  await differ(open, other)
 })
 
 test('la oficina dice qué es, y antes de entrar en ella ofrece lo mismo en una lista', async ({
@@ -263,6 +279,35 @@ test.describe('en una pantalla que se toca', () => {
         nodes
           .filter((node) => node.getBoundingClientRect().height < 44)
           .map((node) => node.ariaLabel ?? node.textContent),
+      )
+      expect(small, path).toEqual([])
+    }
+  })
+
+  test('los nombres que se abren, también, aunque sean una línea de texto', async ({ page }) => {
+    for (const [path, ready] of [
+      ['/', 'main [data-agent]'],
+      ['/lista', 'main table'],
+      ['/organigrama', 'main h3'],
+      ['/lista?ver=room:sala-ventas', 'main dl'],
+    ] as const) {
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeVisible()
+      // What is seen may be less than what can be pressed: it is felt out, up and down from the middle.
+      const small = await page.locator('main a:visible').evaluateAll((links) =>
+        links
+          .filter((link) => link.clientWidth !== 1 && link.getBoundingClientRect().width > 1)
+          .map((link) => {
+            link.scrollIntoView({ block: 'center' })
+            const { left, top, width, height } = link.getBoundingClientRect()
+            const answers = (y: number) =>
+              link.contains(document.elementFromPoint(left + width / 2, top + height / 2 + y))
+            let [up, down] = [0, 0]
+            while (up < 60 && answers(-up - 1)) up++
+            while (down < 60 && answers(down + 1)) down++
+            return { name: link.textContent, tall: up + down + 1 }
+          })
+          .filter(({ tall }) => tall < 44),
       )
       expect(small, path).toEqual([])
     }

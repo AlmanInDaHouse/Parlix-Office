@@ -17,7 +17,7 @@ export function AgentStatus({ agent, className }: AgentStatusProps) {
     <span
       data-waits={WAITS.includes(key) || undefined}
       className={cx(
-        'lettering-label inline-flex items-start gap-1.5',
+        'lettering-label inline-flex items-start gap-1.5 align-top',
         // A stroke in the margin, as on a plan: what it says stays in line with all the others.
         'data-waits:before:-ml-[9px] data-waits:before:self-stretch data-waits:before:border-pencil data-waits:before:border-l-3',
         className,

@@ -28,6 +28,13 @@ const shoot = (page: Page, name: string, about?: Locator, block: 'start' | 'near
     await about?.evaluate((node, at) => node.scrollIntoView({ block: at }), block)
     await rest(page)
   })
+/** As it opens on each screen: the camera goes to what is asked for with the room that there is. */
+const shootOpening = (page: Page, name: string) =>
+  captureEverywhere(page, `interfaz-${name}`, async () => {
+    await page.reload()
+    await model(page)
+    await rest(page)
+  })
 const live = (page: Page) => expect(page.getByRole('status')).toHaveText('En directo')
 const model = (page: Page) => expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
 const refuse = (page: Page, status: number, code: string) =>
@@ -60,7 +67,7 @@ for (const [path, name] of [
     await live(page)
     if (path.startsWith('/?')) await model(page)
     await expect(page.locator('main dl')).toBeVisible()
-    await shoot(page, `abierto-${name}`)
+    await (path.startsWith('/?') ? shootOpening : shoot)(page, `abierto-${name}`)
   })
 }
 
@@ -87,8 +94,7 @@ test('un día con de todo, y con algo abierto al lado', async ({ page }) => {
   ] as const) {
     await page.goto(path)
     await live(page)
-    if (path.startsWith('/?')) await model(page)
-    await shoot(page, `dia-${name}`)
+    await (path.startsWith('/?') ? shootOpening : shoot)(page, `dia-${name}`)
   }
 })
 

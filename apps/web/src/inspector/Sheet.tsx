@@ -69,7 +69,7 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
         </Fact>
       </Facts>
       {place && <KeyPlan place={place} />}
-      <Pending phase={3}>Su tarea, lo que tiene permiso para hacer y hablar con él.</Pending>
+      <Pending phase={3}>Ver qué tarea tiene y qué puede hacer, y hablar con él.</Pending>
     </>
   )
 }
@@ -117,7 +117,7 @@ function RoomSheet({ found: { room, floor, place }, office }: SheetProps<'room'>
       {place && <KeyPlan place={place} />}
       <Part title="Agentes que están ahora" none="Ninguno.">
         {agents.map((agent) => (
-          <li key={agent.agentId} className="relative py-2.5">
+          <li key={agent.agentId} className="relative py-3">
             <AgentName agent={agent} />
             <AgentStatus agent={agent} className="ml-5" />
           </li>
@@ -125,7 +125,7 @@ function RoomSheet({ found: { room, floor, place }, office }: SheetProps<'room'>
       </Part>
       <Part title="Quién tiene aquí su mesa" none="Nadie todavía.">
         {seats.map(({ who, name }) => (
-          <li key={`${who.type}:${who.id}`} className="relative py-2.5">
+          <li key={`${who.type}:${who.id}`} className="relative py-3">
             <ThingLink thing={who} fills>
               {name}
             </ThingLink>

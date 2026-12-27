@@ -173,6 +173,27 @@ describe('a password', () => {
       }
     })
 
+    it('with the new one about to be written, when the old one still opens', async () => {
+      const { email, userId } = await createAccount(test)
+      const token = await linkTo(email)
+      const admin = await test.connect('admin')
+      // Whoever writes the password has to wait, and whoever reads it does not.
+      await admin.query('BEGIN')
+      await admin.query('SELECT FROM auth.account WHERE user_id = $1 FOR SHARE', [userId])
+      const [thief, owner] = [app.browser(), app.browser()]
+      const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
+      const waiting = "SELECT FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'"
+      await expect
+        .poll(async () => (await admin.query(waiting, [test.config.name])).rowCount)
+        .toBe(1)
+      expect((await thief.signIn(email)).status).toBe(200)
+      await admin.query('COMMIT')
+
+      expect((await choosing).status).toBe(200)
+      expect((await owner.call('getSession')).status).toBe(200)
+      expect((await thief.call('getSession')).status).toBe(401)
+    })
+
     it('with the new one chosen, the sessions closed and all of it about to be saved', async () => {
       const { email } = await createAccount(test)
       const token = await linkTo(email)

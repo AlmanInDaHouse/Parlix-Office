@@ -109,7 +109,7 @@ export const bossDesk: Draw = ({ size: { w, d, h } }) => {
     .box([chest.x, under / 2 + 0.03, 0.005], [chest.w, under - 0.06, chest.d - 0.01])
     .of('dark')
     .box([chest.x, 0.03, 0], [chest.w - 0.06, 0.06, chest.d - 0.06])
-    .box([chest.x, under / 2 + 0.03, -chest.d / 2 + 0.006], [chest.w - 0.02, under - 0.08, 0.012])
+    .box([chest.x, under / 2 + 0.03, -chest.d / 2 + 0.001], [chest.w - 0.02, under - 0.08, 0.022])
   // Each front a finger away from the next: those dark lines are what tells how big it is.
   const fronts = [0.15, 0.2, 0.26]
   let top = under - 0.012

@@ -1,6 +1,6 @@
 import { board, disc } from '../bodies.ts'
 import { type Draw, Sketch } from '../sketch.ts'
-import { front } from './storage.ts'
+import { backing, front } from './storage.ts'
 
 const BOTH = [-1, 1] as const
 const FACING = [Math.PI / 2, 0, 0] as const
@@ -19,7 +19,8 @@ export const kitchenCounter: Draw = ({ size }) => {
   const sketch = new Sketch()
     .of('dark')
     .box([0, base / 2, -0.03], [w - 0.02, base, d - 0.1])
-    .box([0, (base + under) / 2, face - 0.03], [w - 0.03, under - base, 0.02])
+    .box(...backing([0, (base + under - groove) / 2], [w - 0.03, under - base - groove], face))
+    .box([0, under - groove / 2, face - 0.03], [w - 0.03, groove, 0.02])
     .of('lacquer', { color: '#e4e2dc', tint: true })
     .box([0, (base + under) / 2, -0.03], [w, under - base, d - 0.075])
   const units = 4
@@ -173,6 +174,8 @@ export const fridge: Draw = ({ size: { w, d, h } }) => {
     .of('dark')
     .box([0, base / 2, -0.02], [w - 0.04, base, d - 0.12])
     .box([0, (base + h) / 2, face - door - 0.003], [w - 0.03, h - base - 0.02, 0.014])
+    // The rubber between both doors.
+    .box([0, split, face - door / 2 - 0.0015], [w - 0.02, 0.01, door - 0.003])
     .of('lacquer', { color: '#c9cccb' })
     .box(
       [0, (base + h) / 2, (face - door - d / 2) / 2 - 0.004],
@@ -180,10 +183,10 @@ export const fridge: Draw = ({ size: { w, d, h } }) => {
     )
     .of('metal')
   for (const [low, high] of [
-    [base + 0.004, split - 0.004],
-    [split + 0.004, h],
+    [base + 0.004, split - 0.005],
+    [split + 0.005, h],
   ] as const) {
-    sketch.cushion([0, (low + high) / 2, face - door / 2], [w, high - low, door], 0.011)
+    sketch.prism(board(w, door, 0.011), [0, high, face - door / 2], high - low)
   }
   sketch.of('steel')
   for (const [low, high] of [

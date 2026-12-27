@@ -1,5 +1,6 @@
 import type { PieceSpec } from '../../catalog/index.ts'
 import { seeded } from '../../random.ts'
+import type { Triple } from '../bodies.ts'
 import { type Draw, Sketch } from '../sketch.ts'
 
 type Size = PieceSpec['size']
@@ -9,6 +10,11 @@ const PAINTED = { color: '#e4e2dc', tint: true }
 /** Between two doors. It is what tells how big a cabinet is, so it is a bit wider than a real one. */
 const GAP = 0.012
 const DOOR = 0.018
+/**
+ * What is seen between two doors is this far behind their faces. Any deeper, whoever looks from above
+ * would see the edge of the one below instead, in full light: a white line where there is a gap.
+ */
+const SHADE = 0.005
 
 interface Body {
   /** From the floor to the bottom of the doors. */
@@ -27,9 +33,22 @@ export function carcass(sketch: Sketch, { w, d, h }: Size, { base, lid, handle }
   return sketch
     .of('dark')
     .box([0, base / 2, -handle / 2], [w - 0.05, base, d - handle - 0.05])
-    .box([0, middle, front - 0.004], [w - 0.03, tall - 0.01, 0.012])
+    .box(...backing([0, middle], [w - 0.03, tall - 0.02], front + DOOR))
     .of('lacquer', PAINTED)
     .box([0, middle, front - deep / 2 - 0.004], [w, tall, deep - 0.008])
+}
+
+/** The dark board behind some doors, whose faces are at `face`. */
+export const backing = (
+  [x, y]: readonly [number, number],
+  [w, h]: readonly [number, number],
+  face: number,
+): [center: Triple, size: Triple] => {
+  const thick = DOOR + 0.01 - SHADE
+  return [
+    [x, y, face - SHADE - thick / 2],
+    [w, h, thick],
+  ]
 }
 
 /** One front: a door or a drawer, given by its left, its bottom, its width and its height. */
@@ -53,7 +72,7 @@ export const mobileDrawers: Draw = ({ size }) => {
   const tall = h - body.lid - body.base
   sketch
     .of('dark')
-    .box([0, middle, front2 - 0.004], [w - 0.024, tall - 0.008, 0.012])
+    .box(...backing([0, middle], [w - 0.024, tall - 0.008], front2 + DOOR))
     .of('lacquer', PAINTED)
     .box([0, middle, -d / 2 + (front2 + d / 2) / 2 - 0.004], [w, tall, front2 + d / 2 - 0.008])
     .box([0, h - body.lid / 2, 0], [w, body.lid, d])

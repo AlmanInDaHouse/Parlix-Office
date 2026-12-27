@@ -193,7 +193,7 @@ export const printer: Draw = ({ size: { w, d, h } }) => {
     .of('lacquer', body)
     .cushion([0, 0.335, -0.01], [w, 0.55, d - 0.03], 0.012)
     .of('steel')
-    .box([0, 0.335, front - 0.002], [w - 0.03, 0.52, 0.006])
+    .box([0, 0.335, front + 0.002], [w - 0.03, 0.52, 0.01])
   for (const x of BOTH) {
     for (const z of BOTH) {
       sketch.of('dark').ball([x * (w / 2 - 0.09), 0.024, z * (d / 2 - 0.09)], [0.024, 0.024, 0.024])

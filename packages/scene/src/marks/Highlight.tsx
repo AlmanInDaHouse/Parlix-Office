@@ -18,6 +18,8 @@ const INK = {
   dark: { line: '#7fd3b6', border: '#0f1815' },
 }
 
+const ORIGIN = [0, 0, 0] as const
+
 /** The mark around what is selected, or a lighter one around what is under the cursor. */
 export function Highlight({
   stage,
@@ -58,7 +60,8 @@ export function Highlight({
   if (!found || !shapes) return null
 
   const { line, border } = INK[theme]
-  const at = found.kind === 'figure' ? ([found.actor.x, 0, found.actor.z] as const) : undefined
+  // Zero also has to be said: without a position, Fiber leaves it where the last figure was.
+  const at = found.kind === 'figure' ? ([found.actor.x, 0, found.actor.z] as const) : ORIGIN
   return (
     <group ref={group} position={at}>
       {shapes.fill && !isSoft && (

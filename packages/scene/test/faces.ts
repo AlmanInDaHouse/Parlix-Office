@@ -15,13 +15,31 @@ export interface Face {
   material: string
   corners: [Corner, Corner, Corner]
   area: number
+  /** The way it looks to, from the order of its corners. */
+  outwards: Point
+  /** What it is made of and of which colour, to tell it from another one. */
+  look: string
 }
+
+const minus = (p: Point, q: Point): Point => [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+const dot = (p: Point, q: Point) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+const cross = (p: Point, q: Point): Point => [
+  p[1] * q[2] - p[2] * q[1],
+  p[2] * q[0] - p[0] * q[2],
+  p[0] * q[1] - p[1] * q[0],
+]
 
 export function facesOf({ solids }: Drawing): Face[] {
   return solids.flatMap(({ material, geometry }) => {
-    const [position, normal, finish] = ['position', 'normal', 'finish'].map((name) =>
-      geometry.getAttribute(name),
+    const [position, normal, finish, color] = ['position', 'normal', 'finish', 'color'].map(
+      (name) => geometry.getAttribute(name),
     )
+    const lookOf = (i: number) => {
+      const all = [finish, color].flatMap((from) =>
+        Array.from({ length: from?.itemSize ?? 0 }, (_, k) => from?.getComponent(i, k)),
+      )
+      return [material, ...all].join(' ')
+    }
     const point = (from: typeof position, i: number): Point => [
       from?.getX(i) ?? Number.NaN,
       from?.getY(i) ?? Number.NaN,
@@ -39,10 +57,10 @@ export function facesOf({ solids }: Drawing): Face[] {
         }),
       ) as Face['corners']
       const [a, b, c] = corners.map((corner) => corner.at) as [Point, Point, Point]
-      const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-      const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
-      const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
-      return { material, corners, area }
+      const out = cross(minus(b, a), minus(c, a))
+      const long = Math.hypot(...out)
+      const outwards: Point = [out[0] / long, out[1] / long, out[2] / long]
+      return { material, corners, area: long / 2, outwards, look: lookOf(index[3 * k] ?? 0) }
     })
   })
 }
@@ -72,6 +90,41 @@ export function firstAlong(
   }
   return nearest
 }
+/** Less than this between two faces, and they are in the same place. */
+const SAME = 1e-4
+
+/** Two triangles of the same plane are one over the other unless a side of one of them parts them. */
+const isOver = (one: Face, other: Face) =>
+  [[one, other] as const, [other, one] as const].every(
+    ([{ corners, outwards }, { corners: others }]) =>
+      corners.every(({ at }, i) => {
+        const out = cross(minus(corners[(i + 1) % 3]?.at ?? at, at), outwards)
+        return others.some((corner) => dot(out, minus(corner.at, at)) < -SAME * Math.hypot(...out))
+      }),
+  )
+
+/**
+ * Faces of two colours in the same place. The graphics card does not know which one is in front, and
+ * mixes them in stripes that move with the camera.
+ */
+export function fightsOf(faces: readonly Face[]): string[] {
+  const planes = faces
+    .filter(({ area }) => area > 1e-8)
+    .map((face) => ({ face, away: dot(face.outwards, face.corners[0].at) }))
+    .sort((one, other) => one.away - other.away)
+  const found = new Set<string>()
+  planes.forEach(({ face, away }, i) => {
+    for (const { face: other, away: further } of planes.slice(i + 1)) {
+      if (further - away > SAME) break
+      const isAlike = face.look === other.look || dot(face.outwards, other.outwards) < 0.9999
+      if (isAlike || !isOver(face, other)) continue
+      const where = face.corners[0].at.map((value) => value.toFixed(3)).join(', ')
+      found.add(`${face.material} y ${other.material} en ${where}`)
+    }
+  })
+  return [...found]
+}
+
 /** How high the first thing is that somebody finds coming from above. */
 export const topAt = (faces: readonly Face[], x: number, z: number) =>
   firstAlong(faces, 1, 1, x, z)?.value ?? null

@@ -62,7 +62,7 @@ export const booth: Draw = ({ size: { w, d, h } }) => {
     .of('dark')
     .box([0, base / 2, 0], [w - 0.04, base, d - 0.04])
     .of('fabric', { color: '#7b7a72' })
-    .box([0, base + 0.004, 0], [inside, 0.01, d - 0.14])
+    .box([0, base + 0.004, 0], [inside - 0.002, 0.01, d - 0.142])
     .of('oak')
     .prism(board(inside - 0.02, 0.3, 0.012), [0, 1.06, -d / 2 + wall + 0.155], 0.024)
     .of('steel')
@@ -113,9 +113,11 @@ export const whiteboard: Draw = ({ size: { w, d, h } }) => {
     .box([0, h / 2, (face - 0.006 - d / 2) / 2], [w, h, face - 0.006 + d / 2])
     .of('lacquer', { color: '#fbfbf8' })
     .box([0, h / 2, face - 0.006], [w - 0.028, h - 0.028, 0.008])
+  // Each marker writes over the one before.
+  let layer = 0
   const line = (x0: number, y0: number, x1: number, y1: number, thick = 0.011) =>
     sketch.box(
-      [(x0 + x1) / 2, (y0 + y1) / 2, face - 0.0015],
+      [(x0 + x1) / 2, (y0 + y1) / 2, face - 0.0015 + layer * 0.0003],
       [Math.hypot(x1 - x0, y1 - y0) + thick * 0.6, thick, 0.001],
       { turn: [0, 0, Math.atan2(y1 - y0, x1 - x0)] },
     )
@@ -132,6 +134,7 @@ export const whiteboard: Draw = ({ size: { w, d, h } }) => {
     line(x0, y0, x1, y1)
   }
   sketch.of('matte', { color: '#2b7a66' })
+  layer++
   line(-0.72, 0.3, -0.26, 0.3, 0.007)
   line(-0.72, 0.27, -0.72, 0.33, 0.007)
   line(-0.26, 0.27, -0.26, 0.33, 0.007)
@@ -202,15 +205,15 @@ export const picture: Draw = ({ size: { w, d, h } }) => {
   }
   sketch
     .of('matte', { color: '#83998f', tint: 0.66 })
-    .prism(ridge([0.42, 0.62, 0.4, 0.52, 0.36], 0), [0, middle, paper + 0.0024], 0.001, {
+    .prism(ridge([0.42, 0.62, 0.4, 0.52, 0.36], 0), [0, middle, paper + 0.0024], 0.0007, {
       turn: FACING,
     })
     .of('matte', { color: '#55706a', tint: 0.4 })
-    .prism(ridge([0.18, 0.24, 0.42, 0.2, 0.3], 1), [0, middle, paper + 0.0032], 0.001, {
+    .prism(ridge([0.18, 0.24, 0.42, 0.2, 0.3], 1), [0, middle, paper + 0.0032], 0.0007, {
       turn: FACING,
     })
     .of('matte', { color: '#33474a', tint: 0.2 })
-    .prism(ridge([0.24, 0.1, 0.14, 0.08, 0.16], 1), [0, middle, paper + 0.004], 0.001, {
+    .prism(ridge([0.24, 0.1, 0.14, 0.08, 0.16], 1), [0, middle, paper + 0.004], 0.0007, {
       turn: FACING,
     })
   return sketch

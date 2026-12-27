@@ -158,5 +158,5 @@ export const receptionDesk: Draw = ({ size: { w, d, h } }) => {
   for (const y of [low + 0.012, 0.42, 0.74]) {
     sketch.box([0, y, -0.03], [w - 0.08, 0.022, d - 0.14])
   }
-  return sketch.of('stone', { color: '#f1efe9' }).prism(board(w, d, 0.02), [0, h, 0], h - high)
+  return sketch.of('stone').prism(board(w, d, 0.02), [0, h, 0], h - high)
 }

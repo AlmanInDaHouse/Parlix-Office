@@ -54,8 +54,14 @@ export const kitchenCounter: Draw = ({ size }) => {
   sketch.of('metal').box([sink.x, floor, sink.z], [sink.w, 0.006, sink.d])
   for (const side of BOTH) {
     sketch
-      .box([sink.x + (side * sink.w) / 2, h - sink.deep / 2, sink.z], [0.012, sink.deep, sink.d])
-      .box([sink.x, h - sink.deep / 2, sink.z + (side * sink.d) / 2], [sink.w, sink.deep, 0.012])
+      .box(
+        [sink.x + (side * sink.w) / 2, h - sink.deep / 2 - 0.001, sink.z],
+        [0.012, sink.deep, sink.d + 0.004],
+      )
+      .box(
+        [sink.x, h - sink.deep / 2 - 0.001, sink.z + (side * sink.d) / 2],
+        [sink.w + 0.004, sink.deep, 0.012],
+      )
       .box([sink.x + (side * sink.w) / 2, h + 0.0015, sink.z], [0.024, 0.003, sink.d + 0.024])
       .box([sink.x, h + 0.0015, sink.z + (side * sink.d) / 2], [sink.w, 0.003, 0.024])
   }
@@ -110,7 +116,7 @@ export const coffeeMachine: Draw = ({ size: { w, d, h } }) => {
     .cushion([0, 0.05, 0], [w, 0.075, d - 0.01], 0.012)
     .cushion([0, roof - 0.055, -0.01], [w, 0.11, d - 0.03], 0.014)
     .of('dark')
-    .box([0, 0.21, -0.1], [w - 0.012, 0.26, d - 0.21])
+    .box([0, 0.21, -0.098], [w - 0.012, 0.26, d - 0.214])
     .box([0, 0.0885, 0.1], [w - 0.05, 0.003, 0.18])
     .of('steel')
   for (let i = 0; i < 9; i++) {

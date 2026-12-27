@@ -190,7 +190,7 @@ export const printer: Draw = ({ size: { w, d, h } }) => {
     .of('lacquer', body)
     .cushion([0, 0.335, -0.01], [w, 0.55, d - 0.03], 0.012)
     .of('steel')
-    .box([0, 0.335, front + 0.002], [w - 0.03, 0.52, 0.01])
+    .box([0, 0.335, front + 0.001], [w - 0.036, 0.52, 0.012])
   for (const x of BOTH) {
     for (const z of BOTH) {
       sketch.of('dark').ball([x * (w / 2 - 0.09), 0.024, z * (d / 2 - 0.09)], [0.024, 0.024, 0.024])
@@ -213,7 +213,7 @@ export const printer: Draw = ({ size: { w, d, h } }) => {
     .box([0, 0.72, -d / 2 + 0.12], [w - 0.02, 0.22, 0.2])
     .box([-w / 2 + 0.035, 0.72, 0], [0.05, 0.22, d - 0.06])
     .of('lacquer', { color: '#aeb2b1' })
-    .box([0, 0.622, 0.01], [w - 0.04, 0.024, d - 0.08])
+    .box([0, 0.623, 0.012], [w - 0.04, 0.024, d - 0.08])
     .of('matte', { color: '#fbfaf6' })
     .box([0.02, 0.643, 0.06], [0.3, 0.018, 0.21], { turn: [0.05, 0, 0] })
     .of('lacquer', body)
@@ -282,7 +282,7 @@ export const rack: Draw = ({ size: { w, d, h } }) => {
 
   sketch.of('perforated')
   for (const side of BOTH) {
-    sketch.box([0, middle, side * (d / 2 - 0.004)], [w - 2 * wall, high, 0.004])
+    sketch.box([0, middle, side * (d / 2 - 0.004)], [w - 2 * wall, high - 0.002, 0.004])
   }
   return sketch
 }

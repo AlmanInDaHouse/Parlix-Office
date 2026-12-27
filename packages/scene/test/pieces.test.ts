@@ -4,7 +4,7 @@ import { LAYER } from '../src/light/SkyVolume.ts'
 import { DRAWINGS } from '../src/pieces/drawings/index.ts'
 import { drawingOf } from '../src/pieces/registry.ts'
 import { specOf } from '../src/pieces/specs.ts'
-import { type Face, facesOf, firstAlong, topAt } from './faces.ts'
+import { type Face, facesOf, fightsOf, firstAlong, topAt } from './faces.ts'
 
 const furniture = PIECES.filter((piece) => piece.category !== 'figure')
 const drawn = new Map(
@@ -107,6 +107,10 @@ describe('the drawing of every piece', () => {
       )
       expect(bad.length, spec.id).toBe(0)
     }
+  })
+
+  it('never has two colours in the same place, which would be seen as stripes', () => {
+    for (const spec of furniture) expect(fightsOf(of(spec).faces), spec.id).toEqual([])
   })
 
   it('is drawn in few calls, and nobody pays for what is not seen', () => {

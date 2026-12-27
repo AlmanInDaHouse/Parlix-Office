@@ -5,7 +5,6 @@ import { ApiCallError, call } from '../src/api/client.ts'
 import { read, write } from '../src/api/queries.ts'
 import { reloadOffice } from '../src/live/connect.ts'
 import { keepFresh } from '../src/live/freshness.ts'
-import { useLive } from '../src/live/store.ts'
 
 vi.mock('../src/live/connect.ts', () => ({ reloadOffice: vi.fn() }))
 
@@ -85,27 +84,6 @@ describe('what a person changes', () => {
       'GET /api/people',
     ])
     expect(reloadOffice).toHaveBeenCalledOnce()
-  })
-
-  it('leaves nothing of one company on screen when moving to another', async () => {
-    useLive.setState({ snapshot: {} as never, recent: [event(1, 'task.created')] })
-    await onScreen(read('listDepartments'))
-    answers['/api/session/organization'] = {
-      user: { id, name: 'Marta', email: 'marta@brisanorte.example' },
-      organization: null,
-      organizations: [],
-      role: null,
-      personId: null,
-      grants: [],
-      models: 'simulated',
-    }
-    const done = new MutationObserver(queries, write('switchOrganization')).mutate({
-      body: { organizationId: id },
-    })
-    await vi.advanceTimersByTimeAsync(1)
-    await done
-    expect(useLive.getState()).toMatchObject({ snapshot: null, recent: [] })
-    expect(asked).toEqual(['PUT /api/session/organization', 'GET /api/departments'])
   })
 })
 

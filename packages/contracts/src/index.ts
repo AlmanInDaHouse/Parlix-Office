@@ -1,4 +1,5 @@
 export * from './action.ts'
+export * from './arrange-office.ts'
 export * from './autonomy.ts'
 export * from './avatar.ts'
 export * from './common.ts'

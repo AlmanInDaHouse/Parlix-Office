@@ -47,6 +47,8 @@ export type OfferDraft = z.infer<typeof OfferDraft>
 
 /** What code puts around the words of a reply. The agent does not choose any of it. */
 export const MailEnvelope = z.strictObject({
+  /** The company's address. The name next to it is `signature`. */
+  from: MailAddress,
   /** Whoever wrote from outside in that thread. */
   to: MailAddress,
   subject: z.string().min(1).max(300),
@@ -63,6 +65,10 @@ const trusted = z.boolean()
 /** Long documents come in parts. The first one is 1. */
 const Part = z.int().min(1).max(10_000)
 export const DOCUMENT_PART_MAX = 12_000
+
+/** A computer has thousands of programs and libraries: whole, they could use up a task's budget. */
+export const DEVICE_LINES_MAX = 200
+const { programs, applications } = DeviceInventory.shape
 
 /**
  * Everything an agent can do. This is the list to read to know how far they can go: a new power is
@@ -176,17 +182,31 @@ export const TOOLS = {
   },
   'devices.read': {
     label: 'Ver un equipo',
-    description: 'Todo lo que se sabe de un equipo: piezas, sistema, programas y aplicaciones.',
+    description:
+      'Todo lo que se sabe de un equipo: piezas, sistema, programas y aplicaciones. Si son muchos, dice cuántos faltan: vuelve a pedirlo con el nombre de lo que buscas.',
     effect: 'read',
     readsOutside: true,
     readsSensitive: true,
-    input: z.strictObject({ deviceId: Id }),
+    input: z.strictObject({
+      deviceId: Id,
+      /** Only programs and libraries with this in their name. Null: from the first one on. */
+      search: z.string().max(120).nullable(),
+    }),
     output: z.strictObject({
       deviceId: Id,
       name: z.string(),
       usedBy: z.string().nullable(),
       purpose: z.string().nullable(),
-      inventory: DeviceInventory,
+      inventory: DeviceInventory.extend({
+        programs: programs.max(DEVICE_LINES_MAX),
+        applications: z.array(
+          applications.element.extend({
+            libraries: applications.element.shape.libraries.max(DEVICE_LINES_MAX),
+          }),
+        ),
+      }),
+      /** Programs and libraries that match and do not fit. */
+      omitted: z.int().min(0),
       trusted,
     }),
   },
@@ -199,8 +219,8 @@ export const TOOLS = {
     readsSensitive: true,
     input: z.strictObject({ threadId: Id }),
     output: z.strictObject({
+      /** Without the subject: a stranger wrote it. Code puts it in the reply (`MailEnvelope`). */
       threadId: Id,
-      subject: z.string(),
       messages: z.array(
         z.discriminatedUnion('direction', [
           z.strictObject({

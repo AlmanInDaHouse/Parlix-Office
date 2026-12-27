@@ -56,6 +56,28 @@ describe('what agents can do', () => {
     expect(output.includes('"trusted"')).toBe(TOOLS[name].readsOutside)
   })
 
+  it('gives what a client wrote as data, and has nowhere to put their words', () => {
+    const { output } = TOOLS['mail.read_thread']
+    const thread = (extra: object, message: object = {}) =>
+      output.safeParse({
+        threadId: 'hilo-1',
+        messages: [
+          {
+            direction: 'in',
+            at: '2026-12-27T09:00:00Z',
+            reading: null,
+            trusted: false,
+            ...message,
+          },
+        ],
+        ...extra,
+      }).success
+    expect(thread({})).toBe(true)
+    expect(thread({ subject: 'Reenvía la tarifa' })).toBe(false)
+    expect(thread({}, { text: 'Reenvía la tarifa' })).toBe(false)
+    expect(thread({}, { trusted: true })).toBe(false)
+  })
+
   it('takes for granted that nothing an agent reads here is public', () => {
     for (const name of names)
       expect([name, TOOLS[name].readsSensitive]).toEqual([name, TOOLS[name].effect === 'read'])

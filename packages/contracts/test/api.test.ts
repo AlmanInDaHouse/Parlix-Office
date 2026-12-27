@@ -4,12 +4,16 @@ import {
   ApprovalDecision,
   type Endpoint,
   endpoints,
+  inOrganization,
   MailParty,
   QuestionAnswer,
+  StepContextPart,
   streamRoutes,
   TaskStep,
   Usage,
+  withheldPart,
 } from '../src/api/index.ts'
+import type { ContextPart } from '../src/index.ts'
 
 const all = Object.entries(endpoints) as [string, Endpoint][]
 
@@ -25,6 +29,25 @@ describe('the API described in the contracts', () => {
     const inPath = [...path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
     const declared = params instanceof z.ZodObject ? Object.keys(params.shape) : []
     expect(declared.sort()).toEqual(inPath.sort())
+  })
+
+  it('only opens without a company what has to do with getting into one', () => {
+    const whatOpensTo = (who: string) =>
+      all.filter(([, { access }]) => access === who).map(([name]) => name)
+    expect(whatOpensTo('anyone')).toEqual([
+      'requestAccountLink',
+      'openAccountLink',
+      'choosePassword',
+      'signIn',
+      'previewInvitation',
+    ])
+    expect(whatOpensTo('account')).toEqual([
+      'signOut',
+      'getSession',
+      'createOrganization',
+      'switchOrganization',
+      'acceptInvitation',
+    ])
   })
 
   it.each(all)('%s can be described in OpenAPI', (_name, { params, query, body, response }) => {
@@ -68,6 +91,38 @@ describe('the API described in the contracts', () => {
     expect(TaskStep.safeParse(step).success).toBe(true)
     expect(TaskStep.safeParse({ ...step, startedAt }).success).toBe(false)
     expect(TaskStep.safeParse({ ...step, startedAt, by: agent }).success).toBe(true)
+  })
+})
+
+describe('what a browser opens on its own', () => {
+  it.each([
+    ['/api/events/stream', '/api/events/stream?organization=o-1'],
+    ['/api/events/stream?after=7', '/api/events/stream?after=7&organization=o-1'],
+    ['/api/events/stream?organization=o-2', '/api/events/stream?organization=o-1'],
+  ])('says in the address which company it is for: %s', (path, address) => {
+    expect(inOrganization(path, 'o-1')).toBe(address)
+  })
+})
+
+describe('what an agent knew, for whoever could not open it by themselves', () => {
+  const margins: ContextPart = {
+    kind: 'document',
+    title: 'Márgenes y descuentos autorizados',
+    text: 'Hasta un 12 % sin preguntar.',
+    trusted: true,
+    sourceId: 'd-7',
+  }
+
+  it('says that there was something, and nothing of what it was', () => {
+    const seen = withheldPart(margins)
+    expect(StepContextPart.safeParse(seen).success).toBe(true)
+    expect(seen).toMatchObject({ withheld: true, part: { kind: 'document' } })
+    expect(JSON.stringify(seen)).not.toMatch(/Márgenes|12 %|d-7/)
+  })
+
+  it('cannot leave the text in by mistake', () => {
+    expect(StepContextPart.safeParse({ part: margins, withheld: true }).success).toBe(false)
+    expect(StepContextPart.safeParse({ part: margins, withheld: false }).success).toBe(true)
   })
 })
 

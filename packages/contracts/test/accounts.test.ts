@@ -1,38 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { ApiErrorCode, accountEndpoints, PASSWORD_LENGTH } from '../src/api/index.ts'
+import type * as z from 'zod'
+import { accountEndpoints, Done, PASSWORD_LENGTH } from '../src/api/index.ts'
 
-const signUp = accountEndpoints.signUp.body
-const account = {
-  name: 'Marta Quiroga',
-  email: 'marta@brisanorte.example',
-  password: 'brisa-norte',
-}
+const { requestAccountLink, openAccountLink, choosePassword, signIn } = accountEndpoints
+const email = 'marta@brisanorte.example'
+const chosen = { token: 'k'.repeat(43), name: 'Marta Quiroga', password: 'brisa-norte' }
+const accepts = (schema: z.ZodType, value: object) => schema.safeParse(value).success
 
-describe('signing up', () => {
-  it('writes the address always the same way, so that it is one account', () => {
-    expect(signUp.parse({ ...account, email: 'Marta@BrisaNorte.example' }).email).toBe(
-      'marta@brisanorte.example',
-    )
+describe('asking for the link', () => {
+  it('takes nothing that could end up in the account: whoever asks may not be its owner', () => {
+    expect(Object.keys(requestAccountLink.body.shape).sort()).toEqual(['email', 'next'])
   })
 
-  it.each([PASSWORD_LENGTH.min - 1, PASSWORD_LENGTH.max + 1])(
-    'does not take a password of %i characters',
-    (length) => {
-      expect(signUp.safeParse({ ...account, password: 'a'.repeat(length) }).success).toBe(false)
-    },
-  )
+  it('answers the same whether or not the address has an account', () => {
+    expect(requestAccountLink.response).toBe(Done)
+  })
 
-  it.each(['Marta\nQuiroga', 'Marta \u202Eagoriuq', ''])(
-    'does not take a name that would break or turn around the text next to it: %j',
-    (name) => {
-      expect(signUp.safeParse({ ...account, name }).success).toBe(false)
-    },
-  )
+  it('writes the address always the same way, so that it is one account', () => {
+    expect(requestAccountLink.body.parse({ email: 'Marta@BrisaNorte.example' }).email).toBe(email)
+  })
 
   it('goes on to a page of this web', () => {
-    for (const next of ['/', '/invitacion/0a000001?de=correo', undefined]) {
-      expect(signUp.safeParse({ ...account, next }).success).toBe(true)
-    }
+    for (const next of ['/', '/invitacion/0a000001?de=correo', undefined])
+      expect(accepts(requestAccountLink.body, { email, next })).toBe(true)
   })
 
   it.each([
@@ -42,21 +32,47 @@ describe('signing up', () => {
     '/\t/otra.example',
     'javascript:alert(1)',
     'invitacion',
-  ])('never to another place: %j', (next) => {
-    expect(signUp.safeParse({ ...account, next }).success).toBe(false)
-    expect(
-      accountEndpoints.sendConfirmation.body.safeParse({ email: account.email, next }).success,
-    ).toBe(false)
+  ])('never to another place, neither on the way in nor on the way out: %j', (next) => {
+    expect(accepts(requestAccountLink.body, { email, next })).toBe(false)
+    expect(accepts(choosePassword.response, { next })).toBe(false)
+  })
+})
+
+describe('opening the link', () => {
+  it('says whose it is before asking for a password, and whether the account is new', () => {
+    for (const name of ['Marta Quiroga', null])
+      expect(accepts(openAccountLink.response, { email, name })).toBe(true)
+  })
+
+  it('carries the token in the body: addresses end up in logs', () => {
+    for (const route of [openAccountLink, choosePassword]) {
+      expect([route.method, route.params, route.query]).toEqual(['post', undefined, undefined])
+      expect(Object.keys(route.body.shape)).toContain('token')
+    }
+  })
+
+  it.each([PASSWORD_LENGTH.min - 1, PASSWORD_LENGTH.max + 1])(
+    'does not take a password of %i characters',
+    (length) => {
+      const password = 'a'.repeat(length)
+      expect(accepts(choosePassword.body, { ...chosen, password })).toBe(false)
+    },
+  )
+
+  it.each(['Marta\nQuiroga', 'Marta \u202Eagoriuq', ''])(
+    'does not take a name that would break or turn around the text next to it: %j',
+    (name) => {
+      expect(accepts(choosePassword.body, { ...chosen, name })).toBe(false)
+    },
+  )
+
+  it('does not ask for the name again when the account exists', () => {
+    expect(accepts(choosePassword.body, { ...chosen, name: null })).toBe(true)
   })
 })
 
 describe('signing in', () => {
-  it('has its own answer when the address is not confirmed, so the web can offer another mail', () => {
-    expect(ApiErrorCode.options).toContain('unconfirmed')
-  })
-
   it('does not say that a password is too short: that would help whoever is guessing', () => {
-    const { body } = accountEndpoints.signIn
-    expect(body.safeParse({ email: account.email, password: 'corta' }).success).toBe(true)
+    expect(accepts(signIn.body, { email, password: 'corta' })).toBe(true)
   })
 })

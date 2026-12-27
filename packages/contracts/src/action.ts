@@ -8,7 +8,8 @@ export type ActionEffect = z.infer<typeof ActionEffect>
 
 /**
  * One piece of data the agent relied on. It feeds the approval card and the rule of two. Tools write
- * it down as they return it, and a turn that gets what an earlier one left done inherits its data.
+ * it down as they return it and the compiler as it puts it in the context, the reading of a mail
+ * included. A turn that gets what an earlier one left done inherits its data.
  */
 export const DataUsed = z.strictObject({
   kind: z.enum(['mail', 'document', 'client', 'person', 'responsibility', 'device', 'task']),
@@ -54,8 +55,9 @@ export function canonicalActionContent(
 /**
  * Rule of two (ADR 008): something written outside, something that is not public and a way out, all
  * in the same turn. It looks at what the turn has really used; the marks of `TOOLS` only say what
- * each one could bring. What a client wrote is no secret for that client, so the thread that is
- * being answered counts as written outside and not as something to protect.
+ * each one could bring. Whoever answers somebody from outside has read them, so that always counts,
+ * whether it was written down or not. What a client wrote is no secret for that same client: the
+ * thread that is being answered is not something to protect.
  */
 export const breaksRuleOfTwo = (
   effect: ActionEffect,
@@ -63,7 +65,7 @@ export const breaksRuleOfTwo = (
   answering: string | null = null,
 ) =>
   effect === 'external' &&
-  dataUsed.some(({ trusted }) => !trusted) &&
+  (answering !== null || dataUsed.some(({ trusted }) => !trusted)) &&
   dataUsed.some(
     ({ kind, id, sensitivity }) =>
       sensitivity !== 'public' && !(kind === 'mail' && id === answering),

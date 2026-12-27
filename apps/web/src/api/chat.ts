@@ -6,6 +6,7 @@ import {
   ChatStreamEvent,
 } from '@office/contracts/api'
 import { ApiCallError } from './client.ts'
+import { inThisCompany } from './company.ts'
 import { readServerSentEvents } from './sse.ts'
 
 /**
@@ -17,9 +18,10 @@ export async function* streamChat(
   request: ChatRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<ChatStreamEvent> {
+  const path = CHAT_STREAM_PATH.replace('{agentId}', encodeURIComponent(agentId))
   let response: Response
   try {
-    response = await fetch(CHAT_STREAM_PATH.replace('{agentId}', encodeURIComponent(agentId)), {
+    response = await fetch(inThisCompany(path), {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(request),
@@ -45,6 +47,8 @@ export async function* streamChat(
       const next = ChatStreamEvent.parse(JSON.parse(data))
       ended = next.type === 'finished' || next.type === 'failed'
       yield next
+      // Something in between may keep the connection open long after the last word.
+      if (ended) break
     }
   } catch (error) {
     if (signal?.aborted) return

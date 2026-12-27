@@ -1,5 +1,5 @@
 import type { AgentLive } from './api/office.ts'
-import type { EventActor, OfficeEvent, OfficeEventOf } from './office-event.ts'
+import type { EventActor, OfficeEvent } from './office-event.ts'
 
 /**
  * What an event changes in the office. The live view and the replay both go through here, and a
@@ -28,16 +28,6 @@ export function applyOfficeEvent(
   )
 }
 
-const STEP_NAMES: Record<OfficeEventOf<'task.step'>['data']['kind'], string> = {
-  plan: 'Planificar',
-  assign: 'Repartir',
-  work: 'Trabajar',
-  review: 'Revisar',
-  approval: 'Pedir permiso',
-  handoff: 'Traspasar',
-  close: 'Cerrar',
-}
-
 /** In place of an identifier that would let anyone tie two events together. */
 const HIDDEN = 'oculto'
 const SOMEBODY: EventActor = { type: 'person', id: null, label: 'Alguien' }
@@ -50,27 +40,38 @@ function anonymous(actor: EventActor): EventActor {
 /**
  * The same event for somebody who cannot read the work it is about. The office moves exactly the
  * same, but no text comes with it: no client, no subject, no note. Neither does anything that ties
- * one event to another, because with that anyone could work out what a colleague did with what they
- * were given and how long they took (section 12).
+ * one event to another, nor what a task did next, nor by when somebody has to answer: with that
+ * anyone could work out what a colleague did with what they were given and how long they took
+ * (section 12).
  */
 export function withoutDetails(event: OfficeEvent): OfficeEvent {
   const actor = anonymous(event.actor)
   switch (event.type) {
     case 'agent.state':
-      return { ...event, actor, taskId: null, data: { ...event.data, detail: null } }
-    case 'task.created':
-      return { ...event, actor, taskId: HIDDEN, data: { ...event.data, title: 'Una tarea' } }
-    case 'task.step':
       return {
         ...event,
         actor,
-        target: event.target?.type === 'person' ? null : event.target,
+        taskId: null,
+        data: { ...event.data, detail: null, deadlineAt: deadlineOf(event.data) },
+      }
+    case 'task.created':
+      return { ...event, actor, taskId: HIDDEN, data: { ...event.data, title: 'Una tarea' } }
+    case 'task.step':
+      // Always the same one. Its place in the task ties it to a card, and what kind it is says what
+      // was answered: a task closes when somebody takes it and is planned again when they do not.
+      return {
+        ...event,
+        actor,
+        target: null,
         taskId: HIDDEN,
         data: {
-          ...event.data,
           stepId: HIDDEN,
-          title: STEP_NAMES[event.data.kind],
+          index: 0,
+          kind: 'work',
+          title: 'Un paso de una tarea',
+          status: 'done',
           summary: null,
+          costUsd: 0,
         },
       }
     case 'handoff.requested':
@@ -127,9 +128,14 @@ export function withoutDetails(event: OfficeEvent): OfficeEvent {
   }
 }
 
+/** An agent's deadline is its own. When it is waiting for a person, it is theirs. */
+const deadlineOf = ({ state, deadlineAt }: Pick<AgentLive, 'state' | 'deadlineAt'>) =>
+  state === 'waiting_person' ? null : deadlineAt
+
 /** The same cut for the picture of the office. Applying cut events to it gives the cut picture. */
 export const agentWithoutDetails = (agent: AgentLive): AgentLive => ({
   ...agent,
   detail: null,
   taskId: null,
+  deadlineAt: deadlineOf(agent),
 })

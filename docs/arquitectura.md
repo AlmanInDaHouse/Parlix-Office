@@ -45,7 +45,7 @@ correo o petición
 | de turno  | Una intervención de un agente: contexto → modelo → guardar | En la cola de ese agente. Uno a la vez por agente, cuatro por worker |
 | de acción | Puerta → aprobación → ejecutar lo aprobado                 | A la decisión. No ocupa la cola: el agente sigue con otra cosa       |
 
-Un agente que necesita algo de otro departamento lo pide con `work.request` y sale una tarea hija. Gasta del presupuesto de la madre y no puede tener hijas: así nadie se pide cosas sin fin.
+Un agente que necesita algo de otro departamento lo pide con `work.request` y sale una tarea hija. Gasta del presupuesto de la madre y no puede tener hijas: así nadie se pide cosas sin fin. El agente no se queda esperando: termina su parte y dice qué falta. La madre no se cierra con una hija abierta; cuando acaba la última, lo que dejaron entra como trabajo anterior en otro plan. Cancelar la madre cancela a sus hijas.
 
 ### Decisiones de personas
 
@@ -73,11 +73,11 @@ Mientras dura un turno, el worker late cada diez segundos. Pasado el plazo y con
 
 ### Qué sale y qué no
 
-- Quien lee el correo de un desconocido no tiene herramientas. Los demás reciben su lectura en datos, nunca el correo.
-- Se aprueba todo lo que va a pasar. Una acción lleva lo que pide el agente (`args`) y lo que añade el código (`resolved`): destinatario, asunto, aviso de que es una IA y firma. La huella cubre las dos cosas, y lo que se ve en pantalla sale solo de ellas (`previewOf`). Al enviar se comprueba otra vez que el aviso está.
+- Quien lee el correo de un desconocido no tiene herramientas. Los demás reciben su lectura en datos, nunca el correo, ni siquiera el asunto.
+- Se aprueba todo lo que va a pasar. Una acción lleva lo que pide el agente (`args`) y lo que añade el código (`resolved`): remitente, destinatario, asunto, aviso de que es una IA y firma. La huella cubre las dos cosas, y lo que se ve en pantalla sale solo de ellas (`previewOf`). Al enviar se comprueba otra vez que el aviso está.
 - El destinatario de una respuesta es siempre quien escribió: la herramienta no tiene ese argumento.
-- Los datos usados en un turno los apuntan las herramientas al devolverlos, no el modelo. De ahí salen la tarjeta de aprobación y la regla de 2 (`breaksRuleOfTwo`).
-- La desconfianza se hereda. Lo que escribe un agente después de leer algo de fuera llega al siguiente como dato, no como texto de la casa, y sus datos cuentan para la regla de 2. La excepción es el encargo del orquestador, que sí es una orden: por eso el código solo acepta de él agentes y responsabilidades de la lista que se le dio.
+- Los datos usados en un turno los apuntan las herramientas al devolverlos y el compilador al meterlos en el contexto, también la lectura del correo. El modelo, nunca. De ahí salen la tarjeta de aprobación y la regla de 2 (`breaksRuleOfTwo`).
+- La desconfianza se hereda. Lo que escribe un agente después de leer algo de fuera llega al siguiente como dato, no como texto de la casa, y sus datos cuentan para la regla de 2. Vale para todo lo que tenía delante: las piezas con las que empezó y lo que consultó. Contestar a un cliente cuenta siempre como haber leído algo de fuera. La excepción es el encargo del orquestador, que sí es una orden: por eso el código solo acepta de él agentes y responsabilidades de la lista que se le dio.
 - Ni un correo, ni un documento, ni lo que alguien pega en el chat pueden abrir una pieza del contexto (`renderContext`, `renderToolOutput`, `renderChatText`).
 - Cada precio de una oferta lleva el documento del que sale. El código comprueba que está ahí, y hace las sumas.
 
@@ -89,20 +89,22 @@ Antes de cada llamada se reserva lo máximo que puede costar, bloqueando la fila
 
 Todo el mundo ve moverse la oficina. Una tarea, con su hilo y los textos de sus eventos, la lee quien la pidió, quien la recibe y quien tiene `work.read` en alguno de los departamentos por los que ha pasado. Esa lista solo crece y se mira al leer, no al escribir: cuando la tarea llega a marketing, marketing la puede leer desde el principio.
 
-A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres y sin nada que ate un evento con otro. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.
+Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabía cuando lo hizo», cada pieza pasa además el filtro de lo que trae: un documento que quien mira no podría abrir va sin título ni texto, y se dice que estaba.
 
-Lo que no se puede evitar: quien esté mirando la oficina ve que alguien recibe una tarjeta y que, más tarde, el orquestador deja de esperar. No ve por quién ni qué contestó.
+A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres, sin plazos y sin nada que ate un evento con otro o diga qué pasó después. Un paso de una tarea, por ejemplo, les llega siempre igual. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.
+
+Lo que no se puede evitar: quien esté mirando la oficina ve que alguien recibe una tarjeta y que, más tarde, el orquestador deja de esperar o se pone a trabajar otra vez. Si era la única tarjeta pendiente, puede deducir cuándo contestó esa persona. Parlix no lo calcula ni lo enseña en ningún sitio.
 
 Una conversación con un agente es de quien la tiene: ni su responsable la lee.
 
 ## Quién entra a la base de datos
 
-| Papel          | Para qué                       | Qué puede                                                          |
-| -------------- | ------------------------------ | ------------------------------------------------------------------ |
-| `parlix_owner` | Migraciones                    | Dueño de las tablas. También sometido a RLS                        |
-| `parlix_app`   | El servidor y el worker        | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada |
-| `parlix_auth`  | Cuentas (Better Auth)          | Solo el esquema `auth`                                             |
-| `postgres`     | Crear papeles y bases en local | Solo lo usa `ensureDatabase`                                       |
+| Papel          | Para qué                                                                                                               | Qué puede                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `parlix_owner` | Migraciones                                                                                                            | Dueño de las tablas. También sometido a RLS                                        |
+| `parlix_app`   | El servidor y el worker                                                                                                | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada                 |
+| `parlix_auth`  | Cuentas (Better Auth), y lo que cambia cuentas y empresa a la vez: crear una, aceptar una invitación, quitar a alguien | El esquema `auth` y, bajo RLS, las columnas justas de seis tablas (migración 0002) |
+| `postgres`     | Crear papeles y bases en local                                                                                         | Solo lo usa `ensureDatabase`                                                       |
 
 Las claves foráneas entre tablas de negocio incluyen `org_id`. Es necesario: Postgres comprueba las claves foráneas saltándose RLS, y sin eso una empresa podría apuntar a filas de otra con solo saber su identificador.
 
@@ -119,7 +121,13 @@ Las vigila `pnpm boundaries` (`.dependency-cruiser.mjs`). Web y servidor no se i
 
 ## La API
 
-Cada ruta está descrita una vez en `packages/contracts/src/api`: método, dirección, entrada y salida. El servidor construye la ruta a partir de ahí y valida también lo que responde; la web llama por nombre con `call('savePlan', …)`. La documentación OpenAPI sale sola en `/api/openapi.json`.
+Cada ruta está descrita una vez en `packages/contracts/src/api`: método, dirección, entrada y salida. El servidor construye la ruta a partir de ahí y valida también lo que responde. La documentación OpenAPI sale sola en `/api/openapi.json`.
+
+Cada ruta dice también quién puede llamarla (`access`): cualquiera, quien ha entrado o, si no se dice otra cosa, gente de una empresa. Estas últimas llevan siempre para qué empresa es la petición, en la cabecera `x-organization-id`. El canal en directo, el chat y las descargas lo llevan en la dirección, porque ahí el navegador no deja poner cabeceras. El servidor no lo adivina: sin empresa rechaza la petición, y a quien no está en ella le responde `not_member`. Así dos ventanas pueden tener abiertas dos empresas sin que una escriba en la otra.
+
+Una página trabaja en una sola empresa mientras vive. Entrar, salir o cambiar de empresa la empieza de nuevo, y no queda en pantalla nada de lo anterior.
+
+La web lee con `useQuery(read('getTask', …))` y cambia con `useMutation(write('updatePerson'))`. `apps/web/src/api/topics.ts` dice de qué está hecha cada respuesta y qué cambian cada acción y cada evento: con eso se vuelve a pedir lo que ha dejado de valer, y nada más. Cómo está cada agente no se pide: lo aplica el store, evento a evento.
 
 ## Infraestructura local
 

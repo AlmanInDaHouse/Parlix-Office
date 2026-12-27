@@ -74,4 +74,18 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **El día del presupuesto se cuenta en hora de Madrid.** Para todas las empresas, de momento.
 
+**Poder leer una tarea no abre los documentos que usaron sus agentes.** Alguien de Atención sigue una venta de principio a fin, pero no ve los márgenes que solo puede abrir Ventas. Ve que había una pieza reservada.
+
+**Lo instalado en un ordenador no lo ve toda la empresa.** Los programas de alguien pueden decir cosas suyas: un lector de pantalla, por ejemplo. Lo ven esa persona y quien lleva los equipos de su departamento. Qué equipo es, de quién y con qué sistema, todos.
+
+**Los formatos siguen en `/1` hasta que alguien guarde algo de verdad.** La ADR 007 pide un `/2` ante un cambio incompatible. `action` y `office-event` han cambiado antes de salir de este ordenador, y lo único guardado con la forma anterior son bases de datos de prueba, que se rehacen con `pnpm db:reset --si`. Desde la primera oficina real, la regla se cumple a la letra.
+
+**La contraseña se elige después de abrir el correo, no antes.** Al registrarse se pide solo la dirección. Si se pidiera también la contraseña, quien escribiera el correo de otra persona dejaría puesta la suya, y ella la confirmaría sin saberlo. El revisor lo hizo. El mismo enlace sirve para quien la ha olvidado.
+
+**Cada petición dice para qué empresa es.** Antes valía «la última que abriste»: con dos ventanas, o al perder una empresa mientras se miraba, lo que se pedía en una acababa en la otra. El revisor invitó así a una administradora a la empresa equivocada.
+
+**Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
+
+**Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

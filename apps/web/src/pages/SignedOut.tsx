@@ -20,6 +20,13 @@ export function SignedOut({ why }: { why: keyof typeof TEXTS }) {
     <main className="mx-auto max-w-lg px-6 py-24">
       <h1 className="lettering-title text-2xl">{title}</h1>
       <p className="mt-3 text-soft">{text}</p>
+      {why === 'no-access' && (
+        <p className="mt-3">
+          <a className="underline" href="/">
+            Ver si puedo entrar en otra empresa
+          </a>
+        </p>
+      )}
       {import.meta.env.DEV && (
         <p className="mt-8 border-line border-t pt-6">
           <a

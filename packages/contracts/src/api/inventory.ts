@@ -42,8 +42,16 @@ export const DeviceBom = z.strictObject({
   components: z.int().min(0),
   importedAt: IsoDateTime,
   importedBy: EventActor,
-  /** What was thrown away for telling what a person does and not what is installed (section 11). */
-  discarded: z.array(z.string()),
+  /**
+   * What was thrown away for telling what a person does and not what is installed (section 11). Only
+   * of what kind and how many: repeating it here would be keeping it.
+   */
+  discarded: z.array(
+    z.strictObject({
+      kind: z.enum(['history', 'process', 'session', 'usage', 'path', 'network', 'unknown']),
+      count: z.int().min(1),
+    }),
+  ),
 })
 export type DeviceBom = z.infer<typeof DeviceBom>
 
@@ -62,7 +70,13 @@ export type DeviceSummary = z.infer<typeof DeviceSummary>
 
 export const DeviceDetail = z.strictObject({
   ...summary,
-  inventory: DeviceInventory,
+  /**
+   * What is in it. Null for whoever may not see it: what is installed in somebody's computer can say
+   * things about them, so only they and whoever has `devices.edit` over it do. The rest of the
+   * record is for the whole company, like the directory.
+   */
+  inventory: DeviceInventory.nullable(),
+  /** Empty when `inventory` is null. */
   documents: z.array(DeviceBom),
 })
 export type DeviceDetail = z.infer<typeof DeviceDetail>

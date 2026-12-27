@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import pg from 'pg'
 import type { Config } from '../config.ts'
-import { connectionFor } from './connection.ts'
+import { connectionFor, flowsDatabase } from './connection.ts'
 
 export interface Migration {
   name: string
@@ -35,37 +35,38 @@ async function withClient<T>(config: pg.ClientConfig, fn: (client: pg.Client) =>
 }
 
 /**
- * Creates the roles and the database if they are missing. It is the only code that connects as the
- * superuser. None of the roles can skip RLS, and the one the server uses owns nothing.
+ * Creates the roles and the two databases, ours and that of DBOS, if they are missing. It is the only
+ * code that connects as the superuser. None of the roles can skip RLS, the one the server uses owns
+ * nothing, and the one of DBOS does not get into ours, nor any of ours into its own.
  */
 export async function ensureDatabase(config: Config['database']) {
   await withClient(connectionFor(config, 'admin', 'postgres'), async (client) => {
     // Several processes may do this at once (tests, worktrees): one at a time.
     await client.query("SELECT pg_advisory_lock(hashtext('parlix-office:bootstrap'))")
     const password = client.escapeLiteral(config.password)
-    for (const role of ['parlix_owner', 'parlix_app', 'parlix_auth']) {
+    for (const role of ['parlix_owner', 'parlix_app', 'parlix_auth', 'parlix_dbos']) {
       const { rowCount } = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role])
       const options = `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD ${password}`
       await client.query(`${rowCount ? 'ALTER' : 'CREATE'} ROLE ${role} ${options}`)
     }
-    const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
-      config.name,
-    ])
-    if (!rowCount) {
-      await client.query(
-        `CREATE DATABASE ${client.escapeIdentifier(config.name)} OWNER parlix_owner`,
-      )
+    for (const [name, owner] of [
+      [config.name, 'parlix_owner'],
+      [flowsDatabase(config), 'parlix_dbos'],
+    ] as const) {
+      const database = client.escapeIdentifier(name)
+      const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
+        name,
+      ])
+      if (!rowCount) await client.query(`CREATE DATABASE ${database} OWNER ${owner}`)
+      await client.query(`REVOKE CONNECT, TEMPORARY ON DATABASE ${database} FROM PUBLIC`)
     }
+    await client.query(
+      `GRANT CONNECT ON DATABASE ${client.escapeIdentifier(config.name)} TO parlix_app, parlix_auth`,
+    )
   })
   await withClient(connectionFor(config, 'admin'), async (client) => {
     await client.query('REVOKE ALL ON SCHEMA public FROM PUBLIC')
     await client.query('GRANT ALL ON SCHEMA public TO parlix_owner')
-    await client.query(
-      `REVOKE CONNECT, TEMPORARY ON DATABASE ${client.escapeIdentifier(config.name)} FROM PUBLIC`,
-    )
-    await client.query(
-      `GRANT CONNECT ON DATABASE ${client.escapeIdentifier(config.name)} TO parlix_app, parlix_auth`,
-    )
   })
 }
 

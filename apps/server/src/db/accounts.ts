@@ -1,7 +1,7 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { Config } from '../config.ts'
-import { connectionFor } from './connection.ts'
+import { connectionFor, openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 /** A company's transaction that can also change its accounts. See `Accounts.withOrg`. */
@@ -25,8 +25,7 @@ export interface Accounts {
 }
 
 export function openAccounts(config: Config['database']): Accounts {
-  const pool = new pg.Pool({ ...connectionFor(config, 'auth'), max: 5 })
-  pool.on('error', (error) => console.warn(`Conexión de cuentas perdida: ${error.message}`))
+  const pool = openPool(config, 'auth', 5)
   const db = drizzle({ client: pool })
   return {
     db,

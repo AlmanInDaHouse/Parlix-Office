@@ -13,6 +13,7 @@ import { Lost, useLostAt } from './Lost.tsx'
 import { Navigation } from './Navigation.tsx'
 import { Standalone } from './Standalone.tsx'
 import { type OpenSession, SessionContext } from './session.ts'
+import { useAgentNews } from './useAgentNews.ts'
 
 /**
  * What is around every page of a company. It finds out who is looking, and inside of it nobody has
@@ -38,6 +39,7 @@ export function Frame() {
 
 function Inside({ session }: { session: OpenSession }) {
   useLiveOffice()
+  useAgentNews()
   const isOut = useLive((state) => state.connection === 'closed')
   const isOffice = useLocation({ select: ({ pathname }) => pathname === '/' })
   const lostAt = useLostAt()

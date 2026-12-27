@@ -49,6 +49,8 @@ const matrix = new Matrix4()
 const color = new Color()
 /** For whoever has no colour of its own: each part of it keeps the one it was drawn with. */
 const NONE = new Color(-1, -1, -1)
+/** Tops, seats and screens go before the legs and the bodies, that they hide from above. */
+const COVERS = -1
 
 function Instances({
   solid,
@@ -83,7 +85,7 @@ function Instances({
       layers-mask={isClear ? 1 : VISIBLE_AND_STATIC}
       castShadow={!isClear}
       receiveShadow
-      renderOrder={isClear ? 5 : 0}
+      renderOrder={isClear ? 5 : solid.material === 'paint' ? 0 : COVERS}
     />
   )
 }

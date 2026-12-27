@@ -57,6 +57,24 @@ describe('the drawing of every piece', () => {
     }
   })
 
+  it.each(furniture)(
+    '$id goes from the outside in: what is covered is not painted first',
+    (spec) => {
+      const { drawing, faces } = of(spec)
+      for (const { material } of drawing.solids) {
+        for (const axis of [0, 1, 2] as const) {
+          for (const sense of [1, -1]) {
+            const places = faces
+              .filter((face) => face.material === material && face.outwards[axis] * sense > 0.9999)
+              .map(({ corners: [a, b, c] }) => (sense * (a.at[axis] + b.at[axis] + c.at[axis])) / 3)
+            const late = places.filter((place, i) => place > (places[i - 1] ?? place) + 0.003)
+            expect(late, `${material}, ${sense > 0 ? '+' : '-'}${'xyz'[axis]}`).toEqual([])
+          }
+        }
+      }
+    },
+  )
+
   it('belongs to a piece of the catalogue', () => {
     const known = new Set(furniture.map(({ id }) => id))
     expect(Object.keys(DRAWINGS).filter((id) => !known.has(id))).toEqual([])

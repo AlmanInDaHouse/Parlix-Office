@@ -1,5 +1,5 @@
 import {
-  type BufferAttribute,
+  BufferAttribute,
   type BufferGeometry,
   CylinderGeometry,
   Euler,
@@ -164,6 +164,7 @@ export class Sketch {
         const geometry = mergeGeometries(parts)
         for (const part of parts) part.dispose()
         cutFlush(geometry)
+        outsideFirst(geometry)
         return { material, geometry }
       }),
     }
@@ -177,6 +178,39 @@ function cutFlush(geometry: BufferGeometry) {
     const y = position.getY(i)
     if (y < 0 && y > -0.01) position.setY(i, 0)
   }
+}
+
+/**
+ * Puts the triangles that are further out, on the side they look to, before the others. The graphics
+ * card skips what already has something in front, and a cabinet drawn from the inside out was painted
+ * three times: its body, the gaps and the doors. The picture is the same, whatever the order.
+ */
+function outsideFirst(geometry: BufferGeometry) {
+  const { index } = geometry
+  const position = geometry.getAttribute('position')
+  geometry.computeBoundingBox()
+  if (!index || !geometry.boundingBox) return
+  const middle = geometry.boundingBox.getCenter(new Vector3())
+  const half = geometry.boundingBox.getSize(new Vector3()).divideScalar(2)
+  // What lies flat has nothing in front of it on that side.
+  half.set(half.x || 1, half.y || 1, half.z || 1)
+  const [a, b, c, place] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]
+  const count = index.count / 3
+  const out = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    a.fromBufferAttribute(position, index.getX(3 * i)).sub(middle)
+    b.fromBufferAttribute(position, index.getX(3 * i + 1)).sub(middle)
+    c.fromBufferAttribute(position, index.getX(3 * i + 2)).sub(middle)
+    place.copy(a).add(b).add(c).divide(half)
+    out[i] = place.dot(b.sub(a).cross(c.sub(a)).normalize())
+  }
+  const order = new Uint32Array(count).map((_, i) => i)
+  order.sort((one, other) => (out[other] ?? 0) - (out[one] ?? 0))
+  const sorted = index.array.slice()
+  order.forEach((from, to) => {
+    for (let k = 0; k < 3; k++) sorted[3 * to + k] = index.getX(3 * from + k)
+  })
+  geometry.setIndex(new BufferAttribute(sorted, 1))
 }
 
 function shift(geometry: BufferGeometry, index: number) {

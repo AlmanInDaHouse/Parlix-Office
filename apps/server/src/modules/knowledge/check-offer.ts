@@ -2,9 +2,10 @@ import { setImmediate } from 'node:timers/promises'
 import { OfferDraft } from '@office/contracts'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure, type Issue } from '../../http/failure.ts'
+import { amountsIn } from './amounts.ts'
 import { type DocumentRow, readText, rowsOf } from './documents.ts'
 import { divide, money, toUnits } from './euros.ts'
-import { amountsIn, type Price, readPrices } from './prices.ts'
+import { HAS_VAT, type Price, readPrices } from './prices.ts'
 import { rootsOfEach } from './search.ts'
 import { reachOfAgent, type ToolAgent } from './tools.ts'
 import { toSearchable } from './words.ts'
@@ -81,7 +82,9 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
         )
       }
       if (doubt) {
-        doubts.add(`«${row.title}» ${doubt}. Aquí se ha sumado: comprueba que no iba ya dentro.`)
+        doubts.add(
+          `«${row.title}» ${doubt}. Aquí se le ha sumado el IVA: comprueba que no iba ya dentro.`,
+        )
       }
       const amount = divide(quantity * price, 1000n)
       return { concept, unit, quantity, price, amount, title: row.title, source }
@@ -219,9 +222,12 @@ async function findPrices(tx: OrgTx, cited: Map<string, DocumentRow>, { lines }:
 
 const wordsOf = (text: string) => toSearchable(text).split(' ')
 
-/** One that can be in an offer before one that cannot. Then, the one that shares most words. */
+/** What is not for sale, last. Then, the one that shares most words and, if it is the same, the worst. */
 function better(best: Match | undefined, candidate: Match): Match {
   if (!best) return candidate
-  if (!best.price.unfit !== !candidate.price.unfit) return best.price.unfit ? candidate : best
-  return candidate.shared > best.shared ? candidate : best
+  const isUseless = ({ price: { unfit } }: Match) => unfit !== null && unfit !== HAS_VAT
+  if (isUseless(best) !== isUseless(candidate)) return isUseless(best) ? candidate : best
+  const more = candidate.shared - best.shared || trouble(candidate) - trouble(best)
+  return more > 0 ? candidate : best
 }
+const trouble = ({ price: { unfit, doubt } }: Match) => (unfit ? 2 : doubt ? 1 : 0)

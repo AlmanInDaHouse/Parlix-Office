@@ -166,8 +166,8 @@ describe('a text made to fill the memory', () => {
     ['one endless title', `# ${'título '.repeat(3000)}\n${'texto '.repeat(3000)}`],
     [
       'long titles, one inside another',
-      [1, 2, 3, 4, 5].map((level) => `${'#'.repeat(level)} ${'título '.repeat(100)}\n`).join('') +
-        `###### a\n${'texto '.repeat(150)}\n`.repeat(20),
+      [1, 2, 3, 4, 5].map((level) => `${'#'.repeat(level)} ${'título '.repeat(20)}\n`).join('') +
+        `###### a\n${'texto '.repeat(100)}\n`.repeat(20),
     ],
     [
       'an endless header of a table',

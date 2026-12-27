@@ -56,6 +56,11 @@ async function readInThread(
   { program, deadlineMs, heapMb, growthMb }: Limits,
 ): Promise<SplitText> {
   const cut = new AbortController()
+  let isTooMuch = false
+  const drop = () => {
+    isTooMuch = true
+    cut.abort()
+  }
   const before = process.memoryUsage.rss()
   const worker = new Worker(program, {
     workerData: file,
@@ -64,9 +69,11 @@ async function readInThread(
   })
   // Once it is cut nobody waits for it, and an error that nobody listens to stops the whole server.
   worker.on('error', () => {})
-  const deadline = setTimeout(() => cut.abort(), deadlineMs)
+  // It can also go without a word. That is not the fault of the file, and the next one is waiting.
+  worker.on('exit', () => cut.abort())
+  const deadline = setTimeout(drop, deadlineMs)
   const watch = setInterval(() => {
-    if (process.memoryUsage.rss() - before > growthMb * MB) cut.abort()
+    if (process.memoryUsage.rss() - before > growthMb * MB) drop()
   }, WATCH_MS)
   try {
     const [reading] = (await once(worker, 'message', { signal: cut.signal })) as [Reading]
@@ -74,7 +81,7 @@ async function readInThread(
     return reading.read
   } catch (error) {
     const isFull = (error as NodeJS.ErrnoException).code === 'ERR_WORKER_OUT_OF_MEMORY'
-    if (!isFull && !cut.signal.aborted) throw error
+    if (!isFull && !isTooMuch) throw error
     throw refuse(
       'Este documento tiene demasiado contenido para leerlo de una vez. Divídelo y súbelo por partes.',
     )

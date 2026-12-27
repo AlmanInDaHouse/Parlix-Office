@@ -183,7 +183,7 @@ Esta parte es para la empresa, no para el cliente.
 
 **Antes de enviarla, mira esto:**
 
-- «Garantía y mantenimiento» no dice si sus precios llevan IVA. Aquí se ha sumado: comprueba que no iba ya dentro.
+- «Garantía y mantenimiento» no dice si sus precios llevan IVA. Aquí se le ha sumado el IVA: comprueba que no iba ya dentro.
 - La suposición 1 habla de dinero: «Hay 4 m de tubería por split. Cada metro más son 28 €.»
 
 **De dónde sale:**
@@ -355,7 +355,7 @@ describe('where prices come from', () => {
       'it already has the VAT, which would be charged twice',
       '# Recambios\n\nLos precios incluyen el IVA.\n\n| Pieza | Precio |\n| --- | --- |\n| Filtro | 121 € |',
       121,
-      'lleva el IVA, o no está claro que no lo lleve: «Filtro · Precio: 121 €»',
+      'ya lleva el IVA: «Filtro · Precio: 121 €»',
     ],
     [
       'it is what it costs the house',
@@ -391,6 +391,24 @@ describe('where prices come from', () => {
       draft({ lines: [line({ concept: 'Split mural', documentId })] }),
     )
     expect(await textOf(output.documentId)).toContain('pone «Split · Importe: 620 €»')
+  })
+
+  it('a price that has the VAT does not pass as the one of something else', async () => {
+    const [documentId = ''] = await add({
+      text: 'Precios sin IVA.\n\n| Concepto | Importe |\n| --- | --- |\n| Visita técnica | 121 € |\n| Filtro | 121 € (IVA incluido) |',
+    })
+    const offerOf = (concept: string) =>
+      draft({ lines: [line({ concept, unitPriceEur: 121, documentId })] })
+    expect(await refusal(offerOf('Filtro'))).toContain('ya lleva el IVA: «Filtro · Importe: 121 €')
+    expect(await noticesOf(offerOf('Visita técnica'))).toEqual([])
+  })
+
+  it('a price that is twice in a document is as doubtful as the worst of them', async () => {
+    const [documentId = ''] = await add({
+      text: 'Precios sin IVA.\n\n- Visita técnica: 48,40 €\n\nLa visita técnica cuesta 48,40 € y ni un euro más.',
+    })
+    const lines = [line({ concept: 'Visita técnica', unitPriceEur: 48.4, documentId })]
+    expect(await noticesOf(draft({ lines }))).toHaveLength(1)
   })
 
   it('a document that somebody deletes meanwhile gives no price', async () => {
@@ -523,8 +541,8 @@ describe('what somebody has to look at before sending it', () => {
       line(),
     ]
     expect(await noticesOf(draft({ lines }))).toEqual([
-      '«Recambios» no dice si sus precios llevan IVA. Aquí se ha sumado: comprueba que no iba ya dentro.',
-      '«Soportes» dice «Las facturas se emiten con IVA». Aquí se ha sumado: comprueba que no iba ya dentro.',
+      '«Recambios» no dice si sus precios llevan IVA. Aquí se le ha sumado el IVA: comprueba que no iba ya dentro.',
+      '«Soportes» dice «Las facturas se emiten con IVA». Aquí se le ha sumado el IVA: comprueba que no iba ya dentro.',
     ])
   })
 

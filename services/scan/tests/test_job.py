@@ -1,11 +1,13 @@
 """A long scan is done in turns: what is finished is never done again."""
 
+import ctypes
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from office_scan.job import Job, OutOfTime, Watch, apart, write_whole
+from office_scan.job import Job, OutOfTime, Watch, apart, awake, clock, write_whole
 
 STAGES = ("fotogramas", "camara", "planta")
 
@@ -50,6 +52,25 @@ def test_time_and_memory_add_up_between_turns(tmp_path: Path) -> None:
     second = Job(tmp_path, STAGES).stages["camara"]
     assert second["seconds"] >= first["seconds"]
     assert second["peakMb"] > 10
+
+
+def test_the_clock_goes_at_the_usual_pace() -> None:
+    before = clock()
+    time.sleep(0.1)
+    assert 0.05 < clock() - before < 5
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="es a Windows a quien se le pide")
+def test_the_computer_stays_awake_while_there_is_work_and_no_longer() -> None:
+    def asked() -> int:
+        """What this thread wanted from Windows until now. From here on, nothing."""
+        return ctypes.windll.kernel32.SetThreadExecutionState(0x80000000) & 0xFFFFFFFF
+
+    with awake():
+        assert asked() == 0x80000001
+    with pytest.raises(OutOfTime), awake():
+        raise OutOfTime
+    assert asked() == 0x80000000
 
 
 def test_changing_the_measure_repeats_only_what_depends_on_it(tmp_path: Path) -> None:

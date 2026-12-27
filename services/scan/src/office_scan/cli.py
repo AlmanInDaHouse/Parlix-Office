@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from office_scan import models
+from office_scan.job import OutOfTime, awake
 
 WORK = Path(__file__).resolve().parents[2] / "work"
 UNFINISHED = 3
@@ -44,7 +45,6 @@ def measure_redaction(options: argparse.Namespace) -> int:
 
 def scan(options: argparse.Namespace) -> int:
     from office_scan import pipeline
-    from office_scan.job import OutOfTime
 
     out = options.salida or WORK / options.video.stem
     try:
@@ -118,7 +118,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         given.insert(0, "escanear")  # office-scan <vídeo> …, sin más
     options = parser.parse_args(given)
     try:
-        return options.run(options)
+        with awake():
+            return options.run(options)
     except ValueError as error:
         print(f"No se puede: {error}", file=sys.stderr)
         return 1

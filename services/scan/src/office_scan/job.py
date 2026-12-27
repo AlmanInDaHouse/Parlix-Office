@@ -1,11 +1,13 @@
 """A scan takes longer than one turn on this computer: here is what is done and what is left."""
 
 import contextlib
+import ctypes
 import json
 import os
+import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context, parent_process
 from pathlib import Path
@@ -13,9 +15,38 @@ from typing import Any
 
 import psutil
 
+# What Windows can be asked for: to keep to it until told otherwise, and not to go to sleep.
+_FROM_NOW_ON, _NO_SLEEP = 0x80000000, 0x00000001
+
 
 class OutOfTime(Exception):
     """The turn is over. Nothing is lost: the next call goes on from here."""
+
+
+@contextlib.contextmanager
+def awake() -> Iterator[None]:
+    """Windows does not send the computer to sleep, on its own, while this lasts.
+
+    Half an hour without anyone touching it is enough for that, and a long video takes more.
+    """
+    if sys.platform != "win32":
+        yield
+        return
+    ask = ctypes.windll.kernel32.SetThreadExecutionState
+    ask(_FROM_NOW_ON | _NO_SLEEP)
+    try:
+        yield
+    finally:
+        ask(_FROM_NOW_ON)
+
+
+def clock() -> float:
+    """In seconds. It stops while the computer sleeps: on Windows, Python's own ones do not."""
+    if sys.platform != "win32":
+        return time.monotonic()
+    ticks = ctypes.c_ulonglong()
+    ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(ticks))
+    return ticks.value / 1e7
 
 
 def write_whole(path: Path, content: str | bytes) -> None:
@@ -50,7 +81,7 @@ class Watch:
         self._stop, self._process = threading.Event(), psutil.Process()
         self.peak = self._held()
         self._thread = threading.Thread(target=self._look, daemon=True)
-        self._started = time.monotonic()
+        self.started = clock()
         self._thread.start()
         return self
 
@@ -68,7 +99,7 @@ class Watch:
         return total
 
     def __exit__(self, *_: object) -> None:
-        self.seconds = time.monotonic() - self._started
+        self.seconds = clock() - self.started
         self._stop.set()
         self._thread.join()
 
@@ -79,7 +110,7 @@ class Job:
     def __init__(self, folder: Path, stages: Sequence[str], turn: float = 0) -> None:
         """`turn` is how many seconds it can work before giving way to others; 0 is no limit."""
         self.folder, self.names = folder, tuple(stages)
-        self.deadline = time.monotonic() + turn if turn else float("inf")
+        self.deadline = clock() + turn if turn else float("inf")
         self.note = folder / "estado.json"
         folder.mkdir(parents=True, exist_ok=True)
         saved = json.loads(self.note.read_text("utf-8")) if self.note.exists() else {}
@@ -115,7 +146,7 @@ class Job:
 
     def breathe(self) -> None:
         """Called between pieces of work that are already saved."""
-        if time.monotonic() > self.deadline:
+        if clock() > self.deadline:
             raise OutOfTime
 
     def run(self, name: str, work: Callable[["Job"], None]) -> None:
@@ -129,7 +160,7 @@ class Job:
                 finished = True
             finally:
                 before = self.stages.get(name, {"seconds": 0.0, "peakMb": 0})
-                seconds = before["seconds"] + time.monotonic() - watch._started
+                seconds = before["seconds"] + clock() - watch.started
                 peak = max(before["peakMb"], round(watch.peak / 2**20))
                 self.stages[name] = {
                     "seconds": round(seconds, 1),

@@ -6,6 +6,7 @@ import { inThisCompany } from '../api/company.ts'
 import { receive, useLive } from './store.ts'
 
 const RETRY_MS = 1500
+const LATE_MS = 1000
 /** Coming back to the window after longer than this, the office is asked for again. */
 const OLD_MS = 60_000
 
@@ -34,6 +35,7 @@ export function reloadOffice() {
 export function connectLive(fresh?: Freshness): () => void {
   let source: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
+  let late: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   let lost = false
   let askedAt = 0
@@ -41,6 +43,7 @@ export function connectLive(fresh?: Freshness): () => void {
 
   const close = () => {
     clearTimeout(retry)
+    clearTimeout(late)
     source?.close()
     source = null
   }
@@ -56,8 +59,11 @@ export function connectLive(fresh?: Freshness): () => void {
     const isOld = () => stopped || mine !== turn
     askedAt = Date.now()
     // An event that arrived before the snapshot could be newer than it, and the office would go back.
-    // It is a moment, and `connection` does not change: nobody sees the office stop.
     close()
+    // It is a moment and nobody notices. When it is more than that, it has to be said.
+    late = setTimeout(() => {
+      if (useLive.getState().connection === 'live') useLive.setState({ connection: 'reconnecting' })
+    }, LATE_MS)
     const seen = useLive.getState().snapshot?.seq ?? null
     try {
       const snapshot = await call('getSnapshot')
@@ -65,11 +71,12 @@ export function connectLive(fresh?: Freshness): () => void {
       useLive.setState({ snapshot })
       follow(snapshot.seq)
       // What came inside the snapshot has not gone through `fresh.event`.
-      if (lost || (seen !== null && snapshot.seq > seen)) fresh?.everything()
+      if (lost || (seen !== null && snapshot.seq !== seen)) fresh?.everything()
       lost = false
     } catch (error) {
       if (isOld()) return
       if (!isRefusal(error)) return restart()
+      close()
       useLive.setState({ connection: 'closed', snapshot: null, recent: [] })
     }
   }
@@ -77,7 +84,10 @@ export function connectLive(fresh?: Freshness): () => void {
   function follow(seq: number) {
     const stream = new EventSource(inThisCompany(`${EVENT_STREAM_PATH}?after=${seq}`))
     source = stream
-    stream.onopen = () => useLive.setState({ connection: 'live' })
+    stream.onopen = () => {
+      clearTimeout(late)
+      useLive.setState({ connection: 'live' })
+    }
     stream.onerror = () => {
       if (stream.readyState === EventSource.CLOSED) restart()
       else useLive.setState({ connection: 'reconnecting' })

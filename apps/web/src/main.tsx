@@ -1,19 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { mayPass } from './api/client.ts'
+import { followOtherWindows } from './api/account.ts'
+import { createQueryClient } from './api/queries.ts'
 import { router } from './router.tsx'
 import './styles.css'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      retry: (failures, error) => mayPass(error) && failures < 3,
-    },
-  },
-})
+followOtherWindows()
+const queryClient = createQueryClient()
 const container = document.getElementById('root')
 if (!container) throw new Error('Falta #root en index.html')
 

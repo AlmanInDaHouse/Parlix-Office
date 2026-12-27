@@ -2,7 +2,9 @@ import type { OfficeEventType } from '@office/contracts'
 import type { EndpointName } from '@office/contracts/api'
 
 export type Topic =
-  /** All of it: from now on it is somebody else, or another company. The page starts again. */
+  /** All of it: from now on it is somebody else, in every window. The page starts again. */
+  | 'account'
+  /** All of it too, but only in this window: it is another company. */
   | 'company'
   /** The snapshot that the scene and the list draw. It lives in the store, not among the queries. */
   | 'office'
@@ -37,9 +39,9 @@ export type Topic =
 export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   requestAccountLink: [],
   openAccountLink: [],
-  choosePassword: ['company'],
-  signIn: ['company'],
-  signOut: ['company'],
+  choosePassword: ['account'],
+  signIn: ['account'],
+  signOut: ['account'],
   getSession: ['session', 'members', 'people'],
   createOrganization: ['company'],
   switchOrganization: ['company'],

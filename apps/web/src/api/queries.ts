@@ -1,6 +1,7 @@
 import type { Endpoint, EndpointName, Endpoints } from '@office/contracts/api'
-import { mutationOptions, type Query, type QueryClient, queryOptions } from '@tanstack/react-query'
+import { mutationOptions, type Query, QueryClient, queryOptions } from '@tanstack/react-query'
 import { reloadOffice } from '../live/connect.ts'
+import { tellOtherWindows } from './account.ts'
 import {
   type ApiCallError,
   type Arguments,
@@ -8,6 +9,7 @@ import {
   type CallOutput,
   call,
   isRefusal,
+  mayPass,
 } from './client.ts'
 import { TOPICS, type Topic } from './topics.ts'
 
@@ -18,26 +20,54 @@ declare module '@tanstack/react-query' {
   }
 }
 
+export const createQueryClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // The server may be on this very computer: being without wifi says nothing about it.
+        networkMode: 'always',
+        retry: (failures, error) => mayPass(error) && failures < 3,
+      },
+      mutations: { networkMode: 'always' },
+    },
+  })
+
 /** `useQuery(read('getTask', { params: { taskId } }))`. It is asked again when what it shows changes. */
 export function read<N extends EndpointName>(name: N, ...input: Arguments<Endpoints[N]>) {
   return queryOptions({ queryKey: [name, ...input], queryFn: () => call(name, ...input) })
 }
 
+/**
+ * Who is looking. Nothing works without knowing it, so it insists until the server answers. Meanwhile
+ * `failureReason` says what happens, without coming and going.
+ */
+export const sessionQuery = () =>
+  queryOptions({
+    ...read('getSession'),
+    retry: (_failures, error) => mayPass(error),
+    retryDelay: 2000,
+  })
+
 type WriteInput<E extends Endpoint> = object extends CallInput<E> ? undefined : CallInput<E>
 
 /**
  * `useMutation(write('updatePerson'))`. It is not done until what it left out of date has been
- * asked again, so a form never closes over an old list.
+ * asked again, so a form never closes over an old list. `next` is for what starts the page again: a
+ * `Page` of this web to go on to, checked with its contract if it comes in an address.
  */
-export function write<N extends EndpointName>(name: N) {
+export function write<N extends EndpointName>(name: N, { next = '/' }: { next?: string } = {}) {
   return mutationOptions<CallOutput<N>, ApiCallError, WriteInput<Endpoints[N]>>({
     mutationKey: [name],
     mutationFn: (input) => call(name, ...([input] as unknown as Arguments<Endpoints[N]>)),
-    onSuccess: (_answer, _input, _before, { client }) => {
+    onSuccess: (answer, _input, _before, { client }) => {
+      const topics = TOPICS[name]
+      if (topics.includes('account')) tellOtherWindows()
       // What is on screen belongs to somebody else, or to another company. Nothing of it is reused.
-      if (startsAgain(name)) return window.location.assign('/')
+      if (topics.includes('account') || topics.includes('company'))
+        return window.location.assign((answer as { next?: string | null }).next ?? next)
       // Whatever it was, it has left a line in the audit log.
-      return markChanged(client, [...TOPICS[name], 'audit'])
+      return markChanged(client, [...topics, 'audit'])
     },
     // A no means that the screen was out of date: about who is looking, or about what they changed.
     // The answer is shown at once; what is asked again arrives behind it.
@@ -48,8 +78,6 @@ export function write<N extends EndpointName>(name: N) {
     },
   })
 }
-
-const startsAgain = (name: EndpointName) => TOPICS[name].includes('company')
 
 const topicsOf = ({ queryKey: [name] }: Query): readonly Topic[] =>
   TOPICS[name as EndpointName] ?? []
@@ -73,8 +101,10 @@ async function askAgain(queries: QueryClient, isTouched: (query: Query) => boole
   )
   const isLate = { predicate: (query: Query) => late.has(query) }
   const joining = { cancelRefetch: false }
+  // One by one, also the ones that nobody looks at any more: they will be opened again.
+  const arrived = [...late].map((query) => query.fetch(undefined, joining).catch(() => {}))
   await Promise.all([
     queries.invalidateQueries({ predicate: (query) => isTouched(query) && !late.has(query) }),
-    queries.refetchQueries(isLate, joining).then(() => queries.invalidateQueries(isLate, joining)),
+    Promise.all(arrived).then(() => queries.invalidateQueries(isLate, joining)),
   ])
 }

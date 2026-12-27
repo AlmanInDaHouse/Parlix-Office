@@ -24,8 +24,8 @@ Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de d
 - El diseño, en `docs/arquitectura.md`, y catorce specs: de la 201 a la 306, 601 y 602.
 - Brisa Norte, completa: planta amueblada, doce equipos con su inventario en CycloneDX 1.6, once documentos y cuatro correos de clientes.
 - El modelo simulado. Lee el mismo contexto que uno de verdad y hace el caso guía entero: lee el correo, pregunta lo que falta, reparte, prepara la oferta con la tarifa y escribe la tarjeta para Laura.
-- La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer.
-- Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada. La usarán el editor y el alta guiada.
+- La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer, y cada petición dice para qué empresa es. Revisada en dos rondas; ningún bloqueante pendiente.
+- Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada en la que se puede llegar andando a cada asiento. La usarán el editor y el alta guiada.
 
 ## En marcha
 

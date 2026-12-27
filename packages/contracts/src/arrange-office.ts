@@ -393,7 +393,7 @@ export function arrangeOffice(outline: OfficeOutline): OfficePlan {
       )
       if (isNorth && i === 1 && space.kind !== 'common') {
         objects.push(
-          put('pasillo-agua', 'kitchen.water-cooler', 'pasillo', from + 6.5, DEPTH + 0.5),
+          put('pasillo-agua', 'kitchen.water-cooler', 'pasillo', from + 4.5, DEPTH + 0.5),
         )
       }
     }

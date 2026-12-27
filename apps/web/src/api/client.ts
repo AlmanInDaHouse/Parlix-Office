@@ -8,7 +8,8 @@ import {
   type Session,
 } from '@office/contracts/api'
 import type * as z from 'zod'
-import { currentCompany, workIn } from './company.ts'
+import { meet } from './account.ts'
+import { currentCompany } from './company.ts'
 
 type Part<Key extends string, Schema> = Schema extends z.ZodType
   ? { [K in Key]: z.input<Schema> }
@@ -99,7 +100,6 @@ export async function call<N extends EndpointName>(
       answer.error,
     )
   }
-  if (name === 'getSession' && !currentCompany())
-    workIn((answer.data as Session).organization?.id ?? null)
+  if (name === 'getSession') meet(answer.data as Session)
   return answer.data as CallOutput<N>
 }

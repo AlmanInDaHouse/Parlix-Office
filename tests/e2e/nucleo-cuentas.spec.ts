@@ -69,9 +69,14 @@ test('dos personas: cuenta, empresa, invitación y salida, de principio a fin', 
 }) => {
   await stranger.goto('/')
   expect((await ask(stranger, 'GET', '/api/session')).status).toBe(401)
+  await expect(stranger.getByRole('heading', { name: 'Todavía no has entrado' })).toBeVisible()
+  const wayIn = stranger.getByRole('link', { name: 'Entrar como Marta' })
+  await expect(wayIn).toHaveAttribute('href', '/api/dev/entrar')
 
   const owner = await signUp(browser, ana)
   expect(await owner.evaluate(() => document.cookie), 'la página no lee la sesión').toBe('')
+  await owner.goto('/')
+  await expect(owner.getByRole('heading', { name: 'no está en ninguna empresa' })).toBeVisible()
   const company = await ask(owner, 'POST', '/api/organizations', { name: 'Taller Sur' })
   expect(company.data).toMatchObject({ role: 'owner', organization: { name: 'Taller Sur' } })
   await owner.goto('/')
@@ -103,6 +108,8 @@ test('dos personas: cuenta, empresa, invitación y salida, de principio a fin', 
   expect((await ask(owner, 'DELETE', `/api/members/${userId}`)).status).toBe(200)
   await expect(guest.getByRole('status')).not.toHaveText('En directo', { timeout: 3000 })
   expect((await ask(guest, 'GET', '/api/office/snapshot')).status).toBe(403)
+  const noAccess = guest.getByRole('heading', { name: 'Ya no tienes acceso a esta oficina' })
+  await expect(noAccess, 'y no insiste: dice qué ha pasado').toBeVisible({ timeout: 15_000 })
   await expect(owner.getByRole('status')).toHaveText('En directo')
 })
 

@@ -1,0 +1,88 @@
+"""A long scan is done in turns: what is finished is never done again."""
+
+import time
+from pathlib import Path
+
+import pytest
+
+from office_scan.job import Job, OutOfTime, Watch, apart
+
+STAGES = ("fotogramas", "camara", "planta")
+
+
+def test_what_is_done_is_not_done_again(tmp_path: Path) -> None:
+    done = []
+    for _ in range(2):
+        job = Job(tmp_path, STAGES)
+        for name in STAGES:
+            job.run(name, lambda job, name=name: done.append(name))
+    assert done == list(STAGES)
+
+
+def test_it_goes_on_where_it_was_cut(tmp_path: Path) -> None:
+    def work(job: Job) -> None:
+        for number in range(6):
+            piece = job.folder / f"{number}.txt"
+            if piece.exists():
+                continue
+            job.breathe()
+            piece.write_text("hecho", "utf-8")
+            job.deadline = 0.0  # out of time from here on
+
+    for turn in range(1, 6):
+        with pytest.raises(OutOfTime):
+            Job(tmp_path, STAGES).run("camara", work)
+        assert len(list(tmp_path.glob("*.txt"))) == turn
+    job = Job(tmp_path, STAGES)
+    assert not job.done("camara")
+    job.run("camara", work)
+    assert job.done("camara")
+
+
+def test_time_and_memory_add_up_between_turns(tmp_path: Path) -> None:
+    def stops(job: Job) -> None:
+        raise OutOfTime
+
+    with pytest.raises(OutOfTime):
+        Job(tmp_path, STAGES).run("camara", stops)
+    first = Job(tmp_path, STAGES).stages["camara"]
+    Job(tmp_path, STAGES).run("camara", lambda job: None)
+    second = Job(tmp_path, STAGES).stages["camara"]
+    assert second["seconds"] >= first["seconds"]
+    assert second["peakMb"] > 10
+
+
+def test_changing_the_measure_repeats_only_what_depends_on_it(tmp_path: Path) -> None:
+    job = Job(tmp_path, STAGES)
+    job.use(video="a.mp4", medida=0.9)
+    for name in STAGES:
+        job.run(name, lambda job: None)
+    again = Job(tmp_path, STAGES)
+    again.use(video="a.mp4", medida=0.8, since={"medida": "planta"})
+    assert [again.done(name) for name in STAGES] == [True, True, False]
+
+
+def test_a_folder_belongs_to_one_video(tmp_path: Path) -> None:
+    Job(tmp_path, STAGES).use(video="a.mp4")
+    with pytest.raises(ValueError, match="otro vídeo"):
+        Job(tmp_path, STAGES).use(video="b.mp4")
+
+
+def hold(megabytes: int) -> int:
+    kept = bytearray(megabytes * 2**20)
+    time.sleep(0.5)
+    return len(kept)
+
+
+def test_the_memory_of_the_process_apart_counts_too(tmp_path: Path) -> None:
+    before = Watch()
+    with before:
+        pass
+    job = Job(tmp_path, STAGES)
+    job.run("camara", lambda job: apart(hold, 120))
+    assert job.stages["camara"]["peakMb"] > before.peak / 2**20 + 100
+
+
+def test_what_goes_wrong_apart_is_told_here() -> None:
+    with pytest.raises(ZeroDivisionError):
+        apart(divmod, 1, 0)

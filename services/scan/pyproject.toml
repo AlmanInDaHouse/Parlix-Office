@@ -39,6 +39,9 @@ exclude-newer = "7 days"
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.format]
+line-ending = "lf"
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "RUF", "PTH", "S"]
 ignore = ["RUF001", "RUF002", "RUF003"]

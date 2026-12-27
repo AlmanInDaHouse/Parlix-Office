@@ -8,12 +8,12 @@ import { ApiFailure } from '../../http/failure.ts'
 import { furnishCompany } from '../../seed/new-company.ts'
 import { writeAudit } from '../audit/index.ts'
 
-/** The company, its owner and its orchestrator: all three or none. The session moves into it. */
+/** The company, its owner and its orchestrator: all three or none. This session will start in it. */
 export async function createCompany(
   accounts: Accounts,
   { user, sessionId }: Identity,
   name: string,
-): Promise<void> {
+): Promise<string> {
   const id = randomUUID()
   await accounts.withOrg(id, async (tx) => {
     await tx.insert(organization).values({ id, name, slug: slugFor(name) })
@@ -26,9 +26,10 @@ export async function createCompany(
     })
     await tx.update(session).set({ activeOrganizationId: id }).where(eq(session.id, sessionId))
   })
+  return id
 }
 
-/** Moves this session to another company of the same person. */
+/** With which of their companies this session starts. What is already open stays where it was. */
 export async function switchCompany(
   { db }: Pick<Accounts, 'db'>,
   { user, sessionId }: Identity,

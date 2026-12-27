@@ -1,15 +1,14 @@
 import type { Session } from '@office/contracts/api'
 import { asc, eq } from 'drizzle-orm'
-import type { Auth, Identity } from '../../accounts/index.ts'
+import type { Identity } from '../../accounts/index.ts'
 import { member, organization } from '../../accounts/tables.ts'
 import type { Accounts, Database, OrgTx } from '../../db/index.ts'
-import type { SessionResolver } from '../../http/context.ts'
+import type { ApiOptions } from '../../http/api.ts'
 import { recordOfAccount } from '../people/index.ts'
 import { grantsFor } from './grants.ts'
 import { departmentManager } from './tables.ts'
 
-export interface SessionDependencies {
-  auth: Auth
+interface SessionDependencies {
   accounts: Accounts
   database: Database
   models: Session['models']
@@ -19,17 +18,15 @@ export interface SessionDependencies {
  * Reads everything again for every request: a role that changes or an access that is taken away counts
  * from the next one, without waiting for anybody to sign in again.
  */
-export function sessionResolver({ auth, ...rest }: SessionDependencies): SessionResolver {
-  return async (request) => {
-    const identity = await auth.identify(request)
-    return identity && describe(identity, rest)
-  }
+export function sessionReader(dependencies: SessionDependencies): ApiOptions['readSession'] {
+  return (identity, organizationId) => read(dependencies, identity, organizationId)
 }
 
-async function describe(
+async function read(
+  { accounts, database, models }: SessionDependencies,
   { user, activeOrganizationId }: Identity,
-  { accounts, database, models }: Omit<SessionDependencies, 'auth'>,
-): Promise<Session> {
+  organizationId: string | null,
+): Promise<Session | null> {
   const companies = await accounts.db
     .select({
       ref: { id: organization.id, name: organization.name, slug: organization.slug },
@@ -39,8 +36,13 @@ async function describe(
     .innerJoin(organization, eq(organization.id, member.organizationId))
     .where(eq(member.userId, user.id))
     .orderBy(asc(member.createdAt), asc(member.id))
-  // The one chosen last may be gone. Whoever loses a company goes on in another, if there is one.
-  const current = companies.find(({ ref }) => ref.id === activeOrganizationId) ?? companies[0]
+  const inside = (id: string | null) => companies.find(({ ref }) => ref.id === id)
+  // The company of a request is that one or none. Where to start is another matter: the one chosen
+  // last may be gone, and then any other will do.
+  const current = organizationId
+    ? inside(organizationId)
+    : (inside(activeOrganizationId) ?? companies[0])
+  if (organizationId && !current) return null
   const session = {
     user: { id: user.id, name: user.name, email: user.email },
     organizations: companies.map(({ ref }) => ref),

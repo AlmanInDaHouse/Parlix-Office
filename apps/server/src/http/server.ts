@@ -3,7 +3,7 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts, Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { officeRoutes } from '../modules/office/index.ts'
-import { orgRoutes, sessionResolver } from '../modules/org/index.ts'
+import { orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
 
@@ -18,7 +18,11 @@ export interface HttpDependencies {
 
 export function createHttpApp(dependencies: HttpDependencies) {
   const { hub, auth } = dependencies
-  const api = new Api({ ...dependencies, resolveSession: sessionResolver(dependencies) })
+  const api = new Api({
+    ...dependencies,
+    identify: auth.identify,
+    readSession: sessionReader(dependencies),
+  })
 
   accountRoutes(api, auth)
   orgRoutes(api, dependencies)

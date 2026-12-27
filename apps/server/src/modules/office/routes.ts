@@ -1,6 +1,7 @@
 import { officeEndpoints } from '@office/contracts/api'
 import { readEventPage } from '../../events/index.ts'
 import { type Api, reachOf } from '../../http/api.ts'
+import { MB } from '../../http/body.ts'
 import type { OrgContext } from '../../http/context.ts'
 import {
   listPlanVersions,
@@ -22,7 +23,8 @@ export function officeRoutes(api: Api) {
     current: await context.run(readCurrentPlan, { readOnly: true }),
   }))
 
-  api.route(officeEndpoints.savePlan, {}, async ({ body }, context) => {
+  // A plan has up to 5000 objects on each floor, and each takes about 200 bytes.
+  api.route(officeEndpoints.savePlan, { maxBytes: 4 * MB }, async ({ body }, context) => {
     const editor = editorOf(context)
     return context.run((tx) => savePlan(tx, body, editor))
   })

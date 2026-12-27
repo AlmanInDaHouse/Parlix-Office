@@ -125,7 +125,7 @@ export async function previewInvitation(
 
 /**
  * Only for whoever has the inbox it was sent to: the link alone is not enough, because mails are
- * forwarded. The session moves to the company.
+ * forwarded. This session will start in the company.
  */
 export async function acceptInvitation(
   accounts: Accounts,

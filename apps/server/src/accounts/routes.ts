@@ -20,7 +20,7 @@ export function accountRoutes(api: Api, auth: Auth) {
     return DONE
   })
 
-  api.signedIn(endpoints.signOut, async (_input, call) => {
+  api.signedIn(endpoints.signOut, {}, async (_input, call) => {
     const cookie = call.request.headers.get('cookie') ?? ''
     passCookies(await send(auth, call, '/sign-out', {}, { cookie }), call)
     return DONE

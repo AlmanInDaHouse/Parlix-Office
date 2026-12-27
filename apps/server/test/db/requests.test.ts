@@ -121,42 +121,40 @@ describe('whoever takes their time to send something', () => {
     )
   })
 
-  it.each([
-    ['is removed', 'removeMember', undefined, 'not_member'],
+  it.each<[string, (owner: Browser, userId: string) => Promise<unknown>, string]>([
+    [
+      'is removed',
+      (owner, userId) => owner.call('removeMember', { params: { userId } }),
+      'not_member',
+    ],
     [
       'no longer runs a department',
-      'updateMember',
-      { role: 'employee' as const, managedDepartmentIds: [], personId: null },
+      (owner, userId) =>
+        owner.call('updateMember', {
+          params: { userId },
+          body: { role: 'employee', managedDepartmentIds: [], personId: null },
+        }),
       'forbidden',
     ],
-  ] as const)(
-    'does not save the plan when meanwhile somebody %s',
-    async (_what, change, to, code) => {
-      const { orgId, owner, sales, join } = await app.company()
-      const nuria = await join('manager', { manages: [sales] })
-      const plan = planOf(sales)
-      await owner.browser.call('savePlan', { body: { plan, baseVersion: null, note: null } })
-      const [floor] = plan.floors
-      floor?.objects.push(thing('nueva', 2))
+  ])('does not save the plan when meanwhile somebody %s', async (_what, takeAway, code) => {
+    const { orgId, owner, sales, join } = await app.company()
+    const nuria = await join('manager', { manages: [sales] })
+    const plan = planOf(sales)
+    await owner.browser.call('savePlan', { body: { plan, baseVersion: null, note: null } })
+    const [floor] = plan.floors
+    floor?.objects.push(thing('nueva', 2))
 
-      const params = { userId: nuria.userId }
-      const takeAway = () =>
-        owner.browser.call(change, {
-          params,
-          ...(to && { body: { ...to, managedDepartmentIds: [...to.managedDepartmentIds] } }),
-        })
-      const text = JSON.stringify({ plan, baseVersion: 1, note: null })
-      const { status, error } = await nuria.browser.request(
-        'PUT',
-        endpoints.savePlan.path,
-        inTwoHalves(text, takeAway),
-        { [ORGANIZATION_HEADER]: orgId },
-      )
-      expect([status, error?.code]).toEqual([403, code])
-      const { data } = await owner.browser.call('listPlanVersions')
-      expect(data.versions).toHaveLength(1)
-    },
-  )
+    const text = JSON.stringify({ plan, baseVersion: 1, note: null })
+    const { status, error } = await nuria.browser.request(
+      'PUT',
+      endpoints.savePlan.path,
+      inTwoHalves(text, () => takeAway(owner.browser, nuria.userId)),
+      { [ORGANIZATION_HEADER]: orgId },
+    )
+    expect([status, error?.code]).toEqual([403, code])
+    const { data } = await owner.browser.call('listPlanVersions')
+    expect(data.versions).toHaveLength(1)
+  })
 })
 
 describe('whoever sends too much', () => {

@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { member, organization } from '../../accounts/tables.ts'
 import { type Accounts, type AccountsTx, isUuid } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
-import { ApiFailure } from '../../http/failure.ts'
+import { ApiFailure, type Issue } from '../../http/failure.ts'
 import { findRecord } from '../people/index.ts'
 import { grantsFor } from './grants.ts'
 import { department, departmentManager } from './tables.ts'
@@ -65,7 +65,7 @@ export async function roleIn(tx: AccountsTx, userId: string): Promise<Role | nul
  * exists in another one. `userId` is the account that gets it, when there is one already.
  */
 export async function checkGiven(tx: AccountsTx, given: Given, userId: string | null) {
-  const issues: NonNullable<ApiFailure['issues']> = []
+  const issues: Issue[] = []
   if (given.role !== 'manager' && given.managedDepartmentIds.length > 0) {
     const message = 'Solo un responsable lleva departamentos.'
     issues.push({ path: ['managedDepartmentIds'], message })

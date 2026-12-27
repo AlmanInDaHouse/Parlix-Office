@@ -11,18 +11,19 @@ const BATCH = 200
  * The live channel. It starts after `Last-Event-ID` (the browser sends it on its own when it
  * reconnects) or `?after=`, and always reads from the table, so nothing is lost or sent twice.
  *
- * It lasts as long as the access does: whoever is removed, signs out or moves to another company in
- * another window stops receiving at once, because the session is looked up again before each delivery.
+ * It lasts as long as the access does: whoever signs out or is taken out of this company stops
+ * receiving at once, because they are looked up again before each delivery. What they do in another
+ * window, looking at another company, does not reach this one.
  */
 export function eventStream(api: Api, hub: EventHub) {
-  api.app.get(EVENT_STREAM_PATH, async (c) => {
-    const { orgId, run } = await api.authenticate(c.req.raw)
+  const route = { method: 'get', path: EVENT_STREAM_PATH } as const
+  api.stream(route, {}, async (c, { orgId, run }) => {
     const asked = parseEventId(c.req.header('Last-Event-ID') ?? c.req.query('after'))
     if (asked?.orgId && asked.orgId !== orgId) {
       // Numbers are per company. Refusing makes the page take a new snapshot instead of mixing them.
       throw new ApiFailure(
         'conflict',
-        'Has cambiado de empresa: hay que volver a cargar la oficina.',
+        'Esa posición es de otra empresa: hay que volver a cargar la oficina.',
       )
     }
     let cursor = asked?.seq ?? (await run(lastSequence, { readOnly: true }))
@@ -30,7 +31,8 @@ export function eventStream(api: Api, hub: EventHub) {
 
     const keepsAccess = async () => {
       try {
-        return (await api.authenticate(c.req.raw)).orgId === orgId
+        await api.enter(c.req.raw, orgId)
+        return true
       } catch (error) {
         if (error instanceof ApiFailure) return false
         throw error

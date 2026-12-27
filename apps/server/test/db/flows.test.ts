@@ -471,6 +471,8 @@ describe('once in a while', () => {
     await expect.poll(() => timesAsked('under way'), PATIENCE).toBe(1)
     const before = timesLooked
     await expect.poll(() => timesLooked, PATIENCE).toBeGreaterThan(before + 3)
+    // What DBOS is asked to go on with waits in its queue first, and it could take longer than this.
+    expect(await ofDbos('under way', "status = 'PENDING' AND queue_name IS NULL")).toBe(1)
     doorOf('under way').resolve('it')
     await wake(asks, 'under way')
     expect(await timesOnceOver(asks, 'under way', 'under way got it')).toBe(1)

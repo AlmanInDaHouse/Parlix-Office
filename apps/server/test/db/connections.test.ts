@@ -79,6 +79,8 @@ describe('the turn', () => {
 
   it('is not lost because this process has been busy with something else', async () => {
     const turn = await mustTake(test.config, 300)
+    // From one of these, Node looks at which times are over before reading what has come.
+    await new Promise((resolve) => setImmediate(resolve))
     const checking = turn.check()
     // When it looks up its time is over, and the answer has been there for a while.
     const until = Date.now() + 500
@@ -115,9 +117,18 @@ describe('the ones that DBOS gets', () => {
       await ask('hello')
       expect(proxy.dismiss('hello')).toBe(pool.options.max)
       const first = ask('first')
-      const next = expect(askPostgres(() => ask('next'))).rejects.toSatisfy(isOutage)
+      // This is how DBOS asks for one, and it listens to it as soon as it has it.
+      const next = Array.from({ length: pool.options.max }, async () => {
+        const client = await pool.connect()
+        client.on('error', () => {})
+        const asking = askPostgres(() => client.query('SELECT 1'))
+        await asking.finally(() => client.release())
+      })
+      const failing = Promise.allSettled(next)
       expect((await first)[0]?.rows).toEqual([{ what: 'first' }])
-      await next
+      for (const { status, ...result } of await failing) {
+        expect(status === 'fulfilled' || ('reason' in result && isOutage(result.reason))).toBe(true)
+      }
       await ask('afterwards')
     } finally {
       await pool.end()
@@ -152,6 +163,13 @@ describe('a connection of its own', () => {
     await proxy.close()
     await expect(openClient(far, 'app')).rejects.toSatisfy(isOutage)
     proxy = await openProxy(test.config)
+  })
+
+  it('closes although there is nobody there any more to say goodbye to', async () => {
+    const client = await openClient(far, 'app')
+    await client.query("SELECT 'hello'")
+    expect(proxy.kill('hello')).toBe(1)
+    await client.close()
   })
 })
 

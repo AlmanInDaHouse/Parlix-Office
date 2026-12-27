@@ -67,7 +67,9 @@ const sound = openDatabase(config)
 const database: Database = {
   ...sound,
   withOrg(...asked) {
+    // Once: it would not be the same while it closes the flow, which is not doing anything any more.
     if (isOurFault) void Promise.reject(new Error(SECRET))
+    isOurFault = false
     return sound.withOrg(...asked)
   },
 }

@@ -102,9 +102,11 @@ describe('a flow does not break because', () => {
   })
 
   it('somebody else has taken it up, and it asks nobody for anything any more', async () => {
-    const lastTimeItAskedForItsTurn = async () =>
-      (await admin.query(`SELECT query_start FROM pg_stat_activity WHERE ${THE_TURN}`)).rows[0]
+    const query = `SELECT query_start FROM pg_stat_activity
+      WHERE ${THE_TURN} AND pid <> pg_backend_pid()`
+    const lastTimeItAskedForItsTurn = async () => (await admin.query(query)).rows
     const before = await lastTimeItAskedForItsTurn()
+    expect(before).toHaveLength(1)
     await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN ACCESS EXCLUSIVE MODE')
     await start(asks, 'elsewhere')
     await expect.poll(() => stateOf(asks, 'elsewhere'), PATIENCE).toBe('running')

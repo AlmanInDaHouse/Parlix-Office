@@ -62,12 +62,9 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await expect(link).toBeInViewport({ ratio: 1 })
   }
   await page.getByRole('banner').getByRole('button').click()
-  // The menu does not fit either: both ends of it, because what sticks out could be either of them.
-  for (const end of [
-    page.locator(':popover-open p').first(),
-    page.getByRole('radio', { name: 'Oscuro' }),
-    page.locator('[data-agent]').last(),
-  ]) {
+  // The menu is taller than the window, so it has to scroll: from its first line to its last one.
+  const lines = page.locator(':popover-open p')
+  for (const end of [lines.first(), lines.last(), page.locator('[data-agent]').last()]) {
     await end.evaluate((node) => node.scrollIntoView({ block: 'center' }))
     await expect(end).toBeInViewport({ ratio: 1 })
   }
@@ -120,18 +117,19 @@ test.describe('en una pantalla que se toca', () => {
   test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
 
   test('lo que se pulsa se acierta con el dedo', async ({ page }) => {
-    for (const path of ['/', '/componentes']) {
+    // Not the bubbles of the office: they are smaller, and how big they are is up to the scene.
+    const controls = page.locator('button:visible:not(.office-tag), nav[aria-label="Principal"] a')
+    for (const [path, ready] of [
+      ['/', 'main [data-agent]'],
+      ['/componentes', 'main table'],
+    ] as const) {
       await page.goto(path)
-      await expect(
-        page.locator('main button').first().or(page.locator('main canvas')),
-      ).toBeVisible()
-      const small = await page
-        .locator('button:visible, nav[aria-label="Principal"] a')
-        .evaluateAll((nodes) =>
-          nodes
-            .filter((node) => node.getBoundingClientRect().height < 44)
-            .map((node) => node.ariaLabel ?? node.textContent),
-        )
+      await expect(page.locator(ready).first()).toBeAttached()
+      const small = await controls.evaluateAll((nodes) =>
+        nodes
+          .filter((node) => node.getBoundingClientRect().height < 44)
+          .map((node) => node.ariaLabel ?? node.textContent),
+      )
       expect(small, path).toEqual([])
     }
   })

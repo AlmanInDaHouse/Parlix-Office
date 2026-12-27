@@ -36,7 +36,7 @@ export function Account() {
           onChange={chooseTheme}
           className="px-4 pt-3"
         />
-        <div className="mt-4 border-line border-t px-4 pt-4 pb-2">
+        <div className="px-4 pt-4 pb-2">
           <Pending phase={2}>Salir y cambiar de empresa.</Pending>
         </div>
       </Menu>

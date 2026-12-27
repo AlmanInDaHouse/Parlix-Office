@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { brisaNorte } from '@office/testkit'
+import { DOCUMENT_PART_MAX } from '@office/contracts'
+import { brisaNorte, brisaNorteDocuments } from '@office/testkit'
+import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type DocumentQuestion, documentQuestions } from '../../../../evals/documentos/preguntas.ts'
-import { ensureOrganization } from '../../src/db/index.ts'
+import { ensureOrganization, type OrgTx } from '../../src/db/index.ts'
 import { listDocuments } from '../../src/modules/knowledge/documents.ts'
-import { searchDocuments } from '../../src/modules/knowledge/index.ts'
+import { readDocument, searchDocuments } from '../../src/modules/knowledge/index.ts'
+import { document } from '../../src/modules/knowledge/tables.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { seedDemoDocuments } from '../../src/seed/demo-documents.ts'
@@ -246,5 +249,76 @@ describe('an agent', () => {
     ]
     const hits = await searchIn(documents, 'split')
     expect(hits.map(({ title }) => title)).toEqual(['Tarifa'])
+  })
+})
+
+describe('reading a document', () => {
+  const sales = agentOf('Marketing y ventas')
+  const inCompany = <T>(run: (tx: OrgTx) => Promise<T>) => test.database.withOrg(brisaNorte.id, run)
+
+  it('gives a long one in parts, without cutting a row, and all of them together are the document', async () => {
+    const rows = Array.from(
+      { length: 900 },
+      (_, at) => `| BN-${at} | Pieza número ${at} | ${at} € |`,
+    )
+    const text = `# Recambios\n\n| Código | Pieza | Precio |\n| --- | --- | --- |\n${rows.join('\n')}\n`
+    const [added] = await inCompany((tx) =>
+      addDocuments(tx, [{ title: 'Recambios', departmentId: sales.departmentId, text }]),
+    )
+    const documentId = added?.id ?? ''
+    const read = (part: number) =>
+      inCompany((tx) => readDocument(tx, sales, { documentId, part })).then(({ output }) => output)
+    const first = await read(1)
+    expect(first.parts).toBeGreaterThan(2)
+    const parts = await Promise.all(Array.from({ length: first.parts }, (_, at) => read(at + 1)))
+    for (const part of parts) {
+      expect(part.text.length).toBeLessThanOrEqual(DOCUMENT_PART_MAX)
+      expect(part.text, 'cada parte dice qué es cada columna').toContain(
+        '| Código | Pieza | Precio |',
+      )
+    }
+    const seen = parts.flatMap((part) =>
+      part.text.split('\n').filter((line) => line.includes('BN-')),
+    )
+    expect(seen).toEqual(rows)
+    await expect(read(first.parts + 1)).rejects.toThrow(`llega hasta la ${first.parts}`)
+  })
+
+  it('says whether it is from outside, and writes it down as used with how it has to be treated', async () => {
+    const read = (title: string) => {
+      const documentId = brisaNorteDocuments.find((one) => one.title.startsWith(title))?.id ?? ''
+      return inCompany((tx) => readDocument(tx, sales, { documentId, part: 1 }))
+    }
+    const leaflet = await read('Folleto')
+    expect(leaflet.output).toMatchObject({ trusted: false, part: 1, parts: 1 })
+    expect(leaflet.dataUsed).toMatchObject([
+      { kind: 'document', label: leaflet.output.title, sensitivity: 'public', trusted: false },
+    ])
+    expect((await read('Márgenes')).dataUsed).toMatchObject([
+      { sensitivity: 'sensitive', trusted: true },
+    ])
+  })
+})
+
+describe('the example documents', () => {
+  it('are loaded with their originals, once, and stay as somebody left them', async () => {
+    const inCompany = <T>(run: (tx: OrgTx) => Promise<T>) =>
+      test.database.withOrg(brisaNorte.id, run)
+    const ids = brisaNorteDocuments.map(({ id }) => id)
+    const all = () => inCompany((tx) => tx.select().from(document).where(inArray(document.id, ids)))
+    const [first] = await all()
+    if (!first) throw new Error('No se han cargado')
+    await inCompany((tx) =>
+      tx.update(document).set({ title: 'Otro título' }).where(eq(document.id, first.id)),
+    )
+    const before = await all()
+    await seedDemoDocuments(test.database, storage)
+    expect(await all()).toEqual(before)
+    expect(before).toHaveLength(brisaNorteDocuments.length)
+    for (const { id, text } of brisaNorteDocuments) {
+      const row = before.find((candidate) => candidate.id === id)
+      const original = await storage.get(brisaNorte.id, row?.fileId ?? randomUUID())
+      expect(new TextDecoder().decode(original ?? new Uint8Array())).toBe(text)
+    }
   })
 })

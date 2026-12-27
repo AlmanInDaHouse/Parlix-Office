@@ -125,6 +125,7 @@ export async function listDocuments(
     const rows = await rowsOf(
       tx,
       found.map(({ documentId }) => documentId),
+      reach,
     )
     return found.flatMap(({ documentId, excerpt }) => {
       const row = rows.get(documentId)
@@ -139,9 +140,14 @@ export async function listDocuments(
   return rows.map((row) => toCard(row))
 }
 
-export async function rowsOf(tx: OrgTx, ids: string[]): Promise<Map<string, DocumentRow>> {
-  const rows =
-    ids.length > 0 ? await tx.select().from(document).where(inArray(document.id, ids)) : []
+/** The ones that are within reach. The others do not come back, as if they did not exist. */
+export async function rowsOf(
+  tx: OrgTx,
+  ids: string[],
+  reach: Reach,
+): Promise<Map<string, DocumentRow>> {
+  const areThey = and(inArray(document.id, ids), inReach(reach))
+  const rows = ids.length > 0 ? await tx.select().from(document).where(areThey) : []
   return new Map(rows.map((row) => [row.id, row]))
 }
 

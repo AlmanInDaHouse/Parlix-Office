@@ -9,6 +9,7 @@ export async function seedDemoDocuments(database: Database, storage: StoragePort
     const there = await rowsOf(
       tx,
       brisaNorteDocuments.map(({ id }) => id),
+      null,
     )
     for (const { text, ...fields } of brisaNorteDocuments) {
       if (there.has(fields.id)) continue

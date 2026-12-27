@@ -33,10 +33,12 @@ export async function searchDocuments(
   agent: ToolAgent,
   { query }: ToolInput<'documents.search'>,
 ): Promise<ToolRun<'documents.search'>> {
-  const found = await findDocuments(tx, { query, reach: reachOfAgent(agent), kind: 'reference' })
+  const reach = reachOfAgent(agent)
+  const found = await findDocuments(tx, { query, reach, kind: 'reference' })
   const rows = await rowsOf(
     tx,
     found.map(({ documentId }) => documentId),
+    reach,
   )
   const hits = found.flatMap((hit) => {
     const row = rows.get(hit.documentId)

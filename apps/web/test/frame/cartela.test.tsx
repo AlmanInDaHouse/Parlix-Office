@@ -94,7 +94,7 @@ describe('the title block', () => {
 
   it('on a phone is folded, and its button says whether it is open', async () => {
     show(saved(brisaNorte.plan))
-    const button = screen.getByRole('button', { name: 'Planta' })
+    const button = screen.getByRole('button', { name: 'Datos de la planta' })
     const facts = document.getElementById(button.getAttribute('aria-controls') ?? '')
     const state = () => [button.ariaExpanded, facts?.classList.contains('max-lg:hidden')]
     expect(state()).toEqual(['false', true])

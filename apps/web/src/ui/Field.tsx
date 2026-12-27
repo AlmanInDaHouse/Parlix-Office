@@ -143,8 +143,11 @@ export function SelectField(props: SelectFieldProps) {
   )
 }
 
-/** The words answer for all of the row, up to its end: a finger does not aim at a small box. */
-export const WHOLE_ROW = 'after:absolute after:inset-0'
+/**
+ * The words answer for all of the row, up to its end: a finger does not aim at a small box. What they
+ * are in has to be `relative`. In a `Table` that is only the first cell, so it says how wide a row is.
+ */
+export const WHOLE_ROW = 'after:absolute after:inset-0 after:w-[var(--row-width,auto)]'
 
 export interface CheckProps extends Omit<ComponentProps<'input'>, 'type'> {
   label: ReactNode

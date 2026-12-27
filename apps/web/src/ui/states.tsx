@@ -50,18 +50,20 @@ export function Loading({ children, className }: { children: string; className?:
   )
 }
 
+export interface FailureProps {
+  error: ApiCallError
+  onRetry?: () => void
+  title?: string
+  className?: string
+}
+
 /** A question that got no answer. Its message comes from the server, already written to be read. */
 export function Failure({
   error,
   onRetry,
   title = 'No se ha podido cargar',
   className,
-}: {
-  error: ApiCallError
-  onRetry?: () => void
-  title?: string
-  className?: string
-}) {
+}: FailureProps) {
   return (
     <Notice
       tone="problem"

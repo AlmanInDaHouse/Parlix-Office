@@ -61,12 +61,14 @@ export function Cartela({ floats = false }: { floats?: boolean }) {
         )}
         <button
           type="button"
+          // Not only «Planta»: right under it, that is how the office is seen from above.
+          aria-label="Datos de la planta"
           aria-expanded={isOpen}
           aria-controls={id}
           className="-outline-offset-2 flex min-h-control items-center gap-1 pr-3 pl-4 lg:hidden"
           onClick={() => setOpen(!isOpen)}
         >
-          Planta
+          Datos
           <Icon name="down" className={cx('size-4', isOpen && 'rotate-180')} />
         </button>
       </div>

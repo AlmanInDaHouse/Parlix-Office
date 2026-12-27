@@ -115,18 +115,37 @@ export function SidePanel({ title, kind, onClose, isUnsaved, footer, children }:
  * The office, the list or the editor, with its panel: beside it on a desk and under it on a phone.
  * Without a panel, all the room is for what there is.
  */
-export function WithPanel({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+export function WithPanel({
+  panel,
+  covers = false,
+  children,
+}: {
+  panel: ReactNode
+  /** On a phone it goes on top. For a list: half of the screen is too little for either of them. */
+  covers?: boolean
+  children: ReactNode
+}) {
+  const hasPanel = Boolean(panel)
   return (
     <div
       className={cx(
-        'grid h-full',
-        panel
-          ? 'grid-rows-[minmax(12rem,45%)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[minmax(0,1fr)]'
-          : 'grid-rows-[minmax(0,1fr)]',
+        'grid h-full grid-rows-[minmax(0,1fr)]',
+        hasPanel && 'lg:grid-cols-[minmax(0,1fr)_22.5rem]',
+        hasPanel && !covers && 'max-lg:grid-rows-[minmax(12rem,45%)_minmax(0,1fr)]',
       )}
     >
-      <div className="relative isolate min-w-0 overflow-hidden">{children}</div>
-      {panel && <div className="beside min-h-0">{panel}</div>}
+      <div
+        className={cx(
+          'relative isolate min-w-0 overflow-hidden',
+          // It keeps its place and how far it had been scrolled, but nothing in it can be reached.
+          hasPanel && covers && 'max-lg:invisible max-lg:[grid-area:1/1]',
+        )}
+      >
+        {children}
+      </div>
+      {hasPanel && (
+        <div className={cx('beside min-h-0', covers && 'max-lg:[grid-area:1/1]')}>{panel}</div>
+      )}
     </div>
   )
 }

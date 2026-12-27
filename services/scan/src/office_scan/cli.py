@@ -108,7 +108,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     verb.set_defaults(run=make_video)
 
     verb = verbs.add_parser(
-        "difuminado", help="cuánto de lo privado se tapó, en el escaneo de un vídeo sintético"
+        "difuminado",
+        help="cuánto de lo privado se tapó, en 300 fotogramas del escaneo de un vídeo sintético",
     )
     verb.add_argument("carpeta", type=Path, help="la de --salida del escaneo")
     verb.set_defaults(run=measure_redaction)

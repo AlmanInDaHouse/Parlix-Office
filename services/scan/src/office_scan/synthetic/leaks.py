@@ -15,6 +15,8 @@ NAMES = {1: "caras", 2: "pantallas", 3: "papeles"}
 # How big is the smallest thing that tells something, as a part of the width of its rectangle, and
 # from how many pixels it can be made out: a head, or a letter.
 DETAIL = {"face": (0.45, 16), "whiteboard": (0.028, 7), "screen": (0.022, 7), "document": (0.03, 7)}
+# Frames looked at, all along the video: enough for the number not to change.
+MOST = 300
 
 
 def leaks(folder: Path) -> dict[str, dict[str, float | None]]:
@@ -32,14 +34,17 @@ def leaks(folder: Path) -> dict[str, dict[str, float | None]]:
     lens = Lens().scaled(note["size"][0] / Lens().width)
     last = (lens.width - 1, lens.height - 1)
     details = smallest(scene)
-    poses = read_walk(answer).poses(np.array(note["times"]))
+    count = len(note["names"])
+    some = np.linspace(0, count - 1, min(count, MOST)).round().astype(int)
+    names = [note["names"][number] for number in some]
+    poses = read_walk(answer).poses(np.array(note["times"])[some])
     bend = bending(lens)
     # The lens bends the corners of the straight picture out of the real one.
     shown = np.all([(0 <= at) & (at <= end) for at, end in zip(bend, last, strict=True)], axis=0)
     totals = {name: np.zeros(4) for name in NAMES.values()}
     renderer = Renderer(scene, lens, cache=answer.parent / "luz.npz")
     try:
-        for name, pose in zip(note["names"], poses, strict=True):
+        for name, pose in zip(names, poses, strict=True):
             depth, kind, surface = renderer.answer(pose)
             mask = redact.load(folder / gather.MASKS / f"{name}.png")[..., 0]
             covered = cv2.remap(mask, *bend, cv2.INTER_NEAREST, borderValue=255) == 0

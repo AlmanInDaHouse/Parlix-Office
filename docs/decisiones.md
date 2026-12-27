@@ -84,4 +84,6 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
 
+**Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

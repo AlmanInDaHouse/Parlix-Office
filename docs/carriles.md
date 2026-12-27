@@ -9,7 +9,7 @@ Cada carril es un subagente con su propio worktree. Lo que está aquí vale para
 | orquestador | `packages/contracts`, `packages/testkit`, `docs`, `scripts`, raíz, `apps/web/src/api` y `apps/web/src/live` | —           |
 | escena      | `packages/scene`, `assets`, `apps/web/src/office3d`                                                         | —           |
 | nucleo      | `apps/server`, salvo los cinco módulos de agentes                                                           | 0002–0019   |
-| agentes     | `apps/server/src/modules/{agents,work,approvals,comms,knowledge}`, `evals`                                  | 0020–0039   |
+| agentes     | `apps/server/src/modules/{agents,work,approvals,comms,knowledge}`, `src/ports/{model,storage}.ts`, `evals`  | 0020–0039   |
 | interfaz    | `apps/web`, salvo `office3d`, `api` y `live`                                                                | —           |
 | escaneo     | `services/scan`                                                                                             | —           |
 | revisor     | nada: solo lee                                                                                              | —           |

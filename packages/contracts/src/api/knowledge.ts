@@ -47,6 +47,12 @@ export const DocumentUpload = z.strictObject({
 })
 export type DocumentUpload = z.infer<typeof DocumentUpload>
 
+/**
+ * The file as it was uploaded, for whoever can read the document. It answers with the file, always
+ * as a download: opened inside our web, somebody else's file could act in the name of whoever reads.
+ */
+export const DOCUMENT_ORIGINAL_PATH = '/api/documents/{documentId}/original'
+
 const documentParams = z.strictObject({ documentId: Id })
 
 export const knowledgeEndpoints = {

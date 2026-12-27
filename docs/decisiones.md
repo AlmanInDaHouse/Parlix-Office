@@ -96,7 +96,15 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Ante la duda sobre el IVA, un aviso.** La oferta suma el IVA sola, así que un precio que ya lo lleva se cobraría con él dos veces. Hay demasiadas formas de decirlo para entenderlas todas: el revisor encontró cinco que pasaban por lo contrario. Ahora el código solo da por buenas unas pocas, enteras, y con cualquier otra guarda la oferta y le enseña la frase a quien la revisa. Sobran avisos; a cambio, casi nada pasa en silencio. Lo que aún puede escaparse está en los riesgos de la spec 202.
 
-**Quien guarda una ficha tiene que haber visto la última.** Un responsable la abre, su dueño la corrige y el responsable guarda la vieja: lo corregido se perdería sin que nadie lo supiera, y los agentes seguirían usando el dato malo. Ahora se le avisa y se le enseña la nueva.
+**Un agente no se llama como nadie de la empresa.** «Agente Laura» o «Laura de ventas» no se admiten si hay una Laura: un cliente creería que escribe ella (sección 12). «Agente de luz» sí, aunque haya una Luz.
+
+**Lo que para quien lleva la empresa no lo reanuda un responsable.** Si los dos paran al mismo agente, hay dos paradas, y cada uno quita la suya. Quien lleva la empresa puede quitar las dos. El revisor paró a un agente como propietaria y un responsable lo puso otra vez en marcha sin saberlo.
+
+**Quien lleva un departamento ve lo gastado hoy en toda la empresa.** El tope diario para a todos, y si se llega tiene que poder saber por qué se ha parado lo suyo. Es dinero de agentes: no dice nada de ninguna persona.
+
+**Lo que cuesta una tarea se ve al abrirla, no en la lista.** En una lista, al lado de quién pidió cada una, bastaría un vistazo para saber cuánto gasta cada persona, y eso no se mide.
+
+**Quien guarda una ficha tiene que haber visto la última.** Un responsable la abre, su dueño la corrige y el responsable guarda la vieja: lo corregido se perdería sin que nadie lo supiera, y los agentes seguirían usando el dato malo. Ahora se le avisa y se le enseña la nueva. Con las instrucciones de un agente pasa lo mismo, y se hace igual.
 
 **La auditoría se escribe en palabras en el momento, y no al leerla.** Si mañana un departamento cambia de nombre o se borra, el registro sigue diciendo lo que pasó con los nombres de ese día. Se filtra por tema, departamento, agente o tarea; nunca por persona.
 

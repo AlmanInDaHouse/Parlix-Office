@@ -1,0 +1,24 @@
+{
+  "note": "Provisionales: los elige la prueba de la spec 206. Precios de OpenRouter a 27/12/2026, en dólares por millón de tokens. Si suben, no se llama hasta que alguien los cambie aquí.",
+  "orchestrator": {
+    "model": "anthropic/claude-haiku-5.5",
+    "usdPerMillionInput": 0.1,
+    "usdPerMillionOutput": 0.5,
+    "maxOutputTokens": 8000,
+    "timeoutSeconds": 120
+  },
+  "worker": {
+    "model": "anthropic/claude-haiku-5.5",
+    "usdPerMillionInput": 0.1,
+    "usdPerMillionOutput": 0.5,
+    "maxOutputTokens": 8000,
+    "timeoutSeconds": 120
+  },
+  "reviewer": {
+    "model": "mistralai/mistral-5-flash",
+    "usdPerMillionInput": 0.1,
+    "usdPerMillionOutput": 0.3,
+    "maxOutputTokens": 8000,
+    "timeoutSeconds": 120
+  }
+}

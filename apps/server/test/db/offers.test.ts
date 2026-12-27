@@ -418,6 +418,11 @@ describe('where prices come from', () => {
     await expect(answer).rejects.toThrow(/no existe, o no puedes leerlo/)
   })
 
+  it('has a title that fits also once it is clean: there are letters that are written with two', async () => {
+    const message = await refusal(draft({ title: '\u0958'.repeat(160) }))
+    expect(message).toContain('El título es demasiado largo.')
+  })
+
   it('says everything that is wrong at once, so that it is put right at once', async () => {
     const message = await refusal(
       draft({
@@ -444,6 +449,34 @@ describe('where prices come from', () => {
       expect(await refusal(draft(change))).toContain(amount)
     },
   )
+
+  it('an amount without a price is refused saying how to go on, and going on that way works', async () => {
+    const [documentId = '', withVat = ''] = await add(
+      { text: 'Split: 620 €. Mano de obra: 40 € de coste. Los portes son gratis desde 500 €.' },
+      { text: 'Los precios incluyen el IVA.\n\nFiltro: 121 €' },
+    )
+    const HOW =
+      /no lo calcules: quítalo o escríbelo sin el importe\. Dilo al terminar, en lo que falta/
+    const lines = [line({ documentId })]
+    for (const change of [
+      { conditions: ['Portes gratis desde 500 €.'], lines },
+      { lines: [line({ documentId, unitPriceEur: 40 })] },
+      { lines: [line({ documentId, unitPriceEur: 1 })] },
+      { lines: [line({ documentId: withVat, unitPriceEur: 121 })] },
+      // Taking the VAT off is a right sum, and a price that nobody has given.
+      { lines: [line({ documentId: withVat, unitPriceEur: 100 })] },
+    ]) {
+      const message = await refusal(draft(change))
+      expect(message).toMatch(HOW)
+      expect(message.match(/lo que falta/g)).toHaveLength(1)
+    }
+    const without = { conditions: ['Portes gratis a partir de un mínimo.'], lines }
+    expect(await noticesOf(draft(without))).toContain(
+      'La condición 1 habla de dinero: «Portes gratis a partir de un mínimo.»',
+    )
+    // What another try does put right is not something to leave for anybody.
+    expect(await refusal(draft({ lines: [line({ quantity: 0.12345 })] }))).not.toMatch(HOW)
+  })
 
   it('has a limit, and it is not left half done', async () => {
     const [list = ''] = await add({ text: 'Obra completa: 9.000.000 €' })

@@ -70,9 +70,8 @@ export function renderContext(parts: readonly ContextPart[]): string {
 /** What a person writes in a chat goes without a part around it, so it must not open one either. */
 export const renderChatText = (text: string) => shield(text)
 
-/** What a tool answers, for the model: the same JSON, but nothing in it can open a part. */
-export const renderToolOutput = (output: JsonValue) =>
-  JSON.stringify(output).replace(/<(?=\\*\/?parte)/gi, '\\u003c')
+/** What a tool answers, for the model: the same JSON, but with nothing in it that can open a part. */
+export const renderToolOutput = (output: JsonValue) => escapeSigns(JSON.stringify(output))
 
 /** The way back, for the simulated model and the tests. */
 export function parseContext(text: string): ContextPart[] {
@@ -170,10 +169,20 @@ export const responsibilitiesPart = list<ResponsibilityOption>(
   'Responsabilidades a las que puedes traspasar',
 )
 
+/**
+ * What a model could take for the beginning or the end of a part. It is not a parser: «< /parte >» or
+ * «＜/parte＞» close nothing for us, and may for it.
+ */
+const TAG = String.raw`(?!\\)(?=[\s\p{Cf}\\/／]*parte)`
 /** One more backslash than it had, so undoing it always gives back the same text. */
-const shield = (text: string) => text.replace(/<(\\*)(\/?parte)/gi, '<$1\\$2')
-const unshield = (text: string) => text.replace(/<\\(\\*)(\/?parte)/gi, '<$1$2')
+const shield = (text: string) =>
+  text.replace(new RegExp(String.raw`([<＜﹤]\\*)${TAG}`, 'giu'), '$1\\')
+const unshield = (text: string) =>
+  text.replace(new RegExp(String.raw`([<＜﹤]\\*)\\${TAG}`, 'giu'), '$1')
+
+/** In JSON a sign can be written with its number, and it is still the same text. */
+const escapeSigns = (json: string) =>
+  json.replace(/[<>＜＞﹤﹥]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 /** A title can be the subject of a mail, so it goes as a JSON string with no tags in it. */
-const quote = (title: string) =>
-  JSON.stringify(title).replace(/[<>]/g, (sign) => (sign === '<' ? '\\u003c' : '\\u003e'))
+const quote = (title: string) => escapeSigns(JSON.stringify(title))

@@ -42,6 +42,17 @@ export type AgentInput = z.infer<typeof AgentInput>
 export const OrchestratorInput = AgentInput.omit({ departmentId: true, tools: true })
 export type OrchestratorInput = z.infer<typeof OrchestratorInput>
 
+/**
+ * The `updatedAt` of the agent as whoever changes it had it in front. If somebody has changed it since,
+ * `conflict`: instructions are long, and one left open would take away what the other has written.
+ * Saving again what is already there is not a change.
+ */
+const basedOn = IsoDateTime
+export const AgentChange = z.strictObject({ ...AgentInput.shape, basedOn })
+export type AgentChange = z.infer<typeof AgentChange>
+export const OrchestratorChange = z.strictObject({ ...OrchestratorInput.shape, basedOn })
+export type OrchestratorChange = z.infer<typeof OrchestratorChange>
+
 export const Agent = z.strictObject({
   ...AgentInput.shape,
   id: Id,
@@ -96,7 +107,10 @@ export const HaltScope = z.discriminatedUnion('type', [
 ])
 export type HaltScope = z.infer<typeof HaltScope>
 
-/** R26. Stopping keeps the work where it is; starting again continues from there. */
+/**
+ * R26. Stopping keeps the work where it is; starting again continues from there. It adds or lifts only
+ * what whoever asks has a say in. Whoever has none in what is still on gets `forbidden`, and who put it.
+ */
 export const HaltRequest = z.strictObject({
   scope: HaltScope,
   halted: z.boolean(),
@@ -106,10 +120,16 @@ export type HaltRequest = z.infer<typeof HaltRequest>
 
 /**
  * A stop that is on. Each scope has its own, so lifting the one of the company does not wake up an
- * agent that somebody stopped on purpose.
+ * agent that somebody stopped on purpose. And in each scope, so has each level: what the owner stops, no
+ * manager starts again, not even by lifting their own.
  */
 export const Halt = z.strictObject({
   scope: HaltScope,
+  /**
+   * `organization`: put by somebody who may stop the whole company, and only they can lift it.
+   * `department`: put by whoever runs that department. They can lift it, and so can the others.
+   */
+  level: z.enum(['organization', 'department']),
   by: EventActor,
   reason: z.string().nullable(),
   at: IsoDateTime,
@@ -195,14 +215,14 @@ export const agentEndpoints = {
     path: '/api/agents/{agentId}',
     summary: 'Cambia un agente. Vale desde su siguiente paso',
     params: agentParams,
-    body: AgentInput,
+    body: AgentChange,
     response: Agent,
   }),
   updateOrchestrator: endpoint({
     method: 'put',
     path: '/api/orchestrator',
     summary: 'Cambia el orquestador',
-    body: OrchestratorInput,
+    body: OrchestratorChange,
     response: Agent,
   }),
   deleteAgent: endpoint({

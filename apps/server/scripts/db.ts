@@ -1,13 +1,13 @@
 /** pnpm db:migrate | pnpm demo:seed | pnpm db:reset --si */
-import { existsSync } from 'node:fs'
 import { brisaNorte } from '@office/testkit'
-import { loadConfig } from '../src/config.ts'
+import { loadConfig, loadEnvFile } from '../src/config.ts'
+import { openAccounts } from '../src/db/accounts.ts'
 import { ensureDatabase, migrate, openDatabase } from '../src/db/index.ts'
 import { dropLocalDatabase } from '../src/db/reset.ts'
 import { seedCompany } from '../src/seed/demo.ts'
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, seedDemoAccounts } from '../src/seed/demo-accounts.ts'
 
-const envFile = new URL('../../../.env.local', import.meta.url)
-if (existsSync(envFile)) process.loadEnvFile(envFile)
+loadEnvFile(new URL('../../../.env.local', import.meta.url))
 const config = loadConfig().database
 
 async function applyMigrations() {
@@ -22,12 +22,15 @@ async function applyMigrations() {
 
 async function seed() {
   await applyMigrations()
-  const database = openDatabase(config)
+  const [database, accounts] = [openDatabase(config), openAccounts(config)]
   try {
     await seedCompany(config, database, brisaNorte)
+    await seedDemoAccounts(config, accounts)
+    const emails = DEMO_ACCOUNTS.map(({ email }) => email).join(', ')
     console.info(`Empresa de ejemplo cargada: ${brisaNorte.name}`)
+    console.info(`Sus cuentas, con la contraseña «${DEMO_PASSWORD}»: ${emails}`)
   } finally {
-    await database.close()
+    await Promise.all([database.close(), accounts.close()])
   }
 }
 

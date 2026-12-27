@@ -5,10 +5,19 @@ Al día a 27/12/2026. Lo lee Manuel y lo lee la siguiente sesión.
 ## Para probarlo
 
 ```
-pnpm install && pnpm dev        abre http://localhost:5173
+pnpm install && pnpm dev        abre http://localhost:5173/api/dev/entrar: entras como Marta
 pnpm demo:pulse                 en otra terminal: cambia la base de datos y la oficina se mueve
 pnpm demo:mail                  cuatro clientes escriben a Brisa Norte: se ven en http://localhost:8025
 ```
+
+Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada (spec 104). Brisa Norte tiene cuatro cuentas, todas con la contraseña `brisa-norte`:
+
+| Cuenta                             | Papel                              |
+| ---------------------------------- | ---------------------------------- |
+| `marta.quiroga@brisanorte.example` | Propietaria                        |
+| `laura.benitez@brisanorte.example` | Empleada, en Marketing y ventas    |
+| `nuria.campos@brisanorte.example`  | Responsable de Atención al cliente |
+| `irene.vidal@brisanorte.example`   | Auditora. No tiene ficha           |
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 

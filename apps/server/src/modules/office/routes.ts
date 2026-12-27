@@ -1,8 +1,11 @@
 import { officeEndpoints } from '@office/contracts/api'
 import { readEventPage } from '../../events/index.ts'
-import type { Api } from '../../http/api.ts'
+import { type Api, reachOf } from '../../http/api.ts'
+import { MB } from '../../http/body.ts'
+import type { OrgContext } from '../../http/context.ts'
 import {
   listPlanVersions,
+  type PlanEditor,
   readCurrentPlan,
   readPlanVersion,
   restorePlanVersion,
@@ -10,14 +13,21 @@ import {
 } from './plan.ts'
 import { readSnapshot } from './snapshot.ts'
 
+const editorOf = (context: OrgContext): PlanEditor => ({
+  actor: context.actor,
+  within: reachOf(context, 'office.edit'),
+})
+
 export function officeRoutes(api: Api) {
   api.route(officeEndpoints.getPlan, {}, async (_input, context) => ({
     current: await context.run(readCurrentPlan, { readOnly: true }),
   }))
 
-  api.route(officeEndpoints.savePlan, { permission: 'office.edit' }, ({ body }, context) =>
-    context.run((tx) => savePlan(tx, body, context.actor)),
-  )
+  // A plan has up to 5000 objects on each floor, and each takes about 200 bytes.
+  api.route(officeEndpoints.savePlan, { maxBytes: 4 * MB }, async ({ body }, context) => {
+    const editor = editorOf(context)
+    return context.run((tx) => savePlan(tx, body, editor))
+  })
 
   api.route(officeEndpoints.listPlanVersions, {}, async (_input, context) => ({
     versions: await context.run(listPlanVersions, { readOnly: true }),
@@ -27,12 +37,10 @@ export function officeRoutes(api: Api) {
     context.run((tx) => readPlanVersion(tx, params.version), { readOnly: true }),
   )
 
-  api.route(
-    officeEndpoints.restorePlanVersion,
-    { permission: 'office.edit' },
-    ({ params }, context) =>
-      context.run((tx) => restorePlanVersion(tx, params.version, context.actor)),
-  )
+  api.route(officeEndpoints.restorePlanVersion, {}, async ({ params }, context) => {
+    const editor = editorOf(context)
+    return context.run((tx) => restorePlanVersion(tx, params.version, editor))
+  })
 
   api.route(officeEndpoints.getSnapshot, {}, (_input, context) =>
     context.run(readSnapshot, { isolationLevel: 'repeatable read', readOnly: true }),

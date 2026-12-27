@@ -1,26 +1,32 @@
-import { sessionEndpoints } from '@office/contracts/api'
+import type { Session } from '@office/contracts/api'
+import { type Auth, accountRoutes } from '../accounts/index.ts'
+import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { officeRoutes } from '../modules/office/index.ts'
+import { orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { Api } from './api.ts'
-import type { SessionResolver } from './context.ts'
 import { eventStream } from './event-stream.ts'
-import { ApiFailure } from './failure.ts'
 
-export interface HttpDependencies {
+interface HttpDependencies {
   database: Database
+  accounts: Accounts
   hub: EventHub
-  resolveSession: SessionResolver
+  auth: Auth
+  webOrigin: string
+  models: Session['models']
 }
 
-export function createHttpApp({ database, hub, resolveSession }: HttpDependencies) {
-  const api = new Api({ database, resolveSession })
-
-  api.open(sessionEndpoints.getSession, async (_input, request) => {
-    const session = await resolveSession(request)
-    if (!session) throw new ApiFailure('unauthenticated', 'Tienes que iniciar sesión.')
-    return session
+export function createHttpApp(dependencies: HttpDependencies) {
+  const { hub, auth } = dependencies
+  const api = new Api({
+    ...dependencies,
+    identify: auth.identify,
+    readSession: sessionReader(dependencies),
   })
+
+  accountRoutes(api, dependencies)
+  orgRoutes(api, dependencies)
   eventStream(api, hub)
   officeRoutes(api)
 

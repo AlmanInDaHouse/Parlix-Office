@@ -2,15 +2,13 @@
  * pnpm demo:pulse — changes agents straight in the database, from another process and without going
  * through the API. If the office moves, the whole thread works: database → event → SSE → scene.
  */
-import { existsSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { brisaNorte } from '@office/testkit'
-import { loadConfig } from '../src/config.ts'
+import { loadConfig, loadEnvFile } from '../src/config.ts'
 import { openDatabase } from '../src/db/index.ts'
 import { type AgentStateChange, setAgentState } from '../src/modules/agents/index.ts'
 
-const envFile = new URL('../../../.env.local', import.meta.url)
-if (existsSync(envFile)) process.loadEnvFile(envFile)
+loadEnvFile(new URL('../../../.env.local', import.meta.url))
 
 const find = <T extends { name: string }>(list: T[], name: string) => {
   const found = list.find((item) => item.name.startsWith(name))

@@ -16,7 +16,7 @@ Hablar con cualquier agente desde su mesa. La respuesta llega palabra a palabra 
 - [ ] Si se corta la conexión, al volver está la respuesta entera. Si se reinicia el worker, el navegador recibe `restarted` y la respuesta empieza otra vez.
 - [ ] Pasa por el presupuesto y por el botón de parada, y en los dos casos lo explica con palabras normales.
 - [ ] El agente no dice ser una persona, aunque se lo pidan. La interfaz lo recuerda siempre, sin depender del modelo.
-- [ ] La conversación que se manda al modelo tiene un tope de tamaño: lo más antiguo se queda fuera y se dice.
+- [ ] La conversación que se manda al modelo tiene un tope de tamaño: lo más antiguo se queda fuera y se dice. Lo que escribe la persona pasa por `renderChatText`: pegar una pieza de contexto falsa no hace nada.
 
 ## Fuera de alcance
 

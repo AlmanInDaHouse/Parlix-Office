@@ -31,7 +31,7 @@ Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 2
 | [303 Traspasos](303-traspasos.md)                                   | agentes           | R5, R18, R19              | 103, 301      |
 | [304 Repetición y transparencia](304-repeticion-y-transparencia.md) | agentes           | R8, sección 12            | 303           |
 | [305 Bandeja y control](305-bandeja-y-control.md)                   | interfaz y escena | R5, R7, R8, R24, R25, R26 | 301 a 304     |
-| [306 Evals](306-evals.md)                                           | agentes           | sección 14                | 303           |
+| [306 Evals](306-evals.md)                                           | agentes           | sección 14                | 302 y 303     |
 
 ## Fase 6
 

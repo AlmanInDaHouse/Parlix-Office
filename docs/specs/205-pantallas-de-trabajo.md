@@ -11,7 +11,7 @@ Pedir algo al orquestador, seguirlo, hablar con un agente, configurarlo y llevar
 - [ ] **Pedir**: un campo siempre a mano para quien tiene `tasks.request`. Al enviarlo se ve la tarea y la oficina se pone en marcha.
 - [ ] **Tareas**: lista con filtros en la dirección, y detalle con los pasos, quién hizo cada uno, qué costó y el resultado. Se actualiza sola.
 - [ ] **«Qué sabía cuando lo hizo»**: cada pieza del contexto, con lo de fuera marcado como no fiable.
-- [ ] **Preguntas** del orquestador: opciones y texto libre, desde la tarea y desde la mesa.
+- [ ] **Preguntas** del orquestador, desde la tarea y desde la mesa. Texto libre solo si lo que falta es un dato. Si al elegir a alguien se le va a apuntar una responsabilidad, se dice antes de confirmar.
 - [ ] **Chat** desde la mesa del agente, junto a la escena. Se ve qué está consultando. Con lector de pantalla se anuncia la respuesta entera, no cada palabra.
 - [ ] **Agentes**: crear y cambiar. Cada herramienta dice qué hace y qué efecto tiene; lo que está prohibido arriba se ve y explica quién lo prohíbe. Autonomía con una frase por nivel, no solo el nombre.
 - [ ] **Límites y gasto**: por empresa y departamento, y lo gastado hoy frente al tope. Nada por persona.

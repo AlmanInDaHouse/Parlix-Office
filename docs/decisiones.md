@@ -44,7 +44,7 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Nadie con herramientas lee las palabras de un cliente.** Ni el orquestador, ni el chat. Reciben una lectura en datos. Se pierde matiz; a cambio, un correo tramposo no tiene a quién convencer. La persona sí lee el original.
 
-**La regla de 2 es más estricta de lo mínimo.** «Datos sensibles» se entiende como todo lo que no sea público, así que un agente autónomo que ha leído la tarifa también pide permiso para escribir fuera.
+**La regla de 2 es más estricta de lo mínimo.** «Datos sensibles» se entiende como todo lo que no sea público, así que un agente autónomo que ha leído la tarifa también pide permiso para escribir fuera. Lo que escribió un cliente no cuenta como secreto para ese mismo cliente; para otro, sí.
 
 **Una respuesta pendiente de aprobar no para el resto.** Mientras alguien mira el correo de atención, marketing ya prepara la oferta.
 
@@ -61,6 +61,16 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **Permisos nuevos.** `tasks.request` (pedir algo al orquestador): propietario, administrador y responsable. `work.read` (leer tareas, documentos y correos): propietario, administrador y auditor en toda la empresa; responsable y empleado, en sus departamentos.
 
 **Una persona sin cuenta también recibe traspasos.** Los resuelve por ella su responsable, y consta.
+
+**Elegir a alguien para una responsabilidad que no tenía la apunta en su ficha.** Lo hace una persona con permiso para cambiar fichas, se le avisa antes, y quien la recibe la ve en «mi ficha». La alternativa era admitir traspasos «porque lo dijo alguien», y ADR 014 solo admite lo declarado.
+
+**El orquestador no espera en la mesa de nadie.** Deja la tarjeta y vuelve. Si se quedara, toda la oficina vería cuánto tarda cada persona en contestar.
+
+**La auditoría no se filtra por persona.** Dice quién hizo cada cosa y se lee entera, con filtros por agente, tarea, departamento y asunto. Un filtro por persona sería un registro de actividad de cada empleado. Si un día hace falta para investigar un incidente, se añade con permiso propio.
+
+**Un correo de clientes por empresa.** Con el agente que lo lee. Más direcciones, cuando haga falta.
+
+**Un documento largo se lee por partes** de 12.000 caracteres. Entero podría gastar el presupuesto de la tarea en una sola lectura.
 
 **El día del presupuesto se cuenta en hora de Madrid.** Para todas las empresas, de momento.
 

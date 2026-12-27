@@ -11,13 +11,13 @@ El módulo `agents`: configurar agentes, limitar hasta dónde llegan, pararlos, 
 - [ ] Crear, cambiar y borrar agentes. El orquestador se cambia, pero no se borra ni se duplica, y sus herramientas son `ORCHESTRATOR_TOOLS`. Con trabajo a medias, borrar responde `conflict`.
 - [ ] Un agente no puede llamarse como alguien de la empresa, sin mirar tildes ni mayúsculas.
 - [ ] Los límites bajan y solo recortan. Autonomía con `effectiveAutonomy`; herramientas, las del agente menos las prohibidas arriba; topes, el menor. Pedir más de lo que da el nivel de arriba se rechaza y dice cuál es el máximo. Si arriba bajan después, manda el de arriba.
-- [ ] **Parar** por agente, departamento o empresa. Cada parada es una fila: quitar la general no despierta a quien alguien paró a propósito. En dos segundos no empieza ningún paso y se corta la llamada en curso. Reanudar sigue donde estaba.
+- [ ] **Parar** por agente, departamento o empresa. Cada parada es una fila: quitar la general no despierta a quien alguien paró a propósito. En dos segundos no empieza ningún paso, se corta la llamada en curso y se retiene lo aprobado que no haya salido. Reanudar sigue donde estaba. `listHalts` dice qué está parado, quién lo paró y por qué.
 - [ ] `ModelPort` da un modelo por papel (orquestador, trabajador, revisor) según `apps/server/models.json`. Dos versiones: OpenRouter y la simulada de `@office/testkit/model`. Sin clave, la simulada, y `session.models` lo dice.
 - [ ] Toda petición a OpenRouter lleva `zdr: true` y `data_collection: "deny"`. Una prueba mira el cuerpo que sale; otra comprueba que sin ellos el puerto se niega.
 - [ ] Presupuesto: reservar antes, ajustar después. Topes por tarea, agente, departamento y día. La prueba lanza diez llamadas a la vez con dinero para tres y salen tres.
 - [ ] Al llegar a un tope: evento `budget.stopped`, estado propio y la tarea espera a una persona. No se pierde lo hecho.
 - [ ] `getUsage` por día, departamento, agente y modelo. **Nunca por persona**, ni siquiera quién pidió la tarea; hay una prueba.
-- [ ] Compilador de contexto: monta `ContextPart[]`, lo guarda por paso y lo devuelve igual. Lo de fuera va siempre con `trusted: false`.
+- [ ] Compilador de contexto: monta `ContextPart[]`, lo guarda por paso y lo devuelve igual. Las piezas se hacen con las funciones de `contracts` (`mailPart`, `readingPart`, `previousPart`…), que ya marcan lo que viene de fuera. Lo que devuelve una herramienta llega al modelo con `renderToolOutput`.
 - [ ] Todo cambio deja auditoría. Las rutas entran en el ataque entre empresas.
 
 ## Fuera de alcance

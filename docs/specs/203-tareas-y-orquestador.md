@@ -10,18 +10,19 @@ El módulo `work`: una petición se convierte en tarea, el orquestador la repart
 
 - [ ] `createTask` guarda y responde al momento. El trabajo empieza en menos de dos segundos.
 - [ ] El plan sale con `turnOutputs.plan`. Un agente o una responsabilidad que no estaban en la lista que se le dio invalida el plan: se repite una vez y, si vuelve a pasar, pregunta a una persona.
-- [ ] Los agentes no se hablan entre sí. Lo que uno necesita de otro pasa por `work.request` o por el orquestador.
+- [ ] Los agentes no se hablan entre sí. Lo que uno necesita de otro pasa por `work.request` o por el orquestador. La tarea que sale de ahí apunta de cuál viene, gasta de su presupuesto y no puede abrir otra.
 - [ ] Un turno acaba con `work.finish`, con un tope de 12 pasos o por presupuesto. Si se acaba sin terminar, el paso falla y lo dice.
 - [ ] Dos tareas del mismo agente van una detrás de otra; las de agentes distintos, a la vez.
-- [ ] Sin responsable claro, el orquestador pregunta con opciones y espera. `answerQuestion` lo desbloquea, y la respuesta vale solo para esa tarea.
+- [ ] Sin responsable claro, el orquestador pregunta y espera. `Question.about` dice para qué es la respuesta, y la lista de opciones la hace el código. **Lo que se contesta manda**: la responsabilidad elegida entra en el plan aunque el modelo diga otra, y hay una prueba con un modelo que se empeña.
+- [ ] Contesta quien tiene `tasks.request` y puede leer la tarea; si solo se pregunta un dato, también quien la pidió.
 - [ ] La revisión la hace otro agente con el modelo de revisor. Lo garantiza una restricción en la base de datos. Si no la pasa, una segunda vuelta; si tampoco, sigue y los problemas quedan a la vista.
 - [ ] Se ve en la oficina: el orquestador va a la mesa de quien recibe el trabajo, el agente trabaja, termina y se queda libre. Cada movimiento sale de un evento.
 - [ ] **Lento no es atascado.** Con latido y fuera de plazo, lento. Sin latido, atascado y en «te esperan». Las pruebas usan un reloj falso.
-- [ ] `cancelTask` corta en dos segundos. `resumeTask` sigue desde el último paso terminado, sin repetir llamadas ya pagadas.
+- [ ] `cancelTask` corta en dos segundos y retira lo que esperaba a alguien. `resumeTask` sigue desde el último paso terminado, sin repetir llamadas ya pagadas. Puede hacerlo quien pidió la tarea, o quien tiene `tasks.request` y puede leerla; darle más dinero pide `budget.edit`.
 - [ ] **Matar el proceso a mitad** de un turno, entre dos pasos y mientras espera: al volver termina la tarea, sin repetir la llamada al modelo ni duplicar pasos o eventos.
 - [ ] `getStepContext` enseña palabra por palabra lo que se le dio.
 - [ ] Aplicar todos los eventos da el mismo estado que la base de datos.
-- [ ] Los textos solo llegan a quien tiene `work.read` en el departamento.
+- [ ] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no.
 
 ## Fuera de alcance
 

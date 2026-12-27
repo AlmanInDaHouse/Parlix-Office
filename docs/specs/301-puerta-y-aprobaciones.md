@@ -10,10 +10,12 @@ El módulo `approvals`: la puerta por la que pasa toda herramienta, las aprobaci
 
 - [ ] La puerta comprueba, en este orden: prohibidas, permiso, regla de 2, presupuesto, autonomía y aprobación. Una tabla de casos cubre cada combinación y comprueba también **qué regla** contesta.
 - [ ] Ante un error (base de datos caída, herramienta desconocida, argumentos que no cuadran) se bloquea. Una herramienta sin entrada en `TOOLS` no existe.
-- [ ] La puerta se conecta como `toolApproval` del AI SDK para todas las herramientas, también las de lectura. No hay otro camino para ejecutar una, y una prueba lo busca en el código.
-- [ ] **Regla de 2**: entrada de fuera, datos que no son públicos y efecto externo en el mismo turno piden permiso aunque el agente sea autónomo. Las lecturas (`MailReading`) cuentan como entrada de fuera.
+- [ ] La puerta se conecta como `toolApproval` del AI SDK para todas las herramientas, también las de lectura. Contesta «sí» o «no, porque…», nunca `user-approval`: una herramienta con efecto fuera solo propone, así que llamarla no espera a nadie. No hay otro camino para ejecutar una, y una prueba lo busca en el código.
+- [ ] **Regla de 2** con `breaksRuleOfTwo`, sobre los datos usados de verdad, también los que llegan de pasos anteriores. Pide permiso aunque el agente sea autónomo.
 - [ ] Una acción con efecto externo, de borrado o de gasto no se ejecuta mientras el modelo contesta. Se guarda, pasa la puerta y la ejecuta un paso sin modelo.
-- [ ] Se aprueba una huella (`canonicalActionContent`). Decidir con otra responde `conflict`. **Cambiar una coma abre otra aprobación** y la anterior queda `superseded`. Antes de ejecutar se vuelve a calcular.
+- [ ] Se aprueba una huella (`canonicalActionContent`) que cubre también lo que añade el código: a quién, asunto, aviso y firma. Lo que se enseña sale de `previewOf`. Decidir con otra huella responde `conflict`. **Cambiar una coma abre otra aprobación** y la anterior queda `superseded`. Antes de ejecutar se vuelve a calcular.
+- [ ] El motivo es del agente y va aparte: no entra en la huella y la tarjeta dice que lo escribe él.
+- [ ] Cancelar la tarea o aceptar su traspaso retira lo que estuviera pendiente (`withdrawn`), en la misma transacción. Una prueba aprueba y retira a la vez: o se ejecuta, o queda retirada, nunca las dos.
 - [ ] Decide quien tiene `approvals.decide` en el departamento del agente. Nunca un agente: lo impide una restricción en la base de datos.
 - [ ] Rechazar pide un motivo y vuelve al agente, que puede proponer otra cosa una vez.
 - [ ] Una aprobación caduca a los siete días. Lo caducado no se ejecuta nunca.

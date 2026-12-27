@@ -1,6 +1,5 @@
 import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
-import { furnish } from '../lab/furnish.ts'
 import { seatOf, spotFor } from '../src/geometry/places.ts'
 import { type FloorPoint, toWorld } from '../src/geometry/world.ts'
 import { distanceToNearest, FIGURE_RADIUS, navGrid, obstaclesOf } from '../src/nav/grid.ts'
@@ -23,6 +22,10 @@ const lengthOf = (path: readonly FloorPoint[]) =>
     const before = path[i - 1] ?? p
     return sum + Math.hypot(p.x - before.x, p.z - before.z)
   }, 0)
+
+/** With the shoulders inside of something. The corners of the grid take a bit of the margin away. */
+const isTight = (obstacles: ReturnType<typeof obstaclesOf>, point: FloorPoint) =>
+  distanceToNearest(obstacles, point) < FIGURE_RADIUS - 0.09
 
 /** Two rooms of 5 × 5 m side by side, with the wall in the middle at x = 5. */
 const twoRooms = (openings: Parameters<typeof wall>[3] = {}, objects = [] as never[]) =>
@@ -152,11 +155,15 @@ describe('where to stand', () => {
   })
 })
 
-describe.each([
-  ['as it comes', brisaNorte.plan],
-  ['furnished', furnish(brisaNorte.plan)],
-])('Brisa Norte, %s', (_name, plan) => {
-  const [floor] = plan.floors
+/**
+ * Nobody gets to these two chairs in the plan as it is: there are 27 cm between both desks, 10 cm
+ * beside the low cabinet and 42 between the tall one and the corner of the desk. Nobody walks to them
+ * either, because people do not move. When the plan gives them way, this list has to be empty.
+ */
+const CLOSED_IN = ['marta-ocupante', 'ivan-ocupante']
+
+describe('Brisa Norte', () => {
+  const [floor] = brisaNorte.plan.floors
   if (!floor) throw new Error('sin planta')
   const grid = navGrid(floor)
   const obstacles = obstaclesOf(floor)
@@ -193,13 +200,32 @@ describe.each([
       // The first steps are over its own chair.
       const isClose = (p: FloorPoint) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.7
       for (const point of walk(path)) {
-        if (!isClose(point) && distanceToNearest(obstacles, point) < FIGURE_RADIUS - 0.09) {
+        if (!isClose(point) && isTight(obstacles, point)) {
           crossed.push(name)
           break
         }
       }
     }
     expect({ lost, crossed }).toEqual({ lost: [], crossed: [] })
+  })
+
+  it('lets anybody walk from the entrance to the chair of every workplace', () => {
+    const front = floor.walls.find(({ openings }) => openings.some(({ id }) => id === 'p-entrada'))
+    const entrance = front?.openings.find(({ id }) => id === 'p-entrada')
+    if (!front || !entrance) throw new Error('sin entrada')
+    const from = {
+      x: toWorld(front.a.x) + entrance.offsetMeters + entrance.widthMeters / 2,
+      z: toWorld(front.a.z) - 0.6,
+    }
+    const places = floor.objects.filter(({ ref }) => ref !== null)
+    expect(places).toHaveLength(brisaNorte.people.length + brisaNorte.agents.length)
+    const outOfReach = places.filter(({ position }) => {
+      const seat = { x: toWorld(position.x), z: toWorld(position.z) }
+      const path = findPath(grid, from, seat)
+      const isSitting = (p: FloorPoint) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.7
+      return !path || [...walk(path)].some((p) => !isSitting(p) && isTight(obstacles, p))
+    })
+    expect(outOfReach.map(({ id }) => id)).toEqual(CLOSED_IN)
   })
 
   it('finds a way fast enough to do it in the middle of an animation', () => {

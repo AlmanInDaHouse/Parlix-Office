@@ -1,6 +1,5 @@
 import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
-import { furnish } from '../lab/furnish.ts'
 import { footprintOf } from '../src/geometry/footprint.ts'
 import { type LetteringBlock, placeLettering } from '../src/marks/placeLettering.ts'
 import { floorOf, object, room, wall } from './floors.ts'
@@ -104,11 +103,11 @@ describe('the name of a room, painted on its floor', () => {
   })
 
   it.each([
-    ['top', 0],
-    // Between its furniture and the wall in front, one of the offices does not have a free corner.
-    ['isometric', 1],
+    ['top', []],
+    // Between the furniture and the wall in front, all that is left of this floor are thin strips.
+    ['isometric', ['Despacho del jefe']],
   ] as const)('finds room for the names of Brisa Norte: %s', (view, without) => {
-    const [floor] = furnish(brisaNorte.plan).floors
+    const [floor] = brisaNorte.plan.floors
     if (!floor) throw new Error('sin planta')
     const footprints = footprintsOf({
       ...floor,
@@ -130,6 +129,6 @@ describe('the name of a room, painted on its floor', () => {
       return room && !placeLettering(room, floor, footprints, blocks, view)
     })
     expect(performance.now() - started).toBeLessThan(400)
-    expect(missing.length, missing.map(({ name }) => name).join()).toBeLessThanOrEqual(without)
+    expect(missing.map(({ name }) => name)).toEqual(without)
   })
 })

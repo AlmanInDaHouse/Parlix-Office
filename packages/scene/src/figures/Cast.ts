@@ -60,6 +60,19 @@ const joints = emptyJoints()
 interface Part {
   mesh: InstancedMesh
   count: number
+  /** Colours hardly ever change: they only travel to the graphics card when they do. */
+  isRepainted: boolean
+}
+
+function hasColor({ instanceColor }: InstancedMesh, index: number, { r, g, b }: Color) {
+  if (!instanceColor) return false
+  const { array } = instanceColor
+  const at = 3 * index
+  return (
+    array[at] === Math.fround(r) &&
+    array[at + 1] === Math.fround(g) &&
+    array[at + 2] === Math.fround(b)
+  )
 }
 
 /**
@@ -80,11 +93,13 @@ export class Cast {
   }
 
   end() {
-    for (const { mesh, count } of this.#parts.values()) {
+    for (const part of this.#parts.values()) {
+      const { mesh, count, isRepainted } = part
       mesh.count = count
       mesh.visible = count > 0
       mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      if (mesh.instanceColor && isRepainted) mesh.instanceColor.needsUpdate = true
+      part.isRepainted = false
     }
   }
 
@@ -101,7 +116,10 @@ export class Cast {
     const part = this.#room(shape)
     local.premultiply(base)
     part.mesh.setMatrixAt(part.count, local)
-    part.mesh.setColorAt(part.count, color)
+    if (!hasColor(part.mesh, part.count, color)) {
+      part.mesh.setColorAt(part.count, color)
+      part.isRepainted = true
+    }
     part.count++
   }
 
@@ -118,7 +136,7 @@ export class Cast {
     mesh.castShadow = role !== 'glow' && role !== 'contact'
     mesh.receiveShadow = role !== 'glow' && role !== 'contact'
     mesh.renderOrder = role === 'contact' ? 1 : 0
-    const part: Part = { mesh, count: known?.count ?? 0 }
+    const part: Part = { mesh, count: known?.count ?? 0, isRepainted: true }
     if (known) {
       for (let i = 0; i < known.count; i++) {
         known.mesh.getMatrixAt(i, keep)

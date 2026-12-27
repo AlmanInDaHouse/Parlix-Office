@@ -20,6 +20,7 @@ const BY_DEPARTMENT: Permission[] = [
   'devices.edit',
   'knowledge.edit',
   'audit.read',
+  'work.read',
 ]
 
 /** The table of docs/specs/101-cuentas.md: what each role can do, and over which departments. */
@@ -33,11 +34,12 @@ export function grantsFor({
     case 'admin':
       return grant(Permission.options, null)
     case 'manager':
-      return grant(BY_DEPARTMENT, managedDepartmentIds)
+      // The orchestrator belongs to no department: whoever may ask it for something, may ask anything.
+      return [...grant(BY_DEPARTMENT, managedDepartmentIds), ...grant(['tasks.request'], null)]
     case 'employee':
-      return grant(['agents.chat'], ownDepartmentId ? [ownDepartmentId] : [])
+      return grant(['agents.chat', 'work.read'], ownDepartmentId ? [ownDepartmentId] : [])
     case 'auditor':
-      return grant(['audit.read'], null)
+      return grant(['audit.read', 'work.read'], null)
   }
 }
 

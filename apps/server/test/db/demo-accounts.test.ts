@@ -60,28 +60,37 @@ describe('the accounts of the example company', () => {
     expect(session.grants.every(({ departmentIds }) => departmentIds === null)).toBe(true)
   })
 
-  it('let in Laura, who talks to the agents of her department', async () => {
+  it('let in Laura, who talks to the agents of her department and reads its work', async () => {
+    const departmentIds = [departmentOf('Marketing y ventas')]
     expect(await sessionOf('laura.benitez')).toMatchObject({
       role: 'employee',
       personId: recordOf('Laura'),
-      grants: [{ permission: 'agents.chat', departmentIds: [departmentOf('Marketing y ventas')] }],
+      grants: [
+        { permission: 'agents.chat', departmentIds },
+        { permission: 'work.read', departmentIds },
+      ],
     })
   })
 
-  it('let in Nuria, who runs customer care and nothing else', async () => {
+  it('let in Nuria, who runs customer care and nothing else, and can ask the orchestrator', async () => {
     const session = await sessionOf('nuria.campos')
     expect(session).toMatchObject({ role: 'manager', personId: recordOf('Nuria') })
     expect(session.grants.length).toBeGreaterThan(5)
     for (const { permission, departmentIds } of session.grants) {
-      expect(departmentIds, permission).toEqual([departmentOf('Atención al cliente')])
+      expect(departmentIds, permission).toEqual(
+        permission === 'tasks.request' ? null : [departmentOf('Atención al cliente')],
+      )
     }
   })
 
-  it('let in an auditor, who only reads the log and has no record', async () => {
+  it('let in an auditor, who only reads and has no record', async () => {
     expect(await sessionOf('irene.vidal')).toMatchObject({
       role: 'auditor',
       personId: null,
-      grants: [{ permission: 'audit.read', departmentIds: null }],
+      grants: [
+        { permission: 'audit.read', departmentIds: null },
+        { permission: 'work.read', departmentIds: null },
+      ],
     })
   })
 

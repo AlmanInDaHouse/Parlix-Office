@@ -90,7 +90,10 @@ describe('changing company', () => {
     })
     expect(moved.data).toMatchObject({ organization: { name: 'Suya' }, role: 'auditor' })
     expect(moved.data.organizations.map(({ name }) => name)).toEqual(['Nuestra', 'Suya'])
-    expect(moved.data.grants).toEqual([{ permission: 'audit.read', departmentIds: null }])
+    expect(moved.data.grants.map(({ permission }) => permission)).toEqual([
+      'audit.read',
+      'work.read',
+    ])
     expect((await browser.call('getSession')).data).toEqual(moved.data)
 
     await test.accounts.db

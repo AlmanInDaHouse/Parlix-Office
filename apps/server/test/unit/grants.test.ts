@@ -13,6 +13,8 @@ const TABLE: Record<Permission, Record<Role, Reach>> = {
   'agents.edit': row('all', 'all', 'managed', 'none', 'none'),
   'agents.halt': row('all', 'all', 'managed', 'none', 'none'),
   'agents.chat': row('all', 'all', 'managed', 'own', 'none'),
+  'tasks.request': row('all', 'all', 'all', 'none', 'none'),
+  'work.read': row('all', 'all', 'managed', 'own', 'all'),
   'approvals.decide': row('all', 'all', 'managed', 'none', 'none'),
   'budget.edit': row('all', 'all', 'managed', 'none', 'none'),
   'devices.edit': row('all', 'all', 'managed', 'none', 'none'),
@@ -49,8 +51,11 @@ describe('grantsFor', () => {
 
   it('gives nothing over a department to whoever has none: an empty list is not a grant', () => {
     const none = { managedDepartmentIds: [], ownDepartmentId: null }
-    expect(grantsFor({ role: 'manager', ...none })).toEqual([])
     expect(grantsFor({ role: 'employee', ...none })).toEqual([])
+    // The orchestrator belongs to no department, so asking it for something does not either.
+    expect(grantsFor({ role: 'manager', ...none })).toEqual([
+      { permission: 'tasks.request', departmentIds: null },
+    ])
   })
 
   it('ignores departments left over from when the account was a manager', () => {

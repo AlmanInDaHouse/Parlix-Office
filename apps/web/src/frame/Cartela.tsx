@@ -38,7 +38,8 @@ export function Cartela({ floats = false }: { floats?: boolean }) {
           : 'lg:flex-row lg:border-t',
       )}
     >
-      <div className="ruled flex lg:order-last">
+      {/* With big letters it does not fit in a line, and nothing of it can be left out. */}
+      <div className="ruled flex flex-wrap lg:order-last">
         <p
           role="status"
           data-connection={connection}

@@ -13,6 +13,7 @@ import {
   buttonLook,
   Failure,
   Loading,
+  Middle,
   Notice,
   Pending,
   SidePanel,
@@ -52,7 +53,11 @@ function Model() {
   const { data, error, isPending, refetch } = useQuery(read('getPlan'))
   if (isPending) return <Loading className="p-6">Buscando la planta…</Loading>
   if (error && !data) {
-    return <Failure error={error} onRetry={() => void refetch()} className="m-6 max-w-md" />
+    return (
+      <Middle>
+        <Failure error={error} onRetry={() => void refetch()} />
+      </Middle>
+    )
   }
   if (!data?.current) {
     return (
@@ -91,16 +96,17 @@ function NoModel() {
     ? ['La oficina no se ha podido dibujar', 'Puede que no haya llegado entera.']
     : ['Este navegador no puede dibujar en 3D', 'Prueba con otro, o actualiza este.']
   return (
-    <Notice
-      tone="problem"
-      isNews
-      title={title}
-      className="m-6 max-w-md"
-      // All of the page: what has not arrived is remembered as failed for as long as the page lives.
-      action={<ReloadButton />}
-    >
-      {whatToDo} Lo demás de la página sigue funcionando.
-    </Notice>
+    <Middle>
+      <Notice
+        tone="problem"
+        isNews
+        title={title}
+        // All of the page: what has not arrived is remembered as failed for as long as the page lives.
+        action={<ReloadButton />}
+      >
+        {whatToDo} Lo demás de la página sigue funcionando.
+      </Notice>
+    </Middle>
   )
 }
 

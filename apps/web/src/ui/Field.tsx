@@ -1,6 +1,8 @@
-import { type ComponentProps, type ReactNode, useId } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from 'react'
+import { announce } from './Announcer.tsx'
 import { cx } from './cx.ts'
 import { Icon } from './Icon.tsx'
+import { goToMistake } from './keyboard.ts'
 
 interface FieldText {
   label: string
@@ -43,6 +45,14 @@ function Frame({
   className,
   children,
 }: FieldText & { ids: ReturnType<typeof useField>['ids']; children: ReactNode }) {
+  const last = useRef(error)
+  useEffect(() => {
+    if (error === last.current) return
+    last.current = error
+    const field = document.getElementById(ids.field) as HTMLInputElement | null
+    // On coming to it, what is wrong is read with its name. If nobody comes, it has to be said.
+    if (error && field && !goToMistake(field)) announce(`${label}: ${error}`)
+  }, [error, label, ids.field])
   return (
     <div className={className}>
       <label htmlFor={ids.field} className="lettering-label block text-sm text-soft">
@@ -133,6 +143,9 @@ export function SelectField(props: SelectFieldProps) {
   )
 }
 
+/** The words answer for all of the row, up to its end: a finger does not aim at a small box. */
+export const WHOLE_ROW = 'after:absolute after:inset-0'
+
 export interface CheckProps extends Omit<ComponentProps<'input'>, 'type'> {
   label: ReactNode
   hint?: ReactNode
@@ -142,16 +155,18 @@ export function Check({ label, hint, className, id, ...input }: CheckProps) {
   const own = useId()
   const field = id ?? own
   return (
-    <div className={cx('flex gap-3 has-disabled:text-soft', className)}>
+    <div className={cx('relative flex gap-3 has-disabled:text-soft', className)}>
       <input
         {...input}
         id={field}
         type="checkbox"
         aria-describedby={hint != null ? `${field}-hint` : undefined}
-        className="mt-0.5 size-4.5 shrink-0 accent-mat"
+        className="relative z-1 mt-0.5 size-4.5 shrink-0 accent-mat"
       />
       <div>
-        <label htmlFor={field}>{label}</label>
+        <label htmlFor={field} className={WHOLE_ROW}>
+          {label}
+        </label>
         {hint != null && (
           <p id={`${field}-hint`} className="text-sm text-soft">
             {hint}

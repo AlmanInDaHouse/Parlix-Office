@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Check, Choice, SelectField, TextArea, TextField } from '../../src/ui/index.ts'
+import { Announcer, Check, Choice, SelectField, TextArea, TextField } from '../../src/ui/index.ts'
 
 afterEach(cleanup)
 
@@ -41,6 +41,33 @@ describe.each([
   it('says in its label that it can be left empty', () => {
     render(<Field label="Nota" isOptional />)
     expect(screen.getByLabelText('Nota (opcional)')).toBeTruthy()
+  })
+})
+
+describe('what is wrong with a field', () => {
+  const said = () => document.querySelector('[aria-live]')?.textContent
+  const form = (error?: string) => (
+    <>
+      <Announcer />
+      <TextField label="Nombre" error={error} />
+      <TextField label="Nota" />
+    </>
+  )
+
+  it('is said when it comes up, with the name of the field: nobody is there to read it', async () => {
+    const { rerender } = render(form())
+    screen.getByLabelText('Nota').focus()
+    rerender(form('Ya hay otra así.'))
+    expect(said()).toBe('Nombre: Ya hay otra así.')
+    // Nobody has sent anything, and whoever is writing in the next one goes on.
+    expect(document.activeElement).toBe(screen.getByLabelText('Nota'))
+    rerender(form())
+    expect(said()).toBe('Nombre: Ya hay otra así.')
+  })
+
+  it('is not news when the page comes with it', () => {
+    render(form('Ya hay otra así.'))
+    expect(said()).toBe('')
   })
 })
 

@@ -235,6 +235,14 @@ test.describe('el armazón', () => {
     const notice = page.getByRole('alert')
     await expect(notice).toContainText('Este navegador no puede dibujar en 3D')
     await expect(notice.getByRole('button', { name: 'Volver a cargar' })).toBeVisible()
+    // In the middle of all that room, and not lost in a corner of it.
+    const [box, room] = [
+      await notice.boundingBox(),
+      await page.getByRole('region', { name: 'Agentes' }).boundingBox(),
+    ]
+    const middle = (box?.x ?? 0) + (box?.width ?? 0) / 2
+    expect(Math.abs(middle - (room?.x ?? 0) / 2)).toBeLessThan(20)
+    expect(box?.y).toBeGreaterThan(100)
     await restWorks(page)
     await expect(notice).toBeVisible()
   })
@@ -265,7 +273,9 @@ test.describe('el armazón', () => {
   test('una dirección que no existe lo dice, y enseña cómo volver', async ({ page }) => {
     await page.goto('/no-existe')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta página no existe')
-    await page.getByRole('link', { name: 'Ir a la oficina' }).click()
+    await page.getByRole('link', { name: 'Ir a la oficina' }).focus()
+    await page.keyboard.press('Enter')
     await expect(page.getByRole('status')).toHaveText('En directo')
+    await expect(page.getByRole('heading', { level: 1, name: /Oficina de/ })).toBeFocused()
   })
 })

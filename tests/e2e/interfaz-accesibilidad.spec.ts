@@ -74,6 +74,26 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
   }
 })
 
+test('en un móvil con la letra grande no se queda nada fuera', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  for (const size of ['150%', '200%']) {
+    for (const path of ['/', '/lista']) {
+      await page.goto(path)
+      await page.addStyleTag({ content: `html { font-size: ${size} }` })
+      await expect(page.getByRole('status')).toHaveText('En directo')
+      expect(await tooWide(page), `${path} al ${size}`).toEqual([])
+      await expect(page.getByRole('button', { name: 'Planta', exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      await page.getByRole('button', { name: /^Cuenta de/ }).click()
+      const { x = -1, width = 0 } = (await page.locator(':popover-open').boundingBox()) ?? {}
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(PHONE.width)
+      expect(await tooWide(page), `el menú, en ${path} al ${size}`).toEqual([])
+    }
+  }
+})
+
 test('con el contraste alto de Windows se sigue viendo qué está elegido', async ({ page }) => {
   // A line, and not a background: behind the words the browser puts one of its own, of one colour.
   const line = (of: Locator) =>

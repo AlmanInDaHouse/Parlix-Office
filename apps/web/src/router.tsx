@@ -1,6 +1,7 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { Frame } from './frame/Frame.tsx'
 import { lazyPage } from './frame/lazy-page.tsx'
+import { Root } from './frame/Root.tsx'
 import { OfficePage } from './pages/OfficePage.tsx'
 import { Crashed, NotFound } from './pages/Trouble.tsx'
 
@@ -8,7 +9,7 @@ const ListPage = lazyPage(() => import('./pages/ListPage.tsx'))
 const ChartPage = lazyPage(() => import('./pages/ChartPage.tsx'))
 const EditPage = lazyPage(() => import('./pages/EditPage.tsx'))
 
-const root = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
+const root = createRootRoute({ component: Root, notFoundComponent: NotFound })
 /** What belongs to a company: it has the menu, and it knows who is looking. */
 const frame = createRoute({
   getParentRoute: () => root,

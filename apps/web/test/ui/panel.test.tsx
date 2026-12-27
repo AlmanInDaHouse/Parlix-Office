@@ -1,27 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Button, SidePanel, WithPanel } from '../../src/ui/index.ts'
+import { Button, SidePanel, TextField, WithPanel } from '../../src/ui/index.ts'
 
 afterEach(cleanup)
 
 const focused = () => document.activeElement
 
 /** An office with something that is always there, and what is opened in its place. */
-function Office({ keyed, takesFocus = true }: { keyed: boolean; takesFocus?: boolean }) {
+function Office({ keyed }: { keyed: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
     <WithPanel
       panel={
         open ? (
-          <SidePanel
-            key={keyed ? open : undefined}
-            title={open}
-            takesFocus={takesFocus}
-            onClose={() => setOpen(null)}
-          >
+          <SidePanel key={keyed ? open : undefined} title={open} onClose={() => setOpen(null)}>
             <Button onClick={() => setOpen(null)}>Borrar y salir</Button>
           </SidePanel>
         ) : (
@@ -60,13 +55,21 @@ describe.each([
     expect(focused()).toBe(opener)
   })
 
-  it('gives it back straight away: on the way it is never nowhere', async () => {
+  it('gives it back in the same step: nobody gets to see that it is nowhere', async () => {
     const opener = await setup()
-    const cameFrom = vi.fn()
-    opener.addEventListener('focusin', ({ relatedTarget }) => cameFrom(relatedTarget))
-    const title = screen.getByRole('heading', { name: 'Cocina' })
+    fireEvent.keyDown(screen.getByRole('heading', { name: 'Cocina' }), { key: 'Escape' })
+    // Before anything else is done, or drawn, or told to a screen reader.
+    await null
+    expect(focused()).toBe(opener)
+  })
+
+  it('gives it back to where it was opened from, also after looking out of it', async () => {
+    const opener = await setup()
+    await userEvent.tab({ shift: true })
+    expect(focused()).toBe(screen.getByRole('button', { name: 'Otra cosa' }))
+    await userEvent.tab()
+    expect(focused()).toBe(screen.getByRole('button', { name: 'Cerrar' }))
     await userEvent.keyboard('{Escape}')
-    expect(cameFrom.mock.lastCall).toEqual([title])
     expect(focused()).toBe(opener)
   })
 
@@ -83,9 +86,54 @@ describe.each([
   })
 })
 
+describe('Escape', () => {
+  const open = async (inside: React.ReactNode = null) => {
+    const onClose = vi.fn()
+    render(
+      <WithPanel
+        panel={
+          <SidePanel title="Cocina" onClose={onClose}>
+            {inside}
+          </SidePanel>
+        }
+      >
+        <Button>Otra cosa</Button>
+        <TextField label="Buscar" type="search" />
+      </WithPanel>,
+      { wrapper: StrictMode },
+    )
+    return onClose
+  }
+
+  it('closes what is open from anywhere on the page', async () => {
+    const onClose = await open()
+    screen.getByRole('button', { name: 'Otra cosa' }).focus()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('in a field of the page is for the field, and if somebody has used it, for them', async () => {
+    const onClose = await open(
+      <Button onKeyDown={(event) => event.preventDefault()}>Con su Escape</Button>,
+    )
+    screen.getByRole('searchbox').focus()
+    await userEvent.keyboard('{Escape}')
+    screen.getByRole('button', { name: 'Con su Escape' }).focus()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when there is nothing that closes', async () => {
+    render(<SidePanel title="Agentes">Seis</SidePanel>)
+    const isLeft = fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(isLeft).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull()
+  })
+})
+
 describe('a panel opened with the mouse', () => {
   const setup = async () => {
-    render(<Office keyed takesFocus={false} />, { wrapper: StrictMode })
+    render(<Office keyed />, { wrapper: StrictMode })
     const opener = screen.getByRole('button', { name: 'Abrir la cocina' })
     await userEvent.click(opener)
     expect(screen.getByRole('region', { name: 'Cocina' })).toBeTruthy()
@@ -95,6 +143,47 @@ describe('a panel opened with the mouse', () => {
   it('moves nobody', async () => {
     const opener = await setup()
     expect(focused()).toBe(opener)
+  })
+
+  it('leaves the keyboard to the field that asks for it', async () => {
+    function Rename() {
+      const [isOpen, setOpen] = useState(false)
+      return (
+        <WithPanel
+          panel={
+            isOpen && (
+              <SidePanel title="La cocina" onClose={() => setOpen(false)}>
+                <TextField label="Nombre" autoFocus />
+              </SidePanel>
+            )
+          }
+        >
+          <Button onClick={() => setOpen(true)}>Cambiar el nombre</Button>
+        </WithPanel>
+      )
+    }
+    render(<Rename />, { wrapper: StrictMode })
+    const opener = screen.getByRole('button', { name: 'Cambiar el nombre' })
+    await userEvent.click(opener)
+    expect(focused()).toBe(screen.getByRole('textbox', { name: 'Nombre' }))
+    await userEvent.keyboard('{Escape}')
+    expect(focused()).toBe(opener)
+  })
+
+  it('takes it when what opened it is not there any more: they would be left without it', async () => {
+    function Agents() {
+      const [open, setOpen] = useState<string | null>(null)
+      return open ? (
+        <SidePanel title={open} onClose={() => setOpen(null)}>
+          Libre
+        </SidePanel>
+      ) : (
+        <Button onClick={() => setOpen('Agente de IT')}>Agente de IT</Button>
+      )
+    }
+    render(<Agents />, { wrapper: StrictMode })
+    await userEvent.click(screen.getByRole('button', { name: 'Agente de IT' }))
+    expect(focused()).toBe(screen.getByRole('heading', { name: 'Agente de IT' }))
   })
 
   it('gives the keyboard back to whoever has gone into it on their own', async () => {
@@ -122,7 +211,7 @@ it('leaves the keyboard on the page when what opened the panel is gone too', asy
           </Button>
         ))}
         {open && (
-          <SidePanel title="La cocina" takesFocus onClose={() => setOpen(false)}>
+          <SidePanel title="La cocina" onClose={() => setOpen(false)}>
             <Button
               onClick={() => {
                 setRooms([])

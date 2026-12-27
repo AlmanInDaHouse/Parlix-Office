@@ -6,6 +6,8 @@ import { Icon, type IconName } from './Icon.tsx'
 export interface MenuProps {
   /** What it has inside: «Más acciones de la cocina», or the name of whoever has signed in. */
   label: string
+  /** What it is called, for whoever hears it, when what is seen is not enough: «Cuenta de Marta». */
+  name?: string
   icon?: IconName
   /** Leaves only the drawing, always or where there is no room. The name is still read aloud. */
   hidesLabel?: 'always' | 'narrow'
@@ -19,15 +21,24 @@ export interface MenuProps {
  * A button that opens a short list. It is a popover of the browser, so Escape and pressing outside
  * close it, and the keyboard goes back to the button. Besides `MenuItem`, anything short fits inside.
  */
-export function Menu({ label, icon, hidesLabel, kind, isSmall, children, className }: MenuProps) {
+export function Menu(props: MenuProps) {
+  const { label, name, icon, hidesLabel, kind, isSmall, children, className } = props
   const id = useId()
   const anchor = `--menu-${id}`
   const popover = useRef<HTMLDivElement>(null)
   const hidden = hidesLabel && { always: 'sr-only', narrow: 'max-lg:sr-only' }[hidesLabel]
   return (
-    <div className={className}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: nobody presses it, it only watches who leaves
+    <div
+      className={className}
+      // Going on with Tab leaves it behind, and it would be on top of what comes next.
+      onBlur={({ relatedTarget, currentTarget }) => {
+        if (relatedTarget && !currentTarget.contains(relatedTarget)) popover.current?.hidePopover()
+      }}
+    >
       <button
         type="button"
+        aria-label={name}
         popoverTarget={id}
         style={{ anchorName: anchor }}
         className={buttonLook(kind, isSmall)}
@@ -47,7 +58,7 @@ export function Menu({ label, icon, hidesLabel, kind, isSmall, children, classNa
         id={id}
         popover="auto"
         style={{ positionAnchor: anchor }}
-        className="menu w-max min-w-52 max-w-[min(22rem,calc(100vw-2rem))] rounded-sheet border border-line bg-card py-2 text-ink shadow-float"
+        className="menu w-max min-w-[min(13rem,calc(100vw-2rem))] max-w-[min(22rem,calc(100vw-2rem))] rounded-sheet border border-line bg-card py-2 text-ink shadow-float"
       >
         {children}
       </div>

@@ -84,7 +84,9 @@ describe('what is around every page', () => {
     expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama', 'Editar planta'])
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Lista')
     expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Lista')
-    expect(screen.getByRole('button', { name: 'Marta Quiroga' })).toBeTruthy()
+    const account = screen.getByRole('button', { name: 'Cuenta de Marta Quiroga' })
+    // What is seen is part of what is heard: whoever tells the computer what to press reads it.
+    expect(account.textContent).toBe('Marta Quiroga')
     expect(document.title).toBe('Lista · Brisa Norte')
   })
 
@@ -160,6 +162,24 @@ describe('what is around every page', () => {
   })
 })
 
+it('says what happens in a single place, whatever the page', async () => {
+  for (const path of ['/', '/lista', '/no-existe']) {
+    open(path)
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
+    cleanup()
+  }
+})
+
+it('takes whoever comes from a page that does not exist to the title of the office', async () => {
+  open('/no-existe')
+  const link = await screen.findByRole('link', { name: 'Ir a la oficina' })
+  link.focus()
+  link.click()
+  const title = await screen.findByRole('heading', { level: 1, name: 'Oficina de Brisa Norte' })
+  expect(document.activeElement).toBe(title)
+})
+
 it('keeps the workshop of the components out of what people use', async () => {
   const paths = async () => {
     vi.resetModules()
@@ -198,8 +218,13 @@ describe('when the office cannot be shown', () => {
     open('/lista')
     await screen.findByRole('navigation', { name: 'Principal' })
     act(() => useLive.setState({ connection: 'closed' }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Ya no tienes acceso/)
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title.textContent).toMatch(/Ya no tienes acceso/)
     expect(company()).toBeNull()
+    // Nobody has asked for this page, so whoever does not see it has to be taken to it.
+    expect(document.activeElement).toBe(title)
+    const why = document.getElementById(title.getAttribute('aria-describedby') ?? '')
+    expect(why?.textContent).toMatch(/alguien te ha quitado el acceso/)
   })
 
   it('because the server does not answer, it says so, and opens on its own when it does', async () => {

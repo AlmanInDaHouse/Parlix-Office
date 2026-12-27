@@ -67,7 +67,7 @@ async function readStream(app: { request: typeof fetch }, count: number, headers
   expect(response.headers.get('content-type')).toContain('text/event-stream')
   const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
   if (!reader) throw new Error('El canal no tiene cuerpo')
-  const events: { id: number; event: OfficeEvent }[] = []
+  const events: { id: string | null; event: OfficeEvent }[] = []
   let text = ''
   const collect = async () => {
     while (events.length < count) {
@@ -80,7 +80,7 @@ async function readStream(app: { request: typeof fetch }, count: number, headers
         const field = (name: string) => block.match(new RegExp(`^${name}: (.*)$`, 'm'))?.[1] ?? null
         const data = field('data')
         if (data) {
-          events.push({ id: Number(field('id')), event: OfficeEvent.parse(JSON.parse(data)) })
+          events.push({ id: field('id'), event: OfficeEvent.parse(JSON.parse(data)) })
         }
       }
     }
@@ -103,7 +103,7 @@ describe('the live channel', () => {
   })
 
   it('resumes after Last-Event-ID: what happened while away arrives once and in order', async () => {
-    const { app, say } = await newCompany()
+    const { app, say, orgId } = await newCompany()
     const first = await say('uno')
     await say('dos')
     await say('tres')
@@ -111,7 +111,7 @@ describe('the live channel', () => {
     await say('cuatro')
     const events = await stream.finished
     expect(details(events)).toEqual(['dos', 'tres', 'cuatro'])
-    expect(events.map(({ id, event }) => id === event.seq)).toEqual([true, true, true])
+    expect(events.map(({ id }) => id)).toEqual(events.map(({ event }) => `${orgId}:${event.seq}`))
   })
 
   it('continues exactly where the snapshot ends', async () => {

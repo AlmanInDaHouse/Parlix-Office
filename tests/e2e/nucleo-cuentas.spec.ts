@@ -143,11 +143,12 @@ test('dos personas: cuenta, empresa, invitación y salida, de principio a fin', 
   const { userId } = list.members.find(({ email }: Someone) => email === beto.email)
   const removed = await ask(owner, 'DELETE', `/api/members/${userId}`, undefined, id)
   expect(removed.status).toBe(200)
-  await expect(guest.getByRole('status')).not.toHaveText('En directo', { timeout: 3000 })
+  // Sooner than the beat of the channel, which would notice by itself every fifteen seconds.
+  await expect(guest.getByRole('status')).not.toHaveText('En directo', { timeout: 10_000 })
   const refused = await ask(guest, 'GET', '/api/office/snapshot', undefined, id)
   expect([refused.status, refused.data.error.code]).toEqual([403, 'not_member'])
   const noAccess = guest.getByRole('heading', { name: 'Ya no tienes acceso a esta oficina' })
-  await expect(noAccess, 'y no insiste: dice qué ha pasado').toBeVisible({ timeout: 15_000 })
+  await expect(noAccess, 'y no insiste: dice qué ha pasado').toBeVisible()
   await expect(owner.getByRole('status')).toHaveText('En directo')
 
   expect((await ask(guest, 'POST', '/api/auth/sign-out')).status).toBe(200)
@@ -156,6 +157,29 @@ test('dos personas: cuenta, empresa, invitación y salida, de principio a fin', 
   expect((await signIn(guest, beto)).status).toBe(200)
   await guest.goto('/')
   await expect(guest.getByRole('heading', { name: 'no está en ninguna empresa' })).toBeVisible()
+})
+
+test('salir en una ventana deja también a las demás sin la oficina', async ({ context }) => {
+  const [first, second] = [await context.newPage(), await context.newPage()]
+  await first.goto('/api/dev/entrar')
+  await second.goto('/')
+  for (const page of [first, second]) {
+    await expect(page.getByRole('heading', { name: 'Brisa Norte' })).toBeVisible()
+    await expect(page.getByRole('status')).toHaveText('En directo')
+  }
+
+  // The button is of spec 104. Until then this is what it will do, with the code of the web itself. It
+  // is not waited for, because the page starts again and takes with it whatever was running there.
+  await first.evaluate(async (path) => {
+    const { createQueryClient, write } = await import(path)
+    const client = createQueryClient()
+    void client.getMutationCache().build(client, write('signOut')).execute()
+  }, '/src/api/queries.ts')
+  for (const page of [first, second]) {
+    await expect(page.getByRole('heading', { name: 'Todavía no has entrado' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Brisa Norte' })).toHaveCount(0)
+    expect((await ask(page, 'GET', '/api/session')).status).toBe(401)
+  }
 })
 
 test('otra página no puede escribir en tu nombre', async ({ browser, baseURL }) => {

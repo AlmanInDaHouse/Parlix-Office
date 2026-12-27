@@ -1,76 +1,15 @@
-import { randomUUID } from 'node:crypto'
-import { DBOS } from '@dbos-inc/dbos-sdk'
+import { setTimeout as wait } from 'node:timers/promises'
 import { sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { ensureOrganization, type OrgTx, takeTurn } from '../../src/db/index.ts'
 import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
-import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/index.ts'
+import { openBench, PATIENCE } from './bench.ts'
 import { note, notesOf } from './errand.ts'
-import { createTestDatabase, type TestDatabase } from './harness.ts'
+import type { TestDatabase } from './harness.ts'
+import { asked, asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
 
-const [ours, theirs] = [randomUUID(), randomUUID()]
 const SECRET = 'lo-que-solo-sabe-la-empresa'
-const PATIENCE = { timeout: 10_000, interval: 25 }
 
-let test: TestDatabase
-let admin: pg.Client
-let dbos: pg.Client
-let dbosPid: number
-let worker: Worker | null = null
-const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-const saves: Flow = {
-  name: 'test.saves',
-  run: async (flow, id) => {
-    await flow.withOrg('save', (tx) => note(tx, id))
-  },
-}
-/** It does not finish saving until the test lets go of the lock with its name. */
-const noteSlowly = async (tx: OrgTx, id: string, label: string) => {
-  await note(tx, label)
-  await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${id}))`)
-}
-const savesSlowly: Flow = {
-  name: 'test.saves_slowly.v2',
-  run: async (flow, id) => {
-    await flow.withOrg('save', (tx) => noteSlowly(tx, id, id))
-  },
-}
-const waits: Flow = {
-  name: 'test.waits',
-  async run(flow, id) {
-    await flow.withOrg('start', (tx) => note(tx, `${id} waits`))
-    const woken = await flow.waitForWake(id === 'nobody comes' ? 0.2 : 3600)
-    await flow.withOrg('end', (tx) => note(tx, `${id} ${woken ? 'was woken' : 'got tired'}`))
-  },
-}
-/** Asks outside, where they take as long as the test wants. */
-const doors = new Map<string, PromiseWithResolvers<string>>()
-const doorOf = (id: string) => {
-  const door = doors.get(id) ?? Promise.withResolvers<string>()
-  doors.set(id, door)
-  return door
-}
-const asked: string[] = []
-const timesAsked = (id: string) => asked.filter((other) => other === id).length
-const asks: Flow = {
-  name: 'test.asks',
-  async run(flow, id) {
-    const answer = await flow.step('outside', (signal) => {
-      asked.push(id)
-      const left = Promise.withResolvers<never>()
-      signal.addEventListener('abort', () => {
-        asked.push(`${id}, left there`)
-        left.reject(signal.reason)
-      })
-      return Promise.race([doorOf(id).promise, left.promise])
-    })
-    await flow.withOrg('saved', (tx) => noteSlowly(tx, id, `${id} got ${answer}`))
-    await flow.waitForWake(3600)
-    await flow.withOrg('end', (tx) => note(tx, `${id} was woken`))
-  },
-}
 const breaks: Flow = {
   name: 'test.breaks',
   run: async (flow, id) => {
@@ -110,6 +49,19 @@ const daughter: Flow = {
       await note(tx, `${id}: daughter`)
       await wakeFlow(tx, mother, id)
     })
+  },
+}
+/** Busy until the test says so, and then it waits twice. */
+const listens: Flow = {
+  name: 'test.listens',
+  async run(flow, id) {
+    await flow.step('outside', () => {
+      asked.push(id)
+      return doorOf(id).promise
+    })
+    const first = await flow.waitForWake(3600)
+    const second = await flow.waitForWake(0.2)
+    await flow.withOrg('end', (tx) => note(tx, `${id} hears: ${first}, ${second}`))
   },
 }
 const reads: Flow = {
@@ -161,74 +113,29 @@ const changes: Flow = {
     await flow.withOrg('end', (tx) => note(tx, `${id} went on`))
   },
 }
-const flows = [
-  ...[saves, savesSlowly, waits, asks, breaks, stumbles],
-  ...[mother, daughter, reads, gives, looks, changes],
-]
 
-const work = async (options: Partial<WorkerOptions> = {}) => {
-  worker = await startWorker({
-    config: test.config,
-    database: test.database,
-    listCompanies: async () => [ours, theirs],
-    flows,
-    askEveryMs: 50,
-    ...options,
-  })
-}
-const rest = async () => {
-  await worker?.close()
-  worker = null
-}
+const bench = openBench([
+  ...[saves, waits, asks, breaks, stumbles, mother],
+  ...[daughter, listens, reads, gives, looks, changes],
+])
+const { ours, theirs, count, notes, start, wake, stateOf, timesOnceOver, inDbos, work, rest } =
+  bench
+let test: TestDatabase
+let admin: pg.Client
+let dbos: pg.Client
+const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+const said = () => complaints.mock.calls.flat().join('\n')
 
 beforeAll(async () => {
-  test = await createTestDatabase({ flows: true })
-  for (const id of [ours, theirs]) {
-    await ensureOrganization(test.config, { id, name: id, slug: id })
-  }
-  admin = await test.connect('admin')
-  dbos = await test.connect('dbos')
-  dbosPid = (await dbos.query('SELECT pg_backend_pid() AS pid')).rows[0].pid
+  ;({ test, admin, dbos } = await bench.open())
   await work()
 })
 afterEach(() => complaints.mockClear())
-afterAll(async () => {
-  await rest()
-  await test?.destroy()
-})
+afterAll(() => bench.close())
 
-const start = (flow: Flow, id: string, orgId = ours) =>
-  test.database.withOrg(orgId, (tx) => startFlow(tx, flow, id))
-const wake = (flow: Flow, id: string, orgId = ours) =>
-  test.database.withOrg(orgId, (tx) => wakeFlow(tx, flow, id))
-const notes = () => notesOf(test.database, ours)
-const count = async (client: pg.Client, query: string, values: unknown[] = []) =>
-  (await client.query(query, values)).rowCount ?? 0
-const stateOf = async (flow: Flow, id: string) => {
-  const query = 'SELECT state FROM flow WHERE name = $1 AND id = $2'
-  return (await admin.query(query, [flow.name, id])).rows[0]?.state
-}
-/** How many times it has left a mark, once it is over. */
-const timesOnceOver = async (flow: Flow, id: string, label = id) => {
-  await expect.poll(() => stateOf(flow, id), PATIENCE).toBe('finished')
-  return (await notes()).filter((other) => other === label).length
-}
-/** Changes what DBOS thinks of a flow. */
-const inDbos = (id: string, change: string) =>
-  dbos.query(`UPDATE dbos.workflow_status SET ${change} WHERE workflow_uuid LIKE '%/${id}'`)
-/** Cuts connections, as when Postgres restarts. */
-const cut = (which: string) =>
-  count(
-    admin,
-    `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-     WHERE starts_with(datname, $1) AND pid NOT IN (pg_backend_pid(), $2) AND ${which}`,
-    [test.config.name, dbosPid],
-  )
-const THE_TURN = "query LIKE '%parlix-office:worker%'"
-const blocked = () =>
-  count(admin, "SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = $1", [
-    test.config.name,
-  ])
+/** What DBOS has written down of a flow. */
+const ofDbos = (id: string, what = 'TRUE') =>
+  count(dbos, `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${id}' AND ${what}`)
 
 describe('startFlow', () => {
   it('starts it if the change that causes it is saved, and not at all if it is undone', async () => {
@@ -275,12 +182,24 @@ describe('a flow that waits', () => {
     expect(await wake(waits, 'nobody comes')).toBe(false)
   })
 
-  it('hears whoever called while it was busy with something else', async () => {
-    await start(asks, 'calls')
-    await expect.poll(() => timesAsked('calls'), PATIENCE).toBe(1)
-    await wake(asks, 'calls')
-    doorOf('calls').resolve('it')
-    expect(await timesOnceOver(asks, 'calls', 'calls was woken')).toBe(1)
+  it('hears once whoever called while it was busy, however many times that is looked at', async () => {
+    await start(listens, 'busy')
+    await expect.poll(() => timesAsked('busy'), PATIENCE).toBe(1)
+    await wake(listens, 'busy')
+    for (const id of ['look', 'and look', 'and look again']) {
+      await start(saves, id)
+      await timesOnceOver(saves, id)
+    }
+    doorOf('busy').resolve('')
+    expect(await timesOnceOver(listens, 'busy', 'busy hears: true, false')).toBe(1)
+  })
+
+  it('hears whoever called before it had even begun', async () => {
+    await rest()
+    await start(waits, 'too early')
+    expect(await wake(waits, 'too early')).toBe(true)
+    await work()
+    expect(await timesOnceOver(waits, 'too early', 'too early was woken')).toBe(1)
   })
 
   it('can start another one and be woken by it', async () => {
@@ -297,25 +216,27 @@ describe('a flow that breaks', () => {
     expect(await timesOnceOver(saves, 'the next one')).toBe(1)
     await expect.poll(() => stateOf(breaks, 'broken'), PATIENCE).toBe('broken')
     expect(await notes()).not.toContain('broken')
-    expect(complaints.mock.calls.flat().join('\n')).toContain('test.breaks')
+    expect(said()).toContain('test.breaks')
   })
 
-  it('and one that nobody knows how to run stays there, and says so', async () => {
-    const unknown = { ...saves, name: 'test.unknown' }
+  it('and one that nobody knows how to run stays there, and it is said once', async () => {
+    const unknown = { name: 'test.unknown' }
     await start(unknown, 'orphan')
-    await start(saves, 'after the orphan')
-    expect(await timesOnceOver(saves, 'after the orphan')).toBe(1)
+    for (const id of ['after the orphan', 'and after that']) {
+      await start(saves, id)
+      expect(await timesOnceOver(saves, id)).toBe(1)
+    }
     expect(await stateOf(unknown, 'orphan')).toBe('waiting')
-    expect(complaints.mock.calls.flat().join('\n')).toContain('test.unknown')
-    // It says so each time that it looks. The rest of these tests would hear it.
-    await admin.query("UPDATE flow SET state = 'finished' WHERE id = 'orphan'")
+    expect(said().split('test.unknown')).toHaveLength(2)
   })
 })
 
 describe('the database of DBOS', () => {
   it('knows names and ids, and nothing of what the company has', async () => {
     await start(reads, 'private')
+    await start(breaks, 'privately broken')
     await timesOnceOver(reads, 'private')
+    await expect.poll(() => stateOf(breaks, 'privately broken'), PATIENCE).toBe('broken')
     const { rows: tables } = await dbos.query<{ name: string }>(
       "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'dbos'",
     )
@@ -324,8 +245,8 @@ describe('the database of DBOS', () => {
       const { rows } = await dbos.query(`SELECT to_jsonb(t)::text AS row FROM dbos."${name}" t`)
       everything += rows.map(({ row }) => row).join('\n')
     }
-    for (const known of ['private', 'broken']) expect(everything).toContain(known)
-    expect(everything).not.toContain(SECRET)
+    for (const known of ['private', 'privately broken']) expect(everything).toContain(known)
+    for (const own of [SECRET, 'sees', 'tell']) expect(everything).not.toContain(own)
   })
 })
 
@@ -351,9 +272,9 @@ describe('a worker that stops', () => {
       [gives, 'the same again'],
     ] as const
     for (const [flow, id] of asleep) expect(await wake(flow, id)).toBe(true)
-    // Nor because Postgres does not answer when it is time to look.
+    // Nor because something fails when it is time to look.
     const listCompanies = vi.fn(async () => [ours, theirs])
-    listCompanies.mockRejectedValueOnce(Object.assign(new Error('sin sitio'), { code: '53300' }))
+    listCompanies.mockRejectedValueOnce(new Error('algo falla'))
     await work({ listCompanies })
     expect(await timesOnceOver(saves, 'nobody there')).toBe(1)
     expect(await timesOnceOver(asks, 'in time', 'in time got it')).toBe(1)
@@ -375,6 +296,26 @@ describe('a worker that stops', () => {
     expect(given).toStrictEqual([all, all])
   })
 
+  it('begins no other step, although it still has time because of another flow', async () => {
+    const ids = ['the last one', 'one more']
+    for (const id of ids) await start(asks, id)
+    for (const id of ids) await expect.poll(() => timesAsked(id), PATIENCE).toBe(1)
+    const resting = rest()
+    doorOf('one more').resolve('it')
+    const saved = "SELECT FROM flow_step WHERE flow_id = 'one more' AND result IS NOT NULL"
+    await expect.poll(() => count(admin, saved), PATIENCE).toBe(1)
+    await wait(100)
+    doorOf('the last one').resolve('it')
+    await resting
+    for (const id of ids) expect(await notes()).not.toContain(`${id} got it`)
+    for (const id of ids) await wake(asks, id)
+    await work()
+    for (const id of ids) {
+      expect(await timesOnceOver(asks, id, `${id} got it`), id).toBe(1)
+      expect(timesAsked(id), id).toBe(1)
+    }
+  })
+
   it('cuts the step if it takes too long, and the next one does it again', async () => {
     await rest()
     await work({ graceMs: 100 })
@@ -382,7 +323,7 @@ describe('a worker that stops', () => {
     await expect.poll(() => timesAsked('too long'), PATIENCE).toBe(1)
     await rest()
     expect(asked).toContain('too long, left there')
-    expect(complaints.mock.calls.flat().join('\n')).not.toContain('too long')
+    expect(said()).not.toContain('too long')
     expect(await stateOf(asks, 'too long')).toBe('running')
     doorOf('too long').resolve('it at last')
     await wake(asks, 'too long')
@@ -419,11 +360,9 @@ describe('a worker with other code', () => {
     }
     await rest()
     await work({ flows: [saves] })
-    const taken = `SELECT FROM dbos.workflow_status
-      WHERE workflow_uuid LIKE '%/%known to%' AND status = 'PENDING' AND executor_id = $1`
-    await expect.poll(() => count(dbos, taken, [DBOS.executorID]), PATIENCE).toBe(3)
     await start(saves, 'known to it')
     expect(await timesOnceOver(saves, 'known to it')).toBe(1)
+    await expect.poll(said, PATIENCE).toContain('test.changes')
     await rest()
     for (const id of changing) expect(await stateOf(changes, id), id).toBe('running')
     expect(await stateOf(waits, 'unknown to it')).toBe('running')
@@ -441,19 +380,24 @@ describe('a worker with other code', () => {
 })
 
 describe('whatever happens to DBOS, our database is the truth', () => {
-  it('does nothing again if DBOS did not get to know that a flow was over', async () => {
-    await start(saves, 'over')
-    await timesOnceOver(saves, 'over')
+  it.each([
+    ['it was still being done', "status = 'PENDING'"],
+    ['it has to be done', "status = 'ENQUEUED', queue_name = '_dbos_internal_queue'"],
+  ])('does nothing again in one that is over if DBOS believes that %s', async (what, change) => {
+    const id = `over, but ${what}`
+    // Asleep when it is over, so that DBOS does not get to know.
+    await start(waits, id)
+    await expect.poll(notes, PATIENCE).toContain(`${id} waits`)
     await rest()
-    const itsStatus = "FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/over' AND status ="
-    await inDbos('over', "status = 'PENDING'")
-    expect(await count(dbos, `SELECT ${itsStatus} 'PENDING'`)).toBe(1)
-    // Nor if by then nobody remembers its steps.
-    await dbos.query("DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/over'")
-    await admin.query("DELETE FROM flow_step WHERE flow_id = 'over'")
-    await work()
-    await expect.poll(() => count(dbos, `SELECT ${itsStatus} 'SUCCESS'`), PATIENCE).toBe(1)
-    expect(await timesOnceOver(saves, 'over')).toBe(1)
+    await admin.query("UPDATE flow SET state = 'finished' WHERE id = $1", [id])
+    await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [id])
+    await inDbos(id, change)
+    await dbos.query(`DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${id}'`)
+    expect(await ofDbos(id)).toBe(1)
+    await work({ lookEveryMs: 100 })
+    // Nor does it keep when each thing happened.
+    await expect.poll(() => ofDbos(id), PATIENCE).toBe(0)
+    expect(await timesOnceOver(waits, id, `${id} waits`)).toBe(1)
   })
 
   it('goes on with one that DBOS believes to be over', async () => {
@@ -485,15 +429,14 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     await expect.poll(times, PATIENCE).toBe(3)
     await start(stumbles, 'has fallen')
     await expect.poll(notes, PATIENCE).toContain('has fallen: Falla el paso «fail»')
-    // This one has its answer and has been woken, but it has not got there yet: DBOS has been told, and
-    // nobody else is going to tell it again.
+    // This one has its answer and has been woken, but it has not got there yet, and DBOS already knows.
     await admin.query("SELECT pg_advisory_lock(hashtext('survivor'))")
     doorOf('survivor').resolve('it')
     await start(asks, 'survivor')
-    await expect.poll(blocked, PATIENCE).toBe(1)
+    await expect.poll(bench.blocked, PATIENCE).toBe(1)
     await wake(asks, 'survivor')
-    const given = "SELECT FROM flow WHERE id = 'survivor' AND wakes_given = 1"
-    await expect.poll(() => count(admin, given), PATIENCE).toBe(1)
+    const told = "SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/survivor'"
+    await expect.poll(() => count(dbos, told), PATIENCE).toBe(1)
     await rest()
     await dbos.query('TRUNCATE dbos.workflow_status, dbos.operation_outputs CASCADE')
     await admin.query("SELECT pg_advisory_unlock(hashtext('survivor'))")
@@ -512,102 +455,34 @@ describe('whatever happens to DBOS, our database is the truth', () => {
   })
 })
 
-describe('one worker at a time', () => {
-  it('does not start if two flows have the same name, and leaves the turn free', async () => {
-    await rest()
-    await expect(work({ flows: [saves, { ...waits, name: saves.name }] })).rejects.toThrow(
-      'test.saves',
-    )
-    await work()
-    await start(saves, 'after the mistake')
-    expect(await timesOnceOver(saves, 'after the mistake')).toBe(1)
-  })
-
-  it('leaves nothing going on if it cannot start', async () => {
-    await rest()
-    await work({ graceMs: 0 })
-    await start(asks, 'false start')
-    await expect.poll(() => timesAsked('false start'), PATIENCE).toBe(1)
-    await rest()
-    // Somebody had taken it up again, and died before beginning: DBOS begins it on its own.
-    await inDbos('false start', "status = 'ENQUEUED', queue_name = '_dbos_internal_queue'")
-    const listen = async () => {
-      await vi.waitFor(() => expect(timesAsked('false start')).toBe(2), PATIENCE)
-      throw new Error('no se puede escuchar')
-    }
-    // Whoever were still going on when DBOS is no longer there would fail, and be left broken.
-    const shutdown = DBOS.shutdown.bind(DBOS)
-    vi.spyOn(DBOS, 'shutdown').mockImplementationOnce(async () => {
-      await shutdown()
-      doorOf('false start').resolve('it')
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    })
-    const failing = work({ database: { ...test.database, listen } })
-    await expect(failing).rejects.toThrow('no se puede escuchar')
-    await wake(asks, 'false start')
-    await work()
-    expect(await timesOnceOver(asks, 'false start', 'false start got it')).toBe(1)
-  })
-
-  it('waits while another one has the turn, and works as soon as it lets go', async () => {
-    await rest()
-    const turn = await takeTurn(test.config)
-    if (!turn) throw new Error('El turno tendría que estar libre')
-    await work()
-    await start(saves, 'my turn')
-    expect(await takeTurn(test.config)).toBeNull()
-    expect(await stateOf(saves, 'my turn')).toBe('waiting')
-    await turn.release()
-    expect(await timesOnceOver(saves, 'my turn')).toBe(1)
-  })
-
-  it('starts again by itself if it loses it, and nothing is saved twice', async () => {
-    await admin.query("SELECT pg_advisory_lock(hashtext('saving'))")
-    await start(savesSlowly, 'saving')
-    await start(asks, 'asking')
-    await start(waits, 'sleeping')
-    await expect.poll(blocked, PATIENCE).toBe(1)
-    await expect.poll(() => timesAsked('asking'), PATIENCE).toBe(1)
-    await expect.poll(notes, PATIENCE).toContain('sleeping waits')
-
-    expect(await cut(THE_TURN)).toBe(1)
-    // The one before is still saving its step when the next one gets there: it has to wait for it.
-    await expect.poll(blocked, PATIENCE).toBe(2)
-    await expect.poll(() => timesAsked('asking'), PATIENCE).toBe(2)
-    await admin.query("SELECT pg_advisory_unlock(hashtext('saving'))")
-    doorOf('asking').resolve('it')
-    await wake(asks, 'asking')
-    await wake(waits, 'sleeping')
-
-    expect(await timesOnceOver(savesSlowly, 'saving')).toBe(1)
-    expect(await timesOnceOver(asks, 'asking', 'asking got it')).toBe(1)
-    expect(await timesOnceOver(waits, 'sleeping', 'sleeping was woken')).toBe(1)
-  })
-
-  it('goes on after a restart of Postgres, and does the step that was cut again', async () => {
-    await admin.query("SELECT pg_advisory_lock(hashtext('restart'))")
-    await start(savesSlowly, 'restart')
-    await expect.poll(blocked, PATIENCE).toBe(1)
-    expect(await cut("usename IN ('parlix_app', 'parlix_dbos')")).toBeGreaterThan(3)
-    await admin.query("SELECT pg_advisory_unlock(hashtext('restart'))")
-    expect(await timesOnceOver(savesSlowly, 'restart')).toBe(1)
-    await start(saves, 'after the restart')
-    expect(await timesOnceOver(saves, 'after the restart')).toBe(1)
-  })
-})
-
 describe('once in a while', () => {
+  let timesLooked = 0
   beforeAll(async () => {
-    await start(waits, 'taken')
-    await vi.waitFor(async () => expect(await notes()).toContain('taken waits'), PATIENCE)
     await rest()
-    await inDbos('taken', "status = 'CANCELLED'")
-    await work({ lookEveryMs: 100 })
+    const listCompanies = async () => {
+      timesLooked++
+      return [ours, theirs]
+    }
+    await work({ lookEveryMs: 100, listCompanies })
   })
 
-  it('takes up what another worker took after losing its turn, and never did', async () => {
+  it('looks at what it is doing, and does not begin it again', async () => {
+    await start(asks, 'under way')
+    await expect.poll(() => timesAsked('under way'), PATIENCE).toBe(1)
+    const before = timesLooked
+    await expect.poll(() => timesLooked, PATIENCE).toBeGreaterThan(before + 3)
+    doorOf('under way').resolve('it')
+    await wake(asks, 'under way')
+    expect(await timesOnceOver(asks, 'under way', 'under way got it')).toBe(1)
+    expect(timesAsked('under way')).toBe(1)
+  })
+
+  it('takes up what DBOS believes that another worker is doing, because there is no other', async () => {
+    await start(waits, 'taken')
+    await expect.poll(notes, PATIENCE).toContain('taken waits')
+    await inDbos('taken', "owner_xid = 'another', executor_id = 'another worker'")
+    await expect.poll(() => ofDbos('taken', "executor_id = 'another worker'"), PATIENCE).toBe(0)
     await wake(waits, 'taken')
-    await inDbos('taken', "status = 'PENDING', executor_id = 'another one'")
     expect(await timesOnceOver(waits, 'taken', 'taken was woken')).toBe(1)
     expect(await timesOnceOver(waits, 'taken', 'taken waits')).toBe(1)
   })
@@ -623,16 +498,18 @@ describe('once in a while', () => {
     await start(waits, 'not over')
     await expect.poll(notes, PATIENCE).toContain('not over waits')
     await start(reads, 'forgotten')
+    await start(breaks, 'forgotten too')
     await timesOnceOver(reads, 'forgotten')
     const left = async () => [
+      await ofDbos('forgotten%'),
       await count(dbos, "SELECT FROM dbos.workflow_status WHERE status = 'SUCCESS'"),
       await count(
         dbos,
-        "SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/forgotten'",
+        "SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/forgotten%'",
       ),
-      await count(admin, "SELECT FROM flow_step WHERE flow_id = 'forgotten'"),
+      await count(admin, "SELECT FROM flow_step WHERE flow_id LIKE 'forgotten%'"),
     ]
-    await expect.poll(left, PATIENCE).toEqual([0, 0, 0])
+    await expect.poll(left, PATIENCE).toEqual([0, 0, 0, 0])
     expect(await count(admin, "SELECT FROM flow_step WHERE flow_id = 'not over'")).toBe(1)
     // It is still known that it was done.
     expect(await start(reads, 'forgotten')).toBe(false)

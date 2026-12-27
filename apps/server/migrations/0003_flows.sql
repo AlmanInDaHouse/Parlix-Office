@@ -2,7 +2,8 @@
 --
 -- DBOS runs them and keeps its own things in another database, so starting one cannot be part of our
 -- transaction. Writing here that it has to start can: it is saved with the change that causes it or not
--- at all, and then the worker hands it over. What is written here is the truth. DBOS only does it.
+-- at all, and then the worker hands it over. What is written here is the truth. DBOS only does it, and
+-- if it says something else, it is told to forget it.
 
 CREATE TABLE flow (
   org_id uuid NOT NULL DEFAULT app.current_org() REFERENCES auth.organization (id),
@@ -12,9 +13,13 @@ CREATE TABLE flow (
   id text NOT NULL CHECK (length(id) BETWEEN 1 AND 200),
   state text NOT NULL DEFAULT 'waiting'
     CHECK (state IN ('waiting', 'running', 'finished', 'broken')),
-  -- How many times it has been told to look again, and how many of those have been handed over.
-  wakes integer NOT NULL DEFAULT 0,
-  wakes_given integer NOT NULL DEFAULT 0,
+  -- The last one to take it up. A worker may lose its turn without knowing and go on for a while: what
+  -- it does then is not saved, because by now this is somebody else.
+  run uuid,
+  -- The last time that it was told to look again, and the last one that it has heard. There are no dates:
+  -- they would say how long somebody took to answer (section 12 of the brief).
+  wake uuid,
+  heard uuid,
   PRIMARY KEY (org_id, name, id)
 );
 -- Only what is still open, which is next to nothing: the rest never comes back.
@@ -48,5 +53,11 @@ BEGIN
   RETURN NULL;
 END $$;
 
-CREATE TRIGGER announce AFTER INSERT OR UPDATE OF wakes ON flow
+CREATE TRIGGER announce AFTER INSERT OR UPDATE OF wake ON flow
   FOR EACH ROW EXECUTE FUNCTION app.announce_work();
+
+-- The worker looks at every company, one by one, and each under row level security. This role is only for
+-- knowing which ones there are.
+GRANT USAGE ON SCHEMA auth TO parlix_worker;
+GRANT SELECT (id) ON auth.organization TO parlix_worker;
+CREATE POLICY every_company ON auth.organization FOR SELECT TO parlix_worker USING (true);

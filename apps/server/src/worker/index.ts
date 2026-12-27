@@ -3,12 +3,23 @@ import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { DBOS } from '@dbos-inc/dbos-sdk'
 import type { Config } from '../config.ts'
-import { type Database, flowsUrl, insist, isOutage, type Turn, takeTurn } from '../db/index.ts'
+import {
+  askPostgres,
+  type Database,
+  flowsUrl,
+  isOutage,
+  openFlowsPool,
+  type Turn,
+  takeTurn,
+} from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
-import { type Flows, openFlows } from './flows.ts'
+import { describe, report } from '../report.ts'
+import { openFlows } from './flows.ts'
+import { breakItsFlow } from './steps.ts'
 
 export interface WorkerOptions {
   config: Config['database']
+  /** Only for the worker: it cuts its connections when it loses its turn. */
   database: Database
   listCompanies(): Promise<string[]>
   flows: readonly Flow[]
@@ -16,6 +27,8 @@ export interface WorkerOptions {
   lookEveryMs?: number
   /** How often it asks for its turn while another process has it. */
   askEveryMs?: number
+  /** How often it makes sure that it still has its turn. */
+  checkEveryMs?: number
   /** How long it lets what it is doing finish when it is told to stop. */
   graceMs?: number
 }
@@ -32,12 +45,12 @@ export interface Worker {
  * after that, it starts again by itself.
  */
 export async function startWorker(options: WorkerOptions): Promise<Worker> {
-  const { config, askEveryMs = 2000 } = options
+  const { config, askEveryMs = 2000, checkEveryMs } = options
   const stopping = new AbortController()
 
   /** Null while another process has the turn. */
   async function begin() {
-    const turn = await takeTurn(config)
+    const turn = await takeTurn(config, { checkEveryMs })
     if (!turn) return null
     try {
       return { over: AbortSignal.any([turn.lost, stopping.signal]), end: await work(options, turn) }
@@ -47,10 +60,16 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
     }
   }
 
-  let working = await begin()
+  process.on('unhandledRejection', breakItsFlow)
+  const letGo = () => process.off('unhandledRejection', breakItsFlow)
+  let working = await begin().catch((error) => {
+    letGo()
+    throw error
+  })
   if (!working) console.info('Worker: ya hay otro proceso trabajando. Este espera su turno.')
 
   async function live() {
+    let failures = 0
     for (;;) {
       try {
         if (working) {
@@ -61,13 +80,16 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
           if (!stopping.signal.aborted)
             console.warn('El worker ha perdido su turno. Lo pide otra vez.')
         } else {
-          await wait(askEveryMs, undefined, { signal: stopping.signal }).catch(() => {})
+          const ms = Math.min(askEveryMs * 2 ** failures, 300_000)
+          await wait(ms, undefined, { signal: stopping.signal }).catch(() => {})
         }
         if (stopping.signal.aborted) return
         working = await begin()
+        failures = 0
       } catch (error) {
-        if (!isOutage(error))
-          console.error('El worker no puede seguir, y lo vuelve a intentar:', error)
+        if (isOutage(error)) continue
+        failures++
+        report('El worker no puede seguir, y lo vuelve a intentar', error)
       }
     }
   }
@@ -77,19 +99,32 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
     async close() {
       stopping.abort()
       await life
+      letGo()
+      console.info('Worker parado.')
     },
   }
 }
 
 /** Starts DBOS and what gives it work. Returns how to end both, and the turn with them. */
 async function work(options: WorkerOptions, turn: Turn) {
-  const flows = openFlows(options.database, options.flows, turn.lost)
+  const { config, database, listCompanies, lookEveryMs = 60_000, graceMs = 10_000 } = options
+  const flows = openFlows({ database, turn, listCompanies, flows: options.flows })
+  const ofDbos = openFlowsPool(config)
   let isStopping = false
+  // Whoever has it now goes on from here. And if it was lost because nobody answers there, it may be the
+  // same in the rest of its connections: whoever were waiting for an answer would never let go.
+  turn.lost.addEventListener('abort', () => {
+    isStopping = true
+    ofDbos.cut()
+    database.cut()
+  })
+  const inWords = (said: unknown) => (typeof said === 'string' ? said : describe(said))
   DBOS.setConfig({
     name: 'parlix-office',
-    systemDatabaseUrl: flowsUrl(options.config),
-    systemDatabasePoolSize: 5,
-    // Each time a new one: whatever is in the name of any other was left half way.
+    systemDatabaseUrl: flowsUrl(config),
+    systemDatabasePool: ofDbos.pool,
+    // Each time a new one, so that DBOS does not take up by itself what another one left: after a hundred
+    // times it gives up on a flow, and one that sleeps for months sees more restarts than that.
     executorID: `worker-${randomUUID()}`,
     // Always the same one: DBOS only goes on with what was started with its own.
     applicationVersion: '1',
@@ -97,23 +132,28 @@ async function work(options: WorkerOptions, turn: Turn) {
       debug() {},
       info() {},
       // While stopping, it warns about the flows that are left asleep. That is what they have to do.
-      warn: (message) => void (isStopping || console.warn(message)),
-      error: (message) => console.error(message),
+      warn: (said) => void (isStopping || console.warn(inWords(said))),
+      error: (said) => console.error(inWords(said)),
     },
   })
   try {
-    await DBOS.launch()
-    const stopLooking = await lookForWork(options, flows)
+    await askPostgres(() => DBOS.launch())
+    const stopListening = await database.listen('work', {
+      onNotice: ({ orgId }) => flows.look(orgId),
+      onReconnect: flows.lookEverywhere,
+    })
+    flows.lookEverywhere()
+    const timer = setInterval(flows.lookEverywhere, lookEveryMs)
     console.info('Worker en marcha.')
     return async () => {
       isStopping = true
+      clearInterval(timer)
       try {
-        // Before anything else: whoever has the turn now may be handing out what this one would take.
-        await DBOS.deactivateEventReceivers()
-        await stopLooking()
-        await flows.stop(turn.lost.aborted ? 0 : (options.graceMs ?? 10_000))
-        await DBOS.shutdown()
+        await flows.stop(turn.lost.aborted ? 0 : graceMs)
+        await askPostgres(() => DBOS.shutdown())
       } finally {
+        await ofDbos.pool.end()
+        await stopListening()
         await turn.release()
       }
     }
@@ -121,49 +161,7 @@ async function work(options: WorkerOptions, turn: Turn) {
     // DBOS may already be going on with what another worker left.
     await flows.stop(0)
     await DBOS.shutdown()
+    await ofDbos.pool.end()
     throw error
-  }
-}
-
-/**
- * Gives the flows what has been asked for: now, as soon as something is saved and, in case a notice got
- * lost, once in a while. One company after another, so that all at once do not leave the API without
- * connections.
- */
-async function lookForWork(
-  { database, listCompanies, lookEveryMs = 5 * 60_000 }: WorkerOptions,
-  flows: Flows,
-) {
-  const stopping = new AbortController()
-  let last = Promise.resolve()
-  const inTurn = (look: () => Promise<void>) => {
-    last = last.then(async () => {
-      if (stopping.signal.aborted) return
-      await insist(look, stopping.signal).catch((error) => {
-        if (!stopping.signal.aborted)
-          console.error('No se ha podido mirar qué hay que hacer:', error)
-      })
-    })
-  }
-  const lookEverywhere = async (everything: boolean) => {
-    for (const orgId of await listCompanies()) await flows.handOver(orgId, everything)
-  }
-
-  const stopListening = await database.listen('work', {
-    onNotice: ({ orgId }) => inTurn(() => flows.handOver(orgId, false)),
-    onReconnect: () => inTurn(() => lookEverywhere(false)),
-  })
-  const goRound = (everything: boolean) => {
-    inTurn(() => flows.tidy())
-    inTurn(() => lookEverywhere(everything))
-  }
-  goRound(true)
-  const timer = setInterval(() => goRound(false), lookEveryMs)
-
-  return async () => {
-    stopping.abort()
-    clearInterval(timer)
-    await stopListening()
-    await last
   }
 }

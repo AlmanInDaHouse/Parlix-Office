@@ -13,8 +13,9 @@ export const flow = pgTable(
       .$type<'waiting' | 'running' | 'finished' | 'broken'>()
       .notNull()
       .default('waiting'),
-    wakes: integer().notNull().default(0),
-    wakesGiven: integer('wakes_given').notNull().default(0),
+    run: uuid(),
+    wake: uuid(),
+    heard: uuid(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.name, table.id] })],
 )

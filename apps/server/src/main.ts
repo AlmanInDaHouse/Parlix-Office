@@ -1,18 +1,25 @@
 import { fileURLToPath } from 'node:url'
-import { listCompanies } from './accounts/companies.ts'
 import { loadConfig, loadEnvFile } from './config.ts'
 import { openAccounts } from './db/accounts.ts'
-import { openDatabase } from './db/index.ts'
+import { listCompanies, openDatabase } from './db/index.ts'
+import { report } from './report.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 loadEnvFile(fromRoot('.env.local'))
 const config = loadConfig()
-const database = openDatabase(config.database)
-const accounts = openAccounts(config.database)
 const closing: (() => Promise<unknown>)[] = []
 
-// Each role loads only its own part: the API does not need DBOS, nor the worker what serves the API.
+// It ends the process, as always, but Node would write it whole, with the data that it was about.
+process.on('uncaughtException', (error) => {
+  report('Se para por un fallo que nadie esperaba', error)
+  process.exit(1)
+})
+
+// Each role loads only its own part: the API does not need DBOS, nor the worker what serves the API. Each
+// has its own connections too: when the worker takes up everything at once, whoever asks does not wait.
 if (config.role !== 'worker') {
+  const database = openDatabase(config.database)
+  const accounts = openAccounts(config.database)
   const { serve } = await import('@hono/node-server')
   const { createAuth, forgetOnTime, readAuthSecret } = await import('./accounts/index.ts')
   const { createEventHub } = await import('./events/index.ts')
@@ -39,18 +46,23 @@ if (config.role !== 'worker') {
     if ('closeAllConnections' in server) server.closeAllConnections()
     server.close()
     await hub.close()
+    await Promise.all([accounts.close(), database.close()])
   })
 }
 if (config.role !== 'api') {
   const { startWorker } = await import('./worker/index.ts')
+  const database = openDatabase(config.database)
   const worker = await startWorker({
     config: config.database,
     database,
-    listCompanies: () => listCompanies(accounts),
+    listCompanies: () => listCompanies(config.database),
     // The ones that each module exports from its index.ts.
     flows: [],
   })
-  closing.push(worker.close)
+  closing.push(async () => {
+    await worker.close()
+    await database.close()
+  })
 }
 
 let stopping = false
@@ -60,7 +72,6 @@ async function shutdown() {
   // Dying half way loses nothing: whoever comes next goes on from there. Hanging would.
   setTimeout(() => process.exit(1), 15_000).unref()
   await Promise.allSettled(closing.map((close) => close()))
-  await Promise.all([accounts.close(), database.close()])
   process.exit(0)
 }
 process.on('SIGINT', shutdown)

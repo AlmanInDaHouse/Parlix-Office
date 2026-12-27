@@ -9,6 +9,8 @@ const running = new Set<ChildProcess>()
 export interface OwnProcess {
   /** Everything it has written so far. */
   said(): string
+  /** Tells it to stop, or something else, if it is one that listens, and gives the code that it ends with. */
+  stop(told?: string): Promise<number | null>
   /** As if the power went off: it gets no chance to finish anything. */
   kill(): Promise<void>
 }
@@ -22,7 +24,7 @@ export async function startProcess(
   const child = spawn(process.execPath, [script], {
     cwd: SERVER,
     env: { ...process.env, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'pipe',
   })
   running.add(child)
   let said = ''
@@ -35,7 +37,16 @@ export async function startProcess(
     }
     child.once('exit', (code) => reject(new Error(`${script} se ha parado con ${code}:\n${said}`)))
   })
-  return { said: () => said, kill: () => kill(child) }
+  return {
+    said: () => said,
+    async stop(told = 'stop') {
+      child.stdin.end(told)
+      if (child.exitCode === null) await once(child, 'exit')
+      running.delete(child)
+      return child.exitCode
+    },
+    kill: () => kill(child),
+  }
 }
 
 /** For when the tests are over, however they went: none leaves anything running. */

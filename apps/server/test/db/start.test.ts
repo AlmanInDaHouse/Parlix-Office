@@ -28,11 +28,14 @@ afterAll(async () => {
 
 afterEach(stopProcesses)
 
+/** For what starts a whole process, or two: when this computer is busy they take several times longer. */
+const SLOW = { timeout: 60_000 }
+
 /** The real server, in its own process, on the test database. */
-async function start(env: Record<string, string>, ready = 'API en ') {
+async function start(env: Record<string, string>, ready = 'API en ', script = 'src/main.ts') {
   const port = await freePort()
   const server = await startProcess(
-    'src/main.ts',
+    script,
     {
       PARLIX_ROLE: 'api',
       PARLIX_DB_NAME: test.config.name,
@@ -44,7 +47,7 @@ async function start(env: Record<string, string>, ready = 'API en ') {
   )
   const get = (path: string, cookie = '') =>
     fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie } })
-  return { get, said: server.said }
+  return { get, said: server.said, stop: server.stop }
 }
 
 const cookieOf = ({ headers }: Response) =>
@@ -53,7 +56,7 @@ const cookieOf = ({ headers }: Response) =>
     .map((line) => line.split(';')[0])
     .join('; ')
 
-describe('the server, started for real', () => {
+describe('the server, started for real', SLOW, () => {
   it('asks for a session and has no other way in', async () => {
     const server = await start({ PARLIX_DEV_ENTRY: '' })
     expect((await server.get('/api/session')).status).toBe(401)
@@ -75,7 +78,7 @@ describe('the server, started for real', () => {
   })
 })
 
-describe('its two roles', () => {
+describe('its two roles', SLOW, () => {
   const WORKING = 'Worker en marcha'
   const isTurnFree = async () => {
     const turn = await takeTurn(test.config)
@@ -93,14 +96,32 @@ describe('its two roles', () => {
     expect(api.said()).not.toContain(WORKING)
   })
 
-  it('in one, it does both', async () => {
-    const server = await start({ PARLIX_ROLE: 'all' }, WORKING)
+  it('in one, it does both, and when it is told to stop it leaves nothing half way', async () => {
+    const server = await start({ PARLIX_ROLE: 'all' }, WORKING, 'test/db/main-process.ts')
     expect((await server.get('/api/session')).status).toBe(401)
     expect(await isTurnFree()).toBe(false)
+    expect(await server.stop()).toBe(0)
+    expect(server.said()).toContain('Worker parado')
+    expect(await isTurnFree()).toBe(true)
   })
 })
 
-describe('the sessions that are over', () => {
+it(
+  'ends if something fails that nobody expected, and does not say with what data',
+  SLOW,
+  async () => {
+    const server = await start(
+      { PARLIX_ROLE: 'all' },
+      'Worker en marcha',
+      'test/db/main-process.ts',
+    )
+    expect(await server.stop('lo-que-solo-sabe-la-empresa')).toBe(1)
+    expect(server.said()).toMatch(/nadie esperaba: Error\n {4}at .*main-process\.ts/)
+    expect(server.said()).not.toContain('lo-que-solo-sabe-la-empresa')
+  },
+)
+
+describe('the sessions that are over', SLOW, () => {
   /** One of somebody who was here a while ago and never signed out. */
   async function leaveOneBehind() {
     const { userId } = await app.signedIn()

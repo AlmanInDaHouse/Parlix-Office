@@ -1,11 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { setImmediate as letOthersGo } from 'node:timers/promises'
 import { DBOS } from '@dbos-inc/dbos-sdk'
-import { and, eq, sql } from 'drizzle-orm'
-import { type Database, insist, type OrgTx } from '../db/index.ts'
-import type { AsJson, FlowRun } from '../flows/index.ts'
-import { flowStep } from '../flows/tables.ts'
+import { isOutage } from '../db/index.ts'
+import type { AsJson, Flow, FlowRun } from '../flows/index.ts'
+import { report, SafeError } from '../report.ts'
+import { type Claim, type Done, NotOurs } from './claim.ts'
 
 export const WAKE = 'wake'
 const NOBODY = 'nobody'
+const WAIT = 'waitForWake'
 
 /** From when a worker takes its turn until it stops or loses it. */
 export interface Session {
@@ -15,128 +18,187 @@ export interface Session {
   during<T>(work: () => Promise<T>): Promise<T>
 }
 
-/** What went wrong may carry data of the company, and DBOS keeps this one. */
-class StepFailed extends Error {
+/** What a flow gets to know of a step that went wrong. The rest is in the console. */
+class StepFailed extends SafeError {
   constructor(step: string) {
     super(`Falla el paso «${step}»`)
   }
 }
 
-/**
- * The steps of a flow. DBOS remembers which ones are done, and gets nothing else: what they gave stays in
- * our database, where each company sees its own, and is saved together with what they change.
- */
-export function stepsOf(
-  database: Database,
-  { over, during }: Session,
-  { orgId, name, id }: { orgId: string; name: string; id: string },
-): FlowRun {
-  let count = 0
-  const inOrg = <T>(work: (tx: OrgTx) => Promise<T>) =>
-    insist(() => database.withOrg(orgId, work), over)
+/** While the code of a flow is running, how to break that flow. Nothing while it is ours or of DBOS. */
+const itsFlow = new AsyncLocalStorage<((error: unknown) => void) | null>()
 
-  /** Cut is not the same as failed, and nobody must write down that it was: it is left hanging. */
-  async function unlessCut<T>(work: () => Promise<T>): Promise<T> {
+/**
+ * For `unhandledRejection`: what fails in the code of a flow without anybody waiting for it. By itself it
+ * would end the process, with the flows of everybody, and again every time that this one is taken up. What
+ * does not come from there still does.
+ */
+export function breakItsFlow(error: unknown) {
+  const breakIt = itsFlow.getStore()
+  if (!breakIt) throw error
+  // The step to which it belongs gets to know as well, and is done again.
+  if (!isOutage(error)) breakIt(error)
+}
+
+/**
+ * Does a flow, step by step. It fails if its code does, or if it does not keep the rules, whatever it makes
+ * of that. DBOS remembers which steps are done, and gets nothing else: what they are called and what they
+ * gave stays in our database, where each company sees its own.
+ *
+ * `leave` is for whatever goes wrong that is not the fault of the flow, which does not get to know.
+ */
+export async function takeSteps(
+  one: Flow,
+  { place, done: before, ...claim }: Claim,
+  { over, during }: Session,
+  leave: (error?: unknown) => Promise<never>,
+): Promise<void> {
+  let count = 0
+  let doing: string | null = null
+  let ending: Promise<unknown> = Promise.resolve()
+  let isOver = false
+  let isBroken = false
+  const broken = Promise.withResolvers<never>()
+
+  /** The first thing that is wrong is what counts: the rest comes from there. */
+  function breakIt(error: unknown) {
+    if (isBroken) return
+    if (isOver) {
+      return report(`Falla algo que el flujo ${place.name} (${place.id}) dejó sin esperar`, error)
+    }
+    isBroken = true
+    broken.reject(error)
+  }
+
+  /**
+   * One at a time. Two at once would be numbered by chance, and after a restart one would get what the
+   * other one gave; and one within another needs two connections, so that a few leave nobody with any.
+   */
+  function inTurn<T>(step: string, work: () => Promise<T>): Promise<T> {
+    if (isOver && doing === null) return forEver()
+    if (doing !== null) {
+      breakIt(
+        new SafeError(
+          `El paso «${step}» empieza sin que haya acabado «${doing}». Van de uno en uno: espera a cada uno con «await», no metas uno dentro de otro y haz en un solo paso lo que pueda ir a la vez`,
+        ),
+      )
+    }
+    if (isBroken) return handled(refuse())
+    doing = step
+    const result = itsFlow.run(null, work).finally(() => {
+      doing = null
+    })
+    ending = result
+    return handled(result)
+  }
+
+  /** Not at once: code that tries again and again would not let anything else in this process go on. */
+  async function refuse() {
+    await letOthersGo()
+    return broken.promise
+  }
+
+  const once = <T>(step: string, attempt: (number: number) => Promise<Done>) =>
+    inTurn(step, async () => {
+      const number = ++count
+      let done = before.get(number)
+      if (!done || done.name === step) {
+        // DBOS would write down what this throws, and give it back for ever. It gets around it instead.
+        const problem = Promise.withResolvers<never>()
+        const work = async () => {
+          try {
+            done ??= await attempt(number)
+          } catch (error) {
+            problem.reject(error)
+            await forEver()
+          }
+        }
+        await during(() =>
+          Promise.race([DBOS.runStep(work, { name: 'step' }), problem.promise]),
+        ).catch(leave)
+      }
+      return give<T>(done, number, step)
+    })
+
+  async function give<T>(done: Done | undefined, number: number, step: string) {
+    // DBOS says that it is done, and our database knows nothing about it: it comes from an older copy.
+    if (!done) return leave()
+    if (done.name !== step) {
+      throw new SafeError(
+        `Ha cambiado de pasos: el ${number} era «${done.name}» y ahora es «${step}»`,
+      )
+    }
+    if (done.failed) throw new StepFailed(step)
+    return done.result as AsJson<T>
+  }
+
+  /** What a step does may fail, and that is written down. Being cut, or not being ours, is not failing. */
+  async function unlessItFails(number: number, step: string, work: () => Promise<Done>) {
     try {
       return await work()
     } catch (error) {
-      if (over.aborted) return forEver()
-      throw error
+      if (over.aborted || error instanceof NotOurs) throw error
+      report(`Falla el paso «${step}» del flujo ${place.name} (${place.id})`, error)
+      return claim.fail(number, step)
     }
   }
 
-  async function find(tx: OrgTx, number: number, step: string) {
-    const [done] = await tx
-      // As text, because Drizzle reads again as JSON a text that already came from there.
-      .select({
-        name: flowStep.name,
-        failed: flowStep.failed,
-        result: sql<string | null>`${flowStep.result}::text`,
-      })
-      .from(flowStep)
-      .where(isStep(number))
-    if (!done) return null
-    if (done.name !== step) {
-      throw new Error(`Ha cambiado de pasos: el ${number} era «${done.name}» y ahora es «${step}»`)
-    }
-    if (done.failed) throw new StepFailed(step)
-    return { result: done.result === null ? undefined : JSON.parse(done.result) }
-  }
+  const itsCode =
+    <A extends unknown[], T>(code: (...args: A) => Promise<T>) =>
+    (...args: A) =>
+      itsFlow.run(breakIt, async () => code(...args))
 
-  async function read(tx: OrgTx, number: number, step: string) {
-    const done = await find(tx, number, step)
-    if (!done) throw new Error(`Falta lo que dio el paso «${step}»`)
-    return done.result
-  }
-
-  /** Says whether it is the first one. If another one is writing it right now, it waits to know. */
-  async function write(tx: OrgTx, number: number, step: string, result?: unknown, failed = false) {
-    const { rowCount } = await tx
-      .insert(flowStep)
-      .values({ flow: name, flowId: id, number, name: step, failed, result: asColumn(result) })
-      .onConflictDoNothing()
-    return rowCount === 1
-  }
-
-  /** What it gives counts, unless another one got there first. */
-  const keep = (number: number, step: string, result: unknown) =>
-    inOrg(async (tx) => ((await write(tx, number, step, result)) ? result : read(tx, number, step)))
-
-  async function once<T>(step: string, work: (number: number) => Promise<T>): Promise<T> {
-    const number = ++count
-    let now: { result: T } | undefined
-    const attempt = () =>
-      unlessCut(async () => {
-        try {
-          now = { result: await work(number) }
-        } catch (error) {
-          if (over.aborted || error instanceof StepFailed) throw error
-          console.error(`Falla el paso «${step}» del flujo ${name} (${id}):`, error)
-          await inOrg((tx) => write(tx, number, step, undefined, true))
-          throw new StepFailed(step)
-        }
-      })
-    await during(() => DBOS.runStep(attempt, { name: step }))
-    return now ? now.result : inOrg((tx) => read(tx, number, step))
-  }
-
-  const isStep = (number: number) =>
-    and(eq(flowStep.flow, name), eq(flowStep.flowId, id), eq(flowStep.number, number))
-
-  return {
-    orgId,
+  const flow: FlowRun = {
+    orgId: place.orgId,
 
     withOrg: (step, change) =>
       once(step, (number) =>
-        inOrg(async (tx) => {
-          // Before doing it: a worker that has lost its turn may still be saving this same step.
-          if (!(await write(tx, number, step))) return read(tx, number, step)
-          const result = asJson(await change(tx))
-          await tx
-            .update(flowStep)
-            .set({ result: asColumn(result) })
-            .where(isStep(number))
-          return result
-        }),
+        unlessItFails(number, step, () => claim.save(number, step, itsCode(change))),
       ),
 
     step: (step, work) =>
-      once(step, async (number) => {
-        const done = await inOrg((tx) => find(tx, number, step))
-        if (done) return done.result
-        return keep(number, step, asJson(await withItsSignal(over, work)))
-      }),
+      once(step, (number) =>
+        unlessItFails(number, step, async () => {
+          await claim.check()
+          const result = await withItsSignal(over, itsCode(work))
+          return claim.save(number, step, async () => result)
+        }),
+      ),
 
-    async waitForWake(seconds) {
-      const number = ++count
-      const step = 'waitForWake'
-      const done = await during(() => inOrg((tx) => find(tx, number, step)))
-      // One that is over neither waits again nor takes what came for the next one, also if DBOS has lost
-      // its memory. This is not `during` anything: it may last for days, and nobody stops for it.
-      const woken = (await DBOS.recv(done ? NOBODY : WAKE, done ? 0 : seconds)) !== null
-      return done ? done.result : during(() => keep(number, step, woken))
-    },
+    waitForWake: (seconds) =>
+      inTurn(WAIT, async () => {
+        const number = ++count
+        let done = before.get(number)
+        if (!done || done.name === WAIT) {
+          // One that is over neither waits again nor takes what came for the next one. This is not
+          // `during` anything: it may last for days, and nobody stops for it.
+          const message = await DBOS.recv(done ? NOBODY : WAKE, done ? 0 : seconds).catch(leave)
+          done ??= await during(() => claim.hear(number, WAIT, message !== null)).catch(leave)
+        }
+        return give<boolean>(done, number, WAIT)
+      }),
   }
+
+  async function end() {
+    if (doing !== null) {
+      breakIt(new SafeError(`Acaba sin esperar al paso «${doing}»: le falta un «await»`))
+    }
+    isOver = true
+    // So that it is not saved once the flow is over. Not a wait, which may last for days.
+    if (doing !== null && doing !== WAIT) await ending.catch(() => {})
+    if (isBroken) await broken.promise
+  }
+
+  const running = itsCode(() => one.run(flow, place.id))().catch(breakIt)
+  // Once it is broken nobody waits for its code, which may not even know.
+  await Promise.race([running, broken.promise]).catch(() => {})
+  await end()
+}
+
+/** For what its owner may forget to wait for: without anybody to be told, it would end the process. */
+function handled<T>(result: Promise<T>) {
+  result.catch(() => {})
+  return result
 }
 
 /** A signal for each step: whoever gets it may forget to let go of it, and `over` lasts for days. */
@@ -151,11 +213,6 @@ async function withItsSignal<T>(over: AbortSignal, work: (signal: AbortSignal) =
     over.removeEventListener('abort', abort)
   }
 }
-
-const asJson = <T>(result: T): AsJson<T> =>
-  result === undefined ? (result as AsJson<T>) : JSON.parse(JSON.stringify(result))
-const asColumn = (result: unknown) =>
-  result === undefined ? null : sql`${JSON.stringify(result)}::json`
 
 /** For what must neither go on nor fail. Nobody keeps it, so it takes up no room either. */
 export const forEver = () => new Promise<never>(() => {})

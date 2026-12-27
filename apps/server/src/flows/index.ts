@@ -28,9 +28,16 @@ import { flow } from './tables.ts'
  * Hence the rules:
  *
  * - Whatever changes or asks for something goes in a step.
+ * - One step at a time, each with its `await`, and none within another. What can be done at once goes in
+ *   the same one: `flow.step('ask both', () => Promise.all([…]))`.
  * - Which steps there are depends only on `id` and on what the ones before gave, never on the time or on
  *   chance. To change the steps of a flow that may be half way in some company, give it another name.
+ * - The names say what is done, not to whom: they end up in the console.
  * - It has an end. What goes on for ever, like looking for mail, is a timer that starts flows.
+ *
+ * Only its own code can break a flow, and no other than that one: when it throws, even where nobody waits
+ * for it, or when it does not keep these rules. Whatever else goes wrong, from a connection to the whole
+ * worker, it stays open and goes on later from where it was.
  *
  * Whoever answers calls `wakeFlow` in the transaction that saves the answer. It carries nothing: it means
  * «look again», so a flow always looks before it waits.
@@ -53,7 +60,7 @@ export interface FlowRun {
   /**
    * A step in the database, under row level security: a `withOrg` that is saved exactly once, also if the
    * process dies in the middle. If it throws, nothing is saved. It only touches the database, because it
-   * runs again if the connection is cut.
+   * runs again if the connection is cut. If anything else does not answer, the step has failed.
    */
   withOrg<T>(step: string, change: (tx: OrgTx) => Promise<T>): Promise<AsJson<T>>
   /**
@@ -86,7 +93,7 @@ export async function startFlow(tx: OrgTx, { name }: Named, id: string): Promise
 export async function wakeFlow(tx: OrgTx, { name }: Named, id: string): Promise<boolean> {
   const { rowCount } = await tx
     .update(flow)
-    .set({ wakes: sql`${flow.wakes} + 1` })
+    .set({ wake: sql`gen_random_uuid()` })
     .where(and(eq(flow.name, name), eq(flow.id, id), inArray(flow.state, ['waiting', 'running'])))
   return rowCount === 1
 }

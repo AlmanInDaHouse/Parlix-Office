@@ -1,0 +1,99 @@
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { expect } from 'vitest'
+import { type Database, ensureOrganization, openDatabase } from '../../src/db/index.ts'
+import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
+import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/index.ts'
+import { notesOf } from './errand.ts'
+import { createTestDatabase, type TestDatabase } from './harness.ts'
+
+export const PATIENCE = { timeout: 10_000, interval: 25 }
+export const THE_TURN = "query LIKE '%parlix-office:worker%'"
+export const THE_LISTENER = "query = 'LISTEN work'"
+
+/** Two companies and a worker, with what it takes to see what it does and to get in its way. */
+export function openBench(flows: readonly Flow[]) {
+  const [ours, theirs] = [randomUUID(), randomUUID()]
+  let test: TestDatabase
+  let admin: pg.Client
+  let dbos: pg.Client
+  let dbosPid: number
+  let worker: Worker | null = null
+  let itsDatabase: Database | null = null
+
+  const count = async (client: pg.Client, query: string, values: unknown[] = []) =>
+    (await client.query(query, values)).rowCount ?? 0
+  const notes = () => notesOf(test.database, ours)
+  const stateOf = async ({ name }: Pick<Flow, 'name'>, id: string) => {
+    const query = 'SELECT state FROM flow WHERE name = $1 AND id = $2'
+    return (await admin.query(query, [name, id])).rows[0]?.state
+  }
+
+  return {
+    ours,
+    theirs,
+    count,
+    notes,
+    stateOf,
+
+    async open() {
+      test = await createTestDatabase({ flows: true })
+      for (const id of [ours, theirs]) {
+        await ensureOrganization(test.config, { id, name: id, slug: id })
+      }
+      admin = await test.connect('admin')
+      dbos = await test.connect('dbos')
+      dbosPid = (await dbos.query('SELECT pg_backend_pid() AS pid')).rows[0].pid
+      return { test, admin, dbos }
+    },
+    async close() {
+      await worker?.close()
+      await itsDatabase?.close()
+      await test?.destroy()
+    },
+
+    async work(options: Partial<WorkerOptions> = {}) {
+      // It cuts its connections when it loses its turn, and nobody else can be using them: as in main.ts.
+      itsDatabase ??= openDatabase(test.config)
+      worker = await startWorker({
+        config: test.config,
+        database: itsDatabase,
+        listCompanies: async () => [ours, theirs],
+        flows,
+        askEveryMs: 50,
+        ...options,
+      })
+    },
+    async rest() {
+      await worker?.close()
+      worker = null
+    },
+
+    start: (flow: Pick<Flow, 'name'>, id: string, orgId = ours) =>
+      test.database.withOrg(orgId, (tx) => startFlow(tx, flow, id)),
+    wake: (flow: Pick<Flow, 'name'>, id: string, orgId = ours) =>
+      test.database.withOrg(orgId, (tx) => wakeFlow(tx, flow, id)),
+    /** How many times it has left a mark, once it is over. */
+    async timesOnceOver(flow: Pick<Flow, 'name'>, id: string, label = id) {
+      await expect.poll(() => stateOf(flow, id), PATIENCE).toBe('finished')
+      return (await notes()).filter((other) => other === label).length
+    },
+
+    /** Changes what DBOS thinks of a flow. */
+    inDbos: (id: string, change: string) =>
+      dbos.query(`UPDATE dbos.workflow_status SET ${change} WHERE workflow_uuid LIKE '%/${id}'`),
+    /** Cuts connections, as when Postgres restarts. */
+    cut: (which: string) =>
+      count(
+        admin,
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+         WHERE starts_with(datname, $1) AND pid NOT IN (pg_backend_pid(), $2) AND ${which}`,
+        [test.config.name, dbosPid],
+      ),
+    /** How many are waiting for a lock. */
+    blocked: () =>
+      count(admin, "SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = $1", [
+        test.config.name,
+      ]),
+  }
+}

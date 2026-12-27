@@ -30,16 +30,34 @@ export const errand = (outside: string): Flow => ({
     const number = await flow.withOrg('first', async (tx) => {
       // Lets a test stop this step half way, by taking the lock first.
       await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${id}))`)
-      await note(tx, `${id}: first`)
-      return randomUUID()
+      const number = randomUUID()
+      await note(tx, `${id}: first, ${number}`)
+      return number
     })
     const answer = await flow.step('outside', async () => (await fetch(`${outside}/${id}`)).text())
     await flow.withOrg('second', (tx) => note(tx, `${id}: second, ${answer}`))
     while (!(await flow.withOrg('look', (tx) => isAnswered(tx, id)))) await flow.waitForWake(3600)
     await flow.withOrg('third', (tx) => note(tx, `${id}: third`))
-    await flow.withOrg('last', (tx) => note(tx, `${id}: number ${number}`))
+    await flow.withOrg('last', (tx) => note(tx, `${id}: number, ${number}`))
   },
 })
+
+/** What an errand that is over leaves behind, if nothing was lost nor done twice. */
+export function expectOnce(notes: string[], id: string) {
+  const own = notes.filter((label) => label.startsWith(`${id}: `))
+  const number = own.find((label) => label.startsWith(`${id}: first, `))?.split(', ')[1]
+  return {
+    own: own.toSorted(),
+    once: [
+      `${id}: answered`,
+      `${id}: first, ${number}`,
+      // What the first step gave is still the same, although the process that got it is not there.
+      `${id}: number, ${number}`,
+      `${id}: second, hola`,
+      `${id}: third`,
+    ],
+  }
+}
 
 /** What somebody answers is another mark. */
 export const answer = (tx: OrgTx, id: string) => note(tx, `${id}: answered`)

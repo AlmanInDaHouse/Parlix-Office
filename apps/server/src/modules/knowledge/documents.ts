@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { EventActor } from '@office/contracts'
+import { DOCUMENT_PART_MAX, type EventActor } from '@office/contracts'
 import type { DocumentCard, DocumentFormat, DocumentInput } from '@office/contracts/api'
 import { and, eq, inArray, max, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
-import { type Passage, toPart, toPassages } from './passages.ts'
-import { findDocuments, inReach, type Reach, titleToSearch, toSearchable } from './search.ts'
+import { type SplitText, toPart } from './passages.ts'
+import { findDocuments, inReach, type Reach, titleToSearch } from './search.ts'
 import { document, documentPassage } from './tables.ts'
 
 export type DocumentRow = typeof document.$inferSelect
@@ -15,8 +15,6 @@ export interface NewDocument extends DocumentInput {
   id?: string
   kind: DocumentCard['kind']
   format: DocumentFormat
-  /** What agents will read of it. */
-  text: string
   /** The original, which has to be kept before its document is written down. */
   fileId: string
   createdBy: EventActor
@@ -49,49 +47,31 @@ export async function removeFile(storage: StoragePort, orgId: string, fileId: st
   try {
     await storage.remove(orgId, fileId)
   } catch (error) {
-    console.error(`No se ha podido borrar el fichero ${fileId} de ${orgId}`, error)
+    // Never the error itself: it could carry what the document says.
+    const { code, name } = error as NodeJS.ErrnoException
+    console.error(`No se ha podido borrar el fichero ${fileId} de ${orgId}: ${code ?? name}`)
   }
 }
 
-/** Far more than a document has. Each passage is a row, and somebody could make them by the million. */
-const PASSAGES_MAX = 30_000
-
+/** Its text comes already split: with a long one that takes seconds, and nobody else would be served. */
 export async function addDocument(
   tx: OrgTx,
-  { text, id = randomUUID(), ...fields }: NewDocument,
+  { id = randomUUID(), ...fields }: NewDocument,
+  { characters, passages }: SplitText,
 ): Promise<DocumentRow> {
-  const passages = toPassages(text)
-  if (passages.length > PASSAGES_MAX) {
-    throw new ApiFailure(
-      'invalid',
-      'Este documento tiene demasiados apartados. Divídelo en varios.',
-    )
-  }
   const [row] = await tx
     .insert(document)
-    .values({ ...fields, id, characters: text.length, titleSearch: titleToSearch(fields.title) })
+    .values({ ...fields, id, characters, titleSearch: titleToSearch(fields.title) })
     .returning()
   if (!row) throw new Error('El documento no se ha guardado')
-  await addPassages(tx, id, passages)
-  return row
-}
-
-/** All in one go: a long document has thousands. */
-async function addPassages(tx: OrgTx, documentId: string, passages: Passage[]) {
-  const rows = passages.map(({ part, headings, context, text }, position) => ({
-    position,
-    part,
-    context,
-    text,
-    headings: toSearchable(headings),
-    words: toSearchable(context + text),
-  }))
+  // All in one go: a long document has thousands.
   await tx.execute(sql`
     INSERT INTO ${documentPassage} (document_id, position, part, context, text, search)
-    SELECT ${documentId}, position, part, context, text,
+    SELECT ${id}, position, part, context, text,
       setweight(to_tsvector('spanish', headings), 'B') || to_tsvector('spanish', words)
-    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+    FROM jsonb_to_recordset(${JSON.stringify(passages)}::jsonb)
       AS passage (position int, part int, context text, text text, headings text, words text)`)
+  return row
 }
 
 export const toCard = (row: DocumentRow, excerpt: string | null = null): DocumentCard => ({
@@ -165,16 +145,23 @@ export async function findDocument(
   const isIt = and(eq(document.id, id), inReach(reach))
   const asked = tx.select().from(document).where(isIt)
   const [row] = isUuid(id) ? await (lock ? asked.for('update') : asked) : []
-  if (!row) throw new ApiFailure('not_found', 'Ese documento no existe, o no puedes leerlo.')
+  if (!row) throw notThere()
   return row
 }
 
-/** The whole text, just as it was read from its file. */
+const notThere = () => new ApiFailure('not_found', 'Ese documento no existe, o no puedes leerlo.')
+
+/**
+ * The whole text, just as it was read from its file. No document is empty: one without passages has
+ * been deleted since somebody found it.
+ */
 export async function readText(tx: OrgTx, documentId: string): Promise<string> {
-  const { rows } = await tx.execute<{ text: string }>(sql`
-    SELECT coalesce(string_agg(text, '' ORDER BY position), '') AS text
+  const { rows } = await tx.execute<{ text: string | null }>(sql`
+    SELECT string_agg(text, '' ORDER BY position) AS text
     FROM ${documentPassage} WHERE document_id = ${documentId}`)
-  return rows[0]?.text ?? ''
+  const text = rows[0]?.text
+  if (!text) throw notThere()
+  return text
 }
 
 export async function readPart(tx: OrgTx, documentId: string, part: number) {
@@ -189,11 +176,12 @@ export async function readPart(tx: OrgTx, documentId: string, part: number) {
     .where(and(inDocument, eq(documentPassage.part, part)))
     .orderBy(documentPassage.position)
   const parts = whole?.parts ?? 0
+  if (parts === 0) throw notThere()
   if (passages.length === 0) {
     throw new ApiFailure(
       'not_found',
       `Ese documento no tiene parte ${part}: llega hasta la ${parts}.`,
     )
   }
-  return { text: toPart(passages), parts }
+  return { text: toPart(passages, DOCUMENT_PART_MAX), parts }
 }

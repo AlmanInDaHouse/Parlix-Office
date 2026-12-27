@@ -1,8 +1,15 @@
 import { DOCUMENT_PART_MAX, TOOLS } from '@office/contracts'
 import { brisaNorteDocuments } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
-import { type Passage, toPart, toPassages } from '../../src/modules/knowledge/passages.ts'
+import { ApiFailure } from '../../src/http/failure.ts'
+import {
+  type Passage,
+  toPassages as split,
+  splitText,
+  toPart,
+} from '../../src/modules/knowledge/passages.ts'
 
+const toPassages = (text: string) => split(text, DOCUMENT_PART_MAX)
 const EXCERPT_MAX = 1000
 const row = (n: number, width = 40) => `| P-${n} | ${'pieza '.repeat(width / 6)}| ${n},50 € |\n`
 const table = (rows: number, width?: number) =>
@@ -12,7 +19,10 @@ const words = (count: number) => Array.from({ length: count }, (_, n) => `palabr
 /** What `documents.read` gives for each part. */
 const partsOf = (passages: Passage[]) =>
   Array.from({ length: passages.at(-1)?.part ?? 0 }, (_, index) =>
-    toPart(passages.filter(({ part }) => part === index + 1)),
+    toPart(
+      passages.filter(({ part }) => part === index + 1),
+      DOCUMENT_PART_MAX,
+    ),
   )
 
 const long = `# Catálogo\n\n${words(300)}\n\n## Piezas\n\n### De cobre\n\nCon dos años de garantía.\n\n${table(900)}\n## Final\n\n${words(3000)}\n`
@@ -122,6 +132,13 @@ describe('a text made to take forever', () => {
     toPassages(`| a |\n|${'-'.repeat(900_000)}x\n`)
     expect(performance.now() - started).toBeLessThan(3000)
   })
+})
+
+it('a document with a section for each word is not taken, because each one is a row', () => {
+  const sections = (count: number) => splitText('# a\nb\n'.repeat(count), DOCUMENT_PART_MAX)
+  expect(sections(30_000).passages).toHaveLength(30_000)
+  expect(() => sections(30_001)).toThrow(ApiFailure)
+  expect(() => sections(30_001)).toThrow(/demasiados apartados.*Divídelo/)
 })
 
 describe('a text made to fill the memory', () => {

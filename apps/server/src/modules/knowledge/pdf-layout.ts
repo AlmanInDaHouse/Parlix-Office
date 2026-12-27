@@ -73,6 +73,8 @@ export function toMarkdown(pages: PdfLine[][]): string | null {
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0)
 const textOf = ({ cells }: PdfLine) => cells.map(({ text }) => text.trim()).join(' | ')
+/** How much they are going to take when they are written, with their line breaks. */
+export const lengthOf = (lines: PdfLine[]) => sum(lines.map((line) => textOf(line).length + 1))
 const lettersOf = (lines: PdfLine[]) =>
   lines
     .map(textOf)

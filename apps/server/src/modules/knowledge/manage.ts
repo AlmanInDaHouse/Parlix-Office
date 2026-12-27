@@ -15,7 +15,7 @@ import {
   removeFile,
   toCard,
 } from './documents.ts'
-import { readFile } from './read-file.ts'
+import { readApart } from './read-apart.ts'
 import { type Reach, titleToSearch } from './search.ts'
 import { document } from './tables.ts'
 import { tidyLine } from './tidy.ts'
@@ -38,18 +38,15 @@ export async function uploadDocument(
   requirePermission(context, 'knowledge.edit', input.departmentId)
   const fields = { ...input, title: titleFrom(input.title) }
   const content = Buffer.from(contentBase64, 'base64')
-  const text = await readFile(content, input.format)
+  const text = await readApart(content, input.format)
   return context.run(async (tx) => {
     await requireDepartment(tx, input.departmentId)
     return keepFile(tx, storage, content, async (fileId) => {
-      const row = await addDocument(tx, {
-        ...fields,
-        kind: 'reference',
+      const row = await addDocument(
+        tx,
+        { ...fields, kind: 'reference', fileId, createdBy: context.actor, taskId: null },
         text,
-        fileId,
-        createdBy: context.actor,
-        taskId: null,
-      })
+      )
       await writeAudit(tx, {
         actor: context.actor,
         action: 'document.uploaded',
@@ -116,9 +113,12 @@ export async function openOriginal(
   documentId: string,
 ): Promise<{ row: DocumentRow; content: Uint8Array }> {
   const reach = reachOfReader(context)
-  const row = await context.run((tx) => findDocument(tx, documentId, reach), { readOnly: true })
+  const find = () => context.run((tx) => findDocument(tx, documentId, reach), { readOnly: true })
+  const row = await find()
   const content = await storage.get(context.orgId, row.fileId)
   if (!content) {
+    // Unless somebody has deleted it since then, and then it is no longer there to be found.
+    await find()
     console.error(`Falta el fichero ${row.fileId} del documento ${row.id}`)
     throw new ApiFailure('internal', 'El fichero original de este documento no está en su sitio.')
   }

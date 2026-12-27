@@ -1,4 +1,5 @@
-import { DOCUMENT_PART_MAX } from '@office/contracts'
+import { ApiFailure } from '../../http/failure.ts'
+import { toSearchable } from './words.ts'
 
 export interface Passage {
   /** The part of the document it is in. The first one is 1. */
@@ -12,6 +13,35 @@ export interface Passage {
 }
 type Piece = Omit<Passage, 'part'>
 
+/** A text ready to be kept: how long it is and its passages, with the words that they are found by. */
+export interface SplitText {
+  characters: number
+  passages: (Passage & { position: number; words: string })[]
+}
+
+/** Far more than a document has. Each passage is a row, and somebody could make them by the million. */
+const PASSAGES_MAX = 30_000
+
+/** Everything that is slow about keeping a text, and nothing that needs the database. */
+export function splitText(text: string, partMax: number): SplitText {
+  const passages = toPassages(text, partMax)
+  if (passages.length > PASSAGES_MAX) {
+    throw new ApiFailure(
+      'invalid',
+      'Este documento tiene demasiados apartados. Divídelo y súbelo por partes.',
+    )
+  }
+  return {
+    characters: text.length,
+    passages: passages.map((passage, position) => ({
+      ...passage,
+      position,
+      headings: toSearchable(passage.headings),
+      words: toSearchable(passage.context + passage.text),
+    })),
+  }
+}
+
 /** With its context it has to fit in an `excerpt` of `documents.search`. */
 const PASSAGE_MAX = 1000
 /** The other half, at least, is its own text. */
@@ -20,7 +50,7 @@ const CONTEXT_MAX = PASSAGE_MAX / 2
 export const TITLE_MAX = 150
 
 /** Splits a text by its titles and, where a section is long, between paragraphs, items or rows. */
-export function toPassages(text: string): Passage[] {
+export function toPassages(text: string, partMax: number): Passage[] {
   const blocks = toBlocks(text)
   const [first, ...others] = blocks.filter(({ level }) => level === 1)
   // The title of the whole document goes next to every passage already. None has to repeat it.
@@ -60,7 +90,7 @@ export function toPassages(text: string): Passage[] {
     }
     onlyTitles = isTitle && (onlyTitles || piece.text === block.text)
   }
-  return inParts(pieces)
+  return inParts(pieces, partMax)
 }
 
 const roomIn = ({ context, text }: Piece) => PASSAGE_MAX - context.length - text.length
@@ -132,14 +162,14 @@ function toBlocks(text: string): Block[] {
 }
 
 /** What is read of a part. Its first passage says where it is, unless there is no room to say it. */
-export function toPart(passages: Pick<Passage, 'context' | 'text'>[]): string {
+export function toPart(passages: Pick<Passage, 'context' | 'text'>[], partMax: number): string {
   const text = passages.map((passage) => passage.text).join('')
   const context = passages[0]?.context ?? ''
-  return context.length + text.length <= DOCUMENT_PART_MAX ? context + text : text
+  return context.length + text.length <= partMax ? context + text : text
 }
 
 /** Hands out the pieces in parts. What starts a line goes with the rest of that line. */
-function inParts(pieces: Piece[]): Passage[] {
+function inParts(pieces: Piece[], partMax: number): Passage[] {
   const lines: Piece[][] = []
   for (const [index, piece] of pieces.entries()) {
     if (pieces[index - 1]?.text.endsWith('\n') !== false) lines.push([piece])
@@ -150,7 +180,7 @@ function inParts(pieces: Piece[]): Passage[] {
   let used = Number.POSITIVE_INFINITY
   const put = (some: Piece[]) => {
     const length = lengthOf(some)
-    if (used + length > DOCUMENT_PART_MAX) {
+    if (used + length > partMax) {
       parts.push([])
       used = some[0]?.context.length ?? 0
     }
@@ -158,7 +188,7 @@ function inParts(pieces: Piece[]): Passage[] {
     used += length
   }
   for (const line of lines) {
-    if (lengthOf(line) <= DOCUMENT_PART_MAX) put(line)
+    if (lengthOf(line) <= partMax) put(line)
     else for (const piece of line) put([piece])
   }
   return parts.flatMap((some, index) => some.map((piece) => ({ part: index + 1, ...piece })))

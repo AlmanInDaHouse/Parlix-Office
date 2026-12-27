@@ -84,10 +84,10 @@ describe('a CSV', () => {
 
   it('can have as many rows as fit, and one very long does not make all of them long', async () => {
     const rows = await readFile(
-      utf8(`Código;Precio\n${'BN-S25;620,00\n'.repeat(150_000)}`),
+      utf8(`Código;Precio\n${'BN-S25;620,00\n'.repeat(40_000)}`),
       'text/csv',
     )
-    expect(rows.match(/\n/g)).toHaveLength(150_002)
+    expect(rows.match(/\n/g)).toHaveLength(40_002)
     const uneven = await readFile(
       utf8(`a${';'.repeat(20_000)}\n${'b\n'.repeat(20_000)}`),
       'text/csv',
@@ -106,14 +106,43 @@ describe('a file made to take forever', () => {
   // The server attends to everybody in turns: while it is on this, nobody else gets an answer.
   it.each<[string, string, 'text/plain' | 'text/csv']>([
     ['accents piled up on a letter', `a${'\u0301\u0316'.repeat(50_000)}`, 'text/plain'],
-    ['spaces that end nowhere', `a${' '.repeat(2_000_000)}b`, 'text/plain'],
-    ['quotes in the middle of a cell', `${'a"'.repeat(1_000_000)}`, 'text/csv'],
-    ['quotes that are never closed', `${'"a'.repeat(1_000_001)}`, 'text/csv'],
+    ['spaces that end nowhere', `a${' '.repeat(900_000)}b`, 'text/plain'],
+    ['quotes in the middle of a cell', `${'a"'.repeat(450_000)}`, 'text/csv'],
+    ['quotes that are never closed', `${'"a'.repeat(450_001)}`, 'text/csv'],
   ])('is read like any other: %s', async (_name, text, format) => {
     const started = performance.now()
     await readFile(utf8(text), format).catch(() => {})
     expect(performance.now() - started).toBeLessThan(3000)
   })
+})
+
+describe('a document has a million letters at most, some five hundred pages', () => {
+  const TOO_LONG = /más de un millón de letras.*quinientas páginas.*Divídelo/
+
+  it('and with that many it is still read', async () => {
+    const text = `${'Una línea cualquiera del manual.\n'.repeat(31_000)}`.slice(0, 1_000_000)
+    expect(text).toHaveLength(1_000_000)
+    expect(await readFile(utf8(text), 'text/markdown')).toBe(text)
+    expect(await refusal(readFile(utf8(`${text}.`), 'text/markdown'))).toMatch(TOO_LONG)
+  })
+
+  it('counted as agents read it: a CSV grows when it becomes a table', async () => {
+    const csv = 'a;b\n'.repeat(200_000)
+    expect(await refusal(readFile(utf8(csv), 'text/csv'))).toMatch(TOO_LONG)
+  })
+
+  it('and a PDF is left as soon as it has more, without opening the rest of its pages', async () => {
+    const page = Array.from({ length: 70 }, (_, n) => ({
+      text: 'texto de relleno para el manual '.repeat(36),
+      y: 800 - n * 11,
+      size: 1,
+    }))
+    const pdf = writePdf(Array(13).fill(page), { cutShort: true })
+    expect(pdf.length).toBeLessThan(100_000)
+    expect(await refusal(readFile(pdf, 'application/pdf'))).toMatch(TOO_LONG)
+    const short = writePdf([page], { cutShort: true })
+    expect(await refusal(readFile(short, 'application/pdf'))).toMatch(/dañado/)
+  }, 30_000)
 })
 
 describe('a PDF', () => {

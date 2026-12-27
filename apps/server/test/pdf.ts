@@ -13,11 +13,17 @@ const winAnsi = (text: string) =>
 
 /**
  * A PDF written by hand, so that a test knows exactly what is in it and where. With `scanned`, each
- * page is a picture and nothing else; with `locked`, it does not open without its password.
+ * page is a picture and nothing else; with `locked`, it does not open without its password; with
+ * `cutShort`, it says that it has one more page, which is not there. It can take up as much as asked.
  */
 export function writePdf(
   pages: PdfText[][],
-  { scanned = false, locked = false }: { scanned?: boolean; locked?: boolean } = {},
+  {
+    scanned = false,
+    locked = false,
+    cutShort = false,
+    bytes = 0,
+  }: { scanned?: boolean; locked?: boolean; cutShort?: boolean; bytes?: number } = {},
 ): Uint8Array {
   const objects: Buffer[] = []
   const add = (head: string, stream?: Buffer) => {
@@ -34,8 +40,9 @@ export function writePdf(
   }
 
   const kids = pages.map((_page, index) => `${5 + index * 2} 0 R`)
+  if (cutShort) kids.push('9999 0 R')
   add('/Type /Catalog /Pages 2 0 R')
-  add(`/Type /Pages /Count ${pages.length} /Kids [${kids.join(' ')}]`)
+  add(`/Type /Pages /Count ${kids.length} /Kids [${kids.join(' ')}]`)
   add('/Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding')
   add(
     '/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8',
@@ -69,13 +76,16 @@ export function writePdf(
     offsets.push(length)
     write(Buffer.concat([Buffer.from(`${index + 1} 0 obj\n`), body, Buffer.from('\nendobj\n')]))
   }
-  const start = length
   const rows = offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)
-  write(
+  const end = (start: number) =>
     Buffer.from(
       `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${rows.join('')}` +
-        `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${lock}>>\nstartxref\n${start}\n%%EOF\n`,
-    ),
-  )
+        `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${lock}>>\nstartxref\n` +
+        `${String(start).padStart(10, '0')}\n%%EOF\n`,
+    )
+  // A comment, which nobody reads.
+  const room = bytes - length - end(0).length
+  if (room > 1) write(Buffer.concat([Buffer.alloc(room - 1, '%'), Buffer.from('\n')]))
+  write(end(length))
   return new Uint8Array(Buffer.concat(parts))
 }

@@ -1,14 +1,21 @@
-import { type ContextPart, type DataUsed, type OfferDraft, TOOLS } from '@office/contracts'
+import {
+  type ContextPart,
+  type DataUsed,
+  DOCUMENT_PART_MAX,
+  type OfferDraft,
+  TOOLS,
+} from '@office/contracts'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure, type Issue } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import { writeAudit } from '../audit/index.ts'
 import { toTable } from './csv.ts'
 import { addDocument, type DocumentRow, keepFile, readText, rowsOf } from './documents.ts'
+import { splitText } from './passages.ts'
 import { amountsIn, findPrices } from './prices.ts'
-import { toSearchable } from './search.ts'
 import { tidyLine } from './tidy.ts'
 import { reachOfAgent, type ToolAgent, type ToolRun, toDataUsed } from './tools.ts'
+import { toSearchable } from './words.ts'
 
 /** What only the turn that calls the tool knows. */
 export interface OfferTurn {
@@ -48,18 +55,21 @@ export async function prepareOffer(
   const text = writeOffer(offer, lines, sums, { agent, trusted })
 
   const row = await keepFile(tx, storage, new TextEncoder().encode(text), async (fileId) => {
-    const row = await addDocument(tx, {
-      kind: 'offer',
-      title: offer.title,
-      departmentId,
-      sensitivity,
-      trusted,
-      format: 'text/markdown',
-      text,
-      fileId,
-      createdBy: { type: 'agent', id: agent.id, label: agent.name },
-      taskId,
-    })
+    const row = await addDocument(
+      tx,
+      {
+        kind: 'offer',
+        title: offer.title,
+        departmentId,
+        sensitivity,
+        trusted,
+        format: 'text/markdown',
+        fileId,
+        createdBy: { type: 'agent', id: agent.id, label: agent.name },
+        taskId,
+      },
+      splitText(text, DOCUMENT_PART_MAX),
+    )
     await writeAudit(tx, {
       actor: row.createdBy,
       action: 'offer.prepared',

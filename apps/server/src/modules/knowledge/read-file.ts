@@ -4,9 +4,14 @@ import { csvToTable } from './csv.ts'
 import { readPdf } from './read-pdf.ts'
 import { tidy } from './tidy.ts'
 
-/** What is wrong with a file is said next to the file. */
-const refuse = (message: string) =>
-  new ApiFailure('invalid', message, [{ path: ['contentBase64'], message }])
+const refuse = (message: string) => new ApiFailure('invalid', message)
+
+/** Some five hundred pages. What comes after reading it takes as long as what it says. */
+const LETTERS_MAX = 1_000_000
+const tooLong = () =>
+  refuse(
+    'Este documento tiene más de un millón de letras, unas quinientas páginas. Divídelo y súbelo por partes.',
+  )
 
 /**
  * What a file says, as agents will read it. The format it claims is only a claim: what counts is what
@@ -22,25 +27,28 @@ export async function readFile(content: Uint8Array, format: DocumentFormat): Pro
   if (!isPdf && format === 'application/pdf') {
     throw refuse('Este fichero no es un PDF, aunque diga que lo es.')
   }
-  const text = isPdf ? tidy(await fromPdf(content)) : tidy(fromBytes(content))
+  const written = isPdf ? await fromPdf(content) : fromBytes(content)
+  if (written.length > LETTERS_MAX) throw tooLong()
+  const text = tidy(written)
   const read = format === 'text/csv' ? csvToTable(text) : text
   if (read === null) {
     throw refuse('A este CSV le falta cerrar unas comillas, y no se sabe dónde acaba cada dato.')
   }
+  // A CSV grows when it becomes a table.
+  if (read.length > LETTERS_MAX) throw tooLong()
   if (!/[\p{L}\p{N}]/u.test(read)) throw refuse('El fichero está vacío.')
   return read
 }
 
 async function fromPdf(content: Uint8Array): Promise<string> {
-  const read = await readPdf(content)
+  const read = await readPdf(content, LETTERS_MAX)
   if ('text' in read) return read.text
+  if (read.failure === 'too_long') throw tooLong()
   throw refuse(
     {
       scan: 'Este PDF no tiene texto que se pueda leer, o casi nada: seguramente es un documento escaneado. Sube el original, o uno con el texto reconocido.',
       locked: 'Este PDF tiene contraseña. Quítasela y súbelo otra vez.',
       broken: 'Este PDF está dañado y no se puede leer.',
-      too_much:
-        'Este PDF tiene demasiado contenido para leerlo de una vez. Divídelo y súbelo por partes.',
     }[read.failure],
   )
 }

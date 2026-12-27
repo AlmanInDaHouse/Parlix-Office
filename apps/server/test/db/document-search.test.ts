@@ -168,6 +168,29 @@ describe('the order', () => {
     expect(hits[0]?.title).toBe('Dos')
   })
 
+  it('says nothing about what other departments have: it does not change with it', async () => {
+    const add = (department: string, texts: { title: string; text: string }[]) => {
+      const { departmentId } = agentOf(department)
+      return test.database.withOrg(brisaNorte.id, (tx) =>
+        addDocuments(
+          tx,
+          texts.map((fields) => ({ ...fields, departmentId })),
+        ),
+      )
+    }
+    const found = () => titlesFor('Marketing y ventas', 'andamio escalera')
+    await add('Marketing y ventas', [
+      { title: 'Andamio', text: 'Se alquila.' },
+      { title: 'Escalera', text: 'Se alquila.' },
+    ])
+    const before = await found()
+    expect(before.toSorted()).toEqual(['Andamio', 'Escalera'])
+    // If the whole company counted, the word of the first one would be common now, and worth less.
+    const secret = { title: 'Reservado', text: `${before[0]} y nada más.` }
+    await add('Atención al cliente', Array(8).fill(secret))
+    expect(await found()).toEqual(before)
+  })
+
   it('is the same for whoever looks at the documents of a department and for its agent', async () => {
     const [sales] = brisaNorte.departments.filter(({ name }) => name === 'Marketing y ventas')
     for (const query of ['equipos', 'unidades de pared', 'garantía de la instalación']) {

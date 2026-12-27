@@ -47,16 +47,37 @@ function anyCompany(seed: number): OfficeOutline {
   }
 }
 
+/** Where there is least room for everything: one or two rooms, and nothing else to stretch. */
+const smallCompanies: OfficeOutline[] = Array.from({ length: 8 * 8 }, (_, n) => {
+  const sizes = [Math.floor(n / 8), n % 8]
+  return {
+    name: `Pequeña de ${sizes.join(' + ')}`,
+    orchestratorId: 'orquestador',
+    departments: sizes.map((size, index) => ({
+      departmentId: `departamento-${index}`,
+      name: `Departamento ${index + 1}`,
+      places: Array.from({ length: size }, () => null),
+    })),
+    meetingRooms: 0,
+    kitchen: false,
+  }
+})
+
 describe('an office arranged for any company', () => {
-  const companies = Array.from({ length: 150 }, (_, seed) => {
-    const outline = anyCompany(seed)
-    return { outline, floor: arrangeOffice(outline).floors[0] as Floor }
-  })
-  /** Which companies something is wrong in, with their seed to look at them again. */
+  const outlines = [
+    ...Array.from({ length: 150 }, (_, seed) => anyCompany(seed)),
+    ...smallCompanies,
+  ]
+  const companies = outlines.map((outline) => ({
+    outline,
+    floor: arrangeOffice(outline).floors[0] as Floor,
+  }))
+  /** Which companies something is wrong in, with their name to look at them again. */
   const wrong = (find: (company: (typeof companies)[number]) => unknown[]) =>
-    companies.flatMap((company, seed) => {
+    companies.flatMap((company) => {
       const found = find(company)
-      return found.length > 0 ? [`${seed}: ${JSON.stringify(found.slice(0, 3))}`] : []
+      const name = company.outline.name
+      return found.length > 0 ? [`${name}: ${JSON.stringify(found.slice(0, 3))}`] : []
     })
 
   it.each(complaints)('has no piece that %s', (_what, find) => {
@@ -75,9 +96,8 @@ describe('an office arranged for any company', () => {
       meetingRooms: 4,
       kitchen: true,
     })
-    const outlines = [company(10, 16), ...companies.map(({ outline }) => outline)]
     expect(
-      outlines.flatMap((outline) => {
+      [company(10, 16), ...outlines].flatMap((outline) => {
         const plan = arrangeOffice(OfficeOutline.parse(outline))
         return OfficePlan.safeParse(plan).error?.issues ?? []
       }),

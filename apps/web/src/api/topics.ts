@@ -2,7 +2,9 @@ import type { OfficeEventType } from '@office/contracts'
 import type { EndpointName } from '@office/contracts/api'
 
 export type Topic =
-  /** All of it: from now on it is somebody else, or another company. The page starts again. */
+  /** All of it: from now on it is somebody else, in every window. The page starts again. */
+  | 'account'
+  /** All of it too, but only in this window: it is another company. */
   | 'company'
   /** The snapshot that the scene and the list draw. It lives in the store, not among the queries. */
   | 'office'
@@ -37,9 +39,9 @@ export type Topic =
 export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   requestAccountLink: [],
   openAccountLink: [],
-  choosePassword: ['company'],
-  signIn: ['company'],
-  signOut: ['company'],
+  choosePassword: ['account'],
+  signIn: ['account'],
+  signOut: ['account'],
   getSession: ['session', 'members', 'people'],
   createOrganization: ['company'],
   switchOrganization: ['company'],
@@ -56,7 +58,7 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   listDepartments: ['departments', 'people', 'agents', 'members'],
   createDepartment: ['departments', 'office'],
   updateDepartment: ['departments', 'office'],
-  deleteDepartment: ['departments', 'office'],
+  deleteDepartment: ['departments', 'office', 'members', 'invitations'],
   listResponsibilities: ['responsibilities', 'people'],
   createResponsibility: ['responsibilities'],
   updateResponsibility: ['responsibilities'],
@@ -74,7 +76,7 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   updateMember: ['members'],
   removeMember: ['members'],
   listInvitations: ['invitations'],
-  createInvitation: ['invitations'],
+  createInvitation: ['invitations', 'outgoing'],
   cancelInvitation: ['invitations'],
   previewInvitation: ['invitations'],
   acceptInvitation: ['company'],
@@ -144,14 +146,16 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
 
 /** What each event changes. How the agents are is not here: the store applies the event itself. */
 export const EVENT_TOPICS: Record<OfficeEventType, readonly Topic[]> = {
-  'agent.state': ['halts'],
-  'task.created': ['tasks'],
-  'task.step': ['tasks', 'waiting', 'documents', 'usage'],
-  'handoff.requested': ['handoffs', 'tasks', 'waiting'],
-  'handoff.resolved': ['handoffs', 'tasks', 'waiting'],
-  'approval.requested': ['approvals', 'tasks', 'waiting'],
-  'approval.resolved': ['approvals', 'tasks', 'waiting', 'outgoing'],
-  'mail.received': ['mail'],
-  'mail.sent': ['mail', 'outgoing', 'waiting'],
-  'budget.stopped': ['tasks', 'waiting', 'usage'],
+  // It is the only news of an agent that gets stuck, and then its task waits for somebody.
+  'agent.state': ['halts', 'tasks', 'waiting'],
+  'task.created': ['tasks', 'audit'],
+  // A thread of mails says who has the next word, and that changes with the task behind it.
+  'task.step': ['tasks', 'waiting', 'mail', 'documents', 'usage', 'audit'],
+  'handoff.requested': ['handoffs', 'tasks', 'waiting', 'mail', 'audit'],
+  'handoff.resolved': ['handoffs', 'tasks', 'waiting', 'mail', 'audit'],
+  'approval.requested': ['approvals', 'tasks', 'waiting', 'mail', 'audit'],
+  'approval.resolved': ['approvals', 'tasks', 'waiting', 'mail', 'outgoing', 'audit'],
+  'mail.received': ['mail', 'audit'],
+  'mail.sent': ['mail', 'outgoing', 'waiting', 'audit'],
+  'budget.stopped': ['tasks', 'waiting', 'usage', 'audit'],
 }

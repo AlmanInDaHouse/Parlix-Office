@@ -125,7 +125,7 @@ Cada ruta está descrita una vez en `packages/contracts/src/api`: método, direc
 
 Cada ruta dice también quién puede llamarla (`access`): cualquiera, quien ha entrado o, si no se dice otra cosa, gente de una empresa. Estas últimas llevan siempre para qué empresa es la petición, en la cabecera `x-organization-id`. El canal en directo, el chat y las descargas lo llevan en la dirección, porque ahí el navegador no deja poner cabeceras. El servidor no lo adivina: sin empresa rechaza la petición, y a quien no está en ella le responde `not_member`. Así dos ventanas pueden tener abiertas dos empresas sin que una escriba en la otra.
 
-Una página trabaja en una sola empresa mientras vive. Entrar, salir o cambiar de empresa la empieza de nuevo, y no queda en pantalla nada de lo anterior.
+Una página trabaja en una sola empresa mientras vive. Entrar, salir o cambiar de empresa la empieza de nuevo, y no queda en pantalla nada de lo anterior. Entrar o salir empieza de nuevo también las demás ventanas del mismo navegador: si no, enseñarían un nombre y actuarían con otro.
 
 La web lee con `useQuery(read('getTask', …))` y cambia con `useMutation(write('updatePerson'))`. `apps/web/src/api/topics.ts` dice de qué está hecha cada respuesta y qué cambian cada acción y cada evento: con eso se vuelve a pedir lo que ha dejado de valer, y nada más. Cómo está cada agente no se pide: lo aplica el store, evento a evento.
 

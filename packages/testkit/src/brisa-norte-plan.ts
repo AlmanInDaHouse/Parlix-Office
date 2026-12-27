@@ -17,7 +17,7 @@ const person = (index: number): PlanSubject => ({ type: 'person', id: demoId('pe
 const agent = (index: number): PlanSubject => ({ type: 'agent', id: demoId('agent', index) })
 
 /**
- * 22 × 15 m. `packages/scene/test/example-office.test.ts` checks the furniture against the real size
+ * 22 × 15 m. `packages/scene/test/furniture.test.ts` checks the furniture against the real size
  * of each piece: inside its room, not on top of another one and out of the way of the doors.
  */
 export const brisaNortePlan: OfficePlan = {
@@ -152,7 +152,7 @@ export const brisaNortePlan: OfficePlan = {
         ...workplace({
           id: 'marta',
           roomId: 'sala-direccion',
-          x: 13.25,
+          x: 13.5,
           z: 3.25,
           who: person(1),
           gear: ['laptop', 'phone', 'plant'],
@@ -160,7 +160,7 @@ export const brisaNortePlan: OfficePlan = {
         ...workplace({
           id: 'ivan',
           roomId: 'sala-direccion',
-          x: 17,
+          x: 16.75,
           z: 3.25,
           who: person(2),
           gear: ['screen', 'phone'],
@@ -168,15 +168,15 @@ export const brisaNortePlan: OfficePlan = {
         ...workplace({
           id: 'ag-admin',
           roomId: 'sala-direccion',
-          x: 17,
+          x: 16.75,
           z: 7.25,
           facing: 180,
           who: agent(2),
           gear: ['screen'],
         }),
-        put('direccion-armario', 'cabinet.tall-100', 'sala-direccion', 10.75, 5.75, 90),
-        put('direccion-aparador', 'cabinet.low-160', 'sala-direccion', 19.25, 5.25, 270),
-        put('direccion-planta', 'plant.medium', 'sala-direccion', 10.75, 1),
+        put('direccion-armario', 'cabinet.tall-100', 'sala-direccion', 10.75, 6.5, 90),
+        put('direccion-aparador', 'cabinet.low-160', 'sala-direccion', 19.25, 7, 270),
+        put('direccion-planta', 'plant.medium', 'sala-direccion', 19.25, 9.25),
         put('direccion-cuadro', 'decor.picture-90', 'sala-direccion', 19.75, 8.5, 270, {
           elevation: 1.4,
         }),
@@ -303,7 +303,7 @@ export const brisaNortePlan: OfficePlan = {
         put('cocina-planta-2', 'plant.small', 'cocina', 15, 26.75, 0, { elevation: 0.9 }),
         put('cocina-papelera', 'decor.bin', 'cocina', 14.75, 28.25),
         put('cocina-sofa', 'sofa.two', 'cocina', 22.75, 24, 270),
-        put('cocina-mesa', 'table.coffee-100', 'cocina', 21, 24, 90),
+        put('cocina-mesa', 'table.coffee-100', 'cocina', 20, 24, 90),
         put('cocina-butaca', 'armchair.lounge', 'cocina', 22.75, 27, 270),
         put('cocina-lampara', 'lamp.floor', 'cocina', 23, 21.25),
         put('cocina-planta', 'plant.large', 'cocina', 22.75, 28.75),

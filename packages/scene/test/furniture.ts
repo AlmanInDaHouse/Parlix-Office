@@ -37,6 +37,14 @@ const overlap = (a: Box, b: Box) =>
 const upright = (wall: Wall) => wall.a.x === wall.b.x
 const blocking = (items: Item[]) =>
   items.filter(({ spec }) => spec.mount === 'floor' && spec.blocks)
+const isTable = ({ spec }: Item) => spec.id.startsWith('desk.') || spec.id.startsWith('table.')
+/** Where somebody sitting there looks, by the rotation of the chair. */
+const AHEAD: Record<number, [x: number, z: number]> = {
+  0: [0, 1],
+  90: [1, 0],
+  180: [0, -1],
+  270: [-1, 0],
+}
 
 function faceOf(wall: Wall): Box {
   const half = metersToTiles(wall.thicknessMeters) / 2
@@ -75,18 +83,45 @@ export const COMPLAINTS = {
       )
       .map(({ object }) => object.id),
 
-  /** A chair may go a little under its desk. */
+  /** A chair may go a little under its table, and under nothing else. */
   'is on top of another one': (floor: Floor) => {
     const items = blocking(itemsOf(floor))
     return items.flatMap((a, index) =>
       items
         .slice(index + 1)
         .filter((b) => {
-          const seats = [a, b].filter(({ spec }) => spec.category === 'seat').length
-          return overlap(a.box, b.box) > (seats === 1 ? metersToTiles(0.2) : 0.01)
+          const isTucked =
+            [a, b].some(({ spec }) => spec.category === 'seat') && [a, b].some(isTable)
+          return overlap(a.box, b.box) > (isTucked ? metersToTiles(0.2) : 0.01)
         })
         .map((b) => `${a.object.id} / ${b.object.id}`),
     )
+  },
+
+  'turns its back on its table': (floor: Floor) => {
+    const items = blocking(itemsOf(floor))
+    const tables = items.filter(isTable)
+    return items
+      .filter(({ spec }) => spec.id.startsWith('chair.'))
+      .filter(({ object: { position, rotation }, box }) => {
+        const [x, z] = AHEAD[rotation] ?? [0, 0]
+        const reach = metersToTiles(0.3)
+        const inFront = {
+          x0: box.x0 + x * reach,
+          x1: box.x1 + x * reach,
+          z0: box.z0 + z * reach,
+          z1: box.z1 + z * reach,
+        }
+        const isAhead = (table: Item) => {
+          const middle = [
+            (table.box.x0 + table.box.x1) / 2,
+            (table.box.z0 + table.box.z1) / 2,
+          ] as const
+          return (middle[0] - position.x) * x + (middle[1] - position.z) * z > 0
+        }
+        return !tables.some((table) => overlap(table.box, inFront) > 0 && isAhead(table))
+      })
+      .map(({ object }) => object.id)
   },
 
   'floats, with nothing of that height below': (floor: Floor) => {

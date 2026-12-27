@@ -2,11 +2,11 @@ import type { AgentLive, Session } from '@office/contracts/api'
 import { STATUS, statusOf } from '@office/scene/status'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
-import { isRefusal } from '../api/client.ts'
-import { read } from '../api/queries.ts'
+import { read, sessionQuery } from '../api/queries.ts'
 import { useLive } from '../live/store.ts'
 import { useLiveOffice } from '../live/useLiveOffice.ts'
 import { SignedOut } from './SignedOut.tsx'
+import { whyOut } from './why-out.ts'
 
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
 const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
@@ -19,11 +19,11 @@ const CONNECTION_LABEL = {
 }
 
 export function OfficePage() {
-  const { data: session, error } = useQuery(read('getSession'))
-  if (isRefusal(error))
-    return <SignedOut why={error.code === 'not_member' ? 'no-access' : 'signed-out'} />
-  if (!session) return <p className="p-6 text-soft">{error?.message ?? 'Cargando…'}</p>
-  if (!session.organization) return <SignedOut why="no-company" />
+  const { data: session, error, failureReason } = useQuery(sessionQuery())
+  const why = whyOut(session, error)
+  if (why) return <SignedOut why={why} />
+  if (!session?.organization)
+    return <p className="p-6 text-soft">{failureReason?.message ?? 'Cargando…'}</p>
   return <Office session={session} name={session.organization.name} />
 }
 

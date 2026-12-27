@@ -33,7 +33,10 @@ export const OfficeOutline = z.strictObject({
       z.strictObject({
         departmentId: Id.nullable(),
         name: z.string().trim().min(1).max(80),
-        /** One desk each. Null is a desk for somebody who has no record yet. */
+        /**
+         * One desk each. Null is a desk for somebody who has no record yet. Sixteen fit in a room:
+         * whoever is left over is placed by hand in the editor.
+         */
         places: z.array(PlanSubject.nullable()).max(16),
       }),
     )
@@ -235,7 +238,8 @@ const kitchenRoom: Space = {
   name: 'Cocina y descanso',
   kind: 'common',
   floor: 'tile',
-  width: 10,
+  // One less, and the table in the middle leaves no way to the fridge.
+  width: 11,
   way: { material: 'plaster', opening: 'gap' },
   furnish({ width, put }) {
     const table = quarter(width / 2) - 0.25
@@ -249,7 +253,7 @@ const kitchenRoom: Space = {
       put('mesa-silla-1', 'chair.meeting', table - 1.75, 7.5, 'right'),
       put('mesa-silla-2', 'chair.meeting', table + 1.75, 7.5, 'left'),
       put('sofa', 'sofa.two', width - 1.25, 4, 'left'),
-      put('mesa-baja', 'table.coffee-100', width - 3, 4, 'left'),
+      put('mesa-baja', 'table.coffee-100', width - 4, 4, 'left'),
       put('butaca', 'armchair.lounge', width - 1.25, 7, 'left'),
       put('lampara', 'lamp.floor', width - 1, 1.25, 'corridor'),
       put('planta', 'plant.large', width - 1.25, 9.25, 'corridor'),
@@ -272,7 +276,7 @@ const reception = (width: number): Space => ({
       put('mostrador', 'desk.reception-240', middle, 4, 'corridor'),
       put('silla', 'chair.office', middle, 2.5, 'corridor'),
       put('sofa', 'sofa.two', width - 1.25, 8, 'left'),
-      put('mesa-baja', 'table.coffee-100', width - 3, 8, 'left'),
+      put('mesa-baja', 'table.coffee-100', width - 4, 8, 'left'),
       put('planta-1', 'plant.large', 1.25, 1.25, 'corridor'),
       put('planta-2', 'plant.large', width - 1.25, 1.25, 'corridor'),
     ]
@@ -389,7 +393,7 @@ export function arrangeOffice(outline: OfficeOutline): OfficePlan {
       )
       if (isNorth && i === 1 && space.kind !== 'common') {
         objects.push(
-          put('pasillo-agua', 'kitchen.water-cooler', 'pasillo', from + 6.5, DEPTH + 0.5),
+          put('pasillo-agua', 'kitchen.water-cooler', 'pasillo', from + 4.5, DEPTH + 0.5),
         )
       }
     }

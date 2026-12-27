@@ -52,11 +52,22 @@ it('killed with a flow at each point, the next worker finishes them and nothing 
     const { rows } = await admin.query<{ name: string; result: unknown }>(query, [id])
     return Object.fromEntries(rows.map(({ name, result }) => [name, result]))
   }
+  const watcher = await test.connect('admin')
   const blocked = async () => {
     const query = "SELECT FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'"
-    return (await admin.query(query, [test.config.name])).rowCount
+    return (await watcher.query(query, [test.config.name])).rowCount
   }
+
+  // About to write down its first step, because somebody else is writing the same one. If it had already
+  // saved what the step does, it would be done again.
+  await start('unmarked')
+  await admin.query('BEGIN')
+  await admin.query(
+    `INSERT INTO flow_step (org_id, flow, flow_id, number, name) VALUES ($1, $2, 'unmarked', 1, '')`,
+    [orgId, ERRAND.name],
+  )
   const worker = await startWorkerProcess()
+  await expect.poll(blocked, PATIENCE).toBe(1)
 
   await start('asleep')
   await expect.poll(() => stepsOf('asleep'), PATIENCE).toHaveProperty('look')
@@ -64,9 +75,9 @@ it('killed with a flow at each point, the next worker finishes them and nothing 
   await expect.poll(() => heldBack, PATIENCE).toBeTruthy()
 
   // Half way through saving its first step.
-  await admin.query("SELECT pg_advisory_lock(hashtext('half'))")
+  await watcher.query("SELECT pg_advisory_lock(hashtext('half'))")
   await start('half')
-  await expect.poll(blocked, PATIENCE).toBe(1)
+  await expect.poll(blocked, PATIENCE).toBe(2)
 
   // With its first step saved in our database, and DBOS trying to write down that it is done.
   await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN EXCLUSIVE MODE')
@@ -80,9 +91,10 @@ it('killed with a flow at each point, the next worker finishes them and nothing 
   await dbos.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
     WHERE datname = current_database() AND pid <> pg_backend_pid()`)
   await dbos.query('COMMIT')
+  await admin.query('ROLLBACK')
 
   // While nobody is there, somebody answers.
-  const ids = ['asleep', 'outside', 'half', 'unheard']
+  const ids = ['asleep', 'outside', 'half', 'unheard', 'unmarked']
   await test.database.withOrg(orgId, async (tx) => {
     for (const id of ids) {
       await answer(tx, id)
@@ -93,11 +105,11 @@ it('killed with a flow at each point, the next worker finishes them and nothing 
   await startWorkerProcess()
   // Postgres does not know yet that whoever was saving this is dead: the next one has to wait.
   await expect.poll(blocked, PATIENCE).toBe(2)
-  await admin.query("SELECT pg_advisory_unlock(hashtext('half'))")
+  await watcher.query("SELECT pg_advisory_unlock(hashtext('half'))")
 
   const finished = "SELECT FROM flow WHERE state = 'finished'"
   await expect.poll(async () => (await admin.query(finished)).rowCount, PATIENCE).toBe(ids.length)
-  numbers.half = (await stepsOf('half')).first
+  for (const id of ['half', 'unmarked']) numbers[id] = (await stepsOf(id)).first
   const all = await notes()
   for (const id of ids) {
     const own = all.filter((label) => label.startsWith(`${id}: `))
@@ -111,5 +123,5 @@ it('killed with a flow at each point, the next worker finishes them and nothing 
     ])
   }
   // Outside, whoever was not heard is asked again. Whoever was, is not.
-  expect(asked.slice(before).toSorted()).toEqual(['half', 'outside', 'unheard'])
+  expect(asked.slice(before).toSorted()).toEqual(['half', 'outside', 'unheard', 'unmarked'])
 })

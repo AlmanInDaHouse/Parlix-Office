@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { DBOS } from '@dbos-inc/dbos-sdk'
-import { and, eq, inArray, or, sql } from 'drizzle-orm'
-import { type Database, insist, isOutage } from '../db/index.ts'
+import { and, eq, inArray, notExists, or, sql } from 'drizzle-orm'
+import { type Database, insist, isOutage, type OrgTx } from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
 import { flow, flowStep } from '../flows/tables.ts'
 import { forEver, type Session, stepsOf, WAKE } from './steps.ts'
@@ -60,14 +60,18 @@ export function openFlows(database: Database, flows: readonly Flow[], lost: Abor
   }
 
   const isIt = (name: string, id: string) => and(eq(flow.name, name), eq(flow.id, id))
+  const theOpen = (tx: OrgTx, name: string, id: string) =>
+    tx
+      .select({ id: flow.id })
+      .from(flow)
+      .where(and(isIt(name, id), OPEN))
   const isOpen = (orgId: string, name: string, id: string) =>
-    database.withOrg(orgId, async (tx) => {
-      const rows = await tx
-        .select({ id: flow.id })
-        .from(flow)
-        .where(and(isIt(name, id), OPEN))
-      return rows.length > 0
-    })
+    session.during(() =>
+      insist(
+        () => database.withOrg(orgId, async (tx) => (await theOpen(tx, name, id)).length > 0),
+        over,
+      ),
+    )
   const close = (orgId: string, name: string, id: string, state: 'finished' | 'broken') =>
     session.during(() =>
       insist(
@@ -81,10 +85,11 @@ export function openFlows(database: Database, flows: readonly Flow[], lost: Abor
   // why, when this worker is over, whatever was half way is left hanging instead.
   run = async (name, orgId, id) => {
     const one = known.get(name)
+    // DBOS remembers it from a session that knew more than this one.
     if (!one) return forEver()
     try {
-      // It may be over, if it died before DBOS got to know.
-      if (!(await insist(() => isOpen(orgId, name, id), over))) return
+      // It may be over without DBOS knowing, and its steps, forgotten.
+      if (!(await isOpen(orgId, name, id))) return
       await one.run(stepsOf(database, session, { orgId, name, id }), id)
       await close(orgId, name, id, 'finished')
     } catch (error) {
@@ -109,12 +114,9 @@ export function openFlows(database: Database, flows: readonly Flow[], lost: Abor
     await database.withOrg(orgId, (tx) =>
       tx
         .update(flow)
-        .set({
-          // By now it may even be over.
-          state: sql`CASE ${flow.state} WHEN 'waiting' THEN 'running' ELSE ${flow.state} END`,
-          wakesGiven: wakes,
-        })
-        .where(isIt(name, id)),
+        .set({ state: 'running', wakesGiven: wakes })
+        // By now it may even be over.
+        .where(and(isIt(name, id), OPEN)),
     )
   }
 
@@ -134,8 +136,10 @@ export function openFlows(database: Database, flows: readonly Flow[], lost: Abor
       const done = await DBOS.listWorkflows({ status: 'SUCCESS', loadOutput: false, limit: 1000 })
       for (const { workflowName, input } of done) {
         const [orgId, id] = input as [string, string]
+        const itsSteps = and(eq(flowStep.flow, workflowName), eq(flowStep.flowId, id))
         await database.withOrg(orgId, (tx) =>
-          tx.delete(flowStep).where(and(eq(flowStep.flow, workflowName), eq(flowStep.flowId, id))),
+          // If ours says that it goes on, it does, and from where it was.
+          tx.delete(flowStep).where(and(itsSteps, notExists(theOpen(tx, workflowName, id)))),
         )
       }
       if (done.length) await DBOS.deleteWorkflows(done.map(({ workflowID }) => workflowID))

@@ -5,6 +5,7 @@ import type { AsJson, FlowRun } from '../flows/index.ts'
 import { flowStep } from '../flows/tables.ts'
 
 export const WAKE = 'wake'
+const NOBODY = 'nobody'
 
 /** From when a worker takes its turn until it stops or loses it. */
 export interface Session {
@@ -55,6 +56,10 @@ export function stepsOf(
     return rowCount === 1
   }
 
+  /** What it gives counts, unless another one got there first. */
+  const keep = (number: number, step: string, result: unknown) =>
+    inOrg(async (tx) => ((await write(tx, number, step, result)) ? result : read(tx, number, step)))
+
   async function once<T>(step: string, work: (number: number) => Promise<T>): Promise<T> {
     const number = ++count
     let now: { result: T } | undefined
@@ -97,14 +102,18 @@ export function stepsOf(
       once(step, async (number) => {
         const done = await inOrg((tx) => find(tx, number, step))
         if (done) return done.result
-        const result = asJson(await withItsSignal(over, work))
-        return inOrg(async (tx) =>
-          (await write(tx, number, step, result)) ? result : read(tx, number, step),
-        )
+        return keep(number, step, asJson(await withItsSignal(over, work)))
       }),
 
-    // It is not `during` anything: it may last for days, and whoever stops does not wait for it.
-    waitForWake: async (seconds) => (await DBOS.recv(WAKE, seconds)) !== null,
+    async waitForWake(seconds) {
+      const number = ++count
+      const step = 'waitForWake'
+      const done = await during(() => inOrg((tx) => find(tx, number, step)))
+      // One that is over neither waits again nor takes what came for the next one, also if DBOS has lost
+      // its memory. This is not `during` anything: it may last for days, and nobody stops for it.
+      const woken = (await DBOS.recv(done ? NOBODY : WAKE, done ? 0 : seconds)) !== null
+      return done ? done.result : during(() => keep(number, step, woken))
+    },
   }
 }
 

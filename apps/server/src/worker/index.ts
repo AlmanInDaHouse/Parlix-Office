@@ -118,6 +118,8 @@ async function work(options: WorkerOptions, turn: Turn) {
       }
     }
   } catch (error) {
+    // DBOS may already be going on with what another worker left.
+    await flows.stop(0)
     await DBOS.shutdown()
     throw error
   }

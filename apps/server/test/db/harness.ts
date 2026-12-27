@@ -24,7 +24,7 @@ const HOUR = 3_600_000
  */
 const TEMPLATE_PREFIX = `parlix_template_${createHash('sha256').update(ROOT).digest('hex').slice(0, 8)}_`
 
-function baseConfig(): Config['database'] {
+export function baseConfig(): Config['database'] {
   loadEnvFile(`${ROOT}.env.local`)
   return loadConfig().database
 }

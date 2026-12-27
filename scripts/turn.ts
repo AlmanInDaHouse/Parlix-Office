@@ -1,8 +1,9 @@
 /**
- * node scripts/turn.ts <command> [args…] — runs a heavy command when it is its turn.
+ * node scripts/turn.ts [--corta] <command> [args…] — runs a heavy command when it is its turn.
  *
  * Several worktrees share one small computer. Builds, test suites and browsers of all of them queue
  * here, in order of arrival, instead of running at once and leaving the machine without memory.
+ * What takes two or three minutes is asked for with `--corta`, and does not wait behind the long ones.
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -10,9 +11,10 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { mainCheckout, repoRoot } from './lib/env.ts'
 
-const [command, ...args] = process.argv.slice(2)
+const isShort = process.argv[2] === '--corta'
+const [command, ...args] = process.argv.slice(isShort ? 3 : 2)
 if (!command) {
-  console.error('Uso: node scripts/turn.ts <orden> [argumentos…]')
+  console.error('Uso: node scripts/turn.ts [--corta] <orden> [argumentos…]')
   process.exit(2)
 }
 
@@ -51,8 +53,14 @@ function take() {
   return false
 }
 
+/**
+ * A short one counts as if it had come this much earlier. So it goes before the long ones, but never
+ * before one that has already waited this long: nobody can be kept waiting for ever.
+ */
+const HEAD_START_MS = 60 * 60_000
+
 const askedAt = Date.now()
-const ticket = `${askedAt}-${process.pid}`
+const ticket = `${askedAt - (isShort ? HEAD_START_MS : 0)}-${process.pid}`
 const leaveQueue = () => rmSync(join(queue, ticket), { force: true })
 
 /**

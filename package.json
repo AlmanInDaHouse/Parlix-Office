@@ -14,7 +14,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "verify": "node scripts/turn.ts turbo run format:check typecheck:root boundaries licenses:check scan:check typecheck test test:db build --concurrency=3 --continue --output-logs=errors-only",
+    "verify": "node scripts/turn.ts --corta turbo run format:check typecheck:root boundaries licenses:check scan:check typecheck test test:db build --concurrency=3 --continue --output-logs=errors-only",
     "format": "biome check --write .",
     "format:check": "biome ci .",
     "typecheck:root": "tsc --noEmit -p .",

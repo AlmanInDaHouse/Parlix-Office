@@ -43,7 +43,9 @@ export const DocumentUpload = z.strictObject({
   ...DocumentInput.shape,
   fileName: z.string().trim().min(1).max(200),
   format: DocumentFormat,
-  contentBase64: z.base64().max(Math.ceil(DOCUMENT_MAX_BYTES / 3) * 4),
+  contentBase64: z
+    .base64()
+    .max(Math.ceil(DOCUMENT_MAX_BYTES / 3) * 4, 'El fichero no puede pasar de 5 MB.'),
 })
 export type DocumentUpload = z.infer<typeof DocumentUpload>
 

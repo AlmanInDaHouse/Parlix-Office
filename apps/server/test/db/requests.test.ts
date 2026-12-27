@@ -8,6 +8,7 @@ import type { OfficePlan, PlacedObject } from '@office/contracts'
 import {
   type Access,
   ApiError,
+  DOCUMENT_MAX_BYTES,
   endpoints,
   inOrganization,
   ORGANIZATION_HEADER,
@@ -43,10 +44,10 @@ afterAll(async () => {
 })
 
 const MB = 1024 * 1024
-/** The only ones that admit more than the rest. */
+/** The only ones that admit more than the rest. Of a file, what it takes up before being sent. */
 const LARGER: Record<string, number> = {
   [keyOf(endpoints.savePlan)]: 4 * MB,
-  [keyOf(endpoints.uploadDocument)]: 7 * MB,
+  [keyOf(endpoints.uploadDocument)]: DOCUMENT_MAX_BYTES,
 }
 
 function keyOf({ method, path }: { method: string; path: string }) {

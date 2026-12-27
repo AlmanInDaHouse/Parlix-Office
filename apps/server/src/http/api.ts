@@ -16,7 +16,7 @@ import type { Identity } from '../accounts/index.ts'
 import type { Database, OrgTx } from '../db/index.ts'
 import { report } from '../report.ts'
 import { addressOf } from './address.ts'
-import { BODY_LIMIT, discardRest, readJson } from './body.ts'
+import { BODY_LIMIT, type BodyLimit, discardRest, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
 import { explainIssue } from './issues.ts'
@@ -65,8 +65,8 @@ export interface Call {
 export interface RouteOptions {
   /** Asked for over the whole company. When it depends on the department, the handler checks it. */
   permission?: Permission
-  /** For what does not fit in `BODY_LIMIT`. */
-  maxBytes?: number
+  /** For what does not fit in `BODY_LIMIT`: `upTo` or, if it brings a file, `withFile`. */
+  limit?: BodyLimit
 }
 
 /** `Partial`: the tests call the app without a socket behind. */
@@ -204,7 +204,7 @@ export class Api {
       body: options.body,
     } as const
     this.app.on(method, toRoutingPath(path), async (c) => {
-      const [{ body }, context] = await this.#admit(c, sent, options.maxBytes, () =>
+      const [{ body }, context] = await this.#admit(c, sent, options.limit, () =>
         this.#enterAllowed(c, c.req.query(ORGANIZATION_QUERY), options),
       )
       return handler(c, context, body as Parsed<Body>)
@@ -229,11 +229,11 @@ export class Api {
   async #admit<E extends Pick<Endpoint, 'access' | 'params' | 'query' | 'body'>, Admitted>(
     c: ApiContext,
     { access, params, query, body }: E,
-    maxBytes: number = BODY_LIMIT,
+    limit: BodyLimit = BODY_LIMIT,
     admit: () => Promise<Admitted>,
   ): Promise<[EndpointInput<E>, Admitted]> {
     if (body && access !== 'anyone') await this.identify(c.req.raw)
-    const sent = body && (await readJson(c.req.raw, maxBytes))
+    const sent = body && (await readJson(c.req.raw, limit))
     const admitted = await admit()
     const input = {
       params: check(params, c.req.param()),
@@ -245,7 +245,7 @@ export class Api {
 
   #register<E extends Endpoint, Admitted>(
     endpoint: E,
-    { maxBytes, company }: { maxBytes?: number; company?: 'required' | 'optional' },
+    { limit, company }: { limit?: BodyLimit; company?: 'required' | 'optional' },
     admit: (c: ApiContext) => Promise<Admitted>,
     handler: (
       input: EndpointInput<E>,
@@ -255,7 +255,7 @@ export class Api {
   ) {
     this.app.openAPIRegistry.registerPath(describe(endpoint, company))
     this.app.on(endpoint.method, toRoutingPath(endpoint.path), async (c) => {
-      const [input, admitted] = await this.#admit(c, endpoint, maxBytes, () => admit(c))
+      const [input, admitted] = await this.#admit(c, endpoint, limit, () => admit(c))
       const call: Call = {
         request: c.req.raw,
         address: addressOf(c.env, c.req.header('x-forwarded-for')),

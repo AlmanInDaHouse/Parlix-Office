@@ -1,8 +1,19 @@
 import { ApiFailure, type Issue, MOST_ISSUES } from './failure.ts'
 
 export const MB = 1024 * 1024
+/** How much of a request is read, and how much whoever sends more than that hears that fits. */
+export interface BodyLimit {
+  bytes: number
+  said: number
+}
+export const upTo = (bytes: number): BodyLimit => ({ bytes, said: bytes })
+/** A file travels as text, which takes up a third more, and with other fields. Nobody has to know that. */
+export const withFile = (bytes: number): BodyLimit => ({
+  bytes: Math.ceil(bytes / 3) * 4 + MB,
+  said: bytes,
+})
 /** Plenty for a form. Whatever needs more says so when its route is added. */
-export const BODY_LIMIT = MB
+export const BODY_LIMIT = upTo(MB)
 /** Far beyond what any format needs, and far from where a function that calls itself runs out of room. */
 const DEEPEST = 100
 
@@ -27,14 +38,14 @@ export async function discardRest({ body }: Request): Promise<void> {
 }
 
 /** What a request brings, up to a limit. When there is too much it leaves the rest to `discardRest`. */
-export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+export async function readJson(request: Request, limit: BodyLimit): Promise<unknown> {
   // What a form of another site can send without asking never says it is JSON.
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? '')) {
     throw unreadable()
   }
-  if (Number(request.headers.get('content-length')) > maxBytes) throw tooMuch(maxBytes)
-  const bytes = await readBytes(request, maxBytes)
-  if (!bytes) throw tooMuch(maxBytes)
+  if (Number(request.headers.get('content-length')) > limit.bytes) throw tooMuch(limit)
+  const bytes = await readBytes(request, limit.bytes)
+  if (!bytes) throw tooMuch(limit)
   const value = parse(bytes)
   const issues = unkeepable(value)
   if (issues.length > 0)
@@ -43,8 +54,8 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
 }
 
 const unreadable = () => new ApiFailure('invalid', 'La petición no se entiende.')
-const tooMuch = (maxBytes: number) =>
-  new ApiFailure('invalid', `Es demasiado grande: aquí caben ${maxBytes / MB} MB como mucho.`)
+const tooMuch = ({ said }: BodyLimit) =>
+  new ApiFailure('invalid', `Es demasiado grande: aquí caben ${said / MB} MB como mucho.`)
 
 /** Null when there are more than that. */
 async function readBytes({ body }: Request, maxBytes: number): Promise<Buffer | null> {

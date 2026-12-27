@@ -156,8 +156,11 @@ describe('the door for development', () => {
     )
 
   it('opens from this computer', async () => {
-    for (const host of ['127.0.0.1:8787', 'localhost:8787']) {
-      const response = await knock({ host, headers: { 'sec-fetch-site': 'none' } })
+    for (const [host, headers] of [
+      ['127.0.0.1:8787', {}],
+      ['localhost:8787', { 'x-forwarded-for': '::1' }],
+    ] as const) {
+      const response = await knock({ host, headers: { ...headers, 'sec-fetch-site': 'none' } })
       expect(response.status, host).toBe(302)
       expect(response.headers.getSetCookie()[0]).toMatch(/HttpOnly/i)
     }
@@ -165,6 +168,8 @@ describe('the door for development', () => {
 
   it.each([
     ['another computer', { from: '192.168.1.20' }],
+    ['another computer, through our web', { headers: { 'x-forwarded-for': '192.168.1.20' } }],
+    ['one that says it is this', { headers: { 'x-forwarded-for': '127.0.0.1, 192.168.1.20' } }],
     ['nobody knows where', { from: null }],
     ['a name that somebody has pointed here', { host: 'oficina.example:8787' }],
     ['a link or a picture in another site', { headers: { 'sec-fetch-site': 'cross-site' } }],

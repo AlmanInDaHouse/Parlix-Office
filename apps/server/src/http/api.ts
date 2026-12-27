@@ -15,6 +15,7 @@ import * as z from 'zod'
 import type { Identity } from '../accounts/index.ts'
 import type { Database, OrgTx } from '../db/index.ts'
 import { report } from '../report.ts'
+import { addressOf } from './address.ts'
 import { BODY_LIMIT, discardRest, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
@@ -53,7 +54,7 @@ export interface ApiOptions {
 /** What the few endpoints that deal with accounts need to know about the request itself. */
 export interface Call {
   request: Request
-  /** Network address of whoever calls. From the socket, because a header can say anything. */
+  /** Network address of whoever calls. */
   address: string | null
   /** The company it says it is for, in the endpoints that admit one without needing it. */
   organizationId: string | null
@@ -257,7 +258,7 @@ export class Api {
       const [input, admitted] = await this.#admit(c, endpoint, maxBytes, () => admit(c))
       const call: Call = {
         request: c.req.raw,
-        address: c.env?.incoming?.socket.remoteAddress ?? null,
+        address: addressOf(c.env, c.req.header('x-forwarded-for')),
         organizationId: (company && c.req.header(ORGANIZATION_HEADER)) || null,
         reply: (name, value) => c.header(name, value, { append: true }),
       }

@@ -686,6 +686,20 @@ describe('guessing passwords', () => {
     )
     expect(disguised.status, 'una cabecera no cambia de dónde viene').toBe(429)
   })
+
+  it('counts apart those who come through our web, which says who each one is', async () => {
+    const through = async (forwarded: string) => {
+      const browser = app.browser('127.0.0.1')
+      const body = { email: 'nadie@prueba.example', password: PASSWORD }
+      return (await browser.request('POST', SIGN_IN, body, { 'x-forwarded-for': forwarded })).status
+    }
+    const [guesser, neighbour] = ['192.168.1.33', '192.168.1.34']
+    for (let i = 0; i < 20; i++) await through(guesser)
+    expect(await through(guesser)).toBe(429)
+    expect(await through(neighbour)).toBe(401)
+    // The web writes it at the end. What was there before, anybody can have written.
+    expect(await through(`${neighbour}, ${guesser}`)).toBe(429)
+  })
 })
 
 describe('writing from another site', () => {

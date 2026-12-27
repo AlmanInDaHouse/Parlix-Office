@@ -39,7 +39,8 @@ export async function openTestApp(test: TestDatabase) {
     webOrigin: WEB,
     models: 'simulated',
   })
-  const browser = () => new Browser((path, init, env) => app.request(path, init, env))
+  const browser = (address?: string) =>
+    new Browser((path, init, env) => app.request(path, init, env), address)
   /** An account that is already confirmed, in a company or in none, and a browser where it has entered. */
   const signedIn = async (options: AccountOptions = {}) => {
     const created = await createAccount(test, options)
@@ -179,18 +180,23 @@ export class Browser {
   readonly cookies: Map<string, string>
   /** Null until it is asked, and while the person is in none. */
   company: string | null = null
-  /** Each one from its own network address, so that the limits of a test do not reach the next. */
-  readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`
+  readonly address: string
   readonly #send: Send
 
-  constructor(send: Send, cookies = new Map<string, string>()) {
+  /** Each one from its own network address, so that the limits of a test do not reach the next. */
+  constructor(
+    send: Send,
+    address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`,
+    cookies = new Map<string, string>(),
+  ) {
     this.#send = send
+    this.address = address
     this.cookies = cookies
   }
 
   /** Another page of the same browser: the same person, maybe looking at another company. */
   anotherWindow() {
-    return new Browser(this.#send, this.cookies)
+    return new Browser(this.#send, this.address, this.cookies)
   }
 
   /** Starts the page again. Without saying a company, the answer is where to begin. */

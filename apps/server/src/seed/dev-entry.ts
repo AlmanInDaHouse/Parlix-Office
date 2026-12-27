@@ -1,11 +1,11 @@
 import type { Auth } from '../accounts/index.ts'
+import { addressOf, isThisComputer } from '../http/address.ts'
 import { ApiFailure } from '../http/failure.ts'
 import type { createHttpApp } from '../http/server.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demo-accounts.ts'
 
 export const DEV_ENTRY_PATH = '/api/dev/entrar'
 
-const THIS_COMPUTER = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const ITS_NAMES = new Set(['127.0.0.1', 'localhost'])
 /** Typed in the browser or followed from the terminal; not from a page of another site. */
 const ON_PURPOSE = new Set(['none', 'same-origin'])
@@ -21,7 +21,7 @@ export function openDevEntry(
 ) {
   app.get(DEV_ENTRY_PATH, async (c) => {
     const isOurs =
-      THIS_COMPUTER.has(c.env?.incoming?.socket.remoteAddress ?? '') &&
+      isThisComputer(addressOf(c.env, c.req.header('x-forwarded-for'))) &&
       ITS_NAMES.has(new URL(c.req.url).hostname) &&
       ON_PURPOSE.has(c.req.header('sec-fetch-site') ?? 'none')
     if (!isOurs) return c.notFound()

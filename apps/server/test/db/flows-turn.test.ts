@@ -9,7 +9,7 @@ import { asked, asks, doorOf, saves, savesSlowly, timesAsked, waits } from './so
 const bench = openBench([saves, savesSlowly, waits, asks])
 const { ours, theirs, count, notes, start, wake, stateOf, timesOnceOver, inDbos, work, rest } =
   bench
-const { cut, blocked } = bench
+const { cut, blocked, openWithDbos } = bench
 let test: TestDatabase
 let admin: pg.Client
 let dbos: pg.Client
@@ -52,6 +52,7 @@ it('leaves nothing going on if it cannot start', async () => {
   })
   const failing = work({ database: { ...test.database, listen } })
   await expect(failing).rejects.toThrow('no se puede escuchar')
+  await expect.poll(openWithDbos, { timeout: 3000 }).toBe(0)
   await wake(asks, 'false start')
   await work()
   expect(await timesOnceOver(asks, 'false start', 'false start got it')).toBe(1)

@@ -130,6 +130,10 @@ describe('a flow does not break because', () => {
     await expect.poll(() => count(admin, saved), PATIENCE).toBe(1)
     await wait(200)
     expect(await stateOf(asks, 'taken')).toBe('running')
+    // It is left to them, and nobody complains.
+    const theirs = "SELECT FROM dbos.workflow_status WHERE executor_id = 'another worker'"
+    expect(await count(dbos, theirs)).toBe(1)
+    expect(complaints).not.toHaveBeenCalled()
     // It goes on as soon as somebody looks at it.
     await wake(asks, 'taken')
     expect(await timesOnceOver(asks, 'taken', 'taken was woken')).toBe(1)

@@ -48,6 +48,9 @@ it('gives DBOS its connections, because those that it opens can kill the process
     [flowsDatabase(test.config)],
   )
   expect(rows).toEqual([{ name: 'parlix-office:dbos' }])
+  // DBOS does not close what it has not opened.
+  await bench.rest()
+  await expect.poll(bench.openWithDbos, { timeout: 3000 }).toBe(0)
 })
 
 it('starts again when nobody answers any more in any of its connections', async () => {

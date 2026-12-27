@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { expect } from 'vitest'
-import { type Database, ensureOrganization, openDatabase } from '../../src/db/index.ts'
+import {
+  type Database,
+  ensureOrganization,
+  flowsDatabase,
+  openDatabase,
+} from '../../src/db/index.ts'
 import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/index.ts'
 import { notesOf } from './errand.ts'
@@ -89,6 +94,14 @@ export function openBench(flows: readonly Flow[]) {
         `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
          WHERE starts_with(datname, $1) AND pid NOT IN (pg_backend_pid(), $2) AND ${which}`,
         [test.config.name, dbosPid],
+      ),
+    /** How many connections the worker has with that of DBOS, the one of its turn among them. */
+    openWithDbos: () =>
+      count(
+        admin,
+        `SELECT FROM pg_stat_activity
+         WHERE datname = $1 AND pid <> $2 AND backend_type = 'client backend'`,
+        [flowsDatabase(test.config), dbosPid],
       ),
     /** How many are waiting for a lock. */
     blocked: () =>

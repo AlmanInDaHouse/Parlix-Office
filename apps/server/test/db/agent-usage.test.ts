@@ -145,6 +145,9 @@ describe('what agents have cost', () => {
     ['nothing at all', '2027-03-10T00:00:00Z', '2027-03-10T00:00:00Z', 'to'],
     ['more than a year', '2020-01-01T00:00:00Z', '2027-01-01T00:00:00Z', 'from'],
     ['since the beginning of time', '0001-01-01T00:00:00Z', '9999-12-31T00:00:00Z', 'from'],
+    ['a year that Postgres does not have', '0000-01-01T00:00:00Z', '0000-01-02T00:00:00Z', 'from'],
+    ['days with a year of five figures', '9999-12-20T00:00:00Z', '9999-12-31T23:59:59Z', 'from'],
+    ['an end that is too far', '2999-12-20T00:00:00Z', '3000-01-02T00:00:00Z', 'to'],
   ])('is not told for %s', async (_, from, to, field) => {
     const { status, error } = await ask({ from, to })
     expect(status).toBe(400)

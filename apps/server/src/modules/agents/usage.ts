@@ -130,12 +130,22 @@ export async function readUsage(
   }
 }
 
+/** Nothing was spent before, and further away the years are not even written in the same way. */
+const [EARLIEST, LATEST] = [Date.UTC(2000, 0), Date.UTC(3000, 0)]
+
 /** The clock changes twice a year, so where each day starts is for Postgres to say. */
 async function periodOf(
   tx: OrgTx,
   asked: { from?: string | undefined; to?: string | undefined },
   at: Date,
 ): Promise<Period> {
+  for (const field of ['from', 'to'] as const) {
+    if (asked[field] === undefined) continue
+    const moment = Date.parse(asked[field])
+    if (!(moment >= EARLIEST && moment <= LATEST)) {
+      throw invalid(field, 'Esa fecha queda demasiado lejos.')
+    }
+  }
   const today = sql`(${at.toISOString()}::timestamptz AT TIME ZONE ${ZONE})::date`
   const { rows } = await tx.execute<{ from: number; to: number; first: string; days: number }>(sql`
     SELECT

@@ -25,11 +25,19 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 **El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
+**Los componentes**, `http://localhost:5173/componentes`: de qué está hecha cada pantalla, en todos sus estados. Botones, campos, tablas, menús, diálogos y paneles.
+
+**Sin conexión**: con la oficina abierta, para `pnpm dev` con Ctrl+C. A los pocos segundos lo dice, pone en gris lo que ya puede no ser verdad, y se puede seguir de una página a otra. Al arrancarlo de nuevo, vuelve solo.
+
 ## Hecho
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
 
-**De la fase 1 · La oficina en 3D (001).** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos, se maneja con el teclado y pasa a la vista desde arriba. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. Faltan el editor (003) y la lista (004).
+**De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la segunda entrega de la 004.
+
+**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. La lista, el organigrama y el editor tienen su página, que dice que están pendientes.
+
+Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el catálogo (002) y el editor (003).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
@@ -44,16 +52,22 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 ## En marcha
 
-| Carril   | Spec                      | En qué está                                                                                                                                                                   |
-| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Cerrando la primera entrega: componentes propios, navegación y cartela                                                                                                        |
-| nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
-| agentes  | 202 Documentos            | Subir, buscar en español y que cada agente vea solo lo suyo. Probándolo                                                                                                       |
-| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos                                                                                         |
+| Carril   | Spec                      | En qué está                                                                                                                                                                                  |
+| -------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Primera entrega en `main`. La segunda, el inspector, la lista y el organigrama, espera hueco                                                                                                 |
+| nucleo   | 102 Worker y correo       | Los flujos durables están hechos y sobreviven a matar el proceso y a que se caiga la base de datos. Arreglados los tres bloqueantes; se revisan por segunda vez. Ahora, la bandeja de salida |
+| agentes  | 202 Documentos            | Terminada. El revisor encontró formas corrientes de decir lo del IVA con las que una oferta lo cobraba dos veces sin avisar. Arreglado; falta la comprobación completa                       |
+| agentes  | 201 Agentes y límites     | Empezada                                                                                                                                                                                     |
+| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                           |
+| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                              |
+
+**El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
+
+**El difuminado no está para usar un vídeo de verdad.** Tapa el 99,3 % de las caras, el 99,9 % de las pantallas y el 94,1 % de los papeles, contado en píxeles. El revisor encontró dos cosas peores que el número. Si el programa no consigue seguir la cámara, se para y deja en el disco fotogramas con letra que se lee. Y ninguna prueba se enteraría de que alguien quitara el difuminado. Hasta que las dos estén cerradas, solo vídeo sintético.
 
 ## Siguiente
 
-201 y 203 (agentes, tareas y orquestador), en cuanto entre la 202: ese carril es el que manda en la fecha del caso guía. A la vez, 002 y 003 (catálogo y editor) y la segunda entrega de la 004 (inspector, lista y organigrama). Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
+La segunda entrega de la 004 (inspector, lista y organigrama), en cuanto haya hueco. Después, 203 (tareas y orquestador), que necesita la 201 y la 102 en `main`: ese carril es el que manda en la fecha del caso guía. Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 
@@ -65,7 +79,7 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 ## Este equipo
 
-Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos, seguramente, para los modelos grandes de visión. El carril de vídeo mide qué cabe y propone opciones.
+Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos para los modelos grandes de visión. Un vídeo de una sala tarda casi cinco veces lo que dura; la oficina entera, según lo medido, algo más de una hora. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
 
 ## Lo que hace falta de Manuel
 
@@ -78,6 +92,7 @@ Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 
 
 - **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
 - **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
+- **El vídeo, con otras piezas (ADR 004 y sección 10 del encargo).** Se pide PyTorch y `map-anything` para situar la cámara. Aquí PyTorch no carga sin actualizar Visual C++, y `map-anything` tarda 12,4 s por fotograma: más de 3,7 horas por oficina. Con OpenVINO y COLMAP es algo más de una hora, y la cámara sale a 1,5 cm en el vídeo corto. Propuesta: OpenVINO en lugar de PyTorch y Open3D en la ADR 004, y `map-anything` para cuando haya una gráfica. Sigue en su rama y no entra en `main` sin el sí de Manuel. Un dato para decidir: COLMAP lleva dentro SuiteSparse, que es GPL, y la usa al colocar las cámaras. Usarla aquí se puede; el día que esto se instale en casa de un cliente, hay que mirarlo.
 - **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

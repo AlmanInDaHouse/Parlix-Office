@@ -302,7 +302,7 @@ function Stats({ scale }: { scale: number }) {
         ['Un metro mide', `${scale.toLocaleString('es', { maximumFractionDigits: 1 })} px`],
       ].map(([name, value]) => (
         <div key={name}>
-          <dt className="text-soft text-xs">{name}</dt>
+          <dt className="text-soft text-sm">{name}</dt>
           <dd title={name}>{value}</dd>
         </div>
       ))}
@@ -317,7 +317,7 @@ function Palette() {
       <h2 className="lettering-label mb-1 text-soft text-sm">{name}</h2>
       <ul className="grid grid-cols-3 gap-2">
         {PIECES.filter((piece) => piece.category === category).map((piece) => (
-          <li key={piece.id} className="text-xs leading-tight">
+          <li key={piece.id} className="text-sm leading-tight">
             <PiecePreview
               piece={piece.id}
               className="mb-1 block aspect-square w-full rounded-sheet bg-board"

@@ -26,6 +26,7 @@ export interface OfficeSceneProps {
   departments?: readonly DepartmentCard[]
   devices?: readonly DeviceCard[]
   selected?: SceneSelection | null
+  /** Without it nothing looks as if it could be pressed. */
   onSelect?: (selection: SceneSelection | null) => void
   /** Brings something into view. A new object, even with the same content, moves the camera again. */
   focus?: SceneSelection | null

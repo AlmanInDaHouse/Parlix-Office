@@ -30,6 +30,8 @@ export type Topic =
   | 'outgoing'
   | 'documents'
   | 'devices'
+  | 'scans'
+  | 'realViews'
 
 /**
  * Of what is read, what its answer is made of. Of what is written, what it changes. That way no
@@ -142,6 +144,16 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   importBom: ['devices'],
   getBom: ['devices'],
   deleteBom: ['devices'],
+
+  listScans: ['scans'],
+  getScan: ['scans'],
+  createScan: ['scans'],
+  retryScan: ['scans'],
+  // It saves the plan, and what is laid on it can be seen from then on.
+  acceptScan: ['scans', 'plan', 'realViews'],
+  deleteScan: ['scans', 'realViews'],
+  listRealViews: ['realViews', 'plan'],
+  alignRealView: ['realViews'],
 }
 
 /** What each event changes. How the agents are is not here: the store applies the event itself. */

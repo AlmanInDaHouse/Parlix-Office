@@ -1,0 +1,83 @@
+{
+  "$id": "https://parlix-office.local/contracts/scan-order.1.schema.json",
+  "title": "scan-order/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "scan-order/1"
+    },
+    "scanId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "video": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^[A-Za-z0-9_-]+(?:[/.][A-Za-z0-9_-]+)*$"
+    },
+    "folder": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^[A-Za-z0-9_-]+(?:[/.][A-Za-z0-9_-]+)*$"
+    },
+    "measures": {
+      "type": "object",
+      "properties": {
+        "doorMeters": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0.5,
+              "exclusiveMaximum": 4
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wallMeters": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 1,
+              "exclusiveMaximum": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceilingMeters": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 2,
+              "exclusiveMaximum": 10
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "doorMeters",
+        "wallMeters",
+        "ceilingMeters"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "scanId",
+    "video",
+    "folder",
+    "measures"
+  ],
+  "additionalProperties": false
+}

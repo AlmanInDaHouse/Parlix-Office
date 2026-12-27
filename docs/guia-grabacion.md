@@ -37,7 +37,7 @@ Imagina que limpias las paredes con la vista: andas de lado, pegado a una pared,
 1. Empieza **en la puerta de entrada**, por dentro. Quieto dos segundos.
 2. En cada sala, da la vuelta completa pegado a las paredes, mirando siempre hacia el centro y la pared contraria.
 3. Vuelve al punto donde empezaste esa sala **antes de salir**. Cerrar la vuelta es lo que evita que la planta salga torcida.
-4. Al cruzar una puerta, hazlo despacio y mirando de frente. Un paso después, gira mirando atrás para que se vea la puerta desde el otro lado.
+4. **Cruza todas las puertas**, también las de un cuarto pequeño: un paso adentro y vuelta. Hazlo despacio y mirando de frente. Un paso después, gira mirando atrás para que se vea la puerta desde el otro lado.
 5. Haz una **segunda vuelta** a cada sala con el móvil más alto, a unos 2 metros, apuntando un poco hacia abajo. Es la que ve bien mesas y sillas.
 6. Termina otra vez en la entrada.
 
@@ -51,13 +51,13 @@ Imagina que limpias las paredes con la vista: andas de lado, pegado a una pared,
 
 ## Qué medir
 
-Con metro, al centímetro. Con la primera basta; las otras sirven para comprobar.
+Con metro, al centímetro. **La puerta y el techo, siempre**: de ahí sale el tamaño de todo lo demás. Las otras dos sirven para comprobar.
 
 | Qué                                                  | Dónde | Medida |
 | ---------------------------------------------------- | ----- | ------ |
 | **Ancho de una puerta** (el hueco, de marco a marco) | Cuál: | m      |
+| **Altura del suelo al techo**                        | Sala: | m      |
 | Una pared larga, de esquina a esquina                | Cuál: | m      |
-| Altura del suelo al techo                            | Sala: | m      |
 | Largo de una mesa                                    | Cuál: | m      |
 
 Hazle además una foto a un plano de evacuación, si hay uno en la pared. No sustituye al vídeo, pero sirve para comparar.
@@ -84,4 +84,5 @@ Es un borrador. Con vídeo real, los programas abiertos más avanzados aciertan 
 - [ ] 1×, horizontal, 4K a 30, HDR quitado, exposición y enfoque bloqueados
 - [ ] Dos vueltas por sala, despacio, sin girar sobre mí mismo
 - [ ] Empiezo y acabo en la entrada
-- [ ] Ancho de una puerta medido
+- [ ] Todas las puertas cruzadas
+- [ ] Medidos el ancho de una puerta y la altura del techo

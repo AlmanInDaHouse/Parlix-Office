@@ -1,0 +1,90 @@
+{
+  "valid": [
+    {
+      "title": "Espera su turno",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": false,
+        "state": "queued"
+      }
+    },
+    {
+      "title": "Trabajando",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": false,
+        "state": "running",
+        "stage": { "label": "Tapando caras, pantallas y papeles", "number": 1, "of": 5 }
+      }
+    },
+    {
+      "title": "Se ha parado, y dice qué hacer",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": true,
+        "state": "failed",
+        "stage": { "label": "Situando la cámara", "number": 2, "of": 5 },
+        "problem": "Se ve muy movido entre el minuto 2 y el 3. Graba esa zona otra vez."
+      }
+    },
+    {
+      "title": "Terminado",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": true,
+        "state": "done",
+        "result": "escaneos/o-1/scan-1/resultado.json"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "Falla sin decir por qué",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": false,
+        "state": "failed",
+        "stage": null
+      }
+    },
+    {
+      "title": "Termina sin resultado",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": true,
+        "state": "done"
+      }
+    },
+    {
+      "title": "Un resultado antes de terminar",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": false,
+        "state": "running",
+        "stage": { "label": "Tapando caras, pantallas y papeles", "number": 1, "of": 5 },
+        "result": "escaneos/o-1/scan-1/resultado.json"
+      }
+    },
+    {
+      "title": "Un resultado de fuera de la carpeta de datos",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-report/1",
+        "scanId": "scan-1",
+        "videoUsed": true,
+        "state": "done",
+        "result": "/etc/passwd"
+      }
+    }
+  ]
+}

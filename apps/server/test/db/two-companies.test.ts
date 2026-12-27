@@ -164,6 +164,8 @@ type Attacks = Partial<Record<EndpointName, Attack>>
 
 const CHAT = 'POST /api/agents/:agentId/chat'
 const ORIGINAL = 'GET /api/documents/:documentId/original'
+const VIDEO = 'PUT /api/scans/:scanId/video'
+const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
 /**
  * What packages/contracts describes and nobody has built yet, by the spec that brings it. As soon as
  * one of these answers, this file fails: whoever has built it takes it out of here and writes how to
@@ -232,6 +234,8 @@ const PENDING = {
   ],
   '303': ['listHandoffs', 'getHandoff', 'resolveHandoff'],
   '304': ['getReplayStart', 'getTransparencySheet'],
+  '501': ['listScans', 'getScan', 'createScan', 'retryScan', 'acceptScan', 'deleteScan', VIDEO],
+  '503': ['listRealViews', 'alignRealView', REAL_VIEW],
   '601': [
     'listDevices',
     'getDevice',
@@ -244,7 +248,10 @@ const PENDING = {
     'getBom',
     'deleteBom',
   ],
-} satisfies Record<string, (EndpointName | typeof CHAT | typeof ORIGINAL)[]>
+} satisfies Record<
+  string,
+  (EndpointName | typeof CHAT | typeof ORIGINAL | typeof VIDEO | typeof REAL_VIEW)[]
+>
 const pending = Object.entries(PENDING).flatMap(([spec, names]) =>
   names.map((name) => ({ name: name as string, spec })),
 )

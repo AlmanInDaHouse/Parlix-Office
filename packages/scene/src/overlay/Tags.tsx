@@ -52,12 +52,17 @@ export function Tags({
   const nodes = useRef(new Map<string, HTMLElement>())
   const sizes = useRef(new Map<string, Measured>())
   const shown = useRef(new Map<string, Shown>())
+  /** Someone has arrived or says something else: it has to be measured before finding it a place. */
+  const isUnmeasured = useRef(false)
   const isAbout = (selection: SceneSelection | null, id: string) =>
     selection?.type === 'agent' && selection.id === id
 
   const keep = useCallback((key: string, node: HTMLElement | null) => {
-    if (node) nodes.current.set(key, node)
-    else {
+    if (node) {
+      nodes.current.set(key, node)
+      // React can let go of a node and take it again without drawing anything: it does in development.
+      isUnmeasured.current = true
+    } else {
       nodes.current.delete(key)
       sizes.current.delete(key)
       shown.current.delete(key)
@@ -66,6 +71,8 @@ export function Tags({
 
   const arrange = useRef(() => {})
   arrange.current = () => {
+    if (isUnmeasured.current) measure(nodes.current, sizes.current)
+    isUnmeasured.current = false
     const { pose } = stage.rig
     const boxes: TagBox[] = []
     const heads: Box[] = []
@@ -110,9 +117,9 @@ export function Tags({
     }
   }
 
-  // Bubbles are measured once for each thing they say, and not in the middle of a frame.
+  // Bubbles are measured once for each thing they say, and almost never in the middle of a frame.
   useLayoutEffect(() => {
-    measure(nodes.current, sizes.current)
+    isUnmeasured.current = true
     arrange.current()
   }, [agents, names])
   // The first time, the typeface may still be on its way.
@@ -121,7 +128,7 @@ export function Tags({
     document.fonts.ready.then(() => {
       if (!isHere) return
       sizes.current.clear()
-      measure(nodes.current, sizes.current)
+      isUnmeasured.current = true
       arrange.current()
     })
     return () => {

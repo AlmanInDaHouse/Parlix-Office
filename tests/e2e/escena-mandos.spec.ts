@@ -96,6 +96,7 @@ test.describe('la oficina se maneja con la mano', () => {
     await button(page, 'Mover un agente').click()
     await expect.poll(moving).toHaveLength(1)
     await button(page, 'Pausa').click()
+    await button(page, 'Mandar un aviso de una mesa a otra').click()
     const paused = await rest(page)
     const halfway = await moving()
     expect(halfway).toHaveLength(1)
@@ -164,6 +165,8 @@ test.describe('la oficina se maneja con la mano', () => {
     await open(page, '/lab')
     await findOne(page, 'Persona')
     const chosenByHand = await picture(page)
+    // With the cursor still over them, too.
+    await expect(page.locator('.office-name')).toHaveCSS('opacity', '1')
     // The address says what is chosen.
     await open(page, page.url())
     await expect(chosen(page)).toHaveText(/^Persona: /)

@@ -12,6 +12,7 @@ import {
 } from 'three'
 import type { WorldBounds } from '../geometry/world.ts'
 import { litBy, type OfficeLight } from '../light/shading.ts'
+import { UNDER } from './order.ts'
 
 /** The cutting mat of docs/direccion-visual.md: what the model stands on, and its scale. */
 const MAT = {
@@ -58,6 +59,7 @@ export function Table({
     })
     const mesh = new Mesh(undefined, material)
     mesh.receiveShadow = true
+    mesh.renderOrder = UNDER.building
     const strength = { value: 0 }
     const outer = { value: new Vector2(1, 1) }
     const shadow = new Mesh(

@@ -7,6 +7,7 @@ import type { Materials } from '../materials/materials.ts'
 import type { Finishes } from '../materials/useFinishes.ts'
 import type { Stage } from '../stage.ts'
 import { buildShell, buildSlab } from './buildShell.ts'
+import { UNDER } from './order.ts'
 
 /** Thickness of the board under the building, and how much it stands out around the walls. */
 export const SLAB = 0.24
@@ -62,6 +63,7 @@ export function Shell({ stage, floor, materials, finishes, light }: Props) {
           geometry={slab}
           material={materials.maple}
           position-y={-0.003}
+          renderOrder={UNDER.floor}
           layers-mask={VISIBLE_AND_STATIC}
           castShadow
           receiveShadow

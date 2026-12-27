@@ -12,7 +12,7 @@ from office_scan import frames, redact
 from office_scan.job import Job
 from office_scan.redact import Detector, Region
 
-FRAMES, MASKS = "fotogramas", "mascaras"
+FRAMES, MASKS, REGIONS = "fotogramas", "mascaras", "regiones.json"
 CHUNK = 40
 # What a frame shows is covered too in this many frames before and after it.
 AROUND = 2
@@ -24,26 +24,30 @@ def read(folder: Path) -> dict:
 
 def gather(job: Job, detectors: Sequence[Detector]) -> None:
     video = frames.probe(Path(job.inputs["video"]))
-    chosen, listing = job.folder / f"{FRAMES}.json", job.folder / "regiones.json"
+    chosen, listing = job.folder / f"{FRAMES}.json", job.folder / REGIONS
     if not chosen.exists():
         job.breathe()
         chosen.write_text(json.dumps(select(video)), "utf-8")
     note = read(job.folder)
-    regions: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
-    for first in range(len(regions), len(note["kept"]), CHUNK):
+    found: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
+    for first in range(len(found), len(note["kept"]), CHUNK):
         job.breathe()
         some = note["kept"][first : first + CHUNK]
         for _, image in frames.pictures(video, some, frames.SEARCHING_WIDTH):
             scale = note["size"][0] / image.shape[1]
             seen = [region for detect in detectors for region in detect(image)]
             change = np.array([[scale, 0, 0], [0, scale, 0]])
-            regions.append([astuple(one.moved(change, scale)) for one in seen])
-        listing.write_text(json.dumps(regions), "utf-8")
-    found = [
+            found.append([astuple(one.moved(change, scale)) for one in seen])
+        listing.write_text(json.dumps(found), "utf-8")
+    write(job, video, note, regions(found))
+
+
+def regions(found: Sequence[Sequence[Sequence]]) -> list[list[Region]]:
+    """What each frame had to cover, as it is written down in REGIONS."""
+    return [
         [Region(kind, tuple(map(tuple, corners)), margin) for kind, corners, margin in one]
-        for one in regions
+        for one in found
     ]
-    write(job, video, note, found)
 
 
 def select(video: frames.Video) -> dict:
@@ -85,7 +89,7 @@ def between(moves: Sequence[list | None], start: int, end: int) -> np.ndarray | 
     return (total if start < end else np.linalg.inv(total))[:2]
 
 
-def write(job: Job, video: frames.Video, note: dict, regions: list[list[Region]]) -> None:
+def write(job: Job, video: frames.Video, note: dict, found: list[list[Region]]) -> None:
     """Saves the frames, covering also what only the ones around have seen."""
     for name in (FRAMES, MASKS):
         (job.folder / name).mkdir(exist_ok=True)
@@ -96,11 +100,11 @@ def write(job: Job, video: frames.Video, note: dict, regions: list[list[Region]]
         group = missing[first : first + CHUNK]
         images = frames.pictures(video, [note["kept"][number] for number in group])
         for number, (_, image) in zip(group, images, strict=True):
-            near = list(regions[number])
+            near = list(found[number])
             for other in range(max(number - AROUND, 0), min(number + AROUND + 1, len(places))):
                 moved = between(note["moves"], other, number) if other != number else None
                 if moved is not None:
-                    near += redact.carried(regions[other], moved)
+                    near += redact.carried(found[other], moved)
             picture = redact.redact(image, (), also=near)
             mask = job.folder / MASKS / f"{places[number].name}.png"
             redact.save_mask(picture.regions, tuple(note["size"]), mask)

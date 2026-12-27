@@ -106,9 +106,28 @@ def save(picture: Redacted, path: Path) -> None:
     path.write_bytes(data.tobytes())
 
 
+def cover_more(path: Path, mask: Path, regions: Sequence[Region]) -> None:
+    """Covers more of a frame that is already saved. Nothing of what was covered comes back."""
+    if not regions:
+        return
+    image = load(path)
+    height, width = image.shape[:2]
+    hidden = np.zeros((height, width), np.uint8)
+    for region in regions:
+        region.fill(hidden, 1)
+    cells = (4 * CELLS, max(1, round(4 * CELLS * height / width)))
+    tiny = cv2.resize(image, cells, interpolation=cv2.INTER_AREA)
+    blurred = cv2.resize(tiny, (width, height), interpolation=cv2.INTER_LINEAR)
+    image[hidden > 0] = blurred[hidden > 0]
+    save(Redacted(image, regions, _SEAL), path)
+    save_mask(regions, (width, height), mask)
+
+
 def save_mask(regions: Iterable[Region], size: tuple[int, int], path: Path) -> None:
-    """White where there is something to look at and black over what was covered."""
+    """White where there is something to look at and black over what was covered, now or before."""
     mask = np.full(size[::-1], 255, np.uint8)
+    if path.exists():
+        mask = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
     for region in regions:
         region.fill(mask, 0)
     path.write_bytes(cv2.imencode(".png", mask)[1].tobytes())

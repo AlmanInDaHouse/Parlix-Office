@@ -92,7 +92,7 @@ export function SidePanel({
 export function WithPanel({ panel, children }: { panel: ReactNode; children: ReactNode }) {
   return (
     <div className="grid h-full grid-rows-[minmax(12rem,45%)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[minmax(0,1fr)]">
-      <div className="relative min-w-0 overflow-hidden">{children}</div>
+      <div className="relative isolate min-w-0 overflow-hidden">{children}</div>
       {panel}
     </div>
   )

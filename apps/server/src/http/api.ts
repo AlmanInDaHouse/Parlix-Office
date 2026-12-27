@@ -15,7 +15,7 @@ import * as z from 'zod'
 import type { Identity } from '../accounts/index.ts'
 import type { Database, OrgTx } from '../db/index.ts'
 import { report } from '../report.ts'
-import { BODY_LIMIT, readJson } from './body.ts'
+import { BODY_LIMIT, discardRest, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
 import { explainIssue } from './issues.ts'
@@ -97,6 +97,10 @@ export class Api {
       return failureResponse(c, new ApiFailure('internal', 'Algo ha fallado en el servidor.'))
     })
     this.app.notFound((c) => failureResponse(c, new ApiFailure('not_found', 'Esa ruta no existe.')))
+    this.app.use('/api/*', async (c, next) => {
+      await next()
+      await discardRest(c.req.raw)
+    })
     this.app.use('/api/*', async (c, next) => {
       // Whoever sits at this computer after you sign out cannot get your company back from the cache.
       c.header('Cache-Control', 'no-store')

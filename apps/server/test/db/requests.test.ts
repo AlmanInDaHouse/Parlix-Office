@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { serve } from '@hono/node-server'
 import type { OfficePlan, PlacedObject } from '@office/contracts'
 import {
@@ -202,55 +204,98 @@ describe('whoever takes their time to send something', () => {
 })
 
 describe('whoever sends too much', () => {
-  /** Far more than anybody admits, handed over as fast as it is read. */
-  function flood() {
-    const chunk = new TextEncoder().encode('x'.repeat(64 * 1024))
-    const taken = { bytes: 0 }
+  /** As much as it is told, handed over as fast as it is read. */
+  function flood(total = 12 * MB) {
+    const sent = { bytes: 0, hasEnded: false }
     const body = new ReadableStream<Uint8Array>(
       {
         pull(controller) {
-          if (taken.bytes > 16 * MB) return controller.close()
-          const next = taken.bytes === 0 ? new TextEncoder().encode('{"nada":"') : chunk
-          taken.bytes += next.length
+          if (sent.bytes >= total) {
+            sent.hasEnded = true
+            return controller.close()
+          }
+          const isFirst = sent.bytes === 0
+          const next = isFirst
+            ? new TextEncoder().encode('{"nada":"')
+            : new Uint8Array(65_536).fill(120)
+          sent.bytes += next.length
           controller.enqueue(next)
         },
       },
       { highWaterMark: 0 },
     )
-    return { body, taken }
+    return { body, sent }
   }
   const tooMuch = ({ key }: Reader) => LARGER[key] ?? MB
+  /** Ways to say how much is coming: nothing at all, or the truth. */
+  const lengths = [{}, { 'content-length': String(12 * MB) }] as Record<string, string>[]
 
-  it('is stopped at the limit of each route, whatever they say it takes', async () => {
+  it.each(lengths)('is told so, with the limit of each route: %j', async (length) => {
     const answers = await eachReader(async (reader) => {
-      const { body, taken } = flood()
-      const { status, error } = await send(company.owner.browser, reader, body)
-      const over = taken.bytes - tooMuch(reader)
-      const explained = error?.message.includes(`${tooMuch(reader) / MB} MB`)
-      return [status, error?.code, explained, over > 0 && over <= 128 * 1024]
+      const { status, error } = await send(company.owner.browser, reader, flood().body, length)
+      return [status, error?.code, error?.message.includes(`${tooMuch(reader) / MB} MB`)]
     })
-    expect(answers).toEqual(expected(() => [400, 'invalid', true, true]))
+    expect(answers).toEqual(expected(() => [400, 'invalid', true]))
   })
 
-  it('is not even read when they say it themselves', async () => {
-    const answers = await eachReader(async (reader) => {
-      const { body, taken } = flood()
-      const length = { 'content-length': String(tooMuch(reader) + 1) }
-      const { status, error } = await send(company.owner.browser, reader, body, length)
-      return [status, error?.code, taken.bytes]
-    })
-    expect(answers).toEqual(expected(() => [400, 'invalid', 0]))
+  it('is answered once it has sent it all: a browser does not listen before that', async () => {
+    for (const browser of [company.owner.browser, app.browser()]) {
+      for (const length of lengths) {
+        const answers = await eachReader(async (reader) => {
+          const { body, sent } = flood()
+          await send(browser, reader, body, length)
+          return sent.hasEnded
+        })
+        expect(answers).toEqual(expected(() => true))
+      }
+    }
+    // Also where nobody reads it, because it comes from another site or goes nowhere.
+    for (const [path, headers] of [
+      [endpoints.savePlan.path, { origin: 'http://otra.example' }],
+      ['/api/nada', {}],
+    ] as const) {
+      const { body, sent } = flood()
+      const { status } = await company.owner.browser.request('PUT', path, body, headers)
+      expect([status >= 400, sent.hasEnded], path).toEqual([true, true])
+    }
   })
 
-  it('has to have signed in before anything is read, except where nobody has yet', async () => {
-    const answers = await eachReader(async (reader) => {
-      const { body, taken } = flood()
-      const { status } = await send(app.browser(), reader, body)
-      return [status, taken.bytes > 0]
-    })
-    expect(answers).toEqual(
-      expected(({ access }) => (access === 'anyone' ? [400, true] : [401, false])),
-    )
+  it('does not take up memory meanwhile, whoever they are', async () => {
+    const collect = garbageCollector()
+    for (const browser of [company.owner.browser, app.browser()]) {
+      for (const length of lengths) {
+        collect()
+        const before = process.memoryUsage().arrayBuffers
+        let most = 0
+        const { body } = flood(48 * MB)
+        const watched = body.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            async transform(chunk, controller) {
+              controller.enqueue(chunk)
+              passed += chunk.length
+              if (passed < 8 * MB) return
+              passed = 0
+              await new Promise(setImmediate)
+              collect()
+              most = Math.max(most, process.memoryUsage().arrayBuffers - before)
+            },
+          }),
+        )
+        let passed = 0
+        await browser.request('PUT', endpoints.savePlan.path, watched, {
+          [ORGANIZATION_HEADER]: company.orgId,
+          ...length,
+        })
+        expect(most / MB).toBeLessThan(24)
+      }
+    }
+  })
+
+  it('is not listened to for ever', async () => {
+    const { body, sent } = flood(1024 * MB)
+    const { status } = await app.browser().request('PUT', endpoints.savePlan.path, body)
+    expect([status, sent.hasEnded]).toEqual([401, false])
+    expect(sent.bytes / MB).toBeLessThan(65)
   })
 
   it('is refused as well when it is little, but nested without end', async () => {
@@ -348,6 +393,12 @@ describe('a character that the database cannot keep', () => {
     expect(data).toMatchObject({ organization: { name } })
   })
 })
+
+/** Node keeps it to itself unless it is told otherwise when it starts, or like this. */
+function garbageCollector() {
+  setFlagsFromString('--expose-gc')
+  return runInNewContext('gc') as () => void
+}
 
 const thing = (id: string, x: number): PlacedObject => ({
   source: 'manual',

@@ -6,11 +6,27 @@ export const BODY_LIMIT = MB
 /** Far beyond what any format needs, and far from where a function that calls itself runs out of room. */
 const DEEPEST = 100
 
+/** More than anybody sends by mistake. Whoever goes on after this does not get to hear why it is not wanted. */
+const MOST_DISCARDED = 64 * MB
+
 /**
- * What a request brings, up to a limit. When there is too much it stops there and then, and leaves the
- * rest unread: the server throws that away by itself once it has answered. Cancelling it here would
- * close the connection before the answer gets out.
+ * Reads what nobody has read of a request, and keeps none of it. A browser that is still sending does not
+ * listen: if it is answered before, it finds the connection closed and never knows what was wrong.
  */
+export async function discardRest({ body }: Request): Promise<void> {
+  // Null when there is nothing, locked when it has been read to the end.
+  if (!body || body.locked) return
+  const reader = body.getReader()
+  let size = 0
+  while (size <= MOST_DISCARDED) {
+    // It breaks when whoever sends it leaves half way. Then there is nobody to answer.
+    const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
+    if (done) return
+    size += value?.length ?? 0
+  }
+}
+
+/** What a request brings, up to a limit. When there is too much it leaves the rest to `discardRest`. */
 export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
   // What a form of another site can send without asking never says it is JSON.
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? '')) {
@@ -42,7 +58,10 @@ async function readBytes({ body }: Request, maxBytes: number): Promise<Buffer | 
     })
     if (done) break
     size += value.length
-    if (size > maxBytes) return null
+    if (size > maxBytes) {
+      reader.releaseLock()
+      return null
+    }
     chunks.push(value)
   }
   return Buffer.concat(chunks)

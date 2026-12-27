@@ -88,8 +88,19 @@ async function rootsOf(tx: OrgTx, query: string): Promise<string[]> {
   return rows.map(({ lexeme }) => lexeme)
 }
 
+/** The roots of each word, which has to be searchable already. The ones that say nothing have none. */
+export async function rootsOfEach(
+  tx: OrgTx,
+  words: ReadonlySet<string>,
+): Promise<Map<string, string[]>> {
+  const { rows } = await tx.execute<{ word: string; roots: string[] }>(sql`
+    SELECT word, tsvector_to_array(${toVector(sql`word`)}) AS roots
+    FROM unnest(${sql.param([...words])}::text[]) AS word`)
+  return new Map(rows.map(({ word, roots }) => [word, roots]))
+}
+
 /** What is searched of a title. It goes apart from its passages, and weighs more than any of them. */
 export const titleToSearch = (title: string) =>
   sql`setweight(${toVector(toSearchable(title))}, 'A')`
 
-const toVector = (words: string) => sql`to_tsvector('spanish', ${words})`
+const toVector = (words: string | SQL) => sql`to_tsvector('spanish', ${words})`

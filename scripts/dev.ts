@@ -10,9 +10,10 @@ run('scripts/infra.ts', 'up')
 run('apps/server/scripts/db.ts', 'seed')
 
 const children: ChildProcess[] = []
-function start(name: string, cwd: string, args: string[]) {
+function start(name: string, cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, args, {
     cwd: join(repoRoot, cwd),
+    env: { ...process.env, ...env },
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   child.on('exit', (code) => {
@@ -32,6 +33,9 @@ function stop(code: number) {
 process.on('SIGINT', () => stop(0))
 process.on('SIGTERM', () => stop(0))
 
-start('El servidor', 'apps/server', ['--watch', '--watch-preserve-output', 'src/main.ts'])
+// While there is no page to sign in, the server lends a way in. Only here, so that it is never left on.
+const server = ['--watch', '--watch-preserve-output', 'src/main.ts']
+start('El servidor', 'apps/server', server, { PARLIX_DEV_ENTRY: '1' })
 start('La web', 'apps/web', ['node_modules/vite/bin/vite.js'])
-console.info(`\nOficina en http://localhost:${port('PARLIX_WEB_PORT', 5173)}\n`)
+const office = `http://localhost:${port('PARLIX_WEB_PORT', 5173)}`
+console.info(`\nOficina en ${office}\nPara entrar como Marta: ${office}/api/dev/entrar\n`)

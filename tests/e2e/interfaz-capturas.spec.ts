@@ -122,3 +122,13 @@ test('los componentes', async ({ page }) => {
   await page.getByRole('button', { name: 'Abrir la sala de reuniones' }).click()
   await shoot(page, 'panel', page.getByRole('button', { name: 'Más de esta sala' }))
 })
+
+test('con el contraste alto de Windows', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto('/')
+  await live(page)
+  await shoot(page, 'alto-contraste')
+  await page.goto('/componentes')
+  await shoot(page, 'alto-contraste-avisos', page.getByRole('heading', { name: 'Aviso' }))
+  await shoot(page, 'alto-contraste-elegir', page.getByRole('group', { name: 'Vista' }))
+})

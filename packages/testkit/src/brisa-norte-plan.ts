@@ -176,7 +176,7 @@ export const brisaNortePlan: OfficePlan = {
         }),
         put('direccion-armario', 'cabinet.tall-100', 'sala-direccion', 10.75, 6.5, 90),
         put('direccion-aparador', 'cabinet.low-160', 'sala-direccion', 19.25, 7, 270),
-        put('direccion-planta', 'plant.medium', 'sala-direccion', 10.75, 1),
+        put('direccion-planta', 'plant.medium', 'sala-direccion', 19.25, 9.25),
         put('direccion-cuadro', 'decor.picture-90', 'sala-direccion', 19.75, 8.5, 270, {
           elevation: 1.4,
         }),
@@ -303,7 +303,7 @@ export const brisaNortePlan: OfficePlan = {
         put('cocina-planta-2', 'plant.small', 'cocina', 15, 26.75, 0, { elevation: 0.9 }),
         put('cocina-papelera', 'decor.bin', 'cocina', 14.75, 28.25),
         put('cocina-sofa', 'sofa.two', 'cocina', 22.75, 24, 270),
-        put('cocina-mesa', 'table.coffee-100', 'cocina', 21, 24, 90),
+        put('cocina-mesa', 'table.coffee-100', 'cocina', 20, 24, 90),
         put('cocina-butaca', 'armchair.lounge', 'cocina', 22.75, 27, 270),
         put('cocina-lampara', 'lamp.floor', 'cocina', 23, 21.25),
         put('cocina-planta', 'plant.large', 'cocina', 22.75, 28.75),

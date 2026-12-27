@@ -47,6 +47,45 @@ describe('what hangs on a wall that has been cut', () => {
   })
 })
 
+describe('what hangs on a wall', () => {
+  /** The middle of its back, on the floor. */
+  const backOf = (piece: string, at: [number, number], rotation: number) => {
+    const hung = object('o', piece, at, { rotation, elevationMeters: 0.2 })
+    const { x, z, d } = footprintOf(hung, floorOf({ rooms, walls, objects: [hung] }), TO_CAMERA)
+    const turn = (rotation * Math.PI) / 180
+    return { x: x - (Math.sin(turn) * d) / 2, z: z - (Math.cos(turn) * d) / 2 }
+  }
+  // Those of these tests are 20 cm thick, 10 on each side of their line.
+  it.each([
+    ['at the back', [5, 0.25], 0, { x: 2.5, z: 0.1 }],
+    ['a bit further away', [5, 0.5], 0, { x: 2.5, z: 0.1 }],
+    ['half inside of it', [5, 0], 0, { x: 2.5, z: 0.1 }],
+    ['in front', [5, 9.5], 180, { x: 2.5, z: 4.9 }],
+    ['on one side of the one in the middle', [9.5, 4], 270, { x: 4.9, z: 2 }],
+    ['and on the other', [10.5, 4], 90, { x: 5.1, z: 2 }],
+  ] as const)('touches its face: %s', (_where, [x, z], rotation, face) => {
+    const back = backOf('decor.picture-90', [x, z], rotation)
+    expect(back.x).toBeCloseTo(face.x, 6)
+    expect(back.z).toBeCloseTo(face.z, 6)
+  })
+
+  it('stays where it is when it is askew, or when there is no wall behind', () => {
+    const askew = object('o', 'decor.picture-90', [5, 0.5], { rotation: 20 })
+    const alone = object('p', 'decor.picture-90', [5, 5])
+    const floor = floorOf({ rooms, walls, objects: [askew, alone] })
+    expect(footprintOf(askew, floor, TO_CAMERA)).toMatchObject({ x: 2.5, z: 0.25 })
+    expect(footprintOf(alone, floor, TO_CAMERA)).toMatchObject({ x: 2.5, z: 2.5 })
+  })
+
+  it('leaves the plan as it was: only the drawing moves', () => {
+    const hung = object('o', 'decor.picture-90', [5, 0.5])
+    const before = structuredClone(hung)
+    expect(footprintOf(hung, floorOf({ rooms, walls, objects: [hung] }), TO_CAMERA).object).toEqual(
+      before,
+    )
+  })
+})
+
 describe('where a piece is drawn', () => {
   /** Where a point of the drawing ends up. Drawings stand on y = 0 and look to +z. */
   const drawn = (piece: string, extra: Parameters<typeof object>[3], point: Vector3) => {

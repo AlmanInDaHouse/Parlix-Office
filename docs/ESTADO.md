@@ -29,12 +29,12 @@ Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de d
 
 ## En marcha
 
-| Carril  | Spec                      | En qué está                                                              |
-| ------- | ------------------------- | ------------------------------------------------------------------------ |
-| escena  | 001 Escena                | Laboratorio con piezas, personas y estados. Midiendo y corrigiendo       |
-| nucleo  | 101 Cuentas               | Terminada en su rama. En revisión                                        |
-| nucleo  | 102 Worker y correo       | Empezada                                                                 |
-| escaneo | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Cámara y puntos a partir del vídeo |
+| Carril  | Spec                      | En qué está                                                                                                                            |
+| ------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| escena  | 001 Escena                | Laboratorio con piezas, personas y estados. Midiendo y corrigiendo                                                                     |
+| nucleo  | 101 Cuentas               | Revisada: cinco bloqueantes. El peor, que un extraño podía quedarse con la cuenta de otra persona. Arreglándolos con un contrato nuevo |
+| nucleo  | 102 Worker y correo       | Empezada. Espera a la 101                                                                                                              |
+| escaneo | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Cámara y puntos a partir del vídeo                                                               |
 
 ## Siguiente
 

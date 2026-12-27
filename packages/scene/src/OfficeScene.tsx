@@ -90,8 +90,6 @@ export function OfficeScene(props: OfficeSceneProps) {
     },
     onLeave: () => onSelect?.(null),
   })
-  const select = useCallback((selection: SceneSelection) => onSelect?.(selection), [onSelect])
-
   const names = useMemo(() => {
     if (!floor) return []
     const titleOf = ({ type, id }: SceneSelection): Pick<NameTag, 'title' | 'detail'> | null => {
@@ -140,7 +138,7 @@ export function OfficeScene(props: OfficeSceneProps) {
         shadows="percentage"
         dpr={[1, 2]}
         gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
-        style={{ cursor: hovered ? 'pointer' : 'grab' }}
+        style={{ cursor: hovered && onSelect ? 'pointer' : 'grab' }}
         aria-hidden
       >
         <Suspense>
@@ -163,7 +161,7 @@ export function OfficeScene(props: OfficeSceneProps) {
         selected={selected}
         hovered={hovered}
         onHover={hover}
-        onSelect={select}
+        onSelect={onSelect}
       />
     </section>
   )

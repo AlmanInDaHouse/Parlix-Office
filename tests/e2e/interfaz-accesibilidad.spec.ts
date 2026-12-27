@@ -103,6 +103,22 @@ test('con el contraste alto de Windows se sigue viendo qué está elegido', asyn
     page.getByRole('button', { pressed: true }).first(),
     page.getByRole('button', { name: 'Deshacer' }),
   )
+  const answers = page.getByRole('group', { name: 'Vista' }).locator('div:has(> input)')
+  await differ(
+    answers.filter({ has: page.getByRole('radio', { checked: true }) }),
+    answers.filter({ has: page.getByRole('radio', { checked: false }) }).first(),
+  )
+})
+
+test('en la oficina, lo que no hace nada no parece un botón', async ({ page }) => {
+  await page.goto('/')
+  // Each bubble says who it is and how they are, but there is still nothing to open with it.
+  const bubbles = page.locator('.office-tag')
+  await expect(bubbles.first()).toBeVisible()
+  await expect(bubbles.first()).toHaveRole('img')
+  await expect(bubbles.first()).toHaveAccessibleName(/^\S.+: .+/)
+  await expect(bubbles.first()).toHaveCSS('cursor', 'default')
+  await expect(page.locator('.office-scene').getByRole('button')).toHaveCount(0)
 })
 
 test('con «reducir movimiento» no se mueve nada sin parar', async ({ page }) => {

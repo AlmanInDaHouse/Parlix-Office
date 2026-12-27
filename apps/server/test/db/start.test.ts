@@ -1,23 +1,21 @@
-import { type ChildProcess, spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { createServer } from 'node:net'
-import { fileURLToPath } from 'node:url'
 import { brisaNorte } from '@office/testkit'
 import { hashPassword } from 'better-auth/crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { forgetOnTime } from '../../src/accounts/index.ts'
 import { account, session, user } from '../../src/accounts/tables.ts'
+import { takeTurn } from '../../src/db/index.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { DEMO_PASSWORD, seedDemoAccounts } from '../../src/seed/demo-accounts.ts'
 import { DEV_ENTRY_PATH, openDevEntry } from '../../src/seed/dev-entry.ts'
 import { openTestApp, type TestApp, WEB } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { freePort, startProcess, stopProcesses } from './processes.ts'
 
 let test: TestDatabase
 let app: TestApp
 beforeAll(async () => {
-  test = await createTestDatabase()
+  test = await createTestDatabase({ flows: true })
   app = await openTestApp(test)
   openDevEntry(app.app, { auth: app.auth, webOrigin: WEB })
   await seedCompany(test.config, test.database, brisaNorte)
@@ -28,54 +26,25 @@ afterAll(async () => {
   await test?.destroy()
 })
 
-const running: ChildProcess[] = []
-afterEach(async () => {
-  for (const child of running.splice(0)) {
-    if (child.exitCode !== null || child.signalCode !== null) continue
-    child.kill()
-    await once(child, 'exit')
-  }
-})
+afterEach(stopProcesses)
 
-async function freePort() {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  server.close()
-  await once(server, 'close')
-  if (!address || typeof address === 'string') throw new Error('No hay ningún puerto libre')
-  return address.port
-}
-
-/** The real server, in its own process, on the test database. Ready when it says that it listens. */
-async function start(env: Record<string, string>) {
+/** The real server, in its own process, on the test database. */
+async function start(env: Record<string, string>, ready = 'API en ') {
   const port = await freePort()
-  const child = spawn(process.execPath, ['src/main.ts'], {
-    cwd: fileURLToPath(new URL('../../', import.meta.url)),
-    env: {
-      ...process.env,
+  const server = await startProcess(
+    'src/main.ts',
+    {
       PARLIX_ROLE: 'api',
       PARLIX_DB_NAME: test.config.name,
       PARLIX_API_PORT: String(port),
       PARLIX_AUTH_SECRET: 'secreto-'.repeat(6),
       ...env,
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  running.push(child)
-  let said = ''
-  await new Promise<void>((resolve, reject) => {
-    for (const output of [child.stdout, child.stderr]) {
-      output.setEncoding('utf8').on('data', (text: string) => {
-        said += text
-        if (said.includes('API en ')) resolve()
-      })
-    }
-    child.once('exit', (code) => reject(new Error(`Se ha parado con ${code}:\n${said}`)))
-  })
+    ready,
+  )
   const get = (path: string, cookie = '') =>
     fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie } })
-  return { get, said: () => said }
+  return { get, said: server.said }
 }
 
 const cookieOf = ({ headers }: Response) =>
@@ -103,6 +72,31 @@ describe('the server, started for real', () => {
       organization: { id: brisaNorte.id },
       role: 'owner',
     })
+  })
+})
+
+describe('its two roles', () => {
+  const WORKING = 'Worker en marcha'
+  const isTurnFree = async () => {
+    const turn = await takeTurn(test.config)
+    await turn?.release()
+    return turn !== null
+  }
+
+  it('in two processes, one listens and the other one works', async () => {
+    const api = await start({ PARLIX_ROLE: 'api' })
+    expect((await api.get('/api/session')).status).toBe(401)
+    expect(await isTurnFree()).toBe(true)
+    const worker = await start({ PARLIX_ROLE: 'worker' }, WORKING)
+    expect(await isTurnFree()).toBe(false)
+    await expect(worker.get('/api/session')).rejects.toThrow('fetch failed')
+    expect(api.said()).not.toContain(WORKING)
+  })
+
+  it('in one, it does both', async () => {
+    const server = await start({ PARLIX_ROLE: 'all' }, WORKING)
+    expect((await server.get('/api/session')).status).toBe(401)
+    expect(await isTurnFree()).toBe(false)
   })
 })
 

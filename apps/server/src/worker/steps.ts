@@ -1,0 +1,130 @@
+import { DBOS } from '@dbos-inc/dbos-sdk'
+import { and, eq, sql } from 'drizzle-orm'
+import { type Database, insist, type OrgTx } from '../db/index.ts'
+import type { AsJson, FlowRun } from '../flows/index.ts'
+import { flowStep } from '../flows/tables.ts'
+
+export const WAKE = 'wake'
+
+/** From when a worker takes its turn until it stops or loses it. */
+export interface Session {
+  /** Whatever was half way when this is aborted is as if it had never been begun: the next one does it. */
+  readonly over: AbortSignal
+  /** For what has to finish before stopping. Once it is stopping, it does not even begin. */
+  during<T>(work: () => Promise<T>): Promise<T>
+}
+
+/**
+ * The steps of a flow. DBOS remembers which ones are done, and gets nothing else: what they gave stays in
+ * our database, where each company sees its own, and is saved together with what they change.
+ */
+export function stepsOf(
+  database: Database,
+  { over, during }: Session,
+  { orgId, name, id }: { orgId: string; name: string; id: string },
+): FlowRun {
+  let count = 0
+  const inOrg = <T>(work: (tx: OrgTx) => Promise<T>) =>
+    insist(() => database.withOrg(orgId, work), over)
+
+  async function find(tx: OrgTx, number: number, step: string) {
+    const [done] = await tx
+      // As text, because Drizzle reads again as JSON a text that already came from there.
+      .select({ name: flowStep.name, result: sql<string | null>`${flowStep.result}::text` })
+      .from(flowStep)
+      .where(isStep(number))
+    if (!done) return null
+    if (done.name !== step) {
+      throw new Error(`Ha cambiado de pasos: el ${number} era «${done.name}» y ahora es «${step}»`)
+    }
+    return { result: done.result === null ? undefined : JSON.parse(done.result) }
+  }
+
+  async function read(tx: OrgTx, number: number, step: string) {
+    const done = await find(tx, number, step)
+    if (!done) throw new Error(`Falta lo que dio el paso «${step}»`)
+    return done.result
+  }
+
+  /** Says whether it is the first one. If another one is writing it right now, it waits to know. */
+  async function write(tx: OrgTx, number: number, step: string, result?: unknown) {
+    const { rowCount } = await tx
+      .insert(flowStep)
+      .values({ flow: name, flowId: id, number, name: step, result: asColumn(result) })
+      .onConflictDoNothing()
+    return rowCount === 1
+  }
+
+  async function once<T>(step: string, work: (number: number) => Promise<T>): Promise<T> {
+    const number = ++count
+    let now: { result: T } | undefined
+    const attempt = async () => {
+      try {
+        now = { result: await work(number) }
+      } catch (error) {
+        // Cut is not the same as failed, and DBOS must not write down that it was.
+        if (over.aborted) return forEver()
+        console.error(`Falla el paso «${step}» del flujo ${name} (${id}):`, error)
+        // The one above may carry data, and DBOS keeps this one.
+        throw new Error(`Falla el paso «${step}»`)
+      }
+    }
+    await during(() => DBOS.runStep(attempt, { name: step }))
+    return now ? now.result : inOrg((tx) => read(tx, number, step))
+  }
+
+  const isStep = (number: number) =>
+    and(eq(flowStep.flow, name), eq(flowStep.flowId, id), eq(flowStep.number, number))
+
+  return {
+    orgId,
+
+    withOrg: (step, change) =>
+      once(step, (number) =>
+        inOrg(async (tx) => {
+          // Before doing it: a worker that has lost its turn may still be saving this same step.
+          if (!(await write(tx, number, step))) return read(tx, number, step)
+          const result = asJson(await change(tx))
+          await tx
+            .update(flowStep)
+            .set({ result: asColumn(result) })
+            .where(isStep(number))
+          return result
+        }),
+      ),
+
+    step: (step, work) =>
+      once(step, async (number) => {
+        const done = await inOrg((tx) => find(tx, number, step))
+        if (done) return done.result
+        const result = asJson(await withItsSignal(over, work))
+        return inOrg(async (tx) =>
+          (await write(tx, number, step, result)) ? result : read(tx, number, step),
+        )
+      }),
+
+    // It is not `during` anything: it may last for days, and whoever stops does not wait for it.
+    waitForWake: async (seconds) => (await DBOS.recv(WAKE, seconds)) !== null,
+  }
+}
+
+/** A signal for each step: whoever gets it may forget to let go of it, and `over` lasts for days. */
+async function withItsSignal<T>(over: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+  over.throwIfAborted()
+  const own = new AbortController()
+  const abort = () => own.abort(over.reason)
+  over.addEventListener('abort', abort)
+  try {
+    return await work(own.signal)
+  } finally {
+    over.removeEventListener('abort', abort)
+  }
+}
+
+const asJson = <T>(result: T): AsJson<T> =>
+  result === undefined ? (result as AsJson<T>) : JSON.parse(JSON.stringify(result))
+const asColumn = (result: unknown) =>
+  result === undefined ? null : sql`${JSON.stringify(result)}::json`
+
+/** For what must neither go on nor fail. Nobody keeps it, so it takes up no room either. */
+export const forEver = () => new Promise<never>(() => {})

@@ -1,0 +1,87 @@
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import type { OrgTx } from '../db/index.ts'
+import { flow } from './tables.ts'
+
+/**
+ * Durable flows (ADR 003): work that may take days, and that a restart neither loses nor repeats.
+ *
+ * To start one, call `startFlow` in the `withOrg` transaction of the change that causes it. The flow
+ * exists if the change does, starting it twice is starting it once, and it begins as soon as it is saved.
+ * It works the same from the API, which does not run flows, and from another flow.
+ *
+ *   await database.withOrg(orgId, async (tx) => {
+ *     await tx.insert(task).values({ id, … })
+ *     await startFlow(tx, taskFlow, id)
+ *   })
+ *
+ * To write one, export a `Flow` from the index.ts of its module and add it to the list in main.ts:
+ *
+ *   export const taskFlow: Flow = {
+ *     name: 'work.task',
+ *     async run(flow, id) {
+ *       await flow.withOrg('ask', (tx) => …)
+ *       while (!(await flow.withOrg('look', (tx) => …))) await flow.waitForWake(86_400)
+ *     },
+ *   }
+ *
+ * After a restart it runs again from its first line, and each step that was done gives back what it gave.
+ * Hence the rules:
+ *
+ * - Whatever changes or asks for something goes in a step.
+ * - Which steps there are depends only on `id` and on what the ones before gave, never on the time or on
+ *   chance. To change the steps of a flow that may be half way in some company, give it another name.
+ * - It has an end. What goes on for ever, like looking for mail, is a timer that starts flows.
+ *
+ * Whoever answers calls `wakeFlow` in the transaction that saves the answer. It carries nothing: it means
+ * «look again», so a flow always looks before it waits.
+ */
+export interface Flow {
+  /** With that of its module: `work.task`, `work.task.v2`. It is how one left half way is found again. */
+  readonly name: string
+  /** If it throws, the flow is left broken and nobody does it again: what somebody has to know, it writes. */
+  run(flow: FlowRun, id: string): Promise<void>
+}
+
+/** What a flow works with. It belongs to one company and reaches no other. */
+export interface FlowRun {
+  readonly orgId: string
+  /**
+   * A step in the database, under row level security: a `withOrg` that is saved exactly once, also if the
+   * process dies in the middle. If it throws, nothing is saved. It only touches the database, because it
+   * runs again if the connection is cut.
+   */
+  withOrg<T>(step: string, change: (tx: OrgTx) => Promise<T>): Promise<AsJson<T>>
+  /**
+   * A step outside the database: a model, another server. If the process dies in the middle it is done
+   * again, and whoever is on the other side has to put up with that. The signal says to leave it there.
+   */
+  step<T>(step: string, work: (signal: AbortSignal) => Promise<T>): Promise<AsJson<T>>
+  /** Sleeps until somebody calls `wakeFlow`, or that many seconds. Says whether somebody did. */
+  waitForWake(seconds: number): Promise<boolean>
+}
+
+/** What a step gives is kept as JSON, and comes back like that also the first time. */
+export type AsJson<T> = T extends string | number | boolean | null | undefined
+  ? T
+  : T extends Date
+    ? string
+    : T extends object
+      ? { [K in keyof T]: AsJson<T[K]> }
+      : T
+
+type Named = Pick<Flow, 'name'>
+
+/** Starts a flow when this transaction is saved. Says whether it is new: the same one starts only once. */
+export async function startFlow(tx: OrgTx, { name }: Named, id: string): Promise<boolean> {
+  const { rowCount } = await tx.insert(flow).values({ name, id }).onConflictDoNothing()
+  return rowCount === 1
+}
+
+/** Wakes a flow when this transaction is saved, or when it next sleeps. Says whether it is still open. */
+export async function wakeFlow(tx: OrgTx, { name }: Named, id: string): Promise<boolean> {
+  const { rowCount } = await tx
+    .update(flow)
+    .set({ wakes: sql`${flow.wakes} + 1` })
+    .where(and(eq(flow.name, name), eq(flow.id, id), inArray(flow.state, ['waiting', 'running'])))
+  return rowCount === 1
+}

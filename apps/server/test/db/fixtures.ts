@@ -5,6 +5,8 @@ import { invitation, member, organization, user } from '../../src/accounts/table
 import type { Accounts } from '../../src/db/accounts.ts'
 import type { Database, OrgTx } from '../../src/db/index.ts'
 import { recordEvent } from '../../src/events/index.ts'
+import { startFlow } from '../../src/flows/index.ts'
+import { flowStep } from '../../src/flows/tables.ts'
 import { agent, agentState } from '../../src/modules/agents/tables.ts'
 import { writeAudit } from '../../src/modules/audit/index.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
@@ -107,5 +109,9 @@ export async function fillEveryTable(tx: OrgTx) {
     text: 'Prueba',
     html: '<p>Prueba</p>',
   })
+  await startFlow(tx, { name: 'test.filled' }, 'prueba')
+  await tx
+    .insert(flowStep)
+    .values({ flow: 'test.filled', flowId: 'prueba', number: 1, name: 'Prueba', result: 'dado' })
   return { departmentId, personId, responsibilityId, agentId }
 }

@@ -1,6 +1,7 @@
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
 import { streamSSE } from 'hono/streaming'
 import { type EventHub, lastSequence, readEvents } from '../events/index.ts'
+import { report } from '../report.ts'
 import type { Api } from './api.ts'
 import { ApiFailure } from './failure.ts'
 
@@ -63,6 +64,9 @@ export function eventStream(api: Api, hub: EventHub) {
           if ((await subscription.next(HEARTBEAT_MS)) === 'timeout')
             await stream.write(': sigo\n\n')
         }
+      } catch (error) {
+        // Left to Hono, it would be written whole. The browser sees it end, and comes back by itself.
+        report(`GET ${EVENT_STREAM_PATH}`, error)
       } finally {
         subscription.close()
       }

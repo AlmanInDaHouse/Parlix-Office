@@ -80,12 +80,20 @@ export async function settle(
   usageId: string,
   cost: { usd: number | null; inputTokens: number; outputTokens: number },
 ) {
-  const { usd, ...tokens } = cost
+  const { usd, inputTokens, outputTokens } = cost
   await tx
     .update(usage)
-    .set({ ...tokens, ...(usd !== null && { usd: roundUp(usd), settled: true }) })
+    .set({
+      inputTokens: believable(inputTokens),
+      outputTokens: believable(outputTokens),
+      ...(usd !== null && { usd: roundUp(usd), settled: true }),
+    })
     .where(eq(usage.id, usageId))
 }
+
+/** What is not a number of tokens does not fit in the table, and would take the real cost along. */
+const believable = (tokens: number) =>
+  Number.isInteger(tokens) && tokens >= 0 && tokens < 2 ** 31 ? tokens : 0
 
 interface Limit extends BudgetStop {
   /** What the bubble of the agent says, without the amount. */

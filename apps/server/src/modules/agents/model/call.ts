@@ -28,7 +28,7 @@ import * as z from 'zod'
 import type { Database } from '../../../db/index.ts'
 import type { EventHub } from '../../../events/index.ts'
 import type { ModelPort, ModelRole, RoleModel } from '../../../ports/model.ts'
-import { report } from '../../../report.ts'
+import { reasonsOf, report } from '../../../report.ts'
 import { type BudgetStop, reserve, settle, type TurnRef } from '../budget.ts'
 import { isHalted } from '../halts.ts'
 
@@ -141,7 +141,8 @@ export function openModelCalls(dependencies: Dependencies): CallModel {
       if (late.aborted) return { status: 'timed_out' }
       if (error instanceof Unanswered) return error.answer
       if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
-        return { status: 'invalid', problem: explain(error) }
+        const problem = whereItIsWrong(error) ?? 'No ha contestado con los datos que se le pedían.'
+        return { status: 'invalid', problem }
       }
       throw error
     } finally {
@@ -171,7 +172,8 @@ function metered(
     model,
     middleware: {
       specificationVersion: 'v4',
-      async wrapGenerate({ doGenerate, params: { prompt, tools, responseFormat } }) {
+      async wrapGenerate({ doGenerate, params }) {
+        const { prompt, tools, responseFormat, abortSignal } = params
         const bytes = Buffer.byteLength(JSON.stringify({ prompt, tools, responseFormat }))
         const usageId = await database.withOrg(orgId, async (tx) => {
           if (await isHalted(tx, turn.agentId)) return null
@@ -201,10 +203,12 @@ function metered(
           })
           return result
         } catch (error) {
-          if (wasRefused(error)) await putRight({ usd: 0, inputTokens: 0, outputTokens: 0 })
+          // It has been cut: that is not a failure, and whoever cut it knows why.
+          if (abortSignal?.aborted) throw error
+          if (wasNotCharged(error)) await putRight({ usd: 0, inputTokens: 0, outputTokens: 0 })
           throw new Unanswered({
             status: 'failed',
-            problem: explain(error),
+            problem: whyItFailed(error),
             retry: APICallError.isInstance(error) && error.isRetryable,
           })
         }
@@ -217,13 +221,26 @@ function metered(
 }
 
 /**
- * Whether it was told no before starting, so that nothing has been charged. When it broke or took too
- * long on their side nobody knows, and then it counts as spent.
+ * Whether it is known that nothing has been charged: it never left, or it was told no before starting.
+ * When it broke or took too long on their side nobody knows, and then it counts as spent.
  */
-function wasRefused(error: unknown): boolean {
-  const status = APICallError.isInstance(error) ? (error.statusCode ?? 0) : 0
-  return status >= 400 && status < 500 && status !== 408
+function wasNotCharged(error: unknown): boolean {
+  if (!APICallError.isInstance(error)) return false
+  const { statusCode: status } = error
+  if (status !== undefined) return status >= 400 && status < 500 && status !== 408
+  return [...reasonsOf(error)].some(
+    (reason) => reason instanceof Error && 'code' in reason && NEVER_LEFT.has(reason.code),
+  )
 }
+/** As Node calls it when there is nobody at the other end yet: no address, or no connection. */
+const NEVER_LEFT: ReadonlySet<unknown> = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+])
 
 /** Not a poll: a notice wakes it, and a lost connection wakes everybody when it is back. */
 const LOOK_AGAIN_MS = 60_000
@@ -250,10 +267,12 @@ function watchHalts({ database, hub }: Dependencies, orgId: string, agentId: str
   })
   return {
     signal: cut.signal,
-    answer: (): Exclude<ModelAnswer, { status: 'done' }> =>
-      problem === null
-        ? { status: 'halted' }
-        : { status: 'failed', problem: explain(problem), retry: true },
+    answer(): Exclude<ModelAnswer, { status: 'done' }> {
+      if (problem === null) return { status: 'halted' }
+      const what = 'No se ha podido saber si alguien ha parado al agente'
+      report(what, problem)
+      return { status: 'failed', problem: `${what}.`, retry: true }
+    },
     close() {
       open = false
       subscription.close()
@@ -316,10 +335,32 @@ const toToolSet = (names: readonly CallableTool[]): ToolSet =>
 
 const asJson = (value: unknown) => JSON.parse(JSON.stringify(value)) as JsonValue
 
-/** What went wrong, for whoever looks at it later. When it is the format, exactly where. */
-function explain(error: unknown): string {
-  for (let cause = error; cause instanceof Error; cause = cause.cause) {
-    if (cause instanceof z.ZodError) return z.prettifyError(cause).slice(0, 1000)
+/** For whoever looks at it later. Nobody reads more than this. */
+const PROBLEM_MAX = 1000
+
+/** When what a model has written does not have the format it was asked for, exactly where. */
+function whereItIsWrong(error: unknown): string | null {
+  for (const reason of reasonsOf(error)) {
+    if (reason instanceof z.ZodError) return z.prettifyError(reason).slice(0, PROBLEM_MAX)
   }
-  return (error instanceof Error ? error.message : String(error)).slice(0, 1000)
+  return null
+}
+
+/** A word this long is an identifier or a key, and nobody needs it to know what has happened. */
+const LONG_WORD = /[\w-]{32,}/g
+
+/**
+ * What they say about a call that has failed. When it is not them who say it, what it was goes only to the
+ * console, and in its own way: the message may have the key in it, or what was being sent.
+ */
+function whyItFailed(error: unknown): string {
+  if (!APICallError.isInstance(error)) {
+    report('No se ha podido llamar al modelo', error)
+    return 'No se ha podido hacer la llamada. En la consola del servidor pone dónde ha fallado.'
+  }
+  const { statusCode, message } = error
+  return [statusCode && `Ha contestado ${statusCode}`, message.replace(LONG_WORD, '…')]
+    .filter(Boolean)
+    .join(': ')
+    .slice(0, PROBLEM_MAX)
 }

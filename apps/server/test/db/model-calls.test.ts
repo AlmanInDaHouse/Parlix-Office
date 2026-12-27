@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { type AddressInfo, createServer } from 'node:net'
 import { type ContextPart, mailPart, type Review } from '@office/contracts'
 import { APICallError, type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
 import { asc, eq } from 'drizzle-orm'
@@ -10,9 +11,10 @@ import { setAgentState } from '../../src/modules/agents/live.ts'
 import { type ModelAsk, openModelCalls } from '../../src/modules/agents/model/call.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
 import { agent, agentState, usage } from '../../src/modules/agents/tables.ts'
-import type { ModelPort, RoleModel } from '../../src/ports/model.ts'
+import { type ModelPort, openOpenRouter, type RoleModel } from '../../src/ports/model.ts'
 import { type AgentCompany, addSpending, agentCompany, setLimits } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { freePort } from './processes.ts'
 import { door, untilWaiting } from './waiting.ts'
 
 let test: TestDatabase
@@ -53,6 +55,19 @@ function open(
   }
   return openModelCalls({ database: test.database, hub, models, now })
 }
+
+const KEY = `sk-or-v1-${'0123456789abcdef'.repeat(4)}`
+/** The real port, with somebody else at the other end. */
+const openReal = (fetch: typeof globalThis.fetch, apiKey = KEY) =>
+  openModelCalls({
+    database: test.database,
+    hub,
+    models: openOpenRouter({ apiKey, fetch }),
+    now: () => NOON,
+  })
+/** As Node says it when it has not managed to send something, or to hear what they answer. */
+const lostWith = (code: string) => () =>
+  Promise.reject(new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }))
 
 const part = (kind: ContextPart['kind'], text: string, trusted = true): ContextPart => ({
   kind,
@@ -182,6 +197,60 @@ describe('the money of a call', () => {
     expect(await spending()).toMatchObject([kept])
   })
 
+  it.each([
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'ECONNREFUSED',
+    'ENETUNREACH',
+    'EHOSTUNREACH',
+    'UND_ERR_CONNECT_TIMEOUT',
+  ])('comes back when it is known that it never left: %s', async (code) => {
+    const answer = await openReal(lostWith(code))(us.orgId, turnOf(us.seller), ask())
+    expect(answer).toMatchObject({ status: 'failed', retry: true })
+    expect(await spending()).toEqual([{ usd: 0, settled: true, tokens: 0 }])
+  })
+
+  it.each(['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT'])(
+    'stays set aside when it may have arrived: %s',
+    async (code) => {
+      const answer = await openReal(lostWith(code))(us.orgId, turnOf(us.seller), ask())
+      expect(answer).toMatchObject({ status: 'failed', retry: true })
+      expect(await spending()).toMatchObject([{ usd: expect.any(Number), settled: false }])
+      expect((await spending())[0]?.usd).toBeGreaterThan(0)
+    },
+  )
+
+  it('tells one from the other also with what Node says today', async () => {
+    const nobody = await freePort()
+    const rude = createServer((socket) => socket.once('data', () => socket.destroy()))
+    await new Promise<void>((resolve) => rude.listen(0, '127.0.0.1', resolve))
+    const { port: hangsUp } = rude.address() as AddressInfo
+    for (const port of [nobody, hangsUp]) {
+      const call = openReal((_, init) => fetch(`http://127.0.0.1:${port}`, init))
+      const answer = await call(us.orgId, turnOf(us.seller), ask())
+      expect(answer).toMatchObject({ status: 'failed', retry: true })
+    }
+    rude.close()
+    expect((await spending()).map(({ settled }) => settled)).toEqual([true, false])
+  })
+
+  it('is what it cost, also when it says that many tokens that nobody would believe it', async () => {
+    for (const total of [-1, 1.5, 3_000_000_000, Number.NaN]) {
+      const middleware = {
+        wrapGenerate: async ({ doGenerate }) => {
+          const { usage, ...answer } = await doGenerate()
+          const inputTokens = { ...usage.inputTokens, total }
+          const outputTokens = { ...usage.outputTokens, total }
+          return { ...answer, usage: { ...usage, inputTokens, outputTokens } }
+        },
+      } satisfies LanguageModelMiddleware
+      const call = open({ usdPerCall: 0.02 }, { ceilingUsd: () => 0.1, middleware })
+      expect(await call(us.orgId, turnOf(us.seller), ask())).toMatchObject({ status: 'done' })
+    }
+    const kept = { usd: 0.02, settled: true, tokens: 0 }
+    expect(await spending()).toEqual([kept, kept, kept, kept])
+  })
+
   it('stays set aside when the answer does not say what it cost', async () => {
     const call = open({}, { ceilingUsd: () => 0.2, costUsd: () => null })
     expect(await call(us.orgId, turnOf(us.seller), ask())).toMatchObject({ status: 'done' })
@@ -205,6 +274,28 @@ describe('the money of a call', () => {
     ])
     expect(said.mock.calls.join()).not.toContain('NaN')
     said.mockRestore()
+  })
+})
+
+describe('the key', () => {
+  const says = (text: string, status: number) => async () => new Response(text, { status })
+  it.each<[string, typeof globalThis.fetch, string?]>([
+    // Node puts the whole header in the message.
+    [
+      'it cannot even be sent',
+      async (_, init) => fetch('http://127.0.0.1:1', init),
+      `${KEY}\nPARLIX_AUTH_SECRET=`,
+    ],
+    ['they give it back when they refuse it', says(`{"error":{"message":"No vale ${KEY}"}}`, 401)],
+    ['inside something that looks like an answer', says(`{"error":{"message":"${KEY}"}}`, 200)],
+    ['it is not even what was expected', says(`<p>Authorization: Bearer ${KEY}</p>`, 502)],
+    ['nobody expected it', async () => Promise.reject(new Error(`Bearer ${KEY}`))],
+  ])('is not in what is said nor in what is written when %s', async (_, send, key = KEY) => {
+    const written = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answer = await openReal(send, key)(us.orgId, turnOf(us.seller), ask())
+    expect(answer).toMatchObject({ status: 'failed', problem: expect.stringMatching(/\w/) })
+    expect(JSON.stringify([answer, written.mock.calls])).not.toMatch(/sk-or-|0123456789|PARLIX_/)
+    written.mockRestore()
   })
 })
 
@@ -459,6 +550,7 @@ describe('a call of an agent that somebody stops', () => {
   })
 
   it('does not go on when nobody can say whether it has been stopped', async () => {
+    const written = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { opened: started, open: hasStarted } = door()
     const middleware = {
       wrapGenerate: async ({ doGenerate }) => {
@@ -479,7 +571,7 @@ describe('a call of an agent that somebody stops', () => {
       database: {
         withOrg: (orgId, run, options) =>
           options?.readOnly
-            ? Promise.reject(new Error('sin base de datos'))
+            ? Promise.reject(new Error('sin base de datos para Talleres Ugarte'))
             : test.database.withOrg(orgId, run, options),
       },
     })
@@ -490,9 +582,12 @@ describe('a call of an agent that somebody stops', () => {
     )
     expect(await answer).toEqual({
       status: 'failed',
-      problem: 'sin base de datos',
+      problem: 'No se ha podido saber si alguien ha parado al agente.',
       retry: true,
     })
+    expect(written).toHaveBeenCalledOnce()
+    expect(written.mock.calls.join()).not.toContain('Ugarte')
+    written.mockRestore()
   })
 })
 
@@ -659,14 +754,21 @@ describe('what the model answers', () => {
     expect(await spending()).toMatchObject([{ usd: 0.1, settled: true }])
   })
 
-  it('says what went wrong in a call that fails, and whether it is worth trying again', async () => {
-    const intercept = vi.fn(() => {
-      throw refusal(429)
-    })
-    const answer = await open({ intercept })(us.orgId, turnOf(us.seller), ask())
-    expect(answer).toEqual({ status: 'failed', problem: 'No puede ser', retry: true })
-    expect(intercept).toHaveBeenCalledOnce()
-  })
+  it.each([
+    ['they ask to wait', 429, true],
+    ['they will never take it', 400, false],
+  ])(
+    'says what went wrong, and that it is worth trying again only if it is: %s',
+    async (_, status, retry) => {
+      const intercept = vi.fn(() => {
+        throw refusal(status)
+      })
+      const answer = await open({ intercept })(us.orgId, turnOf(us.seller), ask())
+      const problem = `Ha contestado ${status}: No puede ser`
+      expect(answer).toEqual({ status: 'failed', problem, retry })
+      expect(intercept).toHaveBeenCalledOnce()
+    },
+  )
 
   it('does not count a tool that is not its own, nor one that is asked for wrongly', async () => {
     const intercept = () => ({

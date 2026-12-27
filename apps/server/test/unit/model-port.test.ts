@@ -81,6 +81,8 @@ describe('what leaves for OpenRouter', () => {
         require_parameters: true,
         max_price: { prompt: 2, completion: 10, request: 0 },
       },
+      // Without asking for it, nobody promises that the answer says what it has cost.
+      usage: { include: true },
     })
   })
 
@@ -140,6 +142,27 @@ it('without a key the models are the simulated ones, and with it the real ones: 
   expect(openModels({ apiKey: 'clave-de-prueba', atOnce: true }).kind).toBe('live')
 })
 
+it('the simulated one takes its time when there is somebody watching, or nobody would see it work', async () => {
+  const isStillThinking = async (atOnce: boolean) => {
+    const leave = new AbortController()
+    const asked = ask(openModels({ apiKey: null, atOnce }), { abortSignal: leave.signal }).then(
+      () => false,
+      () => false,
+    )
+    const later = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 300))
+    const isThinking = await Promise.race([asked, later])
+    leave.abort()
+    return isThinking
+  }
+  expect(await isStillThinking(false)).toBe(true)
+  expect(await isStillThinking(true)).toBe(false)
+})
+
+it('each role waits for its answer as long as models.json says, in seconds', () => {
+  const { port } = fakeOpenRouter()
+  expect(port.forRole('worker')).toMatchObject({ timeoutMs: 60_000, maxOutputTokens: 1000 })
+})
+
 describe('what a call costs', () => {
   it('is what the answer says, or unknown when it does not say', async () => {
     const { port } = fakeOpenRouter()
@@ -183,6 +206,11 @@ describe('models.json', () => {
     ['it does not say what it costs', { ...roles, worker: { ...role, usdPerMillionInput: 0 } }],
     // «:free» trains with what it is told, and «:online» takes it to a search engine.
     ['it asks for another way of serving it', { ...roles, worker: { ...role, model: 'a/b:free' } }],
+    // It chooses another one each time: nobody would know who has worked, nor that it is not who reviews.
+    [
+      'the model is one that chooses a model',
+      { ...roles, worker: { ...role, model: 'openrouter/auto' } },
+    ],
   ])('is not accepted when %s', (_, wrong) => {
     expect(() => parseModels(wrong)).toThrow(/models\.json/)
   })

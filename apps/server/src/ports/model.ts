@@ -30,9 +30,10 @@ export interface ModelPort {
 const RoleSettings = z.strictObject({
   /**
    * As OpenRouter calls it. Without «:», because what goes behind changes who serves it and with what
-   * rules: `:free` may train with what it is told, `:online` takes it to a search engine.
+   * rules: `:free` may train with what it is told, `:online` takes it to a search engine. And none of
+   * its own, such as `openrouter/auto`: they choose another one, and nobody would know which.
    */
-  model: z.string().regex(/^[a-z0-9-]+\/[a-z0-9._-]+$/),
+  model: z.string().regex(/^(?!openrouter\/)[a-z0-9-]+\/[a-z0-9._-]+$/),
   usdPerMillionInput: z.number().positive(),
   usdPerMillionOutput: z.number().positive(),
   maxOutputTokens: z.int().min(256).max(64_000),
@@ -98,6 +99,8 @@ export function openOpenRouter({
             // Nobody serves it for more than what has been reserved.
             max_price: { prompt: usdPerMillionInput, completion: usdPerMillionOutput, request: 0 },
           },
+          // So that the answer says what it has cost.
+          usage: { include: true },
         }),
         maxOutputTokens,
         timeoutMs: timeoutSeconds * 1000,

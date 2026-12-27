@@ -12,6 +12,8 @@ const ours = randomUUID()
 const theirs = randomUUID()
 const DENIED = '42501'
 const BROKEN_LINK = '23503'
+/** What identifies a row where it is not an `id`. */
+const KEYS: Record<string, string> = { 'auth.attempt': 'key', 'auth.account_link': 'token_hash' }
 
 let test: TestDatabase
 let app: pg.Client
@@ -62,6 +64,7 @@ describe('the accounts, seen from the server role', () => {
   it('knows which tables there are, so that a new one gets attacked too', () => {
     expect(accountTables).toEqual([
       'auth.account',
+      'auth.account_link',
       'auth.attempt',
       'auth.invitation',
       'auth.member',
@@ -74,7 +77,7 @@ describe('the accounts, seen from the server role', () => {
 
   it('cannot read, write or empty any of them, with a company or without one', async () => {
     for (const table of accountTables) {
-      const key = table === 'auth.attempt' ? 'key' : 'id'
+      const key = KEYS[table] ?? 'id'
       for (const orgId of [ours, null]) {
         for (const sql of [
           `SELECT 1 FROM ${table}`,

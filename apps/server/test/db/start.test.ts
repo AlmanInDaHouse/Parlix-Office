@@ -6,7 +6,8 @@ import { brisaNorte } from '@office/testkit'
 import { hashPassword } from 'better-auth/crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { account, user } from '../../src/accounts/tables.ts'
+import { forgetOnTime } from '../../src/accounts/index.ts'
+import { account, session, user } from '../../src/accounts/tables.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { DEMO_PASSWORD, seedDemoAccounts } from '../../src/seed/demo-accounts.ts'
 import { DEV_ENTRY_PATH, openDevEntry } from '../../src/seed/dev-entry.ts'
@@ -102,6 +103,42 @@ describe('the server, started for real', () => {
       organization: { id: brisaNorte.id },
       role: 'owner',
     })
+  })
+})
+
+describe('the sessions that are over', () => {
+  /** One of somebody who was here a while ago and never signed out. */
+  async function leaveOneBehind() {
+    const { userId } = await app.signedIn()
+    const over = { expiresAt: new Date(Date.now() - 1000) }
+    await test.accounts.db.update(session).set(over).where(eq(session.userId, userId))
+    return () => test.accounts.db.$count(session, eq(session.userId, userId))
+  }
+
+  it('are deleted as soon as the server starts', async () => {
+    const left = await leaveOneBehind()
+    await start({ PARLIX_DEV_ENTRY: '' })
+    await expect.poll(left).toBe(0)
+  })
+
+  it('and from time to time while it is running, also after a failure, until it stops', async () => {
+    const { db } = test.accounts
+    let failures = 1
+    const flaky = {
+      execute: (query: Parameters<typeof db.execute>[0]) => {
+        if (failures-- > 0) throw new Error('la base de datos no contesta')
+        return db.execute(query)
+      },
+    }
+    const stop = forgetOnTime({ db: flaky as typeof db }, 20)
+    try {
+      for (let i = 0; i < 2; i++) await expect.poll(await leaveOneBehind()).toBe(0)
+    } finally {
+      stop()
+    }
+    const left = await leaveOneBehind()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(await left()).toBe(1)
   })
 })
 

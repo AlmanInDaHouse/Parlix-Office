@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { EVENT_STREAM_PATH } from '@office/contracts/api'
+import { EVENT_STREAM_PATH, inOrganization } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member, session } from '../../src/accounts/tables.ts'
@@ -41,7 +41,8 @@ describe('the live channel of whoever loses the access', () => {
     expect(hers.text()).not.toContain('despues')
     await expect.poll(() => ours.text()).toContain('despues')
     expect(ours.isClosed()).toBe(false)
-    expect((await laura.browser.raw('GET', EVENT_STREAM_PATH)).status, 'no se reconecta').toBe(403)
+    const again = await laura.browser.raw('GET', inOrganization(EVENT_STREAM_PATH, orgId))
+    expect(again.status, 'no se reconecta').toBe(403)
     await ours.close()
   })
 
@@ -49,26 +50,34 @@ describe('the live channel of whoever loses the access', () => {
     const { orgId, join } = await app.company()
     const laura = await join('employee')
     const stream = await listen(laura.browser)
-    expect((await laura.browser.request('POST', '/api/auth/sign-out')).status).toBe(200)
+    expect((await laura.browser.anotherWindow().call('signOut')).status).toBe(200)
     await say(orgId, 'despues')
     expect(await stream.cutWithin(3000)).not.toBeNull()
     expect(stream.text()).not.toContain('despues')
   })
 
-  it('is cut when this session moves to another company: the page asks for the new one', async () => {
+  it('goes on in its company when another window goes to a different one', async () => {
     const [ours, theirs] = [await app.company('Nuestra'), await app.company('Otra')]
+    const { browser, userId } = ours.owner
     await test.accounts.db
       .insert(member)
-      .values({ organizationId: theirs.orgId, userId: ours.owner.userId, role: 'employee' })
-    const stream = await listen(ours.owner.browser)
-    const body = { organizationId: theirs.orgId }
-    await ours.owner.browser.call('switchOrganization', { body })
-    await say(ours.orgId, 'despues')
-    expect(await stream.cutWithin(3000)).not.toBeNull()
-    expect(stream.text()).not.toContain('despues')
+      .values({ organizationId: theirs.orgId, userId, role: 'employee' })
+    const stream = await listen(browser)
+    const window = browser.anotherWindow()
+    await window.call('switchOrganization', { body: { organizationId: theirs.orgId } })
+    const other = await listen(window)
+    await say(ours.orgId, 'aqui')
+    await say(theirs.orgId, 'alli')
+    await expect.poll(() => stream.text()).toContain('aqui')
+    await expect.poll(() => other.text()).toContain('alli')
+    expect(
+      [stream.text(), other.text()].map((text) => /aqui.*alli|alli.*aqui/s.test(text)),
+    ).toEqual([false, false])
+    expect([stream.isClosed(), other.isClosed()]).toEqual([false, false])
+    await Promise.all([stream.close(), other.close()])
   })
 
-  it('does not go on with the numbers of the company it was in before', async () => {
+  it('does not go on in a company with the numbers of another', async () => {
     const [ours, theirs] = [await app.company('Nuestra'), await app.company('Otra')]
     const { browser, userId } = ours.owner
     await test.accounts.db
@@ -77,12 +86,14 @@ describe('the live channel of whoever loses the access', () => {
     const stream = await listen(browser)
     await expect.poll(() => stream.text()).toMatch(/^id: \S+$/m)
     const last = stream.text().match(/^id: (\S+)$/m)?.[1] ?? ''
-    const again = () => browser.raw('GET', EVENT_STREAM_PATH, undefined, { 'last-event-id': last })
-    const same = await again()
+    const goOnIn = (orgId: string) =>
+      browser.raw('GET', inOrganization(EVENT_STREAM_PATH, orgId), undefined, {
+        'last-event-id': last,
+      })
+    const same = await goOnIn(ours.orgId)
     expect(same.status, 'la misma empresa sigue donde estaba').toBe(200)
-    await same.body?.cancel()
-    await browser.call('switchOrganization', { body: { organizationId: theirs.orgId } })
-    expect((await again()).status, 'la otra empieza de cero').toBe(409)
+    await Promise.all([same.body?.cancel(), stream.close()])
+    expect((await goOnIn(theirs.orgId)).status, 'la otra empieza de cero').toBe(409)
   })
 
   it('stays open for whoever keeps the access, whatever changes around them', async () => {

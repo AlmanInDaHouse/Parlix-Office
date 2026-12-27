@@ -1,10 +1,10 @@
+import type { Session } from '@office/contracts/api'
 import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts, Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { officeRoutes } from '../modules/office/index.ts'
-import { orgRoutes } from '../modules/org/index.ts'
+import { orgRoutes, sessionResolver } from '../modules/org/index.ts'
 import { Api } from './api.ts'
-import type { SessionResolver } from './context.ts'
 import { eventStream } from './event-stream.ts'
 
 export interface HttpDependencies {
@@ -13,12 +13,12 @@ export interface HttpDependencies {
   hub: EventHub
   auth: Auth
   webOrigin: string
-  resolveSession: SessionResolver
+  models: Session['models']
 }
 
 export function createHttpApp(dependencies: HttpDependencies) {
   const { hub, auth } = dependencies
-  const api = new Api(dependencies)
+  const api = new Api({ ...dependencies, resolveSession: sessionResolver(dependencies) })
 
   accountRoutes(api, auth)
   orgRoutes(api, dependencies)

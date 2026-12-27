@@ -1,15 +1,24 @@
 import { ApiError, endpoints, Session } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createAuth } from '../../src/accounts/index.ts'
-import { attempt, session, user } from '../../src/accounts/tables.ts'
+import { createAuth, forgetExpired } from '../../src/accounts/index.ts'
+import {
+  account,
+  accountLink,
+  accountOutbox,
+  attempt,
+  session,
+  user,
+} from '../../src/accounts/tables.ts'
 import {
   accountMails,
+  type Browser,
   createAccount,
   linkIn,
   openTestApp,
   PASSWORD,
   type TestApp,
+  tokenIn,
   WEB,
 } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
@@ -25,50 +34,47 @@ afterAll(async () => {
   await test?.destroy()
 })
 
-const SIGN_UP = endpoints.signUp.path
 const SIGN_IN = endpoints.signIn.path
 let count = 0
-const newcomer = () => ({
-  name: 'Ana Prueba',
-  email: `ana.${++count}@prueba.example`,
-  password: PASSWORD,
-})
+const newAddress = () => `ana.${++count}@prueba.example`
 const findUser = async (email: string) =>
   (await test.accounts.db.select().from(user).where(eq(user.email, email)))[0]
 
-/** Two links to the same address in the same second are the same link, and so the same mail. */
-const untilTheNextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100))
-
-/** Follows the link of a mail the way a browser does: through the web, which passes it to the API. */
-const follow = (link: string) => {
-  expect(link.startsWith(`${WEB}/api/`), link).toBe(true)
-  return app.browser().raw('GET', link.slice(WEB.length))
+/** Asks for a link and takes it from the mail, as whoever has the inbox. */
+async function linkTo(email: string, next?: string) {
+  const asked = await app.browser().call('requestAccountLink', {
+    body: { email, ...(next !== undefined && { next }) },
+  })
+  if (asked.status !== 200) throw new Error(`No se ha pedido el enlace: ${asked.status}`)
+  return tokenIn((await accountMails(test, email)).at(-1))
 }
+const choose = (
+  browser: Browser,
+  token: string,
+  { name = null, password = PASSWORD }: { name?: string | null; password?: string } = {},
+) => browser.call('choosePassword', { body: { token, name, password } })
+const look = (token: string) => app.browser().call('openAccountLink', { body: { token } })
 
-describe('signing up', () => {
-  it('creates the account, writes the mail and lets nobody in until the address is confirmed', async () => {
-    const [ana, browser] = [newcomer(), app.browser()]
-    const signedUp = await browser.request('POST', SIGN_UP, ana)
-    expect(signedUp).toMatchObject({ status: 200, data: { ok: true } })
-    expect(browser.cookies.size, 'registrarse no es entrar').toBe(0)
+describe('a password', () => {
+  it('is chosen by whoever opens the mail, and with it a new account begins', async () => {
+    const [email, browser] = [newAddress(), app.browser()]
+    const asked = await app.browser().call('requestAccountLink', { body: { email } })
+    expect(asked).toMatchObject({ status: 200, data: { ok: true } })
+    expect(asked.headers.getSetCookie()).toEqual([])
+    expect(await findUser(email), 'todavía no hay cuenta').toBeUndefined()
 
-    const early = await browser.signIn(ana.email)
-    expect(early).toMatchObject({ status: 403, error: { code: 'unconfirmed' } })
-    expect(early.error?.message).toContain('confirm')
-    expect((await browser.call('getSession')).status).toBe(401)
-
-    const [mail, ...rest] = await accountMails(test, ana.email)
+    const [mail, ...rest] = await accountMails(test, email)
     expect(rest).toEqual([])
     expect(mail?.subject).toContain('Parlix Office')
-    const confirmed = await follow(linkIn(mail))
-    expect(confirmed.status).toBe(302)
-    expect(confirmed.headers.get('location')).toBe('/entrar?correo=confirmado')
-    expect(confirmed.headers.getSetCookie(), 'el enlace confirma, no abre sesión').toEqual([])
+    expect(linkIn(mail)).toMatch(new RegExp(`^${WEB}/cuenta#[\\w-]{43}$`))
+    const token = tokenIn(mail)
+    for (const _twice of [1, 2]) expect((await look(token)).data).toEqual({ email, name: null })
 
-    expect((await browser.signIn(ana.email)).status).toBe(200)
+    const chosen = await choose(browser, token, { name: '  Ana Prueba ' })
+    expect(chosen).toMatchObject({ status: 200, data: { next: null } })
     const { data } = await browser.call('getSession')
     expect(Session.parse(data)).toEqual({
-      user: { id: (await findUser(ana.email))?.id, name: ana.name, email: ana.email },
+      user: { id: (await findUser(email))?.id, name: 'Ana Prueba', email },
       organization: null,
       organizations: [],
       role: null,
@@ -76,118 +82,243 @@ describe('signing up', () => {
       grants: [],
       models: 'simulated',
     })
+    expect((await app.browser().signIn(email)).status).toBe(200)
   })
 
-  it('comes back after confirming to the page it was asked to, if it is one of ours', async () => {
-    const [ana, browser] = [newcomer(), app.browser()]
-    await browser.call('signUp', { body: { ...ana, next: '/invitacion/7' } })
-    const [mail] = await accountMails(test, ana.email)
-    expect((await follow(linkIn(mail))).headers.get('location')).toBe('/invitacion/7')
-
+  it('goes on to the page it was asked for, although the mail is opened somewhere else', async () => {
+    const email = newAddress()
+    const token = await linkTo(email, '/invitacion/7')
+    const [mail] = await accountMails(test, email)
+    expect(JSON.stringify(mail)).not.toContain('invitacion')
+    expect((await choose(app.browser(), token, { name: 'Ana' })).data).toEqual({
+      next: '/invitacion/7',
+    })
     for (const next of [
       'https://malo.example',
       '//malo.example',
       '/\\malo.example',
       'javascript:alert(1)',
     ]) {
-      const { status, error } = await browser.call('signUp', { body: { ...newcomer(), next } })
+      const body = { email: newAddress(), next }
+      const { status, error } = await app.browser().call('requestAccountLink', { body })
       expect([status, error?.code], next).toEqual([400, 'invalid'])
     }
-    // Whoever gets hold of a link can write in it. What is not a page of ours goes nowhere.
-    for (const place of ['https://malo.example', '//malo.example', '/\\malo.example']) {
-      const tampered = new URL(linkIn(mail))
-      expect(tampered.searchParams.has('callbackURL')).toBe(true)
-      tampered.searchParams.set('callbackURL', place)
-      const { headers } = await follow(tampered.href)
-      expect(headers.get('location'), place).toBe('/entrar?correo=confirmado')
-    }
   })
 
-  it('answers the same when the address already has an account, and only its owner finds out', async () => {
-    const { email } = await createAccount(test)
+  it('can be chosen again when it is forgotten, and that closes what was open', async () => {
+    const { email, userId, browser: old } = await app.signedIn({ name: 'Laura' })
+    expect((await old.call('getSession')).status).toBe(200)
+    const token = await linkTo(email)
+    expect((await look(token)).data).toEqual({ email, name: 'Laura' })
+    expect((await old.call('getSession')).status, 'mirar no cierra nada').toBe(200)
+
     const browser = app.browser()
-    const again = await browser.request('POST', SIGN_UP, { ...newcomer(), email })
-    expect(again).toMatchObject({ status: 200, data: { ok: true } })
-    const [mail] = await accountMails(test, email)
-    expect(mail?.text).toContain('ya tienes una cuenta')
-    expect((await browser.signIn(email)).status, 'la contraseña no ha cambiado').toBe(200)
+    const password = 'otra-clave-distinta'
+    expect((await choose(browser, token, { name: 'Otro nombre', password })).status).toBe(200)
+    expect((await browser.call('getSession')).data.user).toEqual({
+      id: userId,
+      name: 'Laura',
+      email,
+    })
+    expect((await old.call('getSession')).status).toBe(401)
+    expect((await app.browser().signIn(email)).status, 'la de antes ya no vale').toBe(401)
+    expect((await app.browser().signIn(email, password)).status).toBe(200)
   })
 
-  it('gives an address nobody has confirmed to the last one who signs up with it', async () => {
-    const [ana, browser] = [newcomer(), app.browser()]
-    const stranger = { ...ana, name: 'Otra persona', password: 'la-clave-de-un-extraño' }
-    await browser.request('POST', SIGN_UP, stranger)
-    await browser.request('POST', SIGN_UP, ana)
-    const [first, second, ...rest] = await accountMails(test, ana.email)
-    expect(rest).toEqual([])
-    expect((await follow(linkIn(first))).headers.get('location')).toContain('error=')
-    expect((await browser.signIn(ana.email)).status, 'el primer enlace ya no vale').toBe(403)
-    expect((await follow(linkIn(second))).headers.get('location')).toBe('/entrar?correo=confirmado')
-    expect((await browser.signIn(ana.email, stranger.password)).status).toBe(401)
-    expect((await browser.signIn(ana.email)).status).toBe(200)
-    expect((await findUser(ana.email))?.name).toBe(ana.name)
-  })
+  it('cannot be left ready by somebody else for the owner to confirm', async () => {
+    const [email, stranger] = [newAddress(), app.browser()]
+    const left = { name: 'Una intrusa', password: 'la-clave-de-la-intrusa' }
+    const { status } = await stranger.request('POST', endpoints.requestAccountLink.path, {
+      email,
+      ...left,
+    })
+    expect(status, 'pedir el enlace no admite nada más que el correo').toBe(400)
+    // Not even through the door of Better Auth, which is closed: it does not depend on one bolt.
+    const inside = await app.auth.pass('/sign-up/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: WEB },
+      body: JSON.stringify({ email, ...left }),
+    })
+    expect(inside.status).toBe(400)
+    expect(await findUser(email)).toBeUndefined()
 
-  it('sends the link again when asked, and says the same for an address nobody has', async () => {
-    const [ana, browser] = [newcomer(), app.browser()]
-    await browser.request('POST', SIGN_UP, ana)
-    await untilTheNextSecond()
+    await stranger.call('requestAccountLink', { body: { email } })
+    const [first, second] = [await linkTo(email), await linkTo(email)]
+    await choose(app.browser(), second, { name: 'Ana' })
+    expect((await look(first)).status).toBe(404)
+    expect((await stranger.signIn(email, left.password)).status).toBe(401)
+    expect((await findUser(email))?.name).toBe('Ana')
+  })
+})
+
+describe('whoever asks for a link', () => {
+  it('does not find out whether the address has an account; only whoever opens the mail', async () => {
+    const [{ email: known }, unknown] = [await createAccount(test), newAddress()]
     const ask = (email: string) =>
-      browser.call('sendConfirmation', { body: { email, next: '/invitacion/8' } })
-    expect(await ask(ana.email)).toMatchObject({ status: 200, data: { ok: true } })
-    expect(await ask('nadie@prueba.example')).toMatchObject({ status: 200, data: { ok: true } })
-    const [, again, ...rest] = await accountMails(test, ana.email)
-    expect(rest).toEqual([])
-    expect((await follow(linkIn(again))).headers.get('location')).toBe('/invitacion/8')
-    expect(await accountMails(test, 'nadie@prueba.example')).toEqual([])
+      app.browser().call('requestAccountLink', { body: { email, next: '/con/pista' } })
+    // At the same time as well: what two of them do at once must not tell either.
+    const answers = await Promise.all([known, unknown, known, unknown].map(ask))
+    const said = answers.map(({ status, data, headers }) =>
+      JSON.stringify([status, data, [...headers]]),
+    )
+    expect(new Set(said).size, said.join('\n')).toBe(1)
+    expect(answers[0]?.status).toBe(200)
+
+    const [toKnown, toUnknown] = [
+      await accountMails(test, known),
+      await accountMails(test, unknown),
+    ]
+    expect([toKnown.length, toUnknown.length]).toEqual([2, 2])
+    expect(toKnown[0]?.text).toMatch(/no ha cambiado nada/i)
+    expect(toKnown[0]?.text).toMatch(/otra contraseña/i)
+    expect(toUnknown[0]?.text).not.toMatch(/no ha cambiado nada|otra contraseña/i)
+    expect(JSON.stringify([toKnown, toUnknown])).not.toContain('pista')
   })
 
-  it('does not let strangers fill an inbox, and says the same whether it has an account or not', async () => {
+  it('writes the address as it likes, and it is always the same account', async () => {
     const { email } = await createAccount(test)
-    for (const target of [email, newcomer().email]) {
+    const body = { email: email.toUpperCase() }
+    expect((await app.browser().call('requestAccountLink', { body })).status).toBe(200)
+    expect(await accountMails(test, email)).toHaveLength(1)
+  })
+
+  it('cannot fill an inbox, and it says the same whether it has an account or not', async () => {
+    const { email } = await createAccount(test)
+    for (const target of [email, newAddress()]) {
       const results = []
       for (let i = 0; i < 7; i++) {
-        results.push(await app.browser().request('POST', SIGN_UP, { ...newcomer(), email: target }))
+        const body = { email: target }
+        results.push(await app.browser().call('requestAccountLink', { body }))
       }
       expect(results.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 429, 429])
       expect(results[6]?.error?.message).toMatch(/60 minutos/)
-      expect((await accountMails(test, target)).length).toBeLessThanOrEqual(5)
+      expect(await accountMails(test, target)).toHaveLength(5)
     }
   })
 
-  it.each([
-    ['a short password', { password: 'corta' }, 'password'],
-    ['an address that is not one', { email: 'ana' }, 'email'],
-    ['no name', { name: '  ' }, 'name'],
-    ['a name that breaks the line', { name: 'Ana\nBcc: x' }, 'name'],
-    ['a field nobody asked for', { emailVerified: true }, undefined],
-  ])('refuses %s and says where', async (_case, wrong, field) => {
+  it('finds out when what they write is not an address', async () => {
     const { status, data } = await app
       .browser()
-      .request('POST', SIGN_UP, { ...newcomer(), ...wrong })
-    expect(status).toBe(400)
+      .request('POST', endpoints.requestAccountLink.path, { email: 'ana' })
     const { error } = ApiError.parse(data)
-    expect(error.code).toBe('invalid')
-    expect(error.issues?.[0]?.path[0]).toBe(field)
+    expect([status, error.code, error.issues?.[0]?.path]).toEqual([400, 'invalid', ['email']])
     expect(error.issues?.[0]?.message).not.toMatch(/invalid|expected|string|small/i)
   })
 })
 
-describe('confirming the address', () => {
-  it('does not accept a forged link, one of another server or one that is too old', async () => {
-    const [ana, browser] = [newcomer(), app.browser()]
-    await browser.request('POST', SIGN_UP, ana)
-    const good = linkIn((await accountMails(test, ana.email))[0])
-    const token = new URL(good).searchParams.get('token') ?? ''
-    const [header, payload = '', signature] = token.split('.')
-    const other = { ...JSON.parse(Buffer.from(payload, 'base64url').toString()), exp: 9e9 }
-    const forged = [header, Buffer.from(JSON.stringify(other)).toString('base64url'), signature]
+describe('a link', () => {
+  const gone = { status: 404, error: { code: 'not_found' } }
 
-    for (const bad of [forged.join('.'), 'cualquier-cosa', '']) {
-      const response = await follow(good.replace(token, bad))
-      expect(response.headers.get('location'), bad).toContain('error=')
+  it('is worth nothing once it is used, when it expires or if somebody makes it up', async () => {
+    const lateAddress = newAddress()
+    const [used, late] = [await linkTo(newAddress()), await linkTo(lateAddress)]
+    expect((await choose(app.browser(), used, { name: 'Ana' })).status).toBe(200)
+    await test.accounts.db
+      .update(accountLink)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(accountLink.email, lateAddress))
+
+    const said = new Set<string>()
+    for (const token of [used, late, 'x'.repeat(43)]) {
+      const [looked, chosen] = [await look(token), await choose(app.browser(), token)]
+      expect(looked).toMatchObject(gone)
+      expect(chosen).toMatchObject(gone)
+      expect(chosen.headers.getSetCookie()).toEqual([])
+      said.add(JSON.stringify(looked.data)).add(JSON.stringify(chosen.data))
     }
-    expect((await findUser(ana.email))?.emailVerified).toBe(false)
+    expect(said.size, 'sin decir qué le ha pasado').toBe(1)
+    expect(await findUser(lateAddress)).toBeUndefined()
+  })
+
+  it('lasts an hour', async () => {
+    const email = newAddress()
+    await linkTo(email)
+    const [row] = await test.accounts.db
+      .select()
+      .from(accountLink)
+      .where(eq(accountLink.email, email))
+    const minutes = ((row?.expiresAt.getTime() ?? 0) - Date.now()) / 60_000
+    expect(minutes).toBeGreaterThan(58)
+    expect(minutes).toBeLessThanOrEqual(60)
+  })
+
+  it('takes with it the others of that address, and of nobody else', async () => {
+    const [email, other] = [newAddress(), newAddress()]
+    const [first, second, theirs] = [await linkTo(email), await linkTo(email), await linkTo(other)]
+    expect((await choose(app.browser(), first, { name: 'Ana' })).status).toBe(200)
+    expect(await look(second)).toMatchObject(gone)
+    expect((await look(theirs)).data).toEqual({ email: other, name: null })
+  })
+
+  it('makes one account with one password, although two are used at the same time', async () => {
+    for (let round = 0; round < 5; round++) {
+      const email = newAddress()
+      const tokens = [await linkTo(email), await linkTo(email)]
+      const results = await Promise.all(
+        tokens.map((token, i) =>
+          choose(app.browser(), token, { name: `Ana ${i}`, password: `la-clave-numero-${i}` }),
+        ),
+      )
+      expect(results.map(({ status }) => status).sort()).toEqual([200, 404])
+      const winner = results.findIndex(({ status }) => status === 200)
+      expect((await findUser(email))?.name).toBe(`Ana ${winner}`)
+      const enter = (i: number) => app.browser().signIn(email, `la-clave-numero-${i}`)
+      expect((await enter(winner)).status).toBe(200)
+      expect((await enter(1 - winner)).status).toBe(401)
+    }
+  })
+
+  it('works once, although it arrives several times at once', async () => {
+    const { email } = await createAccount(test)
+    const token = await linkTo(email)
+    const passwords = ['la-primera-clave', 'la-segunda-clave', 'la-tercera-clave']
+    const results = await Promise.all(
+      passwords.map((password) => choose(app.browser(), token, { password })),
+    )
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 404, 404])
+    const enter = await Promise.all(
+      passwords.map((password) => app.browser().signIn(email, password)),
+    )
+    expect(enter.map(({ status }) => status)).toEqual(
+      results.map(({ status }) => (status === 200 ? 200 : 401)),
+    )
+  })
+
+  it.each([
+    ['a new account without a name', { name: null }, 'name'],
+    ['a blank name', { name: '  ' }, 'name'],
+    ['a name that breaks the line', { name: 'Ana\nBcc: x' }, 'name'],
+    ['a short password', { password: 'corta' }, 'password'],
+    ['a field nobody asked for', { emailVerified: true }, undefined],
+  ])('is still worth the same after being told about %s', async (_what, wrong, field) => {
+    const email = newAddress()
+    const token = await linkTo(email)
+    const right = { token, name: 'Ana', password: PASSWORD }
+    const refused = await app
+      .browser()
+      .request('POST', endpoints.choosePassword.path, { ...right, ...wrong })
+    const { error } = ApiError.parse(refused.data)
+    expect([refused.status, error.code, error.issues?.[0]?.path[0]]).toEqual([
+      400,
+      'invalid',
+      field,
+    ])
+    expect(error.issues?.[0]?.message).not.toMatch(/invalid|expected|string|small/i)
+    expect(await findUser(email)).toBeUndefined()
+    expect((await choose(app.browser(), token, { name: 'Ana' })).status).toBe(200)
+  })
+
+  it('is not written down anywhere but in its mail', async () => {
+    const email = newAddress()
+    const token = await linkTo(email)
+    const kept = {
+      links: await test.accounts.db.select().from(accountLink),
+      keys: await test.accounts.db
+        .select({ key: accountOutbox.idempotencyKey })
+        .from(accountOutbox),
+    }
+    expect(JSON.stringify(kept)).toContain(email)
+    expect(JSON.stringify(kept)).not.toContain(token)
   })
 })
 
@@ -206,25 +337,37 @@ describe('without having signed in', () => {
   })
 
   it('explains a request that arrives broken, instead of failing', async () => {
-    const send = (body: string, type = 'application/json') =>
-      app.app.request('/api/auth/sign-in/email', {
+    const send = (body: string | Uint8Array<ArrayBuffer>, type = 'application/json') =>
+      app.app.request(SIGN_IN, {
         method: 'POST',
         headers: { origin: WEB, 'content-type': type },
         body,
       })
-    const cut = await send('{"email":"ana@prueba.example","pass')
-    expect([cut.status, await cut.json()]).toEqual([
-      400,
-      { error: { code: 'invalid', message: 'La petición no se entiende.' } },
-    ])
     const fine = JSON.stringify({ email: 'ana@prueba.example', password: 'da-lo-mismo-cual' })
+    const broken = {
+      code: 'invalid',
+      message: 'La petición no se entiende.',
+    }
     for (const [body, type] of [
-      ['[]', 'application/json'],
-      ['null', 'application/json'],
+      ['{"email":"ana@prueba.example","pass', 'application/json'],
+      ['', 'application/json'],
+      [new Uint8Array([0x22, 0xff, 0x22]), 'application/json'],
       [fine, 'text/plain'],
+      [fine, 'application/x-www-form-urlencoded'],
     ] as const) {
-      const { status } = await send(body, type)
-      expect(status, `${type}: ${body}`).toBe(400)
+      const response = await send(body, type)
+      expect([response.status, await response.json()], `${type}: ${body}`).toEqual([
+        400,
+        { error: broken },
+      ])
+    }
+    for (const body of ['[]', 'null', '7', '"ana"']) {
+      const response = await send(body)
+      const { error } = ApiError.parse(await response.json())
+      expect([response.status, error.code], body).toEqual([400, 'invalid'])
+    }
+    for (const type of ['application/json; charset=utf-8', 'Application/JSON']) {
+      expect((await send(fine, type)).status, type).toBe(401)
     }
   })
 
@@ -245,6 +388,15 @@ describe('signing in', () => {
     expect(wrong).toMatchObject({ status: 401, error: { code: 'unauthenticated' } })
     expect(nobody.data).toEqual(wrong.data)
     expect(browser.cookies.size).toBe(0)
+  })
+
+  it('is only for an address that somebody has shown to be theirs', async () => {
+    const { email, userId } = await createAccount(test)
+    await test.accounts.db.update(user).set({ emailVerified: false }).where(eq(user.id, userId))
+    const { status, error } = await app.browser().signIn(email)
+    expect([status, error?.code]).toEqual([401, 'unauthenticated'])
+    expect((await choose(app.browser(), await linkTo(email))).status).toBe(200)
+    expect((await app.browser().signIn(email)).status).toBe(200)
   })
 
   it('keeps the session where scripts and other sites cannot reach it', async () => {
@@ -277,7 +429,7 @@ describe('signing in', () => {
     const thief = app.browser()
     for (const [name, value] of browser.cookies) thief.cookies.set(name, value)
     expect((await thief.call('getSession')).status).toBe(200)
-    expect(await browser.request('POST', '/api/auth/sign-out')).toMatchObject({ status: 200 })
+    expect((await browser.call('signOut')).status).toBe(200)
     expect(browser.cookies.size).toBe(0)
     expect((await thief.call('getSession')).status).toBe(401)
   })
@@ -301,38 +453,69 @@ describe('signing in', () => {
 })
 
 describe('guessing passwords', () => {
-  it('stops after a few attempts on one account, wherever they come from', async () => {
+  it('stops from one place, and does not shut the door to the owner in another', async () => {
     const { email } = await createAccount(test)
+    const guesser = app.browser()
     const statuses: number[] = []
     for (let i = 0; i < 12; i++) {
-      statuses.push((await app.browser().signIn(email, `intento-numero-${i}`)).status)
+      statuses.push((await guesser.signIn(email, `intento-numero-${i}`)).status)
     }
     expect(statuses).toEqual([...Array(10).fill(401), 429, 429])
-
-    const right = await app.browser().signIn(email.toUpperCase())
+    const right = await guesser.signIn(email.toUpperCase())
     expect(right).toMatchObject({ status: 429, error: { code: 'rate_limited' } })
     expect(right.error?.message).toMatch(/15 minutos/)
 
+    expect((await app.browser().signIn(email)).status, 'la dueña, desde su casa').toBe(200)
+    expect((await guesser.signIn(email)).status, 'y a quien adivina no le abre').toBe(429)
     const other = await createAccount(test)
-    expect((await app.browser().signIn(other.email)).status, 'los demás siguen entrando').toBe(200)
+    expect((await guesser.signIn(other.email)).status, 'los demás siguen entrando').toBe(200)
+  })
+
+  it('stops as well when it comes from everywhere at once', async () => {
+    const { email } = await createAccount(test)
+    // What a hundred attempts from many places leave, without waiting for a hundred passwords.
+    for (let i = 0; i < 99; i++) await app.auth.limits.count('sign-in/account', email)
+    expect((await app.browser().signIn(email)).status).toBe(200)
+    const { status, error } = await app.browser().signIn(email)
+    expect([status, error?.code]).toEqual([429, 'rate_limited'])
+  })
+
+  it('does not use up the attempts of an account from a place that is already stopped', async () => {
+    const { email } = await createAccount(test)
+    for (let i = 0; i < 88; i++) await app.auth.limits.count('sign-in/account', email)
+    const guesser = app.browser()
+    for (let i = 0; i < 18; i++) await guesser.signIn(email, `intento-numero-${i}`)
+    expect((await app.browser().signIn(email)).status, 'van 99, y no 107').toBe(200)
   })
 
   it('counts attempts at the same time one by one', async () => {
     const { email } = await createAccount(test)
+    const guesser = app.browser()
     const results = await Promise.all(
-      Array.from({ length: 14 }, () => app.browser().signIn(email, 'a-la-vez-todas')),
+      Array.from({ length: 14 }, () => guesser.signIn(email, 'a-la-vez-todas')),
     )
     expect(results.filter(({ status }) => status === 429)).toHaveLength(4)
   })
 
   it('forgets the attempts when the person gets in, and keeps no name of who tried', async () => {
     const { email } = await createAccount(test)
-    for (let i = 0; i < 9; i++) await app.browser().signIn(email, 'me-he-equivocado')
-    expect((await app.browser().signIn(email)).status).toBe(200)
-    expect((await app.browser().signIn(email, 'otra-vez-mal')).status).toBe(401)
+    const browser = app.browser()
+    for (let i = 0; i < 9; i++) await browser.signIn(email, 'me-he-equivocado')
+    expect((await browser.signIn(email)).status).toBe(200)
+    expect((await browser.signIn(email, 'otra-vez-mal')).status).toBe(401)
     const kept = await test.accounts.db.select().from(attempt)
     expect(kept.length).toBeGreaterThan(0)
     expect(JSON.stringify(kept)).not.toMatch(/@|\d+\.\d+\.\d+\.\d+/)
+  })
+
+  it('leaves the way open to choosing another password', async () => {
+    const { email } = await createAccount(test)
+    const browser = app.browser()
+    for (let i = 0; i < 11; i++) await browser.signIn(email, 'no-me-acuerdo')
+    const password = 'esta-si-la-apunto'
+    expect((await choose(browser, await linkTo(email), { password })).status).toBe(200)
+    await browser.call('signOut')
+    expect((await browser.signIn(email, password)).status).toBe(200)
   })
 
   it('stops one address that tries many accounts', async () => {
@@ -374,6 +557,9 @@ describe('writing from another site', () => {
     const { email } = await createAccount(test)
     const signIn = { email, password: PASSWORD }
     expect((await app.browser().request('POST', SIGN_IN, signIn, headers)).status).toBe(403)
+    const body = { token: await linkTo(email), name: null, password: PASSWORD }
+    const { path } = endpoints.choosePassword
+    expect((await app.browser().request('POST', path, body, headers)).status).toBe(403)
   })
 
   it('is refused when a cookie comes without saying where from', async () => {
@@ -390,5 +576,27 @@ describe('writing from another site', () => {
       body: '{}',
     })
     expect(crossed.status).toBe(403)
+  })
+})
+
+describe('what is over', () => {
+  it('is forgotten: nothing says when each person was here', async () => {
+    const [gone, here] = [await app.signedIn(), await app.signedIn()]
+    const [oldAddress, address] = [newAddress(), newAddress()]
+    await linkTo(oldAddress)
+    const token = await linkTo(address)
+    const past = { expiresAt: new Date(Date.now() - 1000) }
+    const { db } = test.accounts
+    await db.update(session).set(past).where(eq(session.userId, gone.userId))
+    await db.update(accountLink).set(past).where(eq(accountLink.email, oldAddress))
+    await db.insert(attempt).values({ key: 'de-ayer', count: 3, ...past })
+
+    await forgetExpired(test.accounts)
+    expect(await db.$count(session, eq(session.userId, gone.userId))).toBe(0)
+    expect(await db.$count(accountLink, eq(accountLink.email, oldAddress))).toBe(0)
+    expect(await db.$count(attempt, eq(attempt.key, 'de-ayer'))).toBe(0)
+    expect((await here.browser.call('getSession')).status, 'lo que vale, sigue').toBe(200)
+    expect((await look(token)).status).toBe(200)
+    expect(await db.$count(account), 'y las cuentas también').toBeGreaterThan(1)
   })
 })

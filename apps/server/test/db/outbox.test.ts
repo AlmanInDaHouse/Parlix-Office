@@ -76,8 +76,8 @@ describe('enqueueOutgoing', () => {
   it('knows the states a message can be in, and no other', async () => {
     const { run, send } = await newCompany()
     await send('estados')
-    await enqueueAccountMail(test.accounts, 'estados', mail())
     const { db } = test.accounts
+    await enqueueAccountMail(db, 'estados', mail())
     for (const status of OutgoingStatus.options) {
       await run((tx) => tx.update(outbox).set({ status }))
       await db.update(accountOutbox).set({ status })
@@ -91,11 +91,11 @@ describe('enqueueOutgoing', () => {
 describe('enqueueAccountMail', () => {
   it('works the same for whoever has no company yet', async () => {
     const send = (subject?: string) =>
-      enqueueAccountMail(test.accounts, 'verificar-ana', mail(subject))
+      enqueueAccountMail(test.accounts.db, 'enlace-de-ana', mail(subject))
     expect((await Promise.all([send(), send(), send()])).filter(Boolean)).toHaveLength(1)
-    await expect(send('Otro')).rejects.toThrow('verificar-ana')
+    await expect(send('Otro')).rejects.toThrow('enlace-de-ana')
     const kept = test.accounts.db.select().from(accountOutbox)
-    expect(await kept.where(eq(accountOutbox.idempotencyKey, 'verificar-ana'))).toMatchObject([
+    expect(await kept.where(eq(accountOutbox.idempotencyKey, 'enlace-de-ana'))).toMatchObject([
       { status: 'pending', message: { subject: 'Hola' } },
     ])
   })

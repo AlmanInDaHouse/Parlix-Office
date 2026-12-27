@@ -114,19 +114,35 @@ describe('inviting', () => {
     ])
   })
 
-  it('cannot be used to fill the inbox of anybody, not even from two companies', async () => {
-    const senders = [(await app.company()).owner, (await app.company('Otra')).owner]
-    const seen: number[] = []
-    for (const email of ['a', 'A', 'a', 'A', 'a', 'A'].map((a) => `${a}gobio@prueba.example`)) {
-      const sender = senders[seen.length % 2]?.browser ?? app.browser()
-      const { data, status } = await sender.call('createInvitation', {
-        body: { ...employee, email },
-      })
-      seen.push(status)
-      if (status !== 200) continue
-      await sender.call('cancelInvitation', { params: { invitationId: data.id } })
+  it('has a limit for each company and day, and what goes wrong neither counts nor gets in anybody’s way', async () => {
+    const [company, other] = [await app.company(), await app.company('Otra')]
+    // What a day of inviting leaves, without writing a hundred mails.
+    for (let i = 0; i < 98; i++) {
+      await app.auth.limits.count('invitation/company', company.orgId)
     }
-    expect(seen).toEqual([200, 200, 200, 200, 200, 429])
+    const email = 'muy.pedida@prueba.example'
+    const inside = await company.join('employee')
+    for (const [expected, body] of [
+      [400, { ...employee, email: 'esto no es un correo' }],
+      [400, { ...employee, email, managedDepartmentIds: [company.sales] }],
+      [400, { ...employee, email, personId: randomUUID() }],
+      [409, { ...employee, email: inside.email }],
+    ] as const) {
+      const input = { ...body, managedDepartmentIds: [...body.managedDepartmentIds] }
+      expect((await invite(company, input)).status, JSON.stringify(body)).toBe(expected)
+    }
+    expect((await invite(company, { ...employee, email })).status, 'la 99').toBe(200)
+    expect((await invite(company, { ...employee, email: 'b@prueba.example' })).status).toBe(200)
+    // Neither another address nor another mailbox of the same one is a way round it.
+    for (const address of ['c@prueba.example', 'muy.pedida+1@prueba.example']) {
+      const { status, error } = await invite(company, { ...employee, email: address })
+      expect([status, error?.code], address).toEqual([429, 'rate_limited'])
+      expect(error?.message).toMatch(/24 horas/)
+    }
+    expect(await test.database.withOrg(company.orgId, (tx) => tx.$count(outbox))).toBe(2)
+    expect((await invite(other, { ...employee, email })).status, 'a otra empresa no le toca').toBe(
+      200,
+    )
   })
 
   it('gives only what exists in the company, and never the ownership', async () => {
@@ -180,7 +196,7 @@ describe('accepting', () => {
     expect(own.data.organization?.name).toBe('La mía')
 
     expect((await guest.accept()).data).toEqual({ ok: true })
-    const { data: session } = await guest.browser.call('getSession')
+    const { data: session } = await guest.browser.open()
     expect(session).toMatchObject({ organization: { name: 'Brisa' }, role: 'manager', personId })
     expect(session.grants[0]?.departmentIds).toEqual([company.support])
     expect(session.organizations).toHaveLength(2)

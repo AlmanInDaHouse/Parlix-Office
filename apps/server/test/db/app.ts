@@ -6,7 +6,10 @@ import {
   type Endpoints,
   EVENT_STREAM_PATH,
   endpoints,
+  inOrganization,
+  ORGANIZATION_HEADER,
   type Role,
+  type Session,
 } from '@office/contracts/api'
 import { hashPassword } from 'better-auth/crypto'
 import type * as z from 'zod'
@@ -14,7 +17,6 @@ import { createAuth } from '../../src/accounts/index.ts'
 import { account, accountOutbox, member, user } from '../../src/accounts/tables.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import { createHttpApp } from '../../src/http/server.ts'
-import { sessionResolver } from '../../src/modules/org/index.ts'
 import { department, departmentManager } from '../../src/modules/org/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
 import type { OutgoingMessage } from '../../src/outbox/index.ts'
@@ -24,26 +26,18 @@ export const WEB = 'http://localhost:5173'
 export const PASSWORD = 'una-clave-de-prueba'
 let passwordHash: Promise<string> | undefined
 
-/** What every server needs, whoever says who is asking. */
-export function serverParts({ database, accounts }: TestDatabase) {
-  const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
-  return { database, accounts, auth, webOrigin: WEB }
-}
-
 /** The whole server with real accounts, as main.ts builds it, without opening a port. */
 export async function openTestApp(test: TestDatabase) {
-  const hub = await createEventHub(test.database)
-  const parts = serverParts(test)
-  const { auth } = parts
+  const { database, accounts } = test
+  const hub = await createEventHub(database)
+  const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
   const app = createHttpApp({
-    ...parts,
+    database,
+    accounts,
     hub,
-    resolveSession: sessionResolver({
-      auth,
-      accounts: test.accounts,
-      database: test.database,
-      models: 'simulated',
-    }),
+    auth,
+    webOrigin: WEB,
+    models: 'simulated',
   })
   const browser = () => new Browser((path, init, env) => app.request(path, init, env))
   /** An account that is already confirmed, in a company or in none, and a browser where it has entered. */
@@ -126,10 +120,15 @@ export async function createAccount(test: TestDatabase, options: AccountOptions 
 }
 
 /** A record without an account. */
-export async function createRecord(test: TestDatabase, orgId: string, name = 'Rosa Ficha') {
+export async function createRecord(
+  test: TestDatabase,
+  orgId: string,
+  name = 'Rosa Ficha',
+  departmentId: string | null = null,
+) {
   const id = randomUUID()
   await test.database.withOrg(orgId, (tx) =>
-    tx.insert(person).values({ id, name, avatar: DEFAULT_AVATAR }),
+    tx.insert(person).values({ id, name, departmentId, avatar: DEFAULT_AVATAR }),
   )
   return id
 }
@@ -145,6 +144,9 @@ export const linkIn = (message: OutgoingMessage | undefined) => {
   if (!link) throw new Error('El correo no lleva ningún enlace')
   return link
 }
+/** What the page of the link keeps to itself: browsers do not send what goes after the `#`. */
+export const tokenIn = (message: OutgoingMessage | undefined) =>
+  new URL(linkIn(message)).hash.slice(1)
 
 type Send = (path: string, init: RequestInit, env: object) => Response | Promise<Response>
 export type Result<T = unknown> = {
@@ -159,15 +161,48 @@ type Input<E extends EndpointName> = {
   body?: Endpoints[E]['body'] extends z.ZodType ? z.input<Endpoints[E]['body']> : undefined
 }
 
-/** Does what a browser does by itself: keeps the cookies and says which page the request comes from. */
+/** After these the web starts the page again: what was on it belongs to somebody else, or elsewhere. */
+const STARTS_AGAIN: EndpointName[] = [
+  'signIn',
+  'signOut',
+  'choosePassword',
+  'createOrganization',
+  'switchOrganization',
+  'acceptInvitation',
+]
+
+/**
+ * A page of our web in a browser. It keeps the cookies, says which page each request comes from and
+ * remembers the company it works in, as apps/web/src/api does: the one of its first `getSession`.
+ */
 export class Browser {
-  readonly cookies = new Map<string, string>()
+  readonly cookies: Map<string, string>
+  /** Null until it is asked, and while the person is in none. */
+  company: string | null = null
   /** Each one from its own network address, so that the limits of a test do not reach the next. */
   readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`
   readonly #send: Send
 
-  constructor(send: Send) {
+  constructor(send: Send, cookies = new Map<string, string>()) {
     this.#send = send
+    this.cookies = cookies
+  }
+
+  /** Another page of the same browser: the same person, maybe looking at another company. */
+  anotherWindow() {
+    return new Browser(this.#send, this.cookies)
+  }
+
+  /** Starts the page again. Without saying a company, the answer is where to begin. */
+  open() {
+    this.company = null
+    return this.call('getSession')
+  }
+
+  /** The address of what does not answer in JSON, where the company goes as well. */
+  async addressOf(path: string) {
+    if (!this.company) await this.open()
+    return inOrganization(path, this.company ?? '')
   }
 
   async raw(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
@@ -206,19 +241,25 @@ export class Browser {
 
   /** Calls an endpoint of the contract by its name, like the web does. */
   async call<E extends EndpointName>(name: E, { params, query, body }: Input<E> = {}) {
-    const { method, path } = endpoints[name]
+    const { access, method, path } = endpoints[name]
+    if (access === 'company' && !this.company) await this.open()
     const url = path.replace(/\{(\w+)\}/g, (_match, key: string) => String(params?.[key]))
     const search = new URLSearchParams()
     for (const [key, value] of Object.entries(query ?? {})) search.set(key, String(value))
-    return (await this.request(
+    const result = (await this.request(
       method.toUpperCase(),
       search.size > 0 ? `${url}?${search}` : url,
       body,
+      this.company ? { [ORGANIZATION_HEADER]: this.company } : {},
     )) as Result<z.output<Endpoints[E]['response']>>
+    if (result.status !== 200) return result
+    if (name === 'getSession') this.company ??= (result.data as Session).organization?.id ?? null
+    if (STARTS_AGAIN.includes(name)) this.company = null
+    return result
   }
 
   signIn(email: string, password = PASSWORD) {
-    return this.request('POST', '/api/auth/sign-in/email', { email, password })
+    return this.call('signIn', { body: { email, password } })
   }
 }
 
@@ -244,7 +285,7 @@ export function inTwoHalves(text: string, meanwhile: () => Promise<unknown>) {
 
 /** Opens the live channel and keeps what arrives. `ended` says how long it took to be cut, or null. */
 export async function listen(browser: Browser, query = '') {
-  const response = await browser.raw('GET', `${EVENT_STREAM_PATH}${query}`)
+  const response = await browser.raw('GET', await browser.addressOf(EVENT_STREAM_PATH + query))
   if (response.status !== 200) throw new Error(`El canal responde ${response.status}`)
   const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
   if (!reader) throw new Error('El canal no tiene cuerpo')

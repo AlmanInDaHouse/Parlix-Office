@@ -3,22 +3,25 @@ import {
   type EndpointName,
   EVENT_STREAM_PATH,
   endpoints,
+  inOrganization,
+  ORGANIZATION_HEADER,
   streamRoutes,
 } from '@office/contracts/api'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CONFIRM_PATH } from '../../src/accounts/index.ts'
+import { member as membership } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
 import {
   accountMails,
+  type Browser,
   createRecord,
-  linkIn,
   listen,
   openTestApp,
   PASSWORD,
   type Result,
   type TestApp,
+  tokenIn,
 } from './app.ts'
 import { fillEveryTable } from './fixtures.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
@@ -32,12 +35,23 @@ let app: TestApp
 let admin: pg.Client
 let mine: Company
 let theirs: Company
+/** Mine, for somebody who owns the other one as well and is now working in this one. */
+let mineForBoth: Company
 beforeAll(async () => {
   test = await createTestDatabase()
   app = await openTestApp(test)
   admin = await test.connect('admin')
   mine = await fullCompany('granito', 2)
   theirs = await fullCompany('zafiro', 40)
+  const both = await app.signedIn({ name: 'granito de las dos' })
+  await test.accounts.db.insert(membership).values(
+    [mine, theirs].map(({ orgId }) => ({
+      organizationId: orgId,
+      userId: both.userId,
+      role: 'owner' as const,
+    })),
+  )
+  mineForBoth = through(both.browser, mine)
 })
 afterAll(async () => {
   await app?.close()
@@ -91,6 +105,14 @@ async function fullCompany(word: string, version: number) {
   }
 }
 
+/** What a company would ask for, asked for from this browser, which says it works in that company. */
+function through(browser: Browser, company: Company): Company {
+  const page = browser.anotherWindow()
+  page.company = company.orgId
+  const from = <T extends { browser: Browser }>(account: T): T => ({ ...account, browser: page })
+  return { ...company, owner: from(company.owner), member: from(company.member) }
+}
+
 const planOf = (word: string, departmentId: string): OfficePlan => ({
   schema: 'office-plan/1',
   tileMeters: 0.5,
@@ -141,6 +163,7 @@ type Attack = (mine: Company, theirs: Company) => Promise<Result[]>
 type Attacks = Partial<Record<EndpointName, Attack>>
 
 const CHAT = 'POST /api/agents/:agentId/chat'
+const ORIGINAL = 'GET /api/documents/:documentId/original'
 /**
  * What packages/contracts describes and nobody has built yet, by the spec that brings it. As soon as
  * one of these answers, this file fails: whoever has built it takes it out of here and writes how to
@@ -180,7 +203,14 @@ const PENDING = {
     'updateDepartmentPolicy',
     'getUsage',
   ],
-  '202': ['listDocuments', 'getDocument', 'uploadDocument', 'updateDocument', 'deleteDocument'],
+  '202': [
+    'listDocuments',
+    'getDocument',
+    'uploadDocument',
+    'updateDocument',
+    'deleteDocument',
+    ORIGINAL,
+  ],
   '203': [
     'listTasks',
     'getTask',
@@ -214,7 +244,7 @@ const PENDING = {
     'getBom',
     'deleteBom',
   ],
-} satisfies Record<string, (EndpointName | typeof CHAT)[]>
+} satisfies Record<string, (EndpointName | typeof CHAT | typeof ORIGINAL)[]>
 const pending = Object.entries(PENDING).flatMap(([spec, names]) =>
   names.map((name) => ({ name: name as string, spec })),
 )
@@ -392,15 +422,24 @@ const aimed = {
 /** Its link is what lets somebody see it, before having an account. It is looked at on its own. */
 const BY_LINK = 'previewInvitation'
 
+/** Asks for a link as somebody who has an inbox, but not theirs, and tries to use it for their account. */
+async function withAnotherLink(path: string, { owner }: Company, rest = {}) {
+  const email = 'intrusa@prueba.example'
+  await app.browser().call('requestAccountLink', { body: { email } })
+  const token = tokenIn((await accountMails(test, email)).at(-1))
+  const answer = await app.browser().request('POST', path, { token, email: owner.email, ...rest })
+  expect(answer.status).toBe(400)
+  return [answer]
+}
+
 /** What belongs to no company: the accounts, by their name, and what does not answer in JSON. */
 const apart = {
-  signUp: async (_mine, { owner }) => {
-    const body = { name: 'Intrusa', email: owner.email, password: 'la-clave-de-la-intrusa' }
-    return [await app.browser().call('signUp', { body })]
-  },
-  sendConfirmation: async (_mine, { owner: { email } }) => [
-    await app.browser().call('sendConfirmation', { body: { email } }),
+  requestAccountLink: async (_mine, { owner: { email } }) => [
+    await app.browser().call('requestAccountLink', { body: { email } }),
   ],
+  openAccountLink: (_mine, them) => withAnotherLink(endpoints.openAccountLink.path, them),
+  choosePassword: (_mine, them) =>
+    withAnotherLink(endpoints.choosePassword.path, them, { name: 'Intrusa', password: PASSWORD }),
   signIn: async (_mine, { owner }) => [await app.browser().signIn(owner.email, 'no-es-esta-clave')],
   signOut: async ({ owner }, them) => {
     const browser = app.browser()
@@ -408,30 +447,24 @@ const apart = {
     const body = { userId: them.owner.userId, organizationId: them.orgId }
     return [await browser.request('POST', endpoints.signOut.path, body)]
   },
-  /** A real link of ours, changed so that it gives their account our address. */
-  [`GET ${CONFIRM_PATH}`]: async (_mine, { owner }) => {
-    const intruder = { name: 'Intrusa', email: 'intrusa@prueba.example', password: PASSWORD }
-    await app.browser().call('signUp', { body: intruder })
-    const link = new URL(linkIn((await accountMails(test, intruder.email)).at(-1)))
-    const [header, payload = '', signature] = link.searchParams.get('token')?.split('.') ?? []
-    const said = JSON.parse(Buffer.from(payload, 'base64url').toString())
-    const changed = { ...said, email: owner.email, updateTo: 'otra-intrusa@prueba.example' }
-    const forged = Buffer.from(JSON.stringify(changed)).toString('base64url')
-    link.searchParams.set('token', [header, forged, signature].join('.'))
-    const answer = await app.browser().request('GET', `${CONFIRM_PATH}${link.search}`)
-    expect(answer.headers.get('location')).toContain('error=enlace-no-valido')
-    return [answer]
-  },
-  /** From the start of time, and also going on from where they are. */
-  [`GET ${EVENT_STREAM_PATH}`]: async ({ owner: { browser }, word }, them) => {
-    const continued = await browser.request('GET', EVENT_STREAM_PATH, undefined, {
-      'last-event-id': `${them.orgId}:0`,
-    })
-    expect(continued.status).toBe(409)
-    const stream = await listen(browser, '?after=0')
-    await expect.poll(stream.text).toContain(`${word} detalle`)
-    await stream.close()
-    return [continued, { status: 200, data: stream.text(), error: null, headers: new Headers() }]
+  /** From the start of time, going on from where they are and saying that it is there. */
+  [`GET ${EVENT_STREAM_PATH}`]: async (us, them) => {
+    const ask = (browser: Browser, orgId: string, last?: string) =>
+      browser.request('GET', inOrganization(EVENT_STREAM_PATH, orgId), undefined, {
+        ...(last && { 'last-event-id': last }),
+      })
+    const results = [await ask(us.owner.browser, them.orgId)]
+    expect(results[0]).toMatchObject({ status: 403, error: { code: 'not_member' } })
+    for (const { owner, word, orgId } of [us, mineForBoth]) {
+      const continued = await ask(owner.browser, orgId, `${them.orgId}:0`)
+      expect(continued.status).toBe(409)
+      const stream = await listen(owner.browser, '?after=0')
+      await expect.poll(stream.text).toContain(`${word} detalle`)
+      await stream.close()
+      const data = stream.text()
+      results.push(continued, { status: 200, data, error: null, headers: new Headers() })
+    }
+    return results
   },
   'GET /api/openapi.json': async ({ owner }) => [
     await owner.browser.request('GET', '/api/openapi.json'),
@@ -443,8 +476,8 @@ const inContracts = new Map<string, string>([
   ...Object.entries(endpoints).map(([name, endpoint]) => [name, keyOf(endpoint)] as const),
   ...streamRoutes.map((route) => [keyOf(route), keyOf(route)] as const),
 ])
-/** The only ones that are not there. */
-const NOT_IN_CONTRACTS = [`GET ${CONFIRM_PATH}`, 'GET /api/openapi.json']
+/** The only one that is not there. */
+const NOT_IN_CONTRACTS = ['GET /api/openapi.json']
 
 /** As Hono and packages/contracts write it, each in its own way. */
 function keyOf({ method, path }: { method: string; path: string }) {
@@ -483,18 +516,20 @@ const tracesOf = ({ word, owner, member, guest, plan: _, version: __, ...ids }: 
   ...Object.values(ids),
 ]
 
-async function attack(act: Attack) {
+async function attack(act: Attack, us = mine) {
   const before = await photoOf(theirs)
-  const results = await act(mine, theirs)
+  const results = await act(us, theirs)
   expect(await photoOf(theirs), 'no ha cambiado nada').toEqual(before)
   expect(results).not.toEqual([])
-  return results.map(({ status, data, headers }) => {
+  return results.map(({ status, error, data, headers }) => {
     const text = JSON.stringify([data, [...headers]])
     const seen = tracesOf(theirs).filter((trace) => text.includes(trace))
     expect(seen, `no se ve nada suyo en ${text}`).toEqual([])
-    return { status, text }
+    return { status, code: error?.code, text }
   })
 }
+const built = Object.entries({ ...plain, ...aimed }).filter(([name]) => isBuilt(name))
+const ofCompany = (name: string) => endpoints[name as EndpointName].access === 'company'
 
 describe('the attack', () => {
   it('covers every route in packages/contracts, or says which spec brings it', () => {
@@ -505,8 +540,8 @@ describe('the attack', () => {
   })
 
   it('covers every route the server has, so that a new one is attacked too', () => {
-    const built = [...inContracts].filter(([name]) => isBuilt(name)).map(([, route]) => route)
-    expect(routes().toSorted()).toEqual([...built, ...NOT_IN_CONTRACTS].toSorted())
+    const there = [...inContracts].filter(([name]) => isBuilt(name)).map(([, route]) => route)
+    expect(routes().toSorted()).toEqual([...there, ...NOT_IN_CONTRACTS].toSorted())
   })
 
   it.each(pending)('$name is still to come, with spec $spec', async ({ name }) => {
@@ -528,21 +563,71 @@ describe('the attack', () => {
   })
 })
 
+describe('the company that a request says', () => {
+  // What their owner would ask for, word for word, but from our session.
+  it.each(built.filter(([name]) => ofCompany(name)))(
+    '%s does not do it for whoever is not in it',
+    async (_name, act) => {
+      const answers = await attack(act, through(mine.owner.browser, theirs))
+      expect(answers.map(({ status, code }) => [status, code])).toEqual(
+        answers.map(() => [403, 'not_member']),
+      )
+    },
+  )
+
+  it('has to be said in every route, and it does not matter whether it exists', async () => {
+    const { browser } = mine.owner
+    const described = [
+      ...Object.values(endpoints)
+        .filter(({ access }) => access === 'company')
+        .map((route) => ({ ...route, inAddress: false })),
+      ...streamRoutes.map((route) => ({ ...route, inAddress: true })),
+    ]
+    const there = new Set(routes())
+    const asked = described.filter((route) => there.has(keyOf(route)))
+    expect(asked.length).toBeGreaterThan(12)
+    for (const { method, path: route, inAddress } of asked) {
+      const path = route.replace(/\{(\w+)\}/g, mine.member.userId)
+      const ask = async (orgId: string | null) => {
+        const body = method === 'get' ? undefined : {}
+        const { status, data } = await (inAddress
+          ? browser.request(method.toUpperCase(), orgId ? inOrganization(path, orgId) : path, body)
+          : browser.request(
+              method.toUpperCase(),
+              path,
+              body,
+              orgId ? { [ORGANIZATION_HEADER]: orgId } : {},
+            ))
+        return `${status} ${JSON.stringify(data)}`
+      }
+      const said = new Set<string>()
+      for (const orgId of [theirs.orgId, theirs.agentId, 'inventada']) said.add(await ask(orgId))
+      expect(said.size, `${method} ${route}`).toBe(1)
+      expect([...said][0], `${method} ${route}`).toMatch(/^403 .*not_member/)
+      expect(await ask(null), `${method} ${route}`).toMatch(/^400 .*invalid/)
+    }
+  })
+})
+
 describe('one company, against another', () => {
   it.each(Object.entries(plain).filter(([name]) => isBuilt(name)))(
     '%s brings what is ours and nothing of theirs',
-    async (_name, act) => {
-      const [first, ...rest] = await attack(act)
-      expect(first).toMatchObject({ status: 200, text: expect.stringContaining(mine.word) })
-      for (const { status, text } of rest) expect(status, text).toBeLessThan(500)
+    async (name, act) => {
+      for (const us of ofCompany(name) ? [mine, mineForBoth] : [mine]) {
+        const [first, ...rest] = await attack(act, us)
+        expect(first).toMatchObject({ status: 200, text: expect.stringContaining(mine.word) })
+        for (const { status, text } of rest) expect(status, text).toBeLessThan(500)
+      }
     },
   )
 
   it.each(Object.entries(aimed).filter(([name]) => isBuilt(name)))(
-    '%s is refused with their ids, and works with ours',
-    async (_name, act) => {
-      for (const { status, text } of await attack(act)) {
-        expect([400, 403, 404, 409], text).toContain(status)
+    '%s is refused with their ids, also for whoever is in both, and works with ours',
+    async (name, act) => {
+      for (const us of ofCompany(name) ? [mine, mineForBoth] : [mine]) {
+        for (const { status, text } of await attack(act, us)) {
+          expect([400, 403, 404, 409], text).toContain(status)
+        }
       }
       for (const { status, data } of await act(mine, mine)) {
         expect(status, JSON.stringify(data)).toBe(200)
@@ -612,12 +697,12 @@ describe('without having signed in', () => {
       if (status !== 401) answered.push(key)
     }
     expect(answered.toSorted()).toEqual([
-      'GET /api/auth/verify-email',
       'GET /api/invitations/:invitationId/preview',
       'GET /api/openapi.json',
-      'POST /api/auth/send-verification-email',
+      'POST /api/account/link',
+      'POST /api/account/link/open',
+      'POST /api/account/password',
       'POST /api/auth/sign-in/email',
-      'POST /api/auth/sign-up/email',
     ])
   })
 })

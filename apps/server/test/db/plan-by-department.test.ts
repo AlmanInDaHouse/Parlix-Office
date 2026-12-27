@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { OfficePlan, PlacedObject } from '@office/contracts'
+import type { OfficePlan, PlacedObject, PlanSubject } from '@office/contracts'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { agent, agentState } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { department } from '../../src/modules/org/tables.ts'
-import { type Browser, openTestApp, type TestApp, type TestCompany } from './app.ts'
+import { type Browser, createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 let test: TestDatabase
@@ -69,24 +70,32 @@ const basePlan = ({ sales, support }: Pick<TestCompany, 'sales' | 'support'>): O
           floor: 'oak',
         },
       ],
-      walls: [
-        {
-          ...manual,
-          id: 'pared',
-          a: { x: 10, z: 0 },
-          b: { x: 10, z: 10 },
-          thicknessMeters: 0.1,
-          material: 'plaster',
-          openings: [],
-        },
-      ],
+      walls: [wall('pared', 10), wall('otra-pared', 20)],
       objects: [
         object('de-ventas', 2, 'sala-ventas'),
         object('de-soporte', 12, 'sala-soporte'),
         object('del-pasillo', 25),
       ],
     },
+    {
+      id: 'sotano',
+      name: 'Sótano',
+      level: -1,
+      heightMeters: 3,
+      rooms: [],
+      walls: [],
+      objects: [],
+    },
   ],
+})
+const wall = (id: string, x: number) => ({
+  ...manual,
+  id,
+  a: { x, z: 0 },
+  b: { x, z: 10 },
+  thicknessMeters: 0.1,
+  material: 'plaster' as const,
+  openings: [],
 })
 
 type Edit = (floor: OfficePlan['floors'][number], plan: OfficePlan) => unknown
@@ -126,9 +135,8 @@ describe('a manager who saves the plan', () => {
     ['adds, without saying the room,', ({ objects }) => objects.push(object('nueva', 4))],
     ['takes away', ({ objects }) => drop(objects, 'de-ventas')],
     [
-      'reorders everything and turns',
+      'lists in another order, and turns,',
       (floor) => {
-        floor.rooms.reverse()
         floor.objects.reverse()
         turnMine(floor, plan)
       },
@@ -184,6 +192,9 @@ describe('a manager who saves the plan', () => {
     ['moves a wall', ({ walls }) => change(walls, 'pared', { a: { x: 10, z: 1 } })],
     ['takes away a wall', ({ walls }) => drop(walls, 'pared')],
     ['makes the ceiling higher', (floor) => Object.assign(floor, { heightMeters: 4 })],
+    ['changes the order of the floors', (_floor, { floors }) => floors.reverse()],
+    ['changes the order of the rooms', ({ rooms }) => rooms.reverse()],
+    ['changes the order of the walls', ({ walls }) => walls.reverse()],
     [
       'adds a floor',
       (floor, { floors }) =>
@@ -234,6 +245,92 @@ describe('a manager who saves the plan', () => {
       const restored = await browser.call('restorePlanVersion', { params: { version: 1 } })
       expect(restored.status, role).toBe(403)
     }
+  })
+})
+
+describe('a manager who seats somebody', () => {
+  let plan: OfficePlan
+  beforeEach(async () => {
+    plan = basePlan(company)
+    expect((await save(company.owner.browser, plan, null)).status).toBe(200)
+  })
+
+  /** A person or an agent of the company who is not on the plan yet. */
+  async function newcomer(type: 'person' | 'agent', departmentId: string | null) {
+    const { orgId } = company
+    if (type === 'person')
+      return { type, id: await createRecord(test, orgId, 'Rosa', departmentId) }
+    const id = randomUUID()
+    await test.database.withOrg(orgId, async (tx) => {
+      await tx.insert(agent).values({ id, name: 'Agente', departmentId, color: '#aa5533' })
+      await tx.insert(agentState).values({ agentId: id })
+    })
+    return { type, id }
+  }
+  const figure = (ref: PlanSubject, x: number, id = 'figura'): PlacedObject => ({
+    ...object(id, x, x < 10 ? 'sala-ventas' : 'sala-soporte'),
+    piece: ref.type === 'agent' ? 'avatar.agent' : 'avatar.person',
+    ref,
+  })
+  const refused = { status: 403, error: { code: 'forbidden' } }
+
+  it.each(['person', 'agent'] as const)(
+    'can bring in a %s of their department, but not of another, wherever it says so',
+    async (type) => {
+      const [ours, theirs] = [
+        await newcomer(type, company.sales),
+        await newcomer(type, company.support),
+      ]
+      const arrives = edited(plan, ({ objects }) => objects.unshift(figure(theirs, 3)))
+      const answer = await save(nuria.browser, arrives, 1)
+      expect(answer).toMatchObject(refused)
+      expect(answer.error?.issues).toMatchObject([
+        { path: ['plan', 'floors', 0, 'objects', 0, 'ref'] },
+      ])
+      const hidden = edited(plan, ({ objects }) => change(objects, 'de-ventas', { ref: theirs }))
+      expect(await save(nuria.browser, hidden, 1), 'en una mesa que ya estaba').toMatchObject(
+        refused,
+      )
+      expect(await versions()).toHaveLength(1)
+
+      const welcome = edited(plan, ({ objects }) => objects.push(figure(ours, 3)))
+      expect((await save(nuria.browser, welcome, 1)).status).toBe(200)
+    },
+  )
+
+  it('can bring in whoever has no department, like the orchestrator', async () => {
+    const { data } = await nuria.browser.call('getSnapshot')
+    const orchestrator = data.agents.find((one) => one.orchestrator)?.agentId ?? ''
+    const free = edited(plan, ({ objects }) => {
+      objects.push(figure({ type: 'agent', id: orchestrator }, 3))
+    })
+    expect((await save(nuria.browser, free, 1)).status).toBe(200)
+    const rosa = await newcomer('person', null)
+    const both = edited(free, ({ objects }) => objects.push(figure(rosa, 5, 'otra')))
+    expect((await save(nuria.browser, both, 2)).status).toBe(200)
+  })
+
+  it('can bring in those of any department they run', async () => {
+    const manages = [company.sales, company.support]
+    const both = await company.join('manager', { manages })
+    const rosa = await newcomer('person', company.support)
+    const seated = edited(plan, ({ objects }) => objects.push(figure(rosa, 3)))
+    expect((await save(both.browser, seated, 1)).status).toBe(200)
+  })
+
+  it('can move and take away whoever was seated there for them, but not bring them back', async () => {
+    const rosa = await newcomer('person', company.support)
+    const seated = edited(plan, ({ objects }) => objects.push(figure(rosa, 3)))
+    expect((await save(company.owner.browser, seated, 1)).status).toBe(200)
+    const moved = edited(plan, ({ objects }) => objects.push(figure(rosa, 6, 'en-otra-silla')))
+    expect((await save(nuria.browser, moved, 2)).status).toBe(200)
+    expect((await save(nuria.browser, plan, 3)).status).toBe(200)
+
+    expect(await save(nuria.browser, seated, 4)).toMatchObject(refused)
+    const params = { version: 2 }
+    const restored = await nuria.browser.call('restorePlanVersion', { params })
+    expect(restored, 'tampoco recuperando una versión').toMatchObject(refused)
+    expect(await versions()).toHaveLength(4)
   })
 })
 

@@ -239,8 +239,11 @@ describe('taking the access away', () => {
 
     const params = { userId: nuria.userId }
     expect((await owner.browser.call('removeMember', { params })).data).toEqual({ ok: true })
-    expect((await nuria.browser.call('getSnapshot')).status).toBe(403)
-    expect((await nuria.browser.call('getSession')).data).toMatchObject({
+    for (const name of ['getSnapshot', 'getSession'] as const) {
+      const { status, error } = await nuria.browser.call(name)
+      expect([status, error?.code], name).toEqual([403, 'not_member'])
+    }
+    expect((await nuria.browser.open()).data).toMatchObject({
       organization: null,
       organizations: [],
       grants: [],

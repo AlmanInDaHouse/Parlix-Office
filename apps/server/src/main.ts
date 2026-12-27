@@ -5,7 +5,6 @@ import { loadConfig, loadEnvFile } from './config.ts'
 import { openAccounts, openDatabase } from './db/index.ts'
 import { createEventHub } from './events/index.ts'
 import { createHttpApp } from './http/server.ts'
-import { sessionResolver } from './modules/org/index.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 loadEnvFile(fromRoot('.env.local'))
@@ -20,14 +19,7 @@ if (config.role !== 'worker') {
   const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
   const auth = createAuth({ accounts, webOrigin, secret })
   const models = config.openRouterKey ? 'live' : 'simulated'
-  const app = createHttpApp({
-    database,
-    accounts,
-    hub,
-    auth,
-    webOrigin,
-    resolveSession: sessionResolver({ auth, accounts, database, models }),
-  })
+  const app = createHttpApp({ database, accounts, hub, auth, webOrigin, models })
   if (config.devEntry) {
     const { DEV_ENTRY_PATH, openDevEntry } = await import('./seed/dev-entry.ts')
     openDevEntry(app, { auth, webOrigin })

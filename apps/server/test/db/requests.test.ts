@@ -3,7 +3,14 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
 import type { OfficePlan, PlacedObject } from '@office/contracts'
-import { ApiError, endpoints, streamRoutes } from '@office/contracts/api'
+import {
+  type Access,
+  ApiError,
+  endpoints,
+  inOrganization,
+  ORGANIZATION_HEADER,
+  streamRoutes,
+} from '@office/contracts/api'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member, session } from '../../src/accounts/tables.ts'
@@ -34,39 +41,49 @@ afterAll(async () => {
 })
 
 const MB = 1024 * 1024
-/** They come before having signed in. */
-const OPEN = ['signUp', 'sendConfirmation', 'signIn'].map(keyOfName)
-/** For whoever has signed in, also without a company. */
-const WITHOUT_COMPANY = ['createOrganization', 'switchOrganization'].map(keyOfName)
 /** The only ones that admit more than the rest. */
-const LARGER: Record<string, number> = { [keyOfName('savePlan')]: 4 * MB }
+const LARGER: Record<string, number> = { [keyOf(endpoints.savePlan)]: 4 * MB }
 
-function keyOfName(name: string) {
-  return keyOf(endpoints[name as keyof typeof endpoints])
-}
 function keyOf({ method, path }: { method: string; path: string }) {
   return `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/g, ':$1')}`
+}
+interface Reader {
+  key: string
+  access: Access
+  /** What does not answer in JSON takes the company in the address. */
+  inAddress: boolean
 }
 /** The routes that exist and read what they are sent. */
 const readers = () => {
   const there = new Set(app.app.routes.map(keyOf))
-  const described = [
-    ...Object.values(endpoints).filter(({ body }) => body),
-    ...streamRoutes.filter(({ method }) => method === 'post'),
-  ]
-  return described.map(keyOf).filter((key) => there.has(key))
+  return [
+    ...Object.values(endpoints)
+      .filter(({ body }) => body)
+      .map((route): Reader => ({ key: keyOf(route), access: route.access, inAddress: false })),
+    ...streamRoutes
+      .filter(({ method }) => method === 'post')
+      .map((route): Reader => ({ key: keyOf(route), access: 'company', inAddress: true })),
+  ].filter(({ key }) => there.has(key))
 }
-const send = (browser: Browser, key: string, body: unknown, headers?: Record<string, string>) => {
-  const [method = '', path = ''] = key.split(' ')
-  return browser.request(method, path.replace(/:\w+/g, randomUUID()), body, headers)
+const send = (
+  browser: Browser,
+  { key, inAddress }: Reader,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => {
+  const [method = '', route = ''] = key.split(' ')
+  const path = route.replace(/:\w+/g, randomUUID())
+  return inAddress
+    ? browser.request(method, inOrganization(path, company.orgId), body, headers)
+    : browser.request(method, path, body, { [ORGANIZATION_HEADER]: company.orgId, ...headers })
 }
-async function eachReader<T>(act: (key: string) => Promise<T>) {
+async function eachReader<T>(act: (reader: Reader) => Promise<T>) {
   const seen: Record<string, T> = {}
-  for (const key of readers()) seen[key] = await act(key)
+  for (const reader of readers()) seen[reader.key] = await act(reader)
   return seen
 }
-const expected = <T>(of: (key: string) => T) =>
-  Object.fromEntries(readers().map((key) => [key, of(key)]))
+const expected = <T>(of: (reader: Reader) => T) =>
+  Object.fromEntries(readers().map((reader) => [reader.key, of(reader)]))
 
 describe('whoever takes their time to send something', () => {
   const nothing = '{"nada":"de esto se entiende"}'
@@ -74,70 +91,83 @@ describe('whoever takes their time to send something', () => {
   it('is asked again who they are when it has all arrived', async () => {
     const { browser, userId } = company.owner
     const own = eq(session.userId, userId)
-    const statuses = await eachReader(async (key) => {
+    const answers = await eachReader(async (reader) => {
       const rows = await test.accounts.db.select().from(session).where(own)
       const leave = () => test.accounts.db.delete(session).where(own)
-      const { status } = await send(browser, key, inTwoHalves(nothing, leave))
+      const { status, error } = await send(browser, reader, inTwoHalves(nothing, leave))
       await leave()
       await test.accounts.db.insert(session).values(rows)
-      return status
+      return [status, error?.code]
     })
-    expect(statuses).toEqual(expected((key) => (OPEN.includes(key) ? 400 : 401)))
-    expect(readers()).toContain('PUT /api/office/plan')
+    expect(answers).toEqual(
+      expected(({ access }) => (access === 'anyone' ? [400, 'invalid'] : [401, 'unauthenticated'])),
+    )
+    expect(readers().map(({ key }) => key)).toContain('PUT /api/office/plan')
   })
 
   it('has to be still in the company by then', async () => {
     const { browser, userId } = company.owner
     const own = and(eq(member.userId, userId), eq(member.organizationId, company.orgId))
-    const statuses = await eachReader(async (key) => {
+    const answers = await eachReader(async (reader) => {
       const rows = await test.accounts.db.select().from(member).where(own)
       const leave = () => test.accounts.db.delete(member).where(own)
-      const { status } = await send(browser, key, inTwoHalves(nothing, leave))
+      const { status, error } = await send(browser, reader, inTwoHalves(nothing, leave))
       await leave()
       await test.accounts.db.insert(member).values(rows)
-      return status
+      return [status, error?.code]
     })
-    const anybody = [...OPEN, ...WITHOUT_COMPANY]
-    expect(statuses).toEqual(expected((key) => (anybody.includes(key) ? 400 : 403)))
+    expect(answers).toEqual(
+      expected(({ access }) => (access === 'company' ? [403, 'not_member'] : [400, 'invalid'])),
+    )
   })
 
   it.each([
-    ['is removed', 'removeMember', undefined],
-    ['no longer runs a department', 'updateMember', { role: 'employee' as const }],
-  ] as const)('does not save the plan when meanwhile somebody %s', async (_what, change, to) => {
-    const { owner, sales, join } = await app.company()
-    const nuria = await join('manager', { manages: [sales] })
-    const plan = planOf(sales)
-    await owner.browser.call('savePlan', { body: { plan, baseVersion: null, note: null } })
-    const [floor] = plan.floors
-    floor?.objects.push(thing('nueva', 2))
+    ['is removed', 'removeMember', undefined, 'not_member'],
+    [
+      'no longer runs a department',
+      'updateMember',
+      { role: 'employee' as const, managedDepartmentIds: [], personId: null },
+      'forbidden',
+    ],
+  ] as const)(
+    'does not save the plan when meanwhile somebody %s',
+    async (_what, change, to, code) => {
+      const { orgId, owner, sales, join } = await app.company()
+      const nuria = await join('manager', { manages: [sales] })
+      const plan = planOf(sales)
+      await owner.browser.call('savePlan', { body: { plan, baseVersion: null, note: null } })
+      const [floor] = plan.floors
+      floor?.objects.push(thing('nueva', 2))
 
-    const params = { userId: nuria.userId }
-    const takeAway = () =>
-      owner.browser.call(change, {
-        params,
-        ...(to && { body: { ...to, managedDepartmentIds: [], personId: null } }),
-      })
-    const body = JSON.stringify({ plan, baseVersion: 1, note: null })
-    const saved = await nuria.browser.request(
-      'PUT',
-      '/api/office/plan',
-      inTwoHalves(body, takeAway),
-    )
-    expect([saved.status, saved.error?.code]).toEqual([403, 'forbidden'])
-    const { data } = await owner.browser.call('listPlanVersions')
-    expect(data.versions).toHaveLength(1)
-  })
+      const params = { userId: nuria.userId }
+      const takeAway = () =>
+        owner.browser.call(change, {
+          params,
+          ...(to && { body: { ...to, managedDepartmentIds: [...to.managedDepartmentIds] } }),
+        })
+      const text = JSON.stringify({ plan, baseVersion: 1, note: null })
+      const { status, error } = await nuria.browser.request(
+        'PUT',
+        endpoints.savePlan.path,
+        inTwoHalves(text, takeAway),
+        { [ORGANIZATION_HEADER]: orgId },
+      )
+      expect([status, error?.code]).toEqual([403, code])
+      const { data } = await owner.browser.call('listPlanVersions')
+      expect(data.versions).toHaveLength(1)
+    },
+  )
 })
 
 describe('whoever sends too much', () => {
-  /** As much as somebody is willing to read. */
-  function endless() {
+  /** Far more than anybody admits, handed over as fast as it is read. */
+  function flood() {
     const chunk = new TextEncoder().encode('x'.repeat(64 * 1024))
     const taken = { bytes: 0 }
     const body = new ReadableStream<Uint8Array>(
       {
         pull(controller) {
+          if (taken.bytes > 16 * MB) return controller.close()
           const next = taken.bytes === 0 ? new TextEncoder().encode('{"nada":"') : chunk
           taken.bytes += next.length
           controller.enqueue(next)
@@ -147,44 +177,70 @@ describe('whoever sends too much', () => {
     )
     return { body, taken }
   }
-  const tooMuch = (key: string) => LARGER[key] ?? MB
+  const tooMuch = ({ key }: Reader) => LARGER[key] ?? MB
 
   it('is stopped at the limit of each route, whatever they say it takes', async () => {
-    const answers = await eachReader(async (key) => {
-      const { body, taken } = endless()
-      const { status, error } = await send(company.owner.browser, key, body)
-      expect(error?.message, key).toMatch(new RegExp(`${tooMuch(key) / MB} MB`))
-      const over = taken.bytes - tooMuch(key)
-      return [status, error?.code, over > 0 && over <= 128 * 1024]
+    const answers = await eachReader(async (reader) => {
+      const { body, taken } = flood()
+      const { status, error } = await send(company.owner.browser, reader, body)
+      const over = taken.bytes - tooMuch(reader)
+      const explained = error?.message.includes(`${tooMuch(reader) / MB} MB`)
+      return [status, error?.code, explained, over > 0 && over <= 128 * 1024]
     })
-    expect(answers).toEqual(expected(() => [400, 'invalid', true]))
+    expect(answers).toEqual(expected(() => [400, 'invalid', true, true]))
   })
 
   it('is not even read when they say it themselves', async () => {
-    const answers = await eachReader(async (key) => {
-      const { body, taken } = endless()
-      const length = { 'content-length': String(tooMuch(key) + 1) }
-      const { status, error } = await send(company.owner.browser, key, body, length)
+    const answers = await eachReader(async (reader) => {
+      const { body, taken } = flood()
+      const length = { 'content-length': String(tooMuch(reader) + 1) }
+      const { status, error } = await send(company.owner.browser, reader, body, length)
       return [status, error?.code, taken.bytes]
     })
     expect(answers).toEqual(expected(() => [400, 'invalid', 0]))
   })
 
   it('has to have signed in before anything is read, except where nobody has yet', async () => {
-    const answers = await eachReader(async (key) => {
-      const { body, taken } = endless()
-      const { status } = await send(app.browser(), key, body)
+    const answers = await eachReader(async (reader) => {
+      const { body, taken } = flood()
+      const { status } = await send(app.browser(), reader, body)
       return [status, taken.bytes > 0]
     })
-    expect(answers).toEqual(expected((key) => (OPEN.includes(key) ? [400, true] : [401, false])))
+    expect(answers).toEqual(
+      expected(({ access }) => (access === 'anyone' ? [400, true] : [401, false])),
+    )
+  })
+
+  it('is refused as well when it is little, but nested without end', async () => {
+    const depth = 200_000
+    const nested = `{"nada":${'['.repeat(depth)}${']'.repeat(depth)}}`
+    const answers = await eachReader(async (reader) => {
+      const { status, error } = await send(
+        company.owner.browser,
+        reader,
+        new Blob([nested]).stream(),
+      )
+      return [status, error?.code, error?.message]
+    })
+    expect(answers).toEqual(expected(() => [400, 'invalid', 'La petición no se entiende.']))
   })
 
   it('can save a plan that is larger than anything else', async () => {
     const { owner, sales } = await app.company()
     const plan = planOf(sales)
-    const [floor] = plan.floors
-    for (let i = 0; i < 5000; i++) floor?.objects.push(thing(`${randomUUID()}-${i}`, i % 10))
-    const body = { plan, baseVersion: null, note: null }
+    const floors = [1, 2].flatMap((level) =>
+      plan.floors.map((floor) => ({
+        ...floor,
+        id: `planta-${level}`,
+        level,
+        rooms: level === 1 ? floor.rooms : [],
+        objects: Array.from({ length: 4000 }, (_, i) => ({
+          ...thing(`${randomUUID()}-${i}`, i % 10),
+          roomId: null,
+        })),
+      })),
+    )
+    const body = { plan: { ...plan, floors }, baseVersion: null, note: null }
     expect(JSON.stringify(body).length).toBeGreaterThan(MB)
     expect((await owner.browser.call('savePlan', { body })).status).toBe(200)
   })
@@ -218,14 +274,12 @@ describe('a character that the database cannot keep', () => {
     ['the character zero', '\\u0000'],
     ['half a character', '\\ud83d'],
   ])('is refused in every route, and it says where: %s', async (_what, escaped) => {
-    const answers = await eachReader(async (key) => {
-      const [method = '', path = ''] = key.split(' ')
+    const answers = await eachReader(async (reader) => {
       const text = `{"nada":{"dentro":["bien","mal${escaped}"]},"cla${escaped}ve":1}`
-      const body = new Blob([text]).stream()
-      const address = path.replace(/:\w+/g, randomUUID())
-      const { status, error } = await company.owner.browser.request(method, address, body)
+      const { status, error } = await send(company.owner.browser, reader, new Blob([text]).stream())
       return [status, error?.code, error?.issues?.map((issue) => issue.path)]
     })
+    // A name that cannot be written is pointed at from the place where it is.
     expect(answers).toEqual(expected(() => [400, 'invalid', [['nada', 'dentro', 1], []]]))
   })
 
@@ -235,7 +289,7 @@ describe('a character that the database cannot keep', () => {
       '/api/events?after=0&from=%00',
       '/api/events/stream?after=%00',
       '/api/invitations/%00/preview',
-      '/api/auth/verify-email?token=%00',
+      '/api/session?nada=%00',
       '/api/nada/%00',
     ]) {
       const { status, error } = await company.owner.browser.request('GET', path)

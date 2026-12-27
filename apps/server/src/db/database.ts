@@ -1,7 +1,6 @@
-import { drizzle } from 'drizzle-orm/node-postgres'
 import type { Config } from '../config.ts'
 import { type Client, openClient } from './client.ts'
-import { openPool } from './connection.ts'
+import { drizzleOn, openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 /** What is said on each channel of Postgres. A notice only means «look again»: what counts is written. */
@@ -31,13 +30,13 @@ export interface Database {
 }
 
 export function openDatabase(config: Config['database']): Database {
-  const { pool, cut } = openPool(config, 'app', { max: 10 })
-  const db = drizzle({ client: pool })
+  const connections = openPool(config, 'app', { max: 10 })
+  const db = drizzleOn(connections)
   const stopListening = new Set<() => Promise<void>>()
 
   return {
     withOrg: (orgId, fn, options) => inOrgTransaction(db, orgId, fn, options),
-    cut,
+    cut: connections.cut,
 
     async listen(channel, handlers) {
       const stop = await listenTo(config, channel, handlers as Handlers)
@@ -50,7 +49,7 @@ export function openDatabase(config: Config['database']): Database {
 
     async close() {
       await Promise.all([...stopListening].map((stop) => stop()))
-      await pool.end()
+      await connections.pool.end()
     },
   }
 }

@@ -5,7 +5,7 @@ import type { Config } from '../../src/config.ts'
 interface Line {
   client: Socket
   server: Socket | null
-  /** What the client has said. In Postgres queries travel as they are. */
+  /** What the client has said or, once it is dead, what it has said since. Queries travel as they are. */
   said: string
   isDead: boolean
   isDismissed: boolean
@@ -96,10 +96,14 @@ export async function openProxy(to: Pick<Config['database'], 'host' | 'port'>) {
       const chosen = alive(said)
       for (const line of chosen) {
         line.isDead = true
+        line.said = ''
         line.server?.destroy()
       }
       return chosen.length
     },
+    /** In how many of those that are dead somebody is asking for that, to nobody. */
+    unheard: (said: string) =>
+      [...lines].filter((line) => line.isDead && line.said.includes(said)).length,
     /** By now this side gets to know as well that those are dead. */
     bury() {
       for (const { isDead, client } of lines) if (isDead) client.destroy()

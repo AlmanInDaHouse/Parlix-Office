@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { openAccounts } from '../../src/db/accounts.ts'
 import { openClient } from '../../src/db/client.ts'
 import {
   askPostgres,
@@ -170,6 +171,36 @@ describe('a connection of its own', () => {
     await client.query("SELECT 'hello'")
     expect(proxy.kill('hello')).toBe(1)
     await client.close()
+  })
+})
+
+describe('a transaction that cannot even begin, because its connection has just been cut', () => {
+  const nothing = async () => {}
+  type Way = (config: typeof far) => { begin(): Promise<void>; close(): Promise<void> }
+  const ofACompany: Way = (config) => {
+    const { withOrg, close } = openDatabase(config)
+    return { begin: () => withOrg(randomUUID(), nothing), close }
+  }
+  const ofTheAccounts: Way = (config) => {
+    const { db, close } = openAccounts(config)
+    return { begin: () => db.transaction(nothing), close }
+  }
+
+  it.each([
+    ['of a company', ofACompany],
+    ['of the accounts', ofTheAccounts],
+  ])('%s: gives it back, so there is always one for whoever comes next', async (_whose, open) => {
+    const { begin, close } = open(far)
+    // More times than connections any of them may have.
+    for (let i = 0; i < 12; i++) {
+      await begin()
+      expect(proxy.kill('')).toBe(1)
+      const failing = begin()
+      await expect.poll(() => proxy.unheard('begin'), { interval: 5 }).toBe(1)
+      proxy.bury()
+      await expect(failing).rejects.toSatisfy(isOutage)
+    }
+    await close()
   })
 })
 

@@ -1,6 +1,5 @@
-import { DrizzleQueryError, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { PostgresFailed } from './outage.ts'
 
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0]
 
@@ -22,26 +21,14 @@ export async function inOrgTransaction<T>(
   db: NodePgDatabase,
   orgId: string,
   fn: (tx: OrgTx) => Promise<T>,
-  options: OrgTransactionOptions = {},
+  { isolationLevel = 'read committed', readOnly = false }: OrgTransactionOptions = {},
 ): Promise<T> {
   if (!isUuid(orgId)) throw new Error('withOrg necesita el identificador de una empresa')
-  let hasBegun = false
-  try {
-    return await db.transaction(
-      async (tx) => {
-        await tx.execute(sql`SELECT set_config('app.org_id', ${orgId}, true)`)
-        hasBegun = true
-        return fn(Object.assign(tx, { orgId }))
-      },
-      {
-        isolationLevel: options.isolationLevel ?? 'read committed',
-        accessMode: options.readOnly ? 'read only' : 'read write',
-      },
-    )
-  } catch (error) {
-    // Drizzle says which query has failed. When there is no connection to ask with, nobody says that it
-    // was Postgres, and `isOutage` has to know.
-    if (hasBegun || error instanceof DrizzleQueryError) throw error
-    throw new PostgresFailed(error)
-  }
+  return db.transaction(
+    async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.org_id', ${orgId}, true)`)
+      return fn(Object.assign(tx, { orgId }))
+    },
+    { isolationLevel, accessMode: readOnly ? 'read only' : 'read write' },
+  )
 }

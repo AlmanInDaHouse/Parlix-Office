@@ -383,6 +383,16 @@ describe('where prices come from', () => {
     expect(await refusal(aside), 'tampoco dentro de una frase').toContain(`: ${unitPriceEur} € no`)
   })
 
+  it('a price that is also the cost of something else is still a price', async () => {
+    const [documentId = ''] = await add({
+      text: '| Concepto | Importe |\n| --- | --- |\n| Coste del split mural | 620 € |\n| Split | 620 € |',
+    })
+    const { output } = await prepare(
+      draft({ lines: [line({ concept: 'Split mural', documentId })] }),
+    )
+    expect(await textOf(output.documentId)).toContain('pone «Split · Importe: 620 €»')
+  })
+
   it('a document that somebody deletes meanwhile gives no price', async () => {
     const [documentId = ''] = await add({ text: 'Split: 620 €' })
     const offer = draft({ lines: [line({ documentId })] })

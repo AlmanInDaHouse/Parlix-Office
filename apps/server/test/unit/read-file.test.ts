@@ -126,6 +126,12 @@ describe('a document has a million letters at most, some five hundred pages', ()
     expect(await refusal(readFile(utf8(`${text}.`), 'text/markdown'))).toMatch(TOO_LONG)
   })
 
+  it('and with more nobody even starts to work on it', async () => {
+    // Otherwise the first thing to be found would be the quote that is never closed.
+    const csv = `"${'a'.repeat(1_000_000)}`
+    expect(await refusal(readFile(utf8(csv), 'text/csv'))).toMatch(TOO_LONG)
+  })
+
   it('counted as agents read it: a CSV grows when it becomes a table', async () => {
     const csv = 'a;b\n'.repeat(200_000)
     expect(await refusal(readFile(utf8(csv), 'text/csv'))).toMatch(TOO_LONG)

@@ -532,6 +532,15 @@ describe('where a price is', () => {
     ])
   })
 
+  it('is told without the other numbers of its row, which are not for everybody', () => {
+    const text = [
+      '| Equipo | Mg. | Coste | Dto. | Precio | Rebaja |',
+      '| --- | --- | --- | --- | --- | --- |',
+      '| Split | 34 % | 410 | 12 | 620 | 5 % |',
+    ].join('\n')
+    expect(sourcesOf(text, 620)).toEqual(['Split · Precio: 620'])
+  })
+
   it('is told with its line, or with what is around it when the line is too long', () => {
     expect(sourcesOf('- La revisión anual cuesta 65 € por equipo.', 65)).toEqual([
       'La revisión anual cuesta 65 € por equipo',

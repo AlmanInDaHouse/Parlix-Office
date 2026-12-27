@@ -55,7 +55,11 @@ describe('a file made to take everything', () => {
   })
 
   it('is dropped when it fills the memory of the program', async () => {
-    const heavy = doing('const all = []; for (;;) all.push([all.length])', { heapMb: 16 })
+    // It would end by itself, and nothing but its own limit is looking.
+    const heavy = doing(
+      'const all = []; while (all.length < 2_000_000) all.push([all.length]); answer(1)',
+      { heapMb: 16, growthMb: 4000 },
+    )
     expect(await refusal(readApart(empty, 'text/csv', heavy))).toMatchObject(TOO_MUCH)
   })
 

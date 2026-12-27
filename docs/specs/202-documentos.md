@@ -27,3 +27,10 @@ Imágenes, hojas de cálculo y búsqueda por significado.
 ## Riesgos
 
 - Buscar un precio en un texto se equivoca con formatos raros («1.120 €», «1120,00»). Ante la duda, se rechaza la línea.
+- Nadie dice de una sola manera que un precio lleva IVA o que es un coste. Si junto al precio no queda claro, se rechaza la línea. Si el documento no habla del IVA, la oferta se guarda y avisa a quien la revisa.
+- Un precio puede estar en el documento y ser el de otra cosa. La oferta enseña de qué línea sale y avisa si otra se le parece más. Lo decide la persona.
+- Un documento admite un millón de letras, unas quinientas páginas. Si tiene más, hay que dividirlo.
+- Si el servidor se apaga a mitad de una subida o de un borrado, puede quedar en el disco un fichero sin documento. Nadie puede abrirlo desde Parlix, pero sigue ahí. Lo quitará una limpieza periódica, en la 203.
+- Si una oferta es de fiar o no, se decide al prepararla. Si después alguien marca como «de fuera» el documento del que salió un precio, la oferta no se entera.
+- Un PDF puede llevar texto que no se ve: blanco sobre blanco, diminuto o debajo de una imagen. Los agentes lo leen, y puede dar un precio. No se avisa a quien lo sube.
+- Un fichero de texto con una sola letra estropeada puede guardarse con las tildes rotas: «AÃ±o» en vez de «Año». No se avisa; se ve al abrirlo.

@@ -1,3 +1,4 @@
+import { arrangeOffice, type Floor } from '@office/contracts'
 import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
 import { seatOf, spotFor } from '../src/geometry/places.ts'
@@ -155,12 +156,33 @@ describe('where to stand', () => {
   })
 })
 
-/**
- * Nobody gets to these two chairs in the plan as it is: there are 27 cm between both desks, 10 cm
- * beside the low cabinet and 42 between the tall one and the corner of the desk. Nobody walks to them
- * either, because people do not move. When the plan gives them way, this list has to be empty.
- */
-const CLOSED_IN = ['marta-ocupante', 'ivan-ocupante']
+/** A step inside of a door that gives to the street. `into` is the way in. */
+function entranceOf(floor: Floor, id: string, into: FloorPoint): FloorPoint {
+  const front = floor.walls.find(({ openings }) => openings.some((opening) => opening.id === id))
+  const entrance = front?.openings.find((opening) => opening.id === id)
+  if (!front || !entrance) throw new Error('sin entrada')
+  const along = entrance.offsetMeters + entrance.widthMeters / 2
+  return {
+    x: toWorld(front.a.x) + (into.x === 0 ? along : into.x * 0.6),
+    z: toWorld(front.a.z) + (into.z === 0 ? along : into.z * 0.6),
+  }
+}
+
+/** The places to sit that nobody gets to from there, or only through something. */
+function outOfReach(floor: Floor, from: FloorPoint) {
+  const grid = navGrid(floor)
+  const obstacles = obstaclesOf(floor)
+  const seats = floor.objects.filter(({ piece }) => /^(chair|sofa)\./.test(piece))
+  if (seats.length === 0) throw new Error('sin asientos no se comprueba nada')
+  return seats.flatMap(({ id, position }) => {
+    const seat = { x: toWorld(position.x), z: toWorld(position.z) }
+    const path = findPath(grid, from, seat)
+    // The last steps are over the seat itself, and a sofa is almost a metre deep.
+    const isSitting = (p: FloorPoint) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.9
+    const isBlocked = !path || [...walk(path)].some((p) => !isSitting(p) && isTight(obstacles, p))
+    return isBlocked ? [id] : []
+  })
+}
 
 describe('Brisa Norte', () => {
   const [floor] = brisaNorte.plan.floors
@@ -209,28 +231,42 @@ describe('Brisa Norte', () => {
     expect({ lost, crossed }).toEqual({ lost: [], crossed: [] })
   })
 
-  it('lets anybody walk from the entrance to the chair of every workplace', () => {
-    const front = floor.walls.find(({ openings }) => openings.some(({ id }) => id === 'p-entrada'))
-    const entrance = front?.openings.find(({ id }) => id === 'p-entrada')
-    if (!front || !entrance) throw new Error('sin entrada')
-    const from = {
-      x: toWorld(front.a.x) + entrance.offsetMeters + entrance.widthMeters / 2,
-      z: toWorld(front.a.z) - 0.6,
-    }
-    const places = floor.objects.filter(({ ref }) => ref !== null)
-    expect(places).toHaveLength(brisaNorte.people.length + brisaNorte.agents.length)
-    const outOfReach = places.filter(({ position }) => {
-      const seat = { x: toWorld(position.x), z: toWorld(position.z) }
-      const path = findPath(grid, from, seat)
-      const isSitting = (p: FloorPoint) => Math.hypot(p.x - seat.x, p.z - seat.z) < 0.7
-      return !path || [...walk(path)].some((p) => !isSitting(p) && isTight(obstacles, p))
-    })
-    expect(outOfReach.map(({ id }) => id)).toEqual(CLOSED_IN)
+  it('lets anybody walk from the entrance to every seat', () => {
+    expect(outOfReach(floor, entranceOf(floor, 'p-entrada', { x: 0, z: -1 }))).toEqual([])
   })
 
   it('finds a way fast enough to do it in the middle of an animation', () => {
     const started = performance.now()
     for (let i = 0; i < 20; i++) findPath(grid, { x: 2.5, z: 1.5 }, { x: 19, z: 12 })
     expect((performance.now() - started) / 20).toBeLessThan(16)
+  })
+})
+
+describe('an office arranged for any company', () => {
+  /** The people in each department. The small ones are where there is least room for everything. */
+  const companies: [sizes: number[], meetingRooms: number, kitchen: boolean][] = [
+    [[1], 0, false],
+    [[2], 0, false],
+    [[3, 0], 0, false],
+    [[4, 1], 1, false],
+    [[5, 3], 0, true],
+    [[8, 2, 6], 1, true],
+    [[16, 1, 9, 4], 2, true],
+  ]
+
+  it.each(companies)('lets anybody walk to every seat with %j', (sizes, meetingRooms, kitchen) => {
+    const [floor] = arrangeOffice({
+      name: 'Cualquiera',
+      orchestratorId: 'orquestador',
+      departments: sizes.map((size, index) => ({
+        departmentId: `departamento-${index}`,
+        name: `Departamento ${index + 1}`,
+        places: Array.from({ length: size }, () => null),
+      })),
+      meetingRooms,
+      kitchen,
+    }).floors
+    if (!floor) throw new Error('sin planta')
+    expect(outOfReach(floor, entranceOf(floor, 'entrada', { x: 1, z: 0 }))).toEqual([])
   })
 })

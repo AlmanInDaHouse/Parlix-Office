@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import { ReloadButton } from '../frame/Reload.tsx'
 import { Standalone } from '../frame/Standalone.tsx'
-import { Button, buttonLook, Notice } from '../ui/index.ts'
+import { buttonLook, Notice } from '../ui/index.ts'
 
 export function NotFound() {
   return (
@@ -19,12 +20,7 @@ export function NotFound() {
 export function Crashed() {
   return (
     <div className="max-w-xl p-6">
-      <Notice
-        tone="problem"
-        isNews
-        title="Esta pantalla ha fallado"
-        action={<Button onClick={() => window.location.reload()}>Volver a cargar</Button>}
-      >
+      <Notice tone="problem" isNews title="Esta pantalla ha fallado" action={<ReloadButton />}>
         No se ha perdido nada de lo que estaba guardado.
       </Notice>
     </div>

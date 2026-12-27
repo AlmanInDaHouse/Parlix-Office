@@ -4,12 +4,12 @@ import { CatchBoundary, Link } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { read } from '../api/queries.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
+import { ReloadButton } from '../frame/Reload.tsx'
 import { canSomewhere, useSession } from '../frame/session.ts'
 import { useLive } from '../live/store.ts'
 import {
   AgentStatus,
   Blank,
-  Button,
   buttonLook,
   Failure,
   Loading,
@@ -96,10 +96,8 @@ function NoModel() {
       isNews
       title={title}
       className="m-6 max-w-md"
-      action={
-        // All of the page: what has not arrived is remembered as failed for as long as the page lives.
-        <Button onClick={() => window.location.reload()}>Volver a cargar</Button>
-      }
+      // All of the page: what has not arrived is remembered as failed for as long as the page lives.
+      action={<ReloadButton />}
     >
       {whatToDo} Lo demás de la página sigue funcionando.
     </Notice>

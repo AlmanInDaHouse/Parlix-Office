@@ -1,37 +1,36 @@
-import {
-  createRootRoute,
-  createRoute,
-  createRouter,
-  lazyRouteComponent,
-  Outlet,
-} from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
 import { Frame } from './frame/Frame.tsx'
+import { lazyPage } from './frame/lazy-page.tsx'
 import { OfficePage } from './pages/OfficePage.tsx'
 import { Crashed, NotFound } from './pages/Trouble.tsx'
 
+const ListPage = lazyPage(() => import('./pages/ListPage.tsx'))
+const ChartPage = lazyPage(() => import('./pages/ChartPage.tsx'))
+const EditPage = lazyPage(() => import('./pages/EditPage.tsx'))
+
 const root = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
 /** What belongs to a company: it has the menu, and it knows who is looking. */
-const frame = createRoute({ getParentRoute: () => root, id: 'frame', component: Frame })
-const office = createRoute({ getParentRoute: () => frame, path: '/', component: OfficePage })
-const list = createRoute({
-  getParentRoute: () => frame,
-  path: '/lista',
-  component: lazyRouteComponent(() => import('./pages/ListPage.tsx')),
+const frame = createRoute({
+  getParentRoute: () => root,
+  id: 'frame',
+  component: Frame,
+  // They weigh almost nothing. Once they are here, going from one to another needs no connection.
+  onEnter: () => {
+    for (const page of [ListPage, ChartPage, EditPage]) page.bring().catch(() => {})
+  },
 })
+const office = createRoute({ getParentRoute: () => frame, path: '/', component: OfficePage })
+const list = createRoute({ getParentRoute: () => frame, path: '/lista', component: ListPage })
 const chart = createRoute({
   getParentRoute: () => frame,
   path: '/organigrama',
-  component: lazyRouteComponent(() => import('./pages/ChartPage.tsx')),
+  component: ChartPage,
 })
-const editor = createRoute({
-  getParentRoute: () => frame,
-  path: '/editor',
-  component: lazyRouteComponent(() => import('./pages/EditPage.tsx')),
-})
+const editor = createRoute({ getParentRoute: () => frame, path: '/editor', component: EditPage })
 const lab = createRoute({
   getParentRoute: () => root,
   path: '/lab',
-  component: lazyRouteComponent(() => import('./office3d/LabPage.tsx')),
+  component: lazyPage(() => import('./office3d/LabPage.tsx')),
 })
 /** Only while developing: the product does not even carry the file. */
 const workshop = import.meta.env.DEV
@@ -39,7 +38,7 @@ const workshop = import.meta.env.DEV
       createRoute({
         getParentRoute: () => root,
         path: '/componentes',
-        component: lazyRouteComponent(() => import('./pages/ComponentsPage.tsx')),
+        component: lazyPage(() => import('./pages/ComponentsPage.tsx')),
       }),
     ]
   : []

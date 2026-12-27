@@ -1,9 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { lazyPage } from '../frame/lazy-page.tsx'
 import { PageTitle } from '../frame/PageTitle.tsx'
 import { canSomewhere, useSession } from '../frame/session.ts'
-import { Blank, Loading } from '../ui/index.ts'
+import { Blank } from '../ui/index.ts'
 
-const Editor = lazy(() => import('../office3d/EditorPage.tsx'))
+const Editor = lazyPage(() => import('../office3d/EditorPage.tsx'), 'Abriendo el editor…')
 
 /** The door of the editor: its name, and who can go in. What is inside belongs to office3d. */
 export default function EditPage() {
@@ -12,9 +12,7 @@ export default function EditPage() {
     <>
       <PageTitle isHidden>Editar planta</PageTitle>
       {canEdit ? (
-        <Suspense fallback={<Loading className="p-6">Abriendo el editor…</Loading>}>
-          <Editor />
-        </Suspense>
+        <Editor />
       ) : (
         <Blank title="No puedes cambiar la planta">
           Lo hacen quienes administran la oficina y quienes llevan un departamento.

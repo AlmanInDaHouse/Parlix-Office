@@ -1,14 +1,31 @@
 import { isDeepStrictEqual } from 'node:util'
-import { type Floor, type OfficePlan, type PlacedObject, roomAt } from '@office/contracts'
+import {
+  type Floor,
+  type OfficePlan,
+  type PlacedObject,
+  type PlanSubject,
+  roomAt,
+} from '@office/contracts'
 
 export interface PlanChanges {
   /** Rooms, walls, floors or the name: everything but what stands on the floor. */
   building: boolean
   /** Departments of the rooms where an object changes, arrives or leaves. Null: a place of nobody. */
   departments: Set<string | null>
+  /** Whoever was nowhere in the plan before. */
+  arrivals: PlacedSubject[]
 }
 
-/** What one plan changes of another and where, whatever the order the elements come in. */
+/** Somebody or something with a place in the plan, and where the plan says so. */
+export interface PlacedSubject {
+  ref: PlanSubject
+  path: (string | number)[]
+}
+
+/**
+ * What one plan changes of another and where. Objects can come in any order, because it says nothing.
+ * That of the floors, the rooms and the walls is part of the building.
+ */
 export function planChanges(before: OfficePlan, after: OfficePlan): PlanChanges {
   const [was, is] = [standing(before), standing(after)]
   const departments = new Set<string | null>()
@@ -21,8 +38,22 @@ export function planChanges(before: OfficePlan, after: OfficePlan): PlanChanges 
       if (place) for (const departmentId of departmentsAt(place)) departments.add(departmentId)
     }
   }
-  return { building: !isDeepStrictEqual(buildingOf(before), buildingOf(after)), departments }
+  const there = new Set(subjectsIn(before).map(({ ref }) => keyOf(ref)))
+  return {
+    building: !isDeepStrictEqual(buildingOf(before), buildingOf(after)),
+    departments,
+    arrivals: subjectsIn(after).filter(({ ref }) => !there.has(keyOf(ref))),
+  }
 }
+
+export const keyOf = (ref: PlanSubject) => `${ref.type}:${ref.id}`
+
+export const subjectsIn = ({ floors }: OfficePlan): PlacedSubject[] =>
+  floors.flatMap((floor, f) =>
+    floor.objects.flatMap(({ ref }, o) =>
+      ref ? [{ ref, path: ['plan', 'floors', f, 'objects', o, 'ref'] }] : [],
+    ),
+  )
 
 interface Place {
   floor: Floor
@@ -46,11 +77,5 @@ function departmentsAt({ floor, object }: Place) {
 
 const buildingOf = ({ floors, ...plan }: OfficePlan) => ({
   ...plan,
-  floors: byId(floors).map(({ objects: _, ...floor }) => ({
-    ...floor,
-    rooms: byId(floor.rooms),
-    walls: byId(floor.walls),
-  })),
+  floors: floors.map(({ objects: _, ...floor }) => floor),
 })
-const byId = <T extends { id: string }>(items: T[]) =>
-  items.toSorted((a, b) => (a.id < b.id ? -1 : 1))

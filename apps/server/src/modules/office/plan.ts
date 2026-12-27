@@ -1,13 +1,13 @@
 import type { EventActor, OfficePlan, PlacedObject, PlanSubject } from '@office/contracts'
 import type { PlanVersion, PlanVersionInfo, SavePlanRequest } from '@office/contracts/api'
-import { desc, eq, sql } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { listAgentsLive } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listPersonCards } from '../people/index.ts'
-import { type PlanChanges, planChanges } from './changes.ts'
+import { keyOf, type PlanChanges, planChanges, subjectsIn } from './changes.ts'
 import { floorPlan, placement } from './tables.ts'
 
 type PlanRow = typeof floorPlan.$inferSelect
@@ -15,7 +15,7 @@ type PlanRow = typeof floorPlan.$inferSelect
 /** Who changes the plan and how far they reach. There is no default: forgetting it does not compile. */
 export interface PlanEditor {
   actor: EventActor
-  /** The departments whose rooms they can change. Null is the whole plan. */
+  /** The departments whose rooms they can change, and whose people they can seat. Null is all. */
   within: string[] | null
 }
 
@@ -43,7 +43,9 @@ export async function listPlanVersions(tx: OrgTx): Promise<PlanVersionInfo[]> {
 }
 
 export async function readPlanVersion(tx: OrgTx, version: number): Promise<PlanVersion> {
-  const [row] = await tx.select().from(floorPlan).where(eq(floorPlan.version, version))
+  // As a bigint: a number that does not fit in the column is one that is not there, not an error.
+  const isAsked = sql`${floorPlan.version} = ${version}::bigint`
+  const [row] = await tx.select().from(floorPlan).where(isAsked)
   if (!row) throw new ApiFailure('not_found', 'Esa versión de la planta no existe.')
   return { info: toInfo(row), plan: row.plan }
 }
@@ -63,8 +65,9 @@ export async function savePlan(
   }
   const current = await readCurrentPlan(tx)
   const changes = current && planChanges(current.plan, request.plan)
-  refuseBeyondReach(editor, changes)
-  await refuseStrangers(tx, request.plan)
+  const known = await readKnown(tx)
+  refuseBeyondReach(editor, changes, known)
+  refuseStrangers(known, request.plan)
 
   const savedBy = editor.actor
   const [saved] = await tx
@@ -118,8 +121,11 @@ export async function removeFromPlan(
   return savePlan(tx, { plan, baseVersion, note }, { actor: savedBy, within: null })
 }
 
-/** Whoever runs a department changes what stands in its rooms, before and after, and nothing else. */
-function refuseBeyondReach({ within }: PlanEditor, changes: PlanChanges | null) {
+/**
+ * Whoever runs a department changes what stands in its rooms, before and after, and nothing else. Nor
+ * do they decide where somebody of another department sits, also when they had no place yet.
+ */
+function refuseBeyondReach({ within }: PlanEditor, changes: PlanChanges | null, known: Known) {
   if (within === null) return
   if (!changes) {
     throw new ApiFailure('forbidden', 'La primera planta la guarda quien administra la empresa.')
@@ -129,6 +135,18 @@ function refuseBeyondReach({ within }: PlanEditor, changes: PlanChanges | null) 
     throw new ApiFailure(
       'forbidden',
       'Solo puedes cambiar lo que hay en las salas de tus departamentos. El resto de la planta, y también las salas y las paredes, lo cambia quien administra la empresa.',
+    )
+  }
+  const outsiders = changes.arrivals.flatMap(({ ref, path }) => {
+    const who = known.subjects.get(keyOf(ref))
+    if (!who?.departmentId || within.includes(who.departmentId)) return []
+    return { path, message: `${who.name} es de otro departamento` }
+  })
+  if (outsiders.length > 0) {
+    throw new ApiFailure(
+      'forbidden',
+      'Solo puedes colocar a personas y agentes de tus departamentos, o que no sean de ninguno. A los demás los coloca quien administra la empresa.',
+      outsiders,
     )
   }
 }
@@ -151,37 +169,35 @@ async function lockCurrentVersion(tx: OrgTx): Promise<number | null> {
   return latest?.version ?? null
 }
 
-const keyOf = (ref: PlanSubject) => `${ref.type}:${ref.id}`
-
 /** What a plan can point to. Devices join when the inventory exists (phase 6). */
-async function readKnown(tx: OrgTx) {
-  const agents = await listAgentsLive(tx)
-  const people = await listPersonCards(tx)
-  const departments = await listDepartmentCards(tx)
-  return {
-    subjects: new Set([
-      ...agents.map((agent) => keyOf({ type: 'agent', id: agent.agentId })),
-      ...people.map((person) => keyOf({ type: 'person', id: person.personId })),
-    ]),
-    departments: new Set(departments.map((department) => department.departmentId)),
+interface Known {
+  /** By `keyOf`. */
+  subjects: Map<string, { name: string; departmentId: string | null }>
+  departments: Set<string>
+}
+
+async function readKnown(tx: OrgTx): Promise<Known> {
+  const subjects: Known['subjects'] = new Map()
+  for (const agent of await listAgentsLive(tx)) {
+    subjects.set(keyOf({ type: 'agent', id: agent.agentId }), agent)
   }
+  for (const person of await listPersonCards(tx)) {
+    subjects.set(keyOf({ type: 'person', id: person.personId }), person)
+  }
+  const departments = await listDepartmentCards(tx)
+  return { subjects, departments: new Set(departments.map(({ departmentId }) => departmentId)) }
 }
 
 const SUBJECT_NAME = { agent: 'un agente', person: 'una persona', device: 'un equipo' }
 
 /** A reference is only an id inside a JSON: no foreign key stops it from pointing anywhere. */
-async function refuseStrangers(tx: OrgTx, plan: OfficePlan) {
-  const known = await readKnown(tx)
-  const people = plan.floors.flatMap((floor, f) =>
-    floor.objects.flatMap(({ ref }, o) =>
-      ref && !known.subjects.has(keyOf(ref))
-        ? {
-            path: ['plan', 'floors', f, 'objects', o, 'ref'],
-            message: `Apunta a ${SUBJECT_NAME[ref.type]} que no existe en la empresa`,
-          }
-        : [],
-    ),
-  )
+function refuseStrangers(known: Known, plan: OfficePlan) {
+  const people = subjectsIn(plan)
+    .filter(({ ref }) => !known.subjects.has(keyOf(ref)))
+    .map(({ ref, path }) => ({
+      path,
+      message: `Apunta a ${SUBJECT_NAME[ref.type]} que no existe en la empresa`,
+    }))
   if (people.length > 0) {
     throw new ApiFailure('invalid', 'La planta coloca a alguien que no está en la empresa.', people)
   }

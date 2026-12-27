@@ -18,15 +18,15 @@ PAPER = (150, 60, 200, 120)  # where the secret is in the first frame; it moves 
 SPEED = 3
 
 
-@pytest.fixture
-def clip(tmp_path: Path) -> Path:
+@pytest.fixture(scope="module")
+def clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
     rng = np.random.default_rng(3)
     wall = cv2.resize(rng.integers(60, 190, (60, 160), np.uint8), (640, 240))
     wall = np.repeat(wall[..., None], 3, axis=2)
     left, top, right, bottom = PAPER
     wall[top:bottom, left:right] = (0, 0, 255)
     wall[top:bottom:6, left:right] = wall[top + 1 : bottom : 6, left:right] = (0, 255, 255)
-    path = tmp_path / "video.mp4"
+    path = tmp_path_factory.mktemp("grabado") / "video.mp4"
     order = ["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "320x180"]
     order += ["-r", "30", "-i", "-", "-pix_fmt", "yuv444p", "-crf", "12", str(path)]
     views = [wall[:180, SPEED * number :][:, :320] for number in range(50)]

@@ -104,6 +104,64 @@
         "models": [],
         "warnings": []
       }
+    },
+    {
+      "title": "Paredes y puertas medidas; mesas y sillas, sin buscar todavía",
+      "document": {
+        "schema": "scan-result/1",
+        "scanId": "scan-3",
+        "createdAt": "2026-12-26T12:00:00Z",
+        "plan": {
+          "schema": "office-plan/1",
+          "tileMeters": 0.5,
+          "name": "Borrador",
+          "floors": [
+            {
+              "id": "f0",
+              "name": "Planta",
+              "level": 0,
+              "heightMeters": 2.7,
+              "rooms": [],
+              "objects": [],
+              "walls": [
+                {
+                  "id": "w1",
+                  "a": { "x": 0, "z": 0 },
+                  "b": { "x": 10, "z": 0 },
+                  "thicknessMeters": 0.1,
+                  "material": "plaster",
+                  "openings": [],
+                  "source": "scan",
+                  "confidence": 0.91
+                }
+              ]
+            }
+          ]
+        },
+        "realView": null,
+        "metrics": {
+          "videoSeconds": 94.2,
+          "framesUsed": 180,
+          "framesDiscarded": 61,
+          "scaleReference": {
+            "what": "Ancho de la puerta de entrada",
+            "realMeters": 0.9,
+            "estimatedMeters": 0.84
+          },
+          "stageSeconds": { "frames": 12.1, "geometry": 240.5 },
+          "accuracy": {
+            "wallsWithin25cm": 0.8,
+            "doorsFound": 0.5,
+            "desksInPlace": null,
+            "chairsFound": null,
+            "medianWallErrorMeters": 0.11
+          }
+        },
+        "models": [
+          { "id": "facebook/map-anything-apache", "revision": "abc123", "license": "apache-2.0" }
+        ],
+        "warnings": []
+      }
     }
   ],
   "invalid": [
@@ -179,6 +237,47 @@
           "scaleReference": null,
           "stageSeconds": {},
           "accuracy": null
+        },
+        "models": [],
+        "warnings": []
+      }
+    },
+    {
+      "title": "Se calla que las sillas no se han medido",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-result/1",
+        "scanId": "scan-2",
+        "createdAt": "2026-12-26T12:00:00Z",
+        "plan": {
+          "schema": "office-plan/1",
+          "tileMeters": 0.5,
+          "name": "Borrador",
+          "floors": [
+            {
+              "id": "f0",
+              "name": "Planta",
+              "level": 0,
+              "heightMeters": 2.7,
+              "rooms": [],
+              "objects": [],
+              "walls": []
+            }
+          ]
+        },
+        "realView": null,
+        "metrics": {
+          "videoSeconds": 0,
+          "framesUsed": 0,
+          "framesDiscarded": 0,
+          "scaleReference": null,
+          "stageSeconds": {},
+          "accuracy": {
+            "wallsWithin25cm": 0.8,
+            "doorsFound": 0.5,
+            "desksInPlace": 0.7,
+            "medianWallErrorMeters": 0.11
+          }
         },
         "models": [],
         "warnings": []

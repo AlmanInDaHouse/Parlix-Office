@@ -1,0 +1,196 @@
+{
+  "$id": "https://parlix-office.local/contracts/scan-report.1.schema.json",
+  "title": "scan-report/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "scan-report/1"
+        },
+        "scanId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "videoUsed": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "queued"
+        }
+      },
+      "required": [
+        "schema",
+        "scanId",
+        "videoUsed",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "scan-report/1"
+        },
+        "scanId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "videoUsed": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "running"
+        },
+        "stage": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "label",
+            "number",
+            "of"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "scanId",
+        "videoUsed",
+        "state",
+        "stage"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "scan-report/1"
+        },
+        "scanId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "videoUsed": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "failed"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "of": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "label",
+                "number",
+                "of"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "schema",
+        "scanId",
+        "videoUsed",
+        "state",
+        "stage",
+        "problem"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "scan-report/1"
+        },
+        "scanId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "videoUsed": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "done"
+        },
+        "result": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[A-Za-z0-9_-]+(?:[/.][A-Za-z0-9_-]+)*$"
+        }
+      },
+      "required": [
+        "schema",
+        "scanId",
+        "videoUsed",
+        "state",
+        "result"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

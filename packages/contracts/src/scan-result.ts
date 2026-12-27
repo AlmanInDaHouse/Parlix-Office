@@ -6,13 +6,16 @@ export const SCAN_RESULT_SCHEMA = 'scan-result/1'
 
 const Ratio = z.number().min(0).max(1)
 
-/** Measured only when the right answer is known: synthetic videos, or a plan checked by a person. */
+/**
+ * Measured only when the right answer is known: synthetic videos, or a plan checked by a person. Null
+ * is what nobody has looked for, or what cannot be worked out. A zero says that it was looked for.
+ */
 export const ScanAccuracy = z.strictObject({
-  wallsWithin25cm: Ratio,
-  doorsFound: Ratio,
-  desksInPlace: Ratio,
-  chairsFound: Ratio,
-  medianWallErrorMeters: z.number().min(0),
+  wallsWithin25cm: Ratio.nullable(),
+  doorsFound: Ratio.nullable(),
+  desksInPlace: Ratio.nullable(),
+  chairsFound: Ratio.nullable(),
+  medianWallErrorMeters: z.number().min(0).nullable(),
 })
 export type ScanAccuracy = z.infer<typeof ScanAccuracy>
 

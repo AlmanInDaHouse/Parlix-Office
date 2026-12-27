@@ -8,6 +8,7 @@ import {
   inOrganization,
   MailParty,
   QuestionAnswer,
+  Scan,
   StepContextPart,
   streamRoutes,
   TaskStep,
@@ -148,6 +149,31 @@ describe('what a person decides', () => {
     expect(answers({ optionId: null, text: 'Son 140 m²' })).toBe(true)
     expect(answers({ optionId: null, text: null })).toBe(false)
     expect(answers({ optionId: null, text: ' ' })).toBe(false)
+  })
+})
+
+describe('a scan of a video', () => {
+  const scan = {
+    id: 's-1',
+    fileName: 'oficina.mp4',
+    bytes: 4e9,
+    measures: { doorMeters: 0.9, wallMeters: null, ceilingMeters: 2.7 },
+    status: 'running',
+    stage: { label: 'Situando la cámara', number: 2, of: 5 },
+    problem: null,
+    canRetry: false,
+    videoUntil: '2027-01-03T10:00:00Z',
+    createdBy: { type: 'user', id: 'u-1', label: 'Marta' },
+    createdAt: '2026-12-27T10:00:00Z',
+    acceptedAt: null,
+  }
+  const fits = (extra: object) => Scan.safeParse({ ...scan, ...extra }).success
+
+  it('says why when it fails, and only then', () => {
+    expect(fits({})).toBe(true)
+    expect(fits({ status: 'failed', problem: 'Se ve muy movido. Graba otra vez.' })).toBe(true)
+    expect(fits({ status: 'failed' })).toBe(false)
+    expect(fits({ problem: 'Se ve muy movido. Graba otra vez.' })).toBe(false)
   })
 })
 

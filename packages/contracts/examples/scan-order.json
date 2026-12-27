@@ -1,0 +1,105 @@
+{
+  "valid": [
+    {
+      "title": "Con la puerta y el techo medidos",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": {
+          "doorMeters": 0.9,
+          "wallMeters": null,
+          "ceilingMeters": 2.7
+        }
+      }
+    },
+    {
+      "title": "Sin ninguna medida",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": {
+          "doorMeters": null,
+          "wallMeters": null,
+          "ceilingMeters": null
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "title": "Un vídeo de fuera de la carpeta de datos",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "../otra/empresa.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": {
+          "doorMeters": 0.9,
+          "wallMeters": null,
+          "ceilingMeters": 2.7
+        }
+      }
+    },
+    {
+      "title": "Una ruta con la letra del disco",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "C:/Windows",
+        "measures": {
+          "doorMeters": 0.9,
+          "wallMeters": null,
+          "ceilingMeters": 2.7
+        }
+      }
+    },
+    {
+      "title": "La medida en centímetros",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": {
+          "doorMeters": 90,
+          "wallMeters": null,
+          "ceilingMeters": null
+        }
+      }
+    },
+    {
+      "title": "Se calla qué no se ha medido",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-order/1",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": { "doorMeters": 0.9 }
+      }
+    },
+    {
+      "title": "De otra versión",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "scan-order/2",
+        "scanId": "scan-1",
+        "video": "videos/o-1/scan-1.mp4",
+        "folder": "escaneos/o-1/scan-1",
+        "measures": {
+          "doorMeters": 0.9,
+          "wallMeters": null,
+          "ceilingMeters": 2.7
+        }
+      }
+    }
+  ]
+}

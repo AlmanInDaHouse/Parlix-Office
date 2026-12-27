@@ -1,6 +1,8 @@
+import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { footprintOf } from '../src/geometry/footprint.ts'
 import { CUT_HEIGHT } from '../src/geometry/walls.ts'
+import { placedAt } from '../src/pieces/placedAt.ts'
 import { floorOf, object, room, wall } from './floors.ts'
 
 const rooms = [room('sala', [0, 0, 20, 10])]
@@ -42,5 +44,32 @@ describe('what hangs on a wall that has been cut', () => {
   it('leaves alone what stands on the floor or on a table', () => {
     expect(on('cabinet.tall-100', [5, 0.5], 0)).toEqual({ bottom: 0, top: 1.95 })
     expect(on('device.monitor-27', [5, 0.5], 0.74).bottom).toBe(0.74)
+  })
+})
+
+describe('where a piece is drawn', () => {
+  /** Where a point of the drawing ends up. Drawings stand on y = 0 and look to +z. */
+  const drawn = (piece: string, extra: Parameters<typeof object>[3], point: Vector3) => {
+    const placed = object('o', piece, [6, 4], extra)
+    const floor = floorOf({ rooms, walls, objects: [placed] })
+    const { x, y, z } = point.applyMatrix4(placedAt(footprintOf(placed, floor, TO_CAMERA)))
+    return { x: expect.closeTo(x), y: expect.closeTo(y), z: expect.closeTo(z) }
+  }
+
+  it('is on top of the table when that is where it stands', () => {
+    const foot = drawn('device.monitor-27', { elevationMeters: 0.74 }, new Vector3(0, 0, 0))
+    expect({ x: 3, y: 0.74, z: 2 }).toEqual(foot)
+  })
+
+  it('looks where the plan says: a quarter turn takes the front from +z to +x', () => {
+    const front = drawn('chair.office', { rotation: 90 }, new Vector3(0, 0.5, 1))
+    expect({ x: 4, y: 0.5, z: 2 }).toEqual(front)
+  })
+
+  it('is as tall as what is left of it when the wall is cut', () => {
+    const board = object('o', 'decor.whiteboard-180', [5, 9.5], { rotation: 180 })
+    const floor = floorOf({ rooms, walls, objects: [board] })
+    const top = new Vector3(0, 1.2, 0).applyMatrix4(placedAt(footprintOf(board, floor, TO_CAMERA)))
+    expect(top.y).toBeCloseTo(CUT_HEIGHT.front)
   })
 })

@@ -1,6 +1,8 @@
 import type { AgentLive } from '@office/contracts/api'
 import { describe, expect, it } from 'vitest'
-import { Crowd } from '../src/figures/Crowd.ts'
+import { pieceSpec } from '../src/catalog/index.ts'
+import { Crowd, poseNow } from '../src/figures/Crowd.ts'
+import { jointsOf } from '../src/figures/skeleton.ts'
 import { distanceToNearest, obstaclesOf } from '../src/nav/grid.ts'
 import { door, floorOf, object, room, wall } from './floors.ts'
 
@@ -67,6 +69,51 @@ describe('a crowd', () => {
     // The plan has a chair for it, and nobody has said how it is: it is there, and it is not lit.
     expect(crowd.actors.get('agent:dos')?.look).toMatchObject({ light: null })
     expect(crowd.step(FRAME)).toBe(false)
+  })
+
+  describe('says with its body what the data says', () => {
+    const [chair, desk] = [pieceSpec('chair.office'), pieceSpec('desk.straight-160')]
+    /** Where its joints are once it is still, in metres and on its own axes: +z is where it looks. */
+    const bodyOf = (state: AgentLive['state']) => {
+      const crowd = office(agent('uno'))
+      crowd.setPeople([], [agent('uno', { state, since: '2026-12-27T09:01:00.000Z' })])
+      settle(crowd)
+      const actor = crowd.actors.get('agent:uno')
+      if (!actor) throw new Error('tendría que estar')
+      return { actor, ...jointsOf(actor.look.build, poseNow(actor)) }
+    }
+
+    it('sits on the chair of its place', () => {
+      const { actor, hips, knees } = bodyOf('idle')
+      const seat = chair?.seat ?? 0
+      expect(actor.sitting).toBe(1)
+      expect(hips[0].y).toBeGreaterThan(seat)
+      expect(hips[0].y).toBeLessThan(seat + 0.12)
+      // The knees go forward, as in a chair, and not down.
+      expect(knees[0].z).toBeGreaterThan(0.15)
+    })
+
+    it('puts its hands on the desk to work', () => {
+      const { wrists } = bodyOf('working')
+      const top = desk?.surface ?? 0
+      // The desk is 75 cm in front of the chair, and half of its depth comes back.
+      const edge = 0.75 - (desk?.size.d ?? 0) / 2
+      for (const { y, z } of wrists) {
+        expect(y).toBeGreaterThan(top)
+        expect(y).toBeLessThan(top + 0.1)
+        expect(z).toBeGreaterThan(edge)
+      }
+    })
+
+    it('raises a hand over its head to ask for permission, and only then', () => {
+      const highest = (state: AgentLive['state']) => {
+        const { wrists, head } = bodyOf(state)
+        return Math.max(wrists[0].y, wrists[1].y) - head.y
+      }
+      expect(highest('waiting_approval')).toBeGreaterThan(0)
+      expect(highest('working')).toBeLessThan(0)
+      expect(highest('waiting_person')).toBeLessThan(0)
+    })
   })
 
   it('walks to whoever it visits, through the door, and comes back to the same spot', () => {

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, type InstancedMesh, Matrix4, Vector3 } from 'three'
+import { Color, type InstancedMesh, Matrix4 } from 'three'
 import type { Footprint } from '../geometry/footprint.ts'
 import type { Materials } from '../materials/materials.ts'
 import { VISIBLE_AND_STATIC } from '../shell/Shell.tsx'
 import type { Stage } from '../stage.ts'
+import { placedAt } from './placedAt.ts'
 import { drawingOf } from './registry.ts'
 import type { Solid } from './sketch.ts'
-import { specOf } from './specs.ts'
 
 /**
  * Everything that stands still. Each body of each kind of piece is one call to the graphics card,
@@ -48,7 +48,6 @@ export function Furniture({
 const SEE_THROUGH = new Set(['glass', 'water', 'perforated'])
 const matrix = new Matrix4()
 const color = new Color()
-const scale = new Vector3()
 
 function Instances({
   solid,
@@ -65,15 +64,10 @@ function Instances({
   useLayoutEffect(() => {
     const node = mesh.current
     if (!node) return
-    placed.forEach(({ object, x, z, rotation, bottom, top }, index) => {
-      // Only what hangs on a low wall is flattened: everything else keeps its height.
-      const flat = (top - bottom) / specOf(object.piece).size.h
-      matrix
-        .makeRotationY(rotation)
-        .scale(scale.set(1, flat, 1))
-        .setPosition(x, bottom, z)
-      node.setMatrixAt(index, matrix)
-      node.setColorAt(index, color.set((solid.tint && object.color) || solid.color))
+    placed.forEach((footprint, index) => {
+      node.setMatrixAt(index, placedAt(footprint, matrix))
+      const own = solid.tint && footprint.object.color
+      node.setColorAt(index, color.set(own || solid.color))
     })
     node.instanceMatrix.needsUpdate = true
     if (node.instanceColor) node.instanceColor.needsUpdate = true

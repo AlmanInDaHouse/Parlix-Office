@@ -1,6 +1,10 @@
+import { MeshStandardMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 import { footprintOf } from '../src/geometry/footprint.ts'
+import { daylightAt } from '../src/light/daylight.ts'
 import { type Lamp, lampsOf, lightAt, paintLamps } from '../src/light/lamps.ts'
+import { createOfficeLight } from '../src/light/shading.ts'
+import { turnOn } from '../src/light/turnOn.ts'
 import { door, floorOf, object, room, wall } from './floors.ts'
 
 const AREA = { minX: -1, minZ: -1, width: 12, depth: 7 }
@@ -39,6 +43,33 @@ describe('the light of the lamps', () => {
     const withDoor = twoRooms({ openings: [door(2)] })
     expect(seen(withDoor, 5.6, 2.5)).toBeGreaterThan(0)
     expect(seen(withDoor, 5.6, 4.5)).toBe(0)
+  })
+})
+
+describe('at night', () => {
+  const at = (hour: number) => {
+    const light = createOfficeLight()
+    const glowing = () => new MeshStandardMaterial({ emissive: '#ffffff', emissiveIntensity: 0 })
+    const materials = { lampshade: glowing(), screen: glowing(), light: glowing() }
+    turnOn(light, materials, daylightAt(hour).lamps)
+    return {
+      room: light.uniforms.officeLampsAmount.value,
+      lampshade: materials.lampshade.emissiveIntensity,
+      screen: materials.screen.emissiveIntensity,
+      pilot: materials.light.emissiveIntensity,
+    }
+  }
+
+  it('the lamps light up, and the rooms with them', () => {
+    expect(at(12)).toMatchObject({ room: 0, lampshade: 0 })
+    expect(at(22).room).toBe(1)
+    expect(at(22).lampshade).toBeGreaterThan(1)
+  })
+
+  it('screens and pilots stand out more than by day, when they can already be seen', () => {
+    expect(at(12).screen).toBeGreaterThan(0.3)
+    expect(at(22).screen).toBeGreaterThan(at(12).screen)
+    expect(at(22).pilot).toBeGreaterThan(at(12).pilot)
   })
 })
 

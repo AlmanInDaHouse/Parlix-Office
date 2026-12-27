@@ -1,6 +1,7 @@
 /** A mail about to leave. Its id travels in its headers: with it one can ask later whether it got there. */
 export interface Letter {
   messageId: string
+  /** One address, without a name. */
   to: string
   subject: string
   text: string

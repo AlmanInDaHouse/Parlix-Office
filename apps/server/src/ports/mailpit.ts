@@ -9,6 +9,16 @@ import type { Delivery, MailPort } from './mail.ts'
 const THIS_COMPUTER = new Set(['127.0.0.1', '::1'])
 const FROM = { name: 'Parlix Office', address: 'no-responder@parlix-office.example' }
 
+/**
+ * One address and nothing else, because a person has read it: with a comma it would go to two, and with a name
+ * in front it could say one and go to another. Which ones exist is for whoever takes it to say.
+ */
+const ONE_ADDRESS = /^[^\s\p{C}<>()[\],;:"\\@]+@[^\s\p{C}<>()[\],;:"\\@]+$/u
+const NOT_FIT: Delivery = {
+  outcome: 'refused',
+  reason: 'La dirección o el contenido no sirven para un correo.',
+}
+
 const GREETING_MS = 5000
 const SILENCE_MS = 20_000
 const ANSWER_MS = 10_000
@@ -47,6 +57,7 @@ export function createMailpit({
 
   return {
     async send(letter, { signal, confirm }) {
+      if (!ONE_ADDRESS.test(letter.to)) return NOT_FIT
       let socket: Socket
       try {
         socket = await greetedBy(host, smtpPort, signal)
@@ -165,9 +176,7 @@ function deliveryAfter({ code, responseCode = 0, response = '' }: SendingError):
   if (responseCode >= 400) {
     return { outcome: 'postponed', reason: `Ahora no lo aceptan: ${quote(response)}` }
   }
-  if (code === 'EENVELOPE' || code === 'EMESSAGE') {
-    return { outcome: 'refused', reason: 'La dirección o el contenido no sirven para un correo.' }
-  }
+  if (code === 'EENVELOPE' || code === 'EMESSAGE') return NOT_FIT
   return { outcome: 'unknown' }
 }
 

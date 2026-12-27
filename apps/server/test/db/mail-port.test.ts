@@ -57,6 +57,32 @@ describe('sending', () => {
     expect(heard).toEqual([])
   })
 
+  it.each([
+    ['two', 'uno@a.example, dos@b.example'],
+    ['a group', 'grupo: uno@a.example, dos@b.example;'],
+    ['one that says it is another', '"uno@a.example" <dos@b.example>'],
+    ['one with a header behind', 'uno@a.example\r\nBcc: dos@b.example'],
+    ['one with something that nobody sees', 'uno@a.example\u200b'],
+    ['somebody without an address', 'MAILER-DAEMON'],
+  ])('goes to one address, the one that people have read, and not to %s', async (_what, to) => {
+    const { port, heard } = await openSmtpServer({})
+    const reason = 'La dirección o el contenido no sirven para un correo.'
+    const sent = await mailpit({ smtpPort: port }).send({ ...TO_NOBODY, to }, freely)
+    expect(sent).toEqual({ outcome: 'refused', reason })
+    expect(heard).toEqual([])
+  })
+
+  it('goes to nobody else either because of what it is about', async () => {
+    const { port, heard } = await openSmtpServer({})
+    const subject = 'Presupuesto\r\nBcc: otra@b.example'
+    await mailpit({ smtpPort: port }).send({ ...TO_NOBODY, subject }, freely)
+    expect(heard).toContain('Subject: Presupuesto Bcc: otra@b.example')
+    expect(heard.filter((line) => /^(RCPT|To|Cc|Bcc)/i.test(line))).toEqual([
+      `RCPT TO:<${TO_NOBODY.to}>`,
+      `To: ${TO_NOBODY.to}`,
+    ])
+  })
+
   it('reads no file and opens no address, whatever it is given to send', async () => {
     const asked = vi.fn()
     const web = createServer((request, response) => {

@@ -47,8 +47,7 @@ def test_a_pair_that_the_ones_around_deny_is_left_out() -> None:
     for a, b in wrong:
         turns[a, b] = turn_about_up(angles[a] - angles[b])
     alone = {(0, 13): turn_about_up(1.0)}  # with nobody to ask
-    assert confirmed(turns | alone, exact=set()) == turns.keys() - wrong
-    assert confirmed(turns | alone, exact={(0, 13), (2, 4)}) == turns.keys() - wrong | {(0, 13)}
+    assert confirmed(turns | alone) == turns.keys() - wrong
 
 
 def test_the_biggest_group_is_the_one_with_most_frames_tied_to_each_other() -> None:

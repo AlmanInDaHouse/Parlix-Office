@@ -1,7 +1,7 @@
 """Which frames are worth comparing, and which comparisons to believe."""
 
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 import cv2
 import numpy as np
@@ -61,13 +61,11 @@ def lookalikes(
     return sorted(pairs)
 
 
-def confirmed(
-    turns: Mapping[tuple[int, int], np.ndarray], exact: Collection[tuple[int, int]]
-) -> set[tuple[int, int]]:
+def confirmed(turns: Mapping[tuple[int, int], np.ndarray]) -> set[tuple[int, int]]:
     """The pairs whose turn is the same going through some other frame. `turns[a, b]`: from a to b.
 
     A flat wall can be seen turned in two ways, and two desks that are alike, as the same one. The
-    pair itself does not show it. The `exact` ones are left out only if all the others deny them.
+    pair itself does not show it.
     """
     near: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
     for (a, b), turn in turns.items():
@@ -78,8 +76,7 @@ def confirmed(
         around = np.array([near[c][b] @ near[a][c] for c in thirds]).reshape(-1, 3, 3)
         cosines = (np.einsum("nij,ij->n", around, turn) - 1) / 2
         agree = int(np.sum(cosines > np.cos(np.radians(AGREES))))
-        enough = agree >= max(WAYS, SHARE * len(thirds))
-        if enough or ((a, b) in exact and (agree or len(thirds) < WAYS)):
+        if agree >= max(WAYS, SHARE * len(thirds)):
             result.add((a, b))
     return result
 

@@ -3,6 +3,7 @@
 COLMAP is only loaded in processes of its own: see `office_scan.cameras`.
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -11,15 +12,18 @@ import numpy as np
 import pytest
 
 from office_scan import gather, views
-from office_scan.geometry import apply, similarity
+from office_scan.geometry import apply, similarity, turn_about_up
 from office_scan.job import Job, apart
+from office_scan.pairs import neighbours
 
-WRONG_GUESS = 0.9  # nobody knows the lens of the phone
+WRONG_GUESS = 0.95  # nobody knows the lens of the phone
 
 
 def invent(folder: Path) -> dict[str, np.ndarray]:
     """A database with the matches of 24 frames that look at 200 points. Gives the true places."""
     import pycolmap
+
+    from office_scan import cameras
 
     options = pycolmap.SyntheticDatasetOptions()
     options.num_rigs, options.num_frames_per_rig, options.num_points3D = 1, 24, 200
@@ -31,13 +35,64 @@ def invent(folder: Path) -> dict[str, np.ndarray]:
         focal, *rest = camera.params
         camera.params = [focal * WRONG_GUESS, *rest]
         database.update_camera(camera)
+        database.clear_two_view_geometries()
+    # Matched without knowing the lens, as it happens with a video.
+    pairs, listing = neighbours(24, following=8), folder / "colmap" / "parejas.txt"
+    cameras.listed(pairs, sorted(cameras.known(folder / "colmap" / "base.db")), listing)
+    pycolmap.verify_matches(folder / "colmap" / "base.db", listing)
+    note = {"pairs": pairs, "done": len(pairs), "lens": False, "placed": 0}
+    (folder / "colmap" / cameras.PAIRS).write_text(json.dumps(note), "utf-8")
     return {image.name: image.projection_center() for image in truth.images.values()}
+
+
+def look_around(base: Path) -> float:
+    """Ten frames taken while walking and turning in a room. Gives the lens that comes out."""
+    import pycolmap
+
+    from office_scan import cameras
+
+    rng = np.random.default_rng(4)
+    points = rng.uniform((-4, -1, 1), (8, 2, 7), (900, 3))
+    guess = pycolmap.Camera.create(1, "SIMPLE_RADIAL", 0.8 * 1280, 1280, 720)
+    with pycolmap.Database.open(base) as database:
+        database.write_camera(guess, use_camera_id=True)
+        seen = []
+        for number in range(10):
+            there = (points - (0.25 * number, 0, 0)) @ turn_about_up(0.09 * number - 0.3)
+            flat = there[:, :2] / there[:, 2:] * REAL_LENS + (640, 360)
+            inside = np.all((flat > 0) & (flat < (1280, 720)), axis=1) & (there[:, 2] > 0.3)
+            seen.append(np.flatnonzero(inside))
+            image = pycolmap.Image(name=f"{number}.jpg", camera_id=1, image_id=number + 1)
+            database.write_image(image, use_image_id=True)
+            noisy = flat[inside] + rng.normal(0, 0.3, (inside.sum(), 2))
+            database.write_keypoints(number + 1, noisy.astype(np.float32))
+        for one, other in neighbours(10, following=3):
+            _, *places = np.intersect1d(seen[one], seen[other], return_indices=True)
+            matches = np.column_stack(places).astype(np.uint32)
+            database.write_matches(one + 1, other + 1, matches)
+    listing = base.with_suffix(".txt")
+    cameras.listed(neighbours(10, following=3), [f"{number}.jpg" for number in range(10)], listing)
+    pycolmap.verify_matches(base, listing)
+    cameras.calibrate(base)
+    with pycolmap.Database.open(base) as database:
+        [camera] = database.read_all_cameras()
+    assert camera.has_prior_focal_length
+    return camera.params[0]
+
+
+REAL_LENS = 1150
+
+
+def test_the_lens_comes_out_of_what_was_matched(tmp_path: Path) -> None:
+    assert apart(look_around, tmp_path / "base.db") == pytest.approx(REAL_LENS, rel=0.02)
 
 
 def place(job: Job) -> None:
     from office_scan import cameras
 
-    cameras.build(job, job.folder / cameras.FOLDER)
+    folder = job.folder / cameras.FOLDER
+    cameras.place(job, folder, sorted(cameras.known(folder / "base.db")))
+    cameras.build(job, folder)
     views.save(job.folder, *cameras.plain(cameras.best_model(job.folder)))
 
 

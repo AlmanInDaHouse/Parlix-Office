@@ -16,14 +16,15 @@ from office_scan import gather, views
 from office_scan.job import Job, write_whole
 from office_scan.pairs import biggest_group, confirmed, lookalikes, neighbours, summaries
 
-FOLDER, MODEL, READY = "colmap", "modelo", "parejas-repasadas"
+FOLDER, MODEL = "colmap", "modelo"
+PAIRS = "parejas.json"
 FEATURES = 3000
 # A phone at 1×, held sideways, sees about 65°. It is only where the search starts. The limits are
 # those of any phone without zoom or wide angle. All three, over the width of the frame.
 FOCAL_GUESS, FOCAL_LIMITS = 0.8, (0.55, 1.4)
 # What ties two frames: points in space, at least so many and such a part of what they matched.
 TIED = (15, 0.2)
-PAIRS_AT_ONCE = 1500
+PAIRS_AT_ONCE, PLACED_AT_ONCE = 1500, 6000
 # With fewer details in common than this, COLMAP does not take a pair into account.
 LEAST = 15
 LOST = "No se ha podido seguir la cámara: faltan detalles que reconocer"
@@ -37,6 +38,7 @@ def solve(job: Job) -> None:
     note = gather.read(job.folder)
     extract(job, folder / "base.db", note["names"])
     match(job, folder, note["names"])
+    place(job, folder, note["names"])
     build(job, folder)
     lens, found = plain(best_model(job.folder))
     times = dict(zip(note["names"], note["times"], strict=True))
@@ -75,7 +77,7 @@ def known(base: Path) -> set[str]:
 
 
 def match(job: Job, folder: Path, names: Sequence[str]) -> None:
-    listing = folder / "parejas.json"
+    listing = folder / PAIRS
     if not listing.exists():
         with pycolmap.Database.open(folder / "base.db") as database:
             ids = {image.name: image.image_id for image in database.read_all_images()}
@@ -84,17 +86,50 @@ def match(job: Job, folder: Path, names: Sequence[str]) -> None:
                 return (database.read_descriptors(ids[name]).data for name in names)
 
             pairs = neighbours(len(names)) + lookalikes(summaries(details))
-        write_whole(listing, json.dumps({"pairs": pairs, "done": 0}))
+        write_whole(listing, json.dumps({"pairs": pairs, "done": 0, "lens": False, "placed": 0}))
     note = json.loads(listing.read_text("utf-8"))
     options = pycolmap.ImportedPairingOptions()
     options.match_list_path = folder / "parejas.txt"
     while note["done"] < len(note["pairs"]):
         job.breathe()
         some = note["pairs"][note["done"] : note["done"] + PAIRS_AT_ONCE]
-        text = "".join(f"{names[a]} {names[b]}\n" for a, b in some)
-        options.match_list_path.write_text(text, "utf-8")
+        listed(some, names, options.match_list_path)
         pycolmap.match_image_pairs(folder / "base.db", pairing_options=options)
         note["done"] += len(some)
+        write_whole(listing, json.dumps(note))
+
+
+def listed(pairs: Sequence[tuple[int, int]], names: Sequence[str], place: Path) -> None:
+    place.write_text("".join(f"{names[a]} {names[b]}\n" for a, b in pairs), "utf-8")
+
+
+def place(job: Job, folder: Path, names: Sequence[str]) -> None:
+    """Works out again how the two frames of each pair are placed, now with the lens.
+
+    They were matched without knowing it. Then a flat wall may have been seen from two sides, and
+    how much the camera turned comes out two or three times worse.
+    """
+    base, listing = folder / "base.db", folder / PAIRS
+    note = json.loads(listing.read_text("utf-8"))
+    if not note["lens"]:
+        job.breathe()
+        calibrate(base)
+        note["lens"] = True
+        write_whole(listing, json.dumps(note))
+    if not note["placed"]:
+        with pycolmap.Database.open(base) as database:
+            database.clear_two_view_geometries()
+    options = pycolmap.TwoViewGeometryOptions()
+    options.compute_relative_pose = True
+    options.max_H_inlier_ratio = 1  # a flat scene is solved like the rest: hardly any really is
+    options.ransac.max_error = 2
+    options.ransac.random_seed = 1
+    while note["placed"] < len(note["pairs"]):
+        job.breathe()
+        some = note["pairs"][note["placed"] : note["placed"] + PLACED_AT_ONCE]
+        listed(some, names, folder / "parejas.txt")
+        pycolmap.verify_matches(base, folder / "parejas.txt", options)
+        note["placed"] += len(some)
         write_whole(listing, json.dumps(note))
 
 
@@ -106,12 +141,8 @@ def build(job: Job, folder: Path) -> None:
     """
     if (folder / MODEL).exists():
         return
-    if not (folder / READY).exists():
-        job.breathe()
-        calibrate(folder / "base.db")
-        without_denied(folder / "base.db")
-        (folder / READY).touch()
     job.breathe(whole=True)
+    without_denied(folder / "base.db")
     unused = folder / "sin-usar"
     unused.mkdir(exist_ok=True)
     options = pycolmap.GlobalPipelineOptions()
@@ -133,8 +164,9 @@ def build(job: Job, folder: Path) -> None:
 
 
 def calibrate(base: Path) -> None:
-    """A better guess of the lens, from how the frames match. The global mapper needs it."""
+    """A better guess of the lens, from how the frames match: 1% off, starting from 10%."""
     options = pycolmap.ViewGraphCalibrationOptions()
+    options.reestimate_relative_pose = False  # it gives up one good pair of each four
     options.min_focal_length_ratio, options.max_focal_length_ratio = FOCAL_LIMITS
     options.random_seed = 1
     pycolmap.calibrate_view_graph(base, options)
@@ -147,26 +179,15 @@ def without_denied(base: Path) -> int:
     whole room ends up turned, or somewhere else.
     """
     with pycolmap.Database.open(base) as database:
-        [camera] = database.read_all_cameras()
-        spots = {
-            image.image_id: database.read_keypoints(image.image_id)[:, :2].astype(float)
-            for image in database.read_all_images()
-        }
         numbers, found = database.read_two_view_geometries()
         pairs = [pycolmap.pair_id_to_image_pair(number) for number in numbers]
-        turns, exact = {}, set()
-        for (one, other), geometry in zip(pairs, found, strict=True):
-            if len(geometry.inlier_matches) < LEAST:
-                continue
-            if geometry.cam2_from_cam1 is None:
-                pycolmap.estimate_two_view_geometry_pose(
-                    camera, spots[one], camera, spots[other], geometry
-                )
-            if geometry.cam2_from_cam1 is not None:
-                turns[one, other] = geometry.cam2_from_cam1.rotation.matrix()
-            if geometry.config == pycolmap.TwoViewGeometryConfiguration.CALIBRATED:
-                exact.add((one, other))
-        good = confirmed(turns, exact)
+        good = confirmed(
+            {
+                pair: geometry.cam2_from_cam1.rotation.matrix()
+                for pair, geometry in zip(pairs, found, strict=True)
+                if geometry.cam2_from_cam1 is not None and len(geometry.inlier_matches) >= LEAST
+            }
+        )
         for pair in pairs:
             if pair not in good:
                 database.delete_two_view_geometry(*pair)

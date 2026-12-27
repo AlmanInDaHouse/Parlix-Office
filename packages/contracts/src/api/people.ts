@@ -22,7 +22,8 @@ export const Department = z.strictObject({
 export type Department = z.infer<typeof Department>
 
 export const DepartmentInput = z.strictObject({
-  name: Name,
+  /** It is written on the floor of its room, so it is as long as the name of a room can be. */
+  name: Name.max(80),
   color: HexColor,
   description: ShortText.nullable(),
 })

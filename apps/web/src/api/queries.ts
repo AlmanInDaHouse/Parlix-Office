@@ -7,6 +7,7 @@ import {
   type CallInput,
   type CallOutput,
   call,
+  isRefusal,
 } from './client.ts'
 import { TOPICS, type Topic } from './topics.ts'
 
@@ -38,6 +39,13 @@ export function write<N extends EndpointName>(name: N) {
       // Whatever it was, it has left a line in the audit log.
       return markChanged(client, [...TOPICS[name], 'audit'])
     },
+    // A no means that the screen was out of date: about who is looking, or about what they changed.
+    // The answer is shown at once; what is asked again arrives behind it.
+    onError: (error, _input, _before, { client }) => {
+      if (isRefusal(error)) void markChanged(client, ['session'])
+      else if (error.code === 'conflict' || error.code === 'not_found')
+        void markChanged(client, TOPICS[name])
+    },
   })
 }
 
@@ -49,10 +57,24 @@ const topicsOf = ({ queryKey: [name] }: Query): readonly Topic[] =>
 /** Asks again for what is on screen and has to do with these; the rest, when somebody opens it. */
 export function markChanged(queries: QueryClient, topics: readonly Topic[]) {
   if (topics.includes('office')) reloadOffice()
-  return queries.invalidateQueries({
-    predicate: (query) => topicsOf(query).some((topic) => topics.includes(topic)),
-  })
+  return askAgain(queries, (query) => topicsOf(query).some((topic) => topics.includes(topic)))
 }
 
 export const markAllChanged = (queries: QueryClient) =>
-  queries.invalidateQueries({ predicate: (query) => topicsOf(query).length > 0 })
+  askAgain(queries, (query) => topicsOf(query).length > 0)
+
+/**
+ * An answer that was already on its way may be from before the change. It is let in and asked for
+ * once more: cancelling it would leave a list without answers for as long as events keep coming.
+ */
+async function askAgain(queries: QueryClient, isTouched: (query: Query) => boolean) {
+  const late = new Set(
+    queries.getQueryCache().findAll({ predicate: isTouched, fetchStatus: 'fetching' }),
+  )
+  const isLate = { predicate: (query: Query) => late.has(query) }
+  const joining = { cancelRefetch: false }
+  await Promise.all([
+    queries.invalidateQueries({ predicate: (query) => isTouched(query) && !late.has(query) }),
+    queries.refetchQueries(isLate, joining).then(() => queries.invalidateQueries(isLate, joining)),
+  ])
+}

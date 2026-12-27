@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as z from 'zod'
 import {
   ApprovalDecision,
+  DepartmentInput,
   type Endpoint,
   endpoints,
   inOrganization,
@@ -13,7 +14,7 @@ import {
   Usage,
   withheldPart,
 } from '../src/api/index.ts'
-import type { ContextPart } from '../src/index.ts'
+import { type ContextPart, Room } from '../src/index.ts'
 
 const all = Object.entries(endpoints) as [string, Endpoint][]
 
@@ -147,6 +148,22 @@ describe('what a person decides', () => {
     expect(answers({ optionId: null, text: 'Son 140 m²' })).toBe(true)
     expect(answers({ optionId: null, text: null })).toBe(false)
     expect(answers({ optionId: null, text: ' ' })).toBe(false)
+  })
+})
+
+describe('the name of a department', () => {
+  it('is never longer than what fits in the name of its room', () => {
+    const takes = (length: number) => {
+      const name = 'x'.repeat(length)
+      const department = { name, color: '#112233', description: null }
+      return [DepartmentInput.safeParse(department), Room.shape.name.safeParse(name)].map(
+        ({ success }) => success,
+      )
+    }
+    expect([takes(80), takes(81)]).toEqual([
+      [true, true],
+      [false, false],
+    ])
   })
 })
 

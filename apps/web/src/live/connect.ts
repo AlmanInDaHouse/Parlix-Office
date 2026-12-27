@@ -55,22 +55,23 @@ export function connectLive(fresh?: Freshness): () => void {
     const mine = ++turn
     const isOld = () => stopped || mine !== turn
     askedAt = Date.now()
+    // An event that arrived before the snapshot could be newer than it, and the office would go back.
+    // It is a moment, and `connection` does not change: nobody sees the office stop.
+    close()
+    const seen = useLive.getState().snapshot?.seq ?? null
     try {
       const snapshot = await call('getSnapshot')
       if (isOld()) return
-      // Until here the previous stream was still working, so nobody has seen the office stop.
-      close()
       useLive.setState({ snapshot })
       follow(snapshot.seq)
+      // What came inside the snapshot has not gone through `fresh.event`.
+      if (lost || (seen !== null && snapshot.seq > seen)) fresh?.everything()
+      lost = false
     } catch (error) {
       if (isOld()) return
       if (!isRefusal(error)) return restart()
-      close()
       useLive.setState({ connection: 'closed', snapshot: null, recent: [] })
-      return
     }
-    if (lost) fresh?.everything()
-    lost = false
   }
 
   function follow(seq: number) {

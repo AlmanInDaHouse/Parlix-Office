@@ -45,6 +45,9 @@ export const isRefusal = (
 ): error is ApiCallError & { code: (typeof REFUSALS)[number] } =>
   error instanceof ApiCallError && REFUSALS.some((code) => code === error.code)
 
+/** The server could not answer. Whatever else it says, it would say again. */
+export const mayPass = ({ code }: ApiCallError) => code === 'offline' || code === 'internal'
+
 /** Calls an endpoint by name. What it accepts and returns comes from packages/contracts. */
 export async function call<N extends EndpointName>(
   name: N,

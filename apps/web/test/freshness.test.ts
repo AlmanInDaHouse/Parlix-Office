@@ -1,8 +1,10 @@
-import type { OfficeEvent } from '@office/contracts'
+import type { OfficeEvent, OfficeEventType } from '@office/contracts'
+import type { EndpointName } from '@office/contracts/api'
 import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiCallError, call } from '../src/api/client.ts'
+import { ApiCallError, call, mayPass } from '../src/api/client.ts'
 import { read, write } from '../src/api/queries.ts'
+import { EVENT_TOPICS, TOPICS } from '../src/api/topics.ts'
 import { reloadOffice } from '../src/live/connect.ts'
 import { keepFresh } from '../src/live/freshness.ts'
 
@@ -70,6 +72,91 @@ describe('what an event leaves out of date', () => {
   })
 })
 
+describe('what each event is news for', () => {
+  it.each<[OfficeEventType, string, EndpointName[]]>([
+    ['agent.state', 'an agent that gets stuck waits for somebody', ['listWaiting', 'listTasks']],
+    ['task.created', 'there is one more', ['listTasks']],
+    [
+      'task.step',
+      'it moves on, and costs',
+      ['getTask', 'listWaiting', 'listMailThreads', 'getUsage'],
+    ],
+    [
+      'approval.requested',
+      'somebody has to look',
+      ['listWaiting', 'listApprovals', 'listTasks', 'listMailThreads'],
+    ],
+    [
+      'approval.resolved',
+      'nobody has to look any more, and it goes out',
+      ['listWaiting', 'listApprovals', 'getMailThread', 'listOutgoing'],
+    ],
+    [
+      'handoff.requested',
+      'it is up to a person',
+      ['listWaiting', 'listHandoffs', 'getTask', 'listMailThreads'],
+    ],
+    [
+      'handoff.resolved',
+      'that person has answered',
+      ['listWaiting', 'listHandoffs', 'getTask', 'listMailThreads'],
+    ],
+    ['mail.received', 'a client writes', ['listMailThreads', 'getMailThread']],
+    ['mail.sent', 'it has left', ['getMailThread', 'listOutgoing']],
+    [
+      'budget.stopped',
+      'somebody has to decide whether to go on',
+      ['listWaiting', 'listTasks', 'getUsage'],
+    ],
+  ])('%s: %s', (type, _why, lists) => {
+    const outdated = (name: EndpointName) =>
+      TOPICS[name].some((topic) => EVENT_TOPICS[type].includes(topic))
+    expect(lists.filter((name) => !outdated(name))).toEqual([])
+  })
+})
+
+describe('a list that is still on its way when something happens', () => {
+  /** A server that takes its time and answers with how things were when it was asked. */
+  function slowServer(delay: number) {
+    let tasks = 0
+    vi.stubGlobal('fetch', async () => {
+      const seen = { tasks: [], nextCursor: String(tasks) }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      return Response.json(seen)
+    })
+    return { happens: () => void tasks++ }
+  }
+  const shown = () =>
+    queries.getQueryData(read('listTasks', { query: {} }).queryKey) as { nextCursor: string }
+
+  it('is asked for again, because it may be from before', async () => {
+    const server = slowServer(400)
+    new QueryObserver(queries, read('listTasks', { query: {} })).subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(100)
+    server.happens()
+    keepFresh(queries).event(event(1, 'task.created'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(shown().nextCursor).toBe('1')
+  })
+
+  it('still arrives when there is always something happening', async () => {
+    const server = slowServer(400)
+    const seen = new Set<string>()
+    new QueryObserver(queries, read('listTasks', { query: {} })).subscribe(({ data }) => {
+      if (data?.nextCursor) seen.add(data.nextCursor)
+    })
+    const fresh = keepFresh(queries)
+    for (let seq = 1; seq <= 40; seq++) {
+      server.happens()
+      fresh.event(event(seq, 'task.created'))
+      await vi.advanceTimersByTimeAsync(150)
+    }
+    expect(seen.size, 'en seis segundos').toBeGreaterThan(8)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(shown().nextCursor).toBe('40')
+  })
+})
+
 describe('what a person changes', () => {
   it('is asked again before saying it is done, and the office is drawn with it', async () => {
     await onScreen(read('listDepartments'), read('listPeople'), read('listTasks', { query: {} }))
@@ -84,6 +171,40 @@ describe('what a person changes', () => {
       'GET /api/people',
     ])
     expect(reloadOffice).toHaveBeenCalledOnce()
+  })
+})
+
+describe('what a person tries to change and cannot', () => {
+  const refuse = (path: string, status: number, code: string) => {
+    const other = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const answer = await other(url, init)
+      const isIt = init?.method !== 'GET' && url === path
+      return isIt ? Response.json({ error: { code, message: 'x' } }, { status }) : answer
+    })
+  }
+  const input = { body: { plan: {} as never, baseVersion: 3, note: null } }
+
+  it.each([
+    [409, 'conflict', 'GET /api/office/plan'],
+    [401, 'unauthenticated', 'GET /api/session'],
+    [403, 'not_member', 'GET /api/session'],
+    [403, 'forbidden', 'GET /api/session'],
+  ])('%i %s: the screen was out of date, and asks again', async (status, code, again) => {
+    await onScreen(read('getPlan'), read('getSession'), read('listDepartments'))
+    refuse('/api/office/plan', status, code)
+    const failure = new MutationObserver(queries, write('savePlan')).mutate(input)
+    await expect(failure).rejects.toMatchObject({ code })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(asked).toEqual(['PUT /api/office/plan', again])
+  })
+
+  it('is only tried again when it is the connection or the server that fails', () => {
+    const codes = ['offline', 'internal', 'not_found', 'forbidden', 'rate_limited'] as const
+    expect(codes.filter((code) => mayPass(new ApiCallError(code, 'x')))).toEqual([
+      'offline',
+      'internal',
+    ])
   })
 })
 

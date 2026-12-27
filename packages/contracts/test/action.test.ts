@@ -31,6 +31,7 @@ const reply = {
   effect: 'external',
   args: { threadId: 'hilo-1', body: 'Hola, Ane: nos falta un dato.' },
   resolved: {
+    from: 'hola@brisanorte.example',
     to: 'ane@talleres.example',
     subject: 'Re: Presupuesto',
     notice: 'Le escribe una IA de Brisa Norte.',
@@ -42,10 +43,12 @@ describe('what a person approves', () => {
   const changes: [string, typeof reply | object][] = [
     ['the body', { args: { ...reply.args, body: 'Otra cosa' } }],
     ['the thread', { args: { ...reply.args, threadId: 'hilo-2' } }],
-    ...(['to', 'subject', 'notice', 'signature'] as const).map((field): [string, object] => [
-      `the ${field}`,
-      { resolved: { ...reply.resolved, [field]: 'otro@empresa.example' } },
-    ]),
+    ...(['from', 'to', 'subject', 'notice', 'signature'] as const).map(
+      (field): [string, object] => [
+        `the ${field}`,
+        { resolved: { ...reply.resolved, [field]: 'otro@empresa.example' } },
+      ],
+    ),
     ['taking the notice away', { resolved: { ...reply.resolved, notice: null } }],
   ]
   it.each(changes)('is something else after changing %s', (_what, change) => {
@@ -89,6 +92,11 @@ describe('the rule of two', () => {
     expect(breaksRuleOfTwo('internal', [mail, priceList])).toBe(false)
     expect(breaksRuleOfTwo('external', [priceList])).toBe(false)
     expect(breaksRuleOfTwo('external', [flyer])).toBe(false)
+  })
+
+  it('counts answering somebody as something from outside, even if nobody wrote it down', () => {
+    expect(breaksRuleOfTwo('external', [priceList], 'hilo-1')).toBe(true)
+    expect(breaksRuleOfTwo('external', [], 'hilo-1')).toBe(false)
   })
 
   it('does not count what a client wrote as a secret for that same client, only for the rest', () => {

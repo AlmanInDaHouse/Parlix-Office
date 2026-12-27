@@ -53,6 +53,19 @@ describe('the answer of an agent as it arrives', () => {
     expect(await collect(streamChat(agentId, { text: 'hola' }))).toEqual(answer)
   })
 
+  it('ends with the last event, even if the server leaves the connection open', async () => {
+    let closed = false
+    const open = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new TextEncoder().encode(encode(answer))),
+      cancel: () => {
+        closed = true
+      },
+    })
+    serve(new Response(open))
+    expect(await collect(streamChat(agentId, { text: 'hola' }))).toEqual(answer)
+    expect(closed).toBe(true)
+  })
+
   it('goes to the agent of that desk, in the body of a POST', async () => {
     serve(new Response(inPieces(encode(answer), 64)))
     await collect(streamChat(agentId, { text: '¿Cuánto dura la garantía?' }))

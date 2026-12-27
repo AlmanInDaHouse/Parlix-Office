@@ -10,7 +10,7 @@ El módulo `work`: una petición se convierte en tarea, el orquestador la repart
 
 - [ ] `createTask` guarda y responde al momento. El trabajo empieza en menos de dos segundos.
 - [ ] El plan sale con `turnOutputs.plan`. Un agente o una responsabilidad que no estaban en la lista que se le dio invalida el plan: se repite una vez y, si vuelve a pasar, pregunta a una persona.
-- [ ] Los agentes no se hablan entre sí. Lo que uno necesita de otro pasa por `work.request` o por el orquestador. La tarea que sale de ahí apunta de cuál viene, gasta de su presupuesto y no puede abrir otra.
+- [ ] Los agentes no se hablan entre sí. Lo que uno necesita de otro pasa por `work.request` o por el orquestador. La tarea que sale de ahí apunta de cuál viene, gasta de su presupuesto y no puede abrir otra. La madre no se cierra con una hija abierta: al acabar la última, el orquestador vuelve a planificar con lo que dejaron. Cancelar la madre las cancela.
 - [ ] Un turno acaba con `work.finish`, con un tope de 12 pasos o por presupuesto. Si se acaba sin terminar, el paso falla y lo dice.
 - [ ] Dos tareas del mismo agente van una detrás de otra; las de agentes distintos, a la vez.
 - [ ] Sin responsable claro, el orquestador pregunta y espera. `Question.about` dice para qué es la respuesta, y la lista de opciones la hace el código. **Lo que se contesta manda**: la responsabilidad elegida entra en el plan aunque el modelo diga otra, y hay una prueba con un modelo que se empeña.
@@ -20,7 +20,7 @@ El módulo `work`: una petición se convierte en tarea, el orquestador la repart
 - [ ] **Lento no es atascado.** Con latido y fuera de plazo, lento. Sin latido, atascado y en «te esperan». Las pruebas usan un reloj falso.
 - [ ] `cancelTask` corta en dos segundos y retira lo que esperaba a alguien. `resumeTask` sigue desde el último paso terminado, sin repetir llamadas ya pagadas. Puede hacerlo quien pidió la tarea, o quien tiene `tasks.request` y puede leerla; darle más dinero pide `budget.edit`.
 - [ ] **Matar el proceso a mitad** de un turno, entre dos pasos y mientras espera: al volver termina la tarea, sin repetir la llamada al modelo ni duplicar pasos o eventos.
-- [ ] `getStepContext` enseña palabra por palabra lo que se le dio.
+- [ ] `getStepContext` enseña palabra por palabra lo que se le dio, menos lo que quien mira no podría abrir por su cuenta: esas piezas van con `withheldPart`. Para saberlo, cada pieza guarda de qué datos sale. La prueba: Sofía, de Atención, lee la tarea de la venta, también si la pide ella, y no ve «Márgenes y descuentos autorizados», que es solo de Ventas.
 - [ ] Aplicar todos los eventos da el mismo estado que la base de datos.
 - [ ] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no.
 
@@ -30,5 +30,6 @@ Correo (302), aprobaciones (301) y traspasos a personas (303). Hasta entonces, u
 
 ## Riesgos
 
+- Un agente puede repetir en su resumen algo de un documento reservado, y ese resumen lo lee quien lea la tarea. Las instrucciones lo prohíben; el código no puede impedirlo.
 - DBOS guarda en memoria los flujos que esperan. Con cientos de aprobaciones pendientes habría que medirlo.
 - Cambiar el código de un flujo con tareas a medias puede impedir retomarlas. Se fija `applicationVersion` y los cambios incompatibles van en un flujo con otro nombre.

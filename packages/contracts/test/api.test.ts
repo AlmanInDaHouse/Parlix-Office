@@ -6,10 +6,13 @@ import {
   endpoints,
   MailParty,
   QuestionAnswer,
+  StepContextPart,
   streamRoutes,
   TaskStep,
   Usage,
+  withheldPart,
 } from '../src/api/index.ts'
+import type { ContextPart } from '../src/index.ts'
 
 const all = Object.entries(endpoints) as [string, Endpoint][]
 
@@ -68,6 +71,28 @@ describe('the API described in the contracts', () => {
     expect(TaskStep.safeParse(step).success).toBe(true)
     expect(TaskStep.safeParse({ ...step, startedAt }).success).toBe(false)
     expect(TaskStep.safeParse({ ...step, startedAt, by: agent }).success).toBe(true)
+  })
+})
+
+describe('what an agent knew, for whoever could not open it by themselves', () => {
+  const margins: ContextPart = {
+    kind: 'document',
+    title: 'Márgenes y descuentos autorizados',
+    text: 'Hasta un 12 % sin preguntar.',
+    trusted: true,
+    sourceId: 'd-7',
+  }
+
+  it('says that there was something, and nothing of what it was', () => {
+    const seen = withheldPart(margins)
+    expect(StepContextPart.safeParse(seen).success).toBe(true)
+    expect(seen).toMatchObject({ withheld: true, part: { kind: 'document' } })
+    expect(JSON.stringify(seen)).not.toMatch(/Márgenes|12 %|d-7/)
+  })
+
+  it('cannot leave the text in by mistake', () => {
+    expect(StepContextPart.safeParse({ part: margins, withheld: true }).success).toBe(false)
+    expect(StepContextPart.safeParse({ part: margins, withheld: false }).success).toBe(true)
   })
 })
 

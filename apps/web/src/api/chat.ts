@@ -45,6 +45,8 @@ export async function* streamChat(
       const next = ChatStreamEvent.parse(JSON.parse(data))
       ended = next.type === 'finished' || next.type === 'failed'
       yield next
+      // Something in between may keep the connection open long after the last word.
+      if (ended) break
     }
   } catch (error) {
     if (signal?.aborted) return

@@ -6,6 +6,7 @@ export type ActionPreview =
   | {
       kind: 'mail'
       threadId: string
+      from: string
       to: string
       subject: string
       notice: string | null

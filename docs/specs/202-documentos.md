@@ -15,7 +15,7 @@ El módulo `knowledge`: subir documentos, buscar en ellos y las herramientas `do
 - [ ] Un agente solo encuentra lo de su departamento y lo común. Lo decide la consulta, no el modelo. Pedir por identificador uno de otro departamento responde igual que si no existiera.
 - [ ] `listDocuments` con `q` da lo mismo y en el mismo orden que recibe un agente: usan la misma función.
 - [ ] Cada trozo dice si es de fuera (`trusted`), y cada herramienta apunta qué datos se han usado, con su sensibilidad.
-- [ ] `offers.prepare` rechaza una línea cuyo precio no esté en el documento que cita, o si ese documento no es de fiar, y dice cuál. Las sumas y el IVA los hace el código. La oferta queda como documento de tipo `offer`.
+- [ ] `offers.prepare` rechaza una línea cuyo precio no esté en el documento que cita, o si ese documento no es de fiar, y dice cuál. Las sumas y el IVA los hace el código. La oferta queda como documento de tipo `offer`, y hereda la desconfianza: no es de fiar si el agente tenía algo de fuera delante.
 - [ ] Borrar un documento lo quita de las búsquedas al momento. Lo que un agente ya leyó sigue en «qué sabía cuando lo hizo».
 - [ ] Los documentos de Brisa Norte se cargan con `demo:seed`.
 

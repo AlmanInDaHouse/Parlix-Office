@@ -1,7 +1,7 @@
 import {
   type AgentOption,
   agentsPart,
-  answerPart,
+  answerParts,
   type ContextPart,
   FINISH_TOOL,
   type HandoffBrief,
@@ -114,7 +114,7 @@ const planFor = (
   ])
 const nobodyCloses = responsibilities.filter(({ name }) => name !== 'Cierre de ventas')
 const answered = (label: string | null, text: string | null) =>
-  answerPart({ questionId: 'q-1', question: '¿A quién se lo paso?', label, text })
+  answerParts({ questionId: 'q-1', question: '¿A quién se lo paso?', label, text })
 
 describe('reading a mail', () => {
   it.each([
@@ -197,14 +197,14 @@ describe('the plan of the orchestrator', () => {
 
   it('goes on with whatever it is answered', async () => {
     const reading = await readMail('venta')
-    const plan = await planFor(reading, [answered('Seguimiento de ofertas', null)], nobodyCloses)
+    const plan = await planFor(reading, answered('Seguimiento de ofertas', null), nobodyCloses)
     expect(plan.decision).toBe('work')
     expect(plan.steps.map(({ agentId }) => agentId)).toEqual([agentNamed('marketing')?.id])
     expect(plan.handoffTo).toBe(dutyNamed('Seguimiento de ofertas')?.id)
   })
 
   it('takes an answer in words into account for the work', async () => {
-    const plan = await planFor(await readMail('venta'), [answered(null, 'Hazles un 5 %.')])
+    const plan = await planFor(await readMail('venta'), answered(null, 'Hazles un 5 %.'))
     expect(plan.steps[0]?.instruction).toContain('Hazles un 5 %.')
   })
 
@@ -212,7 +212,7 @@ describe('the plan of the orchestrator', () => {
     const back = part('note', 'Esto no me toca a mí.')
     const reading = await readMail('venta')
     expect((await planFor(reading, [back])).decision).toBe('ask')
-    const plan = await planFor(reading, [back, answered('Seguimiento de ofertas', null)])
+    const plan = await planFor(reading, [back, ...answered('Seguimiento de ofertas', null)])
     expect(plan.handoffTo).toBe(dutyNamed('Seguimiento de ofertas')?.id)
   })
 
@@ -480,6 +480,7 @@ describe('the agents at work', () => {
         stepId: 's-1',
         title: 'Preparar la oferta',
         result: { summary: 'He preparado la oferta.', missing: [] },
+        parts: [],
         dataUsed: [],
       }),
     ])

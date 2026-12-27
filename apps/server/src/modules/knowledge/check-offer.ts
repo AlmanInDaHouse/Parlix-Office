@@ -116,11 +116,11 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
   }
 }
 
-/** Why the prices of a document cannot be used. Null when they can. */
 /** The agent reads it. What it says at the end goes to a person, who can decide it, and not to the client. */
 const WITHOUT_PRICE =
-  'Lo que no tenga un precio claro, quítalo o escríbelo sin el importe. Dilo al terminar, en lo que falta: lo revisará una persona.'
+  'Lo que no tenga un precio que se pueda usar, no lo calcules: quítalo o escríbelo sin el importe. Dilo al terminar, en lo que falta: lo revisará una persona.'
 
+/** Why the prices of a document cannot be used. Null when they can. */
 function whyNot(row: DocumentRow | undefined): string | null {
   if (!row) return 'ese documento no existe, o no puedes leerlo.'
   if (row.kind !== 'reference') return `«${row.title}» es otra oferta, y de ahí no salen precios.`

@@ -451,15 +451,20 @@ describe('where prices come from', () => {
   )
 
   it('an amount without a price is refused saying how to go on, and going on that way works', async () => {
-    const [documentId = ''] = await add({
-      text: 'Split: 620 €. Mano de obra: 40 € de coste. Los portes son gratis desde 500 €.',
-    })
-    const HOW = /quítalo o escríbelo sin el importe\. Dilo al terminar, en lo que falta/
+    const [documentId = '', withVat = ''] = await add(
+      { text: 'Split: 620 €. Mano de obra: 40 € de coste. Los portes son gratis desde 500 €.' },
+      { text: 'Los precios incluyen el IVA.\n\nFiltro: 121 €' },
+    )
+    const HOW =
+      /no lo calcules: quítalo o escríbelo sin el importe\. Dilo al terminar, en lo que falta/
     const lines = [line({ documentId })]
     for (const change of [
       { conditions: ['Portes gratis desde 500 €.'], lines },
       { lines: [line({ documentId, unitPriceEur: 40 })] },
       { lines: [line({ documentId, unitPriceEur: 1 })] },
+      { lines: [line({ documentId: withVat, unitPriceEur: 121 })] },
+      // Taking the VAT off is a right sum, and a price that nobody has given.
+      { lines: [line({ documentId: withVat, unitPriceEur: 100 })] },
     ]) {
       const message = await refusal(draft(change))
       expect(message).toMatch(HOW)

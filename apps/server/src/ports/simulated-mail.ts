@@ -1,4 +1,4 @@
-import type { Delivery, Letter, MailPort } from './mail.ts'
+import { CUT_BEFORE_LEAVING, type Delivery, type Letter, type MailPort } from './mail.ts'
 
 /** `unheard`: it gets there, and whoever sent it does not get to know. A function, whatever the test wants. */
 export type Planned = Delivery | 'unheard' | (() => Promise<Delivery>)
@@ -28,7 +28,7 @@ export function createSimulatedMail(): SimulatedMail {
       try {
         await confirm()
       } catch {
-        return { outcome: 'unknown' }
+        return CUT_BEFORE_LEAVING
       }
       inbox.push(letter)
       return delivery === 'unheard' ? { outcome: 'unknown' } : delivery

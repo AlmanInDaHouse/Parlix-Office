@@ -21,6 +21,12 @@ export type Delivery =
   /** It was cut half way: it may have got there or not. */
   | { outcome: 'unknown' }
 
+/** Until its last word it is not a mail for anybody, so whatever is cut before has not left. */
+export const CUT_BEFORE_LEAVING = {
+  outcome: 'postponed',
+  reason: 'Se cortó antes de que saliera.',
+} as const satisfies Delivery
+
 /** Where mail goes out. It does not throw: what goes wrong is an answer too. */
 export interface MailPort {
   send(

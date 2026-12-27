@@ -1,7 +1,7 @@
 import type { OutgoingStatus } from '@office/contracts/api'
 import { type SQL, sql } from 'drizzle-orm'
 import { insist } from '../db/index.ts'
-import type { Delivery, Letter, MailPort } from '../ports/mail.ts'
+import { CUT_BEFORE_LEAVING, type Delivery, type Letter, type MailPort } from '../ports/mail.ts'
 import type { OutgoingBox } from './box.ts'
 import type { OutgoingMessage } from './message.ts'
 
@@ -64,9 +64,7 @@ export async function tryToSend(
 async function findOut(mail: MailPort, { messageId }: Letter, triedAt: Date): Promise<Delivery> {
   const hasArrived = await mail.hasArrived(messageId, triedAt)
   if (hasArrived === null) return { outcome: 'unknown' }
-  return hasArrived
-    ? { outcome: 'delivered' }
-    : { outcome: 'postponed', reason: 'Se cortó antes de que saliera.' }
+  return hasArrived ? { outcome: 'delivered' } : CUT_BEFORE_LEAVING
 }
 
 const DELAY = sql`coalesce(greatest(extract(epoch FROM not_before - now()), 0), 0)::float8`

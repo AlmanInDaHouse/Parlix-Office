@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createTransport } from 'nodemailer'
 import * as z from 'zod'
-import type { Delivery, MailPort } from './mail.ts'
+import { CUT_BEFORE_LEAVING, type Delivery, type MailPort } from './mail.ts'
 
 /** By address and never by name, because a name can be pointed anywhere. */
 const THIS_COMPUTER = new Set(['127.0.0.1', '::1'])
@@ -65,6 +65,7 @@ export function createMailpit({
         const reason = error instanceof NotMailpit ? error.message : 'El correo no contesta.'
         return { outcome: 'postponed', reason }
       }
+      let mayHaveLeft = false
       try {
         const transport = createTransport({
           host,
@@ -85,6 +86,7 @@ export function createMailpit({
               (async function* () {
                 yield* content
                 await confirm()
+                mayHaveLeft = true
               })(),
             ),
           )
@@ -93,7 +95,7 @@ export function createMailpit({
         await transport.sendMail({ from: FROM, ...letter, signal })
         return { outcome: 'delivered' }
       } catch (error) {
-        return deliveryAfter(error as SendingError)
+        return deliveryAfter(error as SendingError, mayHaveLeft)
       } finally {
         socket.destroy()
       }
@@ -167,17 +169,20 @@ interface SendingError extends Error {
 }
 
 /**
- * An answer is an answer. Without one, only a mail that never got to be sent is known not to have left:
- * everything else can happen after the server took it and before we heard.
+ * An answer is an answer. Without one, it depends on whether the last word had been given: from then on, they may
+ * have taken it before we heard.
  */
-function deliveryAfter({ code, responseCode = 0, response = '' }: SendingError): Delivery {
+function deliveryAfter(
+  { code, responseCode = 0, response = '' }: SendingError,
+  mayHaveLeft: boolean,
+): Delivery {
   if (responseCode >= 500)
     return { outcome: 'refused', reason: `No lo aceptan: ${quote(response)}` }
   if (responseCode >= 400) {
     return { outcome: 'postponed', reason: `Ahora no lo aceptan: ${quote(response)}` }
   }
   if (code === 'EENVELOPE' || code === 'EMESSAGE') return NOT_FIT
-  return { outcome: 'unknown' }
+  return mayHaveLeft ? { outcome: 'unknown' } : CUT_BEFORE_LEAVING
 }
 
 const quote = (text: string) =>

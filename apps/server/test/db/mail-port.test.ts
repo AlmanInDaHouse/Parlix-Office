@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { Letter } from '../../src/ports/mail.ts'
+import { CUT_BEFORE_LEAVING, type Letter } from '../../src/ports/mail.ts'
 import { createMailpit } from '../../src/ports/mailpit.ts'
 import { leaveWitness, mailpitPorts, mailsTo, newAddress, readMail, tidyUp } from './mailpit.ts'
 import { closeServers, type Lines, openDoor, openSmtpServer } from './smtp.ts'
@@ -95,8 +95,8 @@ describe('sending', () => {
     const href = `http://127.0.0.1:${(web.address() as AddressInfo).port}/`
     for (const text of [{ path: fileURLToPath(import.meta.url) }, { href }]) {
       const letter = { ...TO_NOBODY, text: text as unknown as string }
-      const { outcome } = await mailpit({ smtpPort: port }).send(letter, freely)
-      expect(outcome).toBe('unknown')
+      const sent = await mailpit({ smtpPort: port }).send(letter, freely)
+      expect(sent).toEqual(CUT_BEFORE_LEAVING)
     }
     expect(heard).not.toContain('.')
     expect(heard.join('\n')).not.toContain('whatever it is given to send')
@@ -130,7 +130,8 @@ describe('sending', () => {
       { greeting: null },
       { outcome: 'postponed', reason: 'El correo no contesta.' },
     ],
-    ['they hang up half way', { content: null }, { outcome: 'unknown' }],
+    ['they hang up when they hear who it is for', { RCPT: null }, CUT_BEFORE_LEAVING],
+    ['they hang up half way', { content: null }, CUT_BEFORE_LEAVING],
     ['they hang up without saying whether they have it', { end: null }, { outcome: 'unknown' }],
   ])('knows how it went when %s', async (_what, lines, delivery) => {
     const { port } = await openSmtpServer(lines)
@@ -144,7 +145,7 @@ describe('sending', () => {
     expect(await mailpit({ smtpPort: port }).send(TO_NOBODY, freely)).toEqual(nobody)
   })
 
-  it('hangs up when it is told to leave it there', async () => {
+  it('hangs up when it is told to, and does not know how much of it they have got', async () => {
     const door = await openDoor(mailpitPorts().smtpPort)
     const letter = letterTo(newAddress('se-corta'))
     door.hold(letter.to, 'half')
@@ -183,7 +184,7 @@ describe('sending', () => {
   it('does not leave if the last word is no', async () => {
     const letter = letterTo(newAddress('mejor-no'))
     const confirm = () => Promise.reject(new Error('mejor no'))
-    expect(await mailpit().send(letter, { ...freely, confirm })).toEqual({ outcome: 'unknown' })
+    expect(await mailpit().send(letter, { ...freely, confirm })).toEqual(CUT_BEFORE_LEAVING)
     expect(await mailpit().hasArrived(letter.messageId, new Date())).toBe(false)
   })
 })

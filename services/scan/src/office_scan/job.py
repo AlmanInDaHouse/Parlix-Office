@@ -18,6 +18,13 @@ class OutOfTime(Exception):
     """The turn is over. Nothing is lost: the next call goes on from here."""
 
 
+def write_whole(path: Path, content: str | bytes) -> None:
+    """The file is there entire or not at all: a scan can be cut at any moment and has to go on."""
+    half = path.with_name(f"medias-{path.name}")
+    half.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    half.replace(path)
+
+
 def apart(work: Callable[..., Any], *arguments: Any) -> Any:
     """Runs a function in a process of its own, which gives back all its memory when it ends."""
     with ProcessPoolExecutor(1, get_context("spawn"), initializer=_leave_with_parent) as pool:
@@ -80,19 +87,22 @@ class Job:
         self.stages: dict[str, dict[str, Any]] = saved.get("stages", {})
 
     def _save(self) -> None:
-        text = json.dumps({"inputs": self.inputs, "stages": self.stages}, indent=2)
-        half = self.note.with_suffix(".medias")
-        half.write_text(text, "utf-8")
-        half.replace(self.note)
+        write_whole(self.note, json.dumps({"inputs": self.inputs, "stages": self.stages}, indent=2))
 
     def use(self, video: str, since: Mapping[str, str] | None = None, **inputs: Any) -> None:
-        """What the scan starts from. A changed input repeats the stages from `since[input]` on."""
-        if self.inputs.get("video", video) != video:
-            raise ValueError(f"{self.folder} ya tiene el escaneo de otro vídeo. Usa otra carpeta")
+        """What the scan starts from. A changed input repeats the stages from `since[input]` on.
+
+        The ones that are not in `since` tell one video from another: each has its own folder.
+        """
+        inputs, since = {"video": video, **inputs}, since or {}
         for name, value in inputs.items():
-            if name in self.inputs and self.inputs[name] != value and since and name in since:
-                self.forget(since[name])
-        self.inputs = {"video": video, **inputs}
+            if self.inputs.get(name, value) == value:
+                continue
+            if name not in since:
+                message = f"{self.folder} ya tiene el escaneo de otro vídeo. Usa otra carpeta"
+                raise ValueError(message)
+            self.forget(since[name])
+        self.inputs = inputs
         self._save()
 
     def forget(self, first: str) -> None:

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from office_scan import depth, gather, redact, views
-from office_scan.job import Job
+from office_scan.job import Job, write_whole
 from office_scan.redact import Region
 from office_scan.views import Lens, View
 
@@ -127,7 +127,7 @@ def cover(job: Job) -> None:
         if step < done:
             continue
         if step % CHUNK == 0:
-            marker.write_text(json.dumps(step), "utf-8")
+            write_whole(marker, json.dumps(step))
             job.breathe()
         frame = job.folder / gather.FRAMES / seen[number].name
         mask = job.folder / gather.MASKS / f"{frame.name}.png"

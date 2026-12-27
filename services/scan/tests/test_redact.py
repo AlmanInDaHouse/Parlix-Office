@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from office_scan.redact import Redacted, Region, carried, cover, redact, save
+from office_scan.redact import Redacted, Region, carried, cover, redact, save, save_mask
 
 STRIPES = (np.indices((400, 600)).sum(axis=0) // 4 % 2 * 255).astype(np.uint8)
 PICTURE = np.repeat(STRIPES[..., None], 3, axis=2)
@@ -49,6 +49,21 @@ def test_only_what_went_through_redaction_can_be_saved(tmp_path: Path) -> None:
     with pytest.raises(TypeError, match="redact"):
         Redacted(PICTURE, ())
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_frame_that_is_cut_while_it_is_saved_does_not_count_as_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def cut(path: Path, content: bytes) -> None:
+        path.open("wb").write(content[:100])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "write_bytes", cut)
+    with pytest.raises(KeyboardInterrupt):
+        save(redact(PICTURE, ()), tmp_path / "0001.jpg")
+    with pytest.raises(KeyboardInterrupt):
+        save_mask([], (600, 400), tmp_path / "0001.jpg.png")
+    assert not (tmp_path / "0001.jpg").exists() and not (tmp_path / "0001.jpg.png").exists()
 
 
 def test_the_working_folder_only_has_covered_frames(tmp_path: Path) -> None:

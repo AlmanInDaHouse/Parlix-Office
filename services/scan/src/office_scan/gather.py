@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from office_scan import frames, redact
-from office_scan.job import Job
+from office_scan.job import Job, write_whole
 from office_scan.redact import Detector, Region
 
 FRAMES, MASKS, REGIONS = "fotogramas", "mascaras", "regiones.json"
@@ -27,7 +27,7 @@ def gather(job: Job, detectors: Sequence[Detector]) -> None:
     chosen, listing = job.folder / f"{FRAMES}.json", job.folder / REGIONS
     if not chosen.exists():
         job.breathe()
-        chosen.write_text(json.dumps(select(video)), "utf-8")
+        write_whole(chosen, json.dumps(select(video)))
     note = read(job.folder)
     found: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
     for first in range(len(found), len(note["kept"]), CHUNK):
@@ -38,7 +38,7 @@ def gather(job: Job, detectors: Sequence[Detector]) -> None:
             seen = [region for detect in detectors for region in detect(image)]
             change = np.array([[scale, 0, 0], [0, scale, 0]])
             found.append([astuple(one.moved(change, scale)) for one in seen])
-        listing.write_text(json.dumps(found), "utf-8")
+        write_whole(listing, json.dumps(found))
     write(job, video, note, regions(found))
 
 

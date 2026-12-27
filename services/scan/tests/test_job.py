@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from office_scan.job import Job, OutOfTime, Watch, apart
+from office_scan.job import Job, OutOfTime, Watch, apart, write_whole
 
 STAGES = ("fotogramas", "camara", "planta")
 
@@ -66,6 +66,31 @@ def test_a_folder_belongs_to_one_video(tmp_path: Path) -> None:
     Job(tmp_path, STAGES).use(video="a.mp4")
     with pytest.raises(ValueError, match="otro vídeo"):
         Job(tmp_path, STAGES).use(video="b.mp4")
+
+
+def test_the_same_name_with_another_recording_is_another_video(tmp_path: Path) -> None:
+    """Otherwise, whoever records again would get the plan of the old video."""
+    Job(tmp_path, STAGES).use(video="a.mp4", size=1000)
+    with pytest.raises(ValueError, match="otro vídeo"):
+        Job(tmp_path, STAGES).use(video="a.mp4", size=1200)
+
+
+def test_a_file_is_never_left_half_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The next turn takes what it finds as good."""
+    note, frame = tmp_path / "nota.json", tmp_path / "1.jpg"
+    write_whole(note, "la de antes")
+    monkeypatch.setattr(Path, "write_bytes", cut_in_half)
+    for place, content in ((note, "la de ahora"), (frame, b"una imagen")):
+        with pytest.raises(KeyboardInterrupt):
+            write_whole(place, content)
+    assert note.read_text("utf-8") == "la de antes"
+    assert not frame.exists()
+
+
+def cut_in_half(path: Path, content: bytes) -> None:
+    with path.open("wb") as file:
+        file.write(content[: len(content) // 2])
+    raise KeyboardInterrupt
 
 
 def hold(megabytes: int) -> int:

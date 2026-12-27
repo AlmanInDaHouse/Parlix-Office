@@ -29,7 +29,7 @@ def scan(video: Path, out: Path, measures: Mapping[str, float], turn: float = 0)
         raise ValueError(f"No encuentro el vídeo {video}")
     job = Job(out, STAGES, turn)
     since = {"measures": "planta"}
-    job.use(str(video.resolve()), since, measures=dict(measures))
+    job.use(str(video.resolve()), since, size=video.stat().st_size, measures=dict(measures))
     works = (_frames, _cameras, _depths, _cover_again, _plan)
     for name, work in zip(STAGES, works, strict=True):
         job.run(name, lambda job, work=work: apart(work, job))

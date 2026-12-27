@@ -13,7 +13,7 @@ import numpy as np
 import pycolmap
 
 from office_scan import gather, views
-from office_scan.job import Job
+from office_scan.job import Job, write_whole
 from office_scan.pairs import biggest_group, lookalikes, neighbours, summaries
 
 FOLDER, MODEL = "colmap", "modelo"
@@ -79,7 +79,7 @@ def match(job: Job, folder: Path, names: Sequence[str]) -> None:
             ids = {image.name: image.image_id for image in database.read_all_images()}
             found = [database.read_descriptors(ids[name]).data for name in names]
         pairs = neighbours(len(names)) + lookalikes(summaries(found))
-        listing.write_text(json.dumps({"pairs": pairs, "done": 0}), "utf-8")
+        write_whole(listing, json.dumps({"pairs": pairs, "done": 0}))
     note = json.loads(listing.read_text("utf-8"))
     options = pycolmap.ImportedPairingOptions()
     options.match_list_path = folder / "parejas.txt"
@@ -90,7 +90,7 @@ def match(job: Job, folder: Path, names: Sequence[str]) -> None:
         options.match_list_path.write_text(text, "utf-8")
         pycolmap.match_image_pairs(folder / "base.db", pairing_options=options)
         note["done"] += len(some)
-        listing.write_text(json.dumps(note), "utf-8")
+        write_whole(listing, json.dumps(note))
 
 
 def build(job: Job, folder: Path) -> None:

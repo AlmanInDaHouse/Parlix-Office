@@ -7,6 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from office_scan.job import write_whole
+
 # Fewer cells than any letter or face needs to be recognised, whatever its size.
 CELLS = 6
 _SEAL = object()
@@ -103,7 +105,7 @@ def save(picture: Redacted, path: Path) -> None:
     done, data = cv2.imencode(".jpg", picture.pixels, [cv2.IMWRITE_JPEG_QUALITY, 93])
     if not done:
         raise ValueError(f"No se puede guardar {path}")
-    path.write_bytes(data.tobytes())
+    write_whole(path, data.tobytes())
 
 
 def cover_more(path: Path, mask: Path, regions: Sequence[Region]) -> None:
@@ -130,7 +132,7 @@ def save_mask(regions: Iterable[Region], size: tuple[int, int], path: Path) -> N
         mask = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
     for region in regions:
         region.fill(mask, 0)
-    path.write_bytes(cv2.imencode(".png", mask)[1].tobytes())
+    write_whole(path, cv2.imencode(".png", mask)[1].tobytes())
 
 
 def load(path: Path) -> np.ndarray:

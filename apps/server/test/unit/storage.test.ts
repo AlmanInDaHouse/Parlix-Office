@@ -33,6 +33,12 @@ describe.each([
     expect(text(await storage.get(ours, id))).toBe('nuestro')
   })
 
+  it('are the same however the identifiers are written', async () => {
+    const storage = open()
+    const id = await storage.put(ours.toUpperCase(), bytes('nuestro'))
+    expect(text(await storage.get(ours, id.toUpperCase()))).toBe('nuestro')
+  })
+
   it('are gone once removed, and removing one twice is not a failure', async () => {
     const storage = open()
     const [id, kept] = [

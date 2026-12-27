@@ -6,7 +6,7 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import { type Passage, toPart, toPassages } from './passages.ts'
-import { findDocuments, inReach, type Reach, toSearch, toSearchable } from './search.ts'
+import { findDocuments, inReach, type Reach, titleToSearch, toSearchable } from './search.ts'
 import { document, documentPassage } from './tables.ts'
 
 export type DocumentRow = typeof document.$inferSelect
@@ -69,7 +69,7 @@ export async function addDocument(
   }
   const [row] = await tx
     .insert(document)
-    .values({ ...fields, id, characters: text.length, titleSearch: toSearch(fields.title, 'A') })
+    .values({ ...fields, id, characters: text.length, titleSearch: titleToSearch(fields.title) })
     .returning()
   if (!row) throw new Error('El documento no se ha guardado')
   await addPassages(tx, id, passages)
@@ -149,13 +149,15 @@ export async function rowsOf(tx: OrgTx, ids: string[]): Promise<Map<string, Docu
  * A document within reach. One of another department, one of another company and one that does not
  * exist fail in the same way: the answer cannot be used to find out which there are.
  */
-export async function findDocument(tx: OrgTx, id: string, reach: Reach): Promise<DocumentRow> {
-  const [row] = isUuid(id)
-    ? await tx
-        .select()
-        .from(document)
-        .where(and(eq(document.id, id), inReach(reach)))
-    : []
+export async function findDocument(
+  tx: OrgTx,
+  id: string,
+  reach: Reach,
+  { lock = false } = {},
+): Promise<DocumentRow> {
+  const isIt = and(eq(document.id, id), inReach(reach))
+  const asked = tx.select().from(document).where(isIt)
+  const [row] = isUuid(id) ? await (lock ? asked.for('update') : asked) : []
   if (!row) throw new ApiFailure('not_found', 'Ese documento no existe, o no puedes leerlo.')
   return row
 }

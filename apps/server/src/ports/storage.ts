@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Where the original files are kept. A file is known by its company and by an
@@ -14,22 +15,30 @@ export interface StoragePort {
   remove: (orgId: string, fileId: string) => Promise<void>
 }
 
+/**
+ * The files of a database, next to it. This computer has several of them, for development, for the
+ * browser tests and one for each worktree, and the example company is the same in all.
+ */
+export const filesOf = ({ name }: { name: string }) =>
+  fileURLToPath(new URL(`../../../../data/files/${name}`, import.meta.url))
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 /** The only two pieces a path is made of. Anything else is a mistake of ours, or an attack. */
-function assertIds(...ids: string[]): void {
+function pathOf(orgId: string, fileId: string): string {
+  const ids = [orgId, fileId].map((id) => id.toLowerCase())
   if (!ids.every((id) => UUID.test(id))) {
     throw new Error('Un fichero se guarda y se pide con el identificador de su empresa y el suyo')
   }
+  return join(...ids)
 }
 
 export function openDiskStorage(folder: string): StoragePort {
   return {
     put: async (orgId, content) => {
-      assertIds(orgId)
       const fileId = randomUUID()
-      await mkdir(join(folder, orgId), { recursive: true })
-      const path = join(folder, orgId, fileId)
+      const path = join(folder, pathOf(orgId, fileId))
+      await mkdir(dirname(path), { recursive: true })
       const file = await open(path, 'wx')
       try {
         await file.writeFile(content)
@@ -43,17 +52,15 @@ export function openDiskStorage(folder: string): StoragePort {
       return fileId
     },
     get: async (orgId, fileId) => {
-      assertIds(orgId, fileId)
       try {
-        return await readFile(join(folder, orgId, fileId))
+        return await readFile(join(folder, pathOf(orgId, fileId)))
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
         throw error
       }
     },
     remove: async (orgId, fileId) => {
-      assertIds(orgId, fileId)
-      await rm(join(folder, orgId, fileId), { force: true })
+      await rm(join(folder, pathOf(orgId, fileId)), { force: true })
     },
   }
 }
@@ -62,18 +69,16 @@ export function openMemoryStorage(): StoragePort {
   const files = new Map<string, Uint8Array>()
   return {
     put: async (orgId, content) => {
-      assertIds(orgId)
       const fileId = randomUUID()
-      files.set(`${orgId}/${fileId}`, content.slice())
+      files.set(pathOf(orgId, fileId), new Uint8Array(content))
       return fileId
     },
     get: async (orgId, fileId) => {
-      assertIds(orgId, fileId)
-      return files.get(`${orgId}/${fileId}`)?.slice() ?? null
+      const content = files.get(pathOf(orgId, fileId))
+      return content ? new Uint8Array(content) : null
     },
     remove: async (orgId, fileId) => {
-      assertIds(orgId, fileId)
-      files.delete(`${orgId}/${fileId}`)
+      files.delete(pathOf(orgId, fileId))
     },
   }
 }

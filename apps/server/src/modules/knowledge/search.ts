@@ -87,9 +87,9 @@ async function rootsOf(tx: OrgTx, query: string): Promise<string[]> {
   return rows.map(({ lexeme }) => lexeme)
 }
 
-/** What Postgres searches in: the roots of the words, in Spanish. */
-export const toSearch = (text: string, weight: 'A' | 'B' | 'D') =>
-  sql`setweight(${toVector(toSearchable(text))}, ${weight})`
+/** What is searched of a title. It goes apart from its passages, and weighs more than any of them. */
+export const titleToSearch = (title: string) =>
+  sql`setweight(${toVector(toSearchable(title))}, 'A')`
 
 const toVector = (words: string) => sql`to_tsvector('spanish', ${words})`
 

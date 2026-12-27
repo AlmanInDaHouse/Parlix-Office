@@ -6,6 +6,7 @@ import { openAccounts } from './db/accounts.ts'
 import { openDatabase } from './db/index.ts'
 import { createEventHub } from './events/index.ts'
 import { createHttpApp } from './http/server.ts'
+import { filesOf, openDiskStorage } from './ports/storage.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 loadEnvFile(fromRoot('.env.local'))
@@ -20,7 +21,8 @@ if (config.role !== 'worker') {
   const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
   const auth = createAuth({ accounts, webOrigin, secret })
   const models = config.openRouterKey ? 'live' : 'simulated'
-  const app = createHttpApp({ database, accounts, hub, auth, webOrigin, models })
+  const storage = openDiskStorage(filesOf(config.database))
+  const app = createHttpApp({ database, accounts, hub, auth, storage, webOrigin, models })
   if (config.devEntry) {
     const { DEV_ENTRY_PATH, openDevEntry } = await import('./seed/dev-entry.ts')
     openDevEntry(app, { auth, webOrigin })

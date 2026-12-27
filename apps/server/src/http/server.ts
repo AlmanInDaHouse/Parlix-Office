@@ -3,8 +3,10 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
+import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import { officeRoutes } from '../modules/office/index.ts'
 import { orgRoutes, sessionReader } from '../modules/org/index.ts'
+import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
 
@@ -13,6 +15,7 @@ interface HttpDependencies {
   accounts: Accounts
   hub: EventHub
   auth: Auth
+  storage: StoragePort
   webOrigin: string
   models: Session['models']
 }
@@ -29,6 +32,7 @@ export function createHttpApp(dependencies: HttpDependencies) {
   orgRoutes(api, dependencies)
   eventStream(api, hub)
   officeRoutes(api)
+  knowledgeRoutes(api, dependencies)
 
   api.app.doc31('/api/openapi.json', {
     openapi: '3.1.0',

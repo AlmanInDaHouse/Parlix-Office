@@ -2,6 +2,7 @@ import type { DocumentFormat } from '@office/contracts/api'
 import { ApiFailure } from '../../http/failure.ts'
 import { csvToTable } from './csv.ts'
 import { readPdf } from './read-pdf.ts'
+import { tidy } from './tidy.ts'
 
 /** What is wrong with a file is said next to the file. */
 const refuse = (message: string) =>
@@ -66,13 +67,3 @@ function decode(content: Uint8Array, encoding: string): string | null {
     return null
   }
 }
-
-/**
- * The same line breaks and accents everywhere, and nothing that cannot be seen: whoever hid an order
- * between two letters would be talking to the agents behind people's backs.
- */
-const tidy = (text: string) =>
-  text
-    .normalize('NFC')
-    .replace(/\r\n?|[\f\u2028\u2029]/g, '\n')
-    .replace(/[\p{Cf}\p{DI}]/gu, '')

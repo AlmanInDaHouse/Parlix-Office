@@ -46,14 +46,18 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 | Carril   | Spec                      | En qué está                                                                                                                                                                   |
 | -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Cerrando la primera entrega: componentes propios, navegación y cartela                                                                                                        |
+| interfaz | 004 Interfaz              | Primera entrega terminada y en revisión: componentes propios, navegación y cartela                                                                                            |
 | nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
-| agentes  | 202 Documentos            | Subir, buscar en español y que cada agente vea solo lo suyo. Probándolo                                                                                                       |
-| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos                                                                                         |
+| agentes  | 202 Documentos            | Terminada y en revisión: subir, buscar en español y que cada agente vea solo lo suyo                                                                                          |
+| agentes  | 201 Agentes y límites     | Empezada                                                                                                                                                                      |
+| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                            |
+| escaneo  | 005 Planta desde un vídeo | Primer tramo terminado y en revisión: las paredes. Puertas, ventanas y muebles van en el segundo                                                                              |
+
+**El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El difuminado tapa el 99,3 % de las caras, el 99,9 % de las pantallas y el 94,1 % de los papeles: **no llega a todo, y tiene que llegar antes de usar un vídeo de verdad**. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
 ## Siguiente
 
-201 y 203 (agentes, tareas y orquestador), en cuanto entre la 202: ese carril es el que manda en la fecha del caso guía. A la vez, 002 y 003 (catálogo y editor) y la segunda entrega de la 004 (inspector, lista y organigrama). Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
+La segunda entrega de la 004 (inspector, lista y organigrama), en cuanto haya hueco. Después, 203 (tareas y orquestador), que necesita la 201 y la 102 en `main`: ese carril es el que manda en la fecha del caso guía. Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 
@@ -65,7 +69,7 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 ## Este equipo
 
-Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos, seguramente, para los modelos grandes de visión. El carril de vídeo mide qué cabe y propone opciones.
+Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos para los modelos grandes de visión. Un vídeo de una sala tarda casi cinco veces lo que dura; la oficina entera, según lo medido, algo más de una hora. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
 
 ## Lo que hace falta de Manuel
 
@@ -78,6 +82,7 @@ Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 
 
 - **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
 - **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
+- **El vídeo, con otras piezas (ADR 004 y sección 10 del encargo).** Se pide PyTorch y `map-anything` para situar la cámara. Aquí PyTorch no carga sin actualizar Visual C++, y `map-anything` tarda 12,4 s por fotograma: más de 3,7 horas por oficina. Con OpenVINO y COLMAP es algo más de una hora, y la cámara sale a 1,5 cm en el vídeo corto. Propuesta: OpenVINO en lugar de PyTorch y Open3D en la ADR 004, y `map-anything` para cuando haya una gráfica. Sigue en su rama y no entra en `main` sin el sí de Manuel.
 - **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

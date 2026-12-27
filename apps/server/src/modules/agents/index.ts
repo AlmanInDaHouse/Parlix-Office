@@ -12,4 +12,5 @@ export {
   type ToolResult,
 } from './model/call.ts'
 export { openModels } from './model/open.ts'
+export { createOrchestrator } from './orchestrator.ts'
 export { agentRoutes } from './routes.ts'

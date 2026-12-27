@@ -65,9 +65,32 @@ async function findOne(page: Page, kind: string) {
 }
 
 /** The model without the panel beside it. */
+const MODEL = { x: 272, y: 0, width: 1168, height: 900 }
 async function picture(page: Page) {
   await rest(page)
-  return page.screenshot({ clip: { x: 272, y: 0, width: 1168, height: 900 } })
+  return page.screenshot({ clip: MODEL })
+}
+
+/** How many points of the model are not like in that picture. */
+async function changesFrom(page: Page, before: Buffer) {
+  const now = await page.screenshot({ clip: MODEL })
+  return page.evaluate(
+    async (pictures) => {
+      const [one, other] = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = new Image()
+          image.src = `data:image/png;base64,${picture}`
+          await image.decode()
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d')
+          context?.drawImage(image, 0, 0)
+          const { data } = context?.getImageData(0, 0, image.width, image.height) ?? {}
+          return new Uint32Array(data?.buffer ?? new ArrayBuffer(0))
+        }),
+      )
+      return one?.reduce((count, point, i) => count + Number(point !== other?.[i]), 0)
+    },
+    [before, now].map((picture) => picture.toString('base64')),
+  )
 }
 
 /** Two agents of the sample company, near enough to still see both from twice as close. */
@@ -420,9 +443,11 @@ test.describe('la oficina se maneja con la mano', () => {
 
   test('con movimiento reducido un aviso no viaja: está, y luego no está', async ({ page }) => {
     await open(page, '/lab?quieto=si')
-    const before = await frames(page)
+    const [empty, before] = [await picture(page), await frames(page)]
     await button(page, 'Mandar un aviso de una mesa a otra').click()
-    await page.waitForTimeout(3500)
+    // The whole line, from one desk to the other, and not only where it starts.
+    await expect.poll(() => changesFrom(page, empty)).toBeGreaterThan(500)
+    await expect.poll(() => changesFrom(page, empty)).toBe(0)
     const drawn = (await rest(page)) - before
     expect(drawn).toBeGreaterThan(1)
     expect(drawn).toBeLessThan(20)

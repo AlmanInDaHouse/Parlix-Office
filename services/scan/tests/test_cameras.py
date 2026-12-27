@@ -141,18 +141,18 @@ def loosen(job: Job) -> tuple[list[str], list[str]]:
     """Leaves six frames in the model with nothing that ties them to the rest."""
     from office_scan import cameras
 
-    folder = job.folder / cameras.FOLDER
+    base = job.folder / cameras.FOLDER / "base.db"
     model = cameras.best_model(job.folder)
     names = {image.image_id: image.name for image in model.images.values()}
-    assert cameras.without_loose(model, folder) == []
+    assert cameras.without_loose(model, base) == []
     some = sorted(names)[4:10]
     for number in some:
         for spot, point in enumerate(model.image(number).points2D):
             if point.has_point3D():
                 model.delete_observation(number, spot)
-    gone = cameras.without_loose(model, folder)
+    gone = cameras.without_loose(model, base)
     assert model.num_reg_images() == len(names) - len(some)
-    return sorted(gone), sorted(names[number] for number in some)
+    return gone, sorted(names[number] for number in some)
 
 
 def test_frames_that_were_put_anywhere_are_left_out(

@@ -66,6 +66,14 @@ def level(points: np.ndarray, eyes: np.ndarray, up: np.ndarray) -> tuple[np.ndar
     return turn, height
 
 
+def floor_under(flat: np.ndarray, eyes: np.ndarray) -> float:
+    """Height of the floor in points that already lie flat, whatever their size."""
+    middle = float(np.median(eyes[:, 1]))
+    thickness = 0.05 * max(middle - np.quantile(flat[:, 1], 0.002), 1e-6) / 1.4
+    height = lowest_layer(flat, middle, thickness)
+    return float(np.median(flat[np.abs(flat[:, 1] - height) < thickness][:, 1]))
+
+
 def lowest_layer(points: np.ndarray, eyes: float, thickness: float) -> float:
     """Height of the lowest layer that covers a fair part of the ground.
 

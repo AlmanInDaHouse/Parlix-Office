@@ -15,6 +15,7 @@ import pycolmap
 from office_scan import gather, views
 from office_scan.job import Job, write_whole
 from office_scan.pairs import confirmed, groups, lookalikes, neighbours, summaries
+from office_scan.parts import settled
 
 FOLDER, MODEL = "colmap", "modelo"
 PAIRS = "parejas.json"
@@ -40,10 +41,14 @@ def solve(job: Job) -> None:
     match(job, folder, note["names"])
     place(job, folder, note["names"])
     build(job, folder)
-    lens, found = plain(best_model(job.folder))
-    times = dict(zip(note["names"], note["times"], strict=True))
-    eyes = np.array([view.eye for view in found])
-    good = views.steady(eyes, np.array([times[view.name] for view in found]))
+    model = best_model(job.folder)
+    lens, found = plain(model)
+    moments = dict(zip(note["names"], note["times"], strict=True))
+    order = {view.name: number for number, view in enumerate(found)}
+    ties = [(order[one], order[other]) for one, other in tied(model, folder / "base.db")]
+    found = settled(found, np.array([moments[view.name] for view in found]), ties)
+    times, eyes = np.array([moments[view.name] for view in found]), [view.eye for view in found]
+    good = views.steady(np.array(eyes), times)
     views.save(job.folder, lens, [view for view, fine in zip(found, good, strict=True) if fine])
 
 
@@ -155,7 +160,7 @@ def build(job: Job, folder: Path) -> None:
     if not found:
         raise ValueError(LOST)
     model = max(found.values(), key=lambda model: model.num_reg_images())
-    without_loose(model, folder)
+    without_loose(model, folder / "base.db")
     half = folder / "a-medias"
     shutil.rmtree(half, ignore_errors=True)
     half.mkdir()
@@ -196,30 +201,35 @@ def without_denied(base: Path) -> int:
     return len(good)
 
 
-def without_loose(model: pycolmap.Reconstruction, folder: Path) -> list[str]:
+def tied(model: pycolmap.Reconstruction, base: Path) -> list[tuple[str, str]]:
+    """Frames, by name, for which what was matched in the pictures is the same point in space."""
+    with pycolmap.Database.open(base) as database:
+        pairs, shared = database.read_two_view_geometry_num_inliers()
+    placed = {number: image for number, image in model.images.items() if image.has_pose}
+    points = {
+        number: {point.point3D_id for point in image.points2D if point.has_point3D()}
+        for number, image in placed.items()
+    }
+    result = []
+    for pair, count in zip(pairs, shared, strict=True):
+        one, other = pycolmap.pair_id_to_image_pair(pair)
+        both = len(points.get(one, set()) & points.get(other, set()))
+        if both >= max(TIED[0], TIED[1] * count):
+            result.append((placed[one].name, placed[other].name))
+    return result
+
+
+def without_loose(model: pycolmap.Reconstruction, base: Path) -> list[str]:
     """Takes out of the model the frames that have nothing to do with the rest. Gives their names.
 
     A door that is badly gone through leaves the room behind it out of place, or shrunk to a dot.
-    What was matched in the pictures is not, then, the same point in space.
     """
-    with pycolmap.Database.open(folder / "base.db") as database:
-        pairs, shared = database.read_two_view_geometry_num_inliers()
-    placed = [image for image in model.images.values() if image.has_pose]
-    order = {image.image_id: number for number, image in enumerate(placed)}
-    points = [{p.point3D_id for p in image.points2D if p.has_point3D()} for image in placed]
-    ties = []
-    for pair, count in zip(pairs, shared, strict=True):
-        one, other = (order.get(number) for number in pycolmap.pair_id_to_image_pair(pair))
-        if one is not None and other is not None:
-            both = len(points[one] & points[other])
-            if both >= max(TIED[0], TIED[1] * count):
-                ties.append((one, other))
-    main, *_ = groups([*ties, *((number, number) for number in range(len(placed)))])
-    loose = [image for number, image in enumerate(placed) if number not in main]
-    names = [image.name for image in loose]
-    for number in [image.frame_id for image in loose]:
-        model.deregister_frame(number)
-    return names
+    frames = {image.name: image.frame_id for image in model.images.values() if image.has_pose}
+    main, *_ = groups([*tied(model, base), *((name, name) for name in frames)])
+    loose = sorted(frames.keys() - main)
+    for name in loose:
+        model.deregister_frame(frames[name])
+    return loose
 
 
 def best_model(folder: Path) -> pycolmap.Reconstruction:

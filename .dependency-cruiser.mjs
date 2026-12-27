@@ -85,6 +85,21 @@ export default {
       to: { path: ['node_modules/pg/', 'node_modules/drizzle-orm/node-postgres/'] },
     },
     {
+      name: 'cuentas-solo-para-las-cuentas',
+      comment:
+        'Sin empresa fijada, ese acceso lee los miembros y las invitaciones de todas. Los módulos usan withOrg.',
+      severity: 'error',
+      from: {
+        path: '^apps/[^/]+/src/',
+        pathNot: [
+          '^apps/server/src/(accounts|db|modules/org)/',
+          // Lo abren o se lo dan a quien le toca. No consultan nada con él.
+          '^apps/server/src/(main|http/server|seed/demo-accounts)\\.ts$',
+        ],
+      },
+      to: { path: '^apps/server/src/db/accounts\\.ts$' },
+    },
+    {
       name: 'empresa-de-ejemplo-fuera-del-producto',
       comment: 'Solo la usa lo que la carga en la base de datos.',
       severity: 'error',

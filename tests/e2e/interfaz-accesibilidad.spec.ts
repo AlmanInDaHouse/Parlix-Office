@@ -1,0 +1,58 @@
+import { AxeBuilder } from '@axe-core/playwright'
+import { expect, type Page, test } from '@playwright/test'
+
+const PHONE = { width: 390, height: 844 }
+const DESK = { width: 1440, height: 900 }
+
+/**
+ * What does not fit across. The page itself and also whatever scrolls on its own inside: a table that
+ * is cut at the edge of a phone does not make the page any wider, and nobody would find the rest.
+ */
+const tooWide = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('html, body *')]
+      // What is only to be read aloud is one pixel wide, and it does not matter.
+      .filter((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1)
+      .filter((node) => node.matches('html') || getComputedStyle(node).overflowX !== 'visible')
+      .filter((node) => getComputedStyle(node).textOverflow !== 'ellipsis')
+      .map((node) => `${node.tagName.toLowerCase()} «${node.textContent?.trim().slice(0, 40)}»`),
+  )
+
+for (const [path, ready] of [
+  ['/', 'main [data-agent]'],
+  ['/lista', 'main h1'],
+  ['/organigrama', 'main h1'],
+  ['/editor', 'main h1'],
+  ['/componentes', 'main table'],
+  ['/no-existe', 'main h1'],
+] as const) {
+  test(`${path} cabe en un móvil y no tiene faltas de accesibilidad`, async ({ page }) => {
+    await page.goto(path)
+    await expect(page.locator(ready).first()).toBeAttached()
+    for (const size of [PHONE, DESK]) {
+      await page.setViewportSize(size)
+      expect(await tooWide(page)).toEqual([])
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        const { violations } = await new AxeBuilder({ page }).analyze()
+        expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([])
+      }
+    }
+  })
+}
+
+test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page }) => {
+  // A window of 1280 × 1024 at 400 %.
+  await page.setViewportSize({ width: 320, height: 256 })
+  await page.goto('/')
+  await expect(page.getByRole('status')).toHaveText('En directo')
+  expect(await tooWide(page)).toEqual([])
+  for (const name of ['Oficina', 'Lista', 'Organigrama', 'Editar planta']) {
+    const link = page.getByRole('link', { name })
+    await link.focus()
+    await expect(link).toBeInViewport({ ratio: 1 })
+  }
+  const agent = page.locator('[data-agent]').last()
+  await agent.scrollIntoViewIfNeeded()
+  await expect(agent).toBeInViewport({ ratio: 1 })
+})

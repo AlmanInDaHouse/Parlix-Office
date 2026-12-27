@@ -1,0 +1,176 @@
+import { expect, type Page, test } from '@playwright/test'
+
+const focused = (page: Page) => page.locator(':focus')
+
+test.use({ viewport: { width: 1440, height: 900 } })
+test.beforeEach(async ({ page }) => {
+  await page.goto('/componentes')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+test('un diálogo se queda con el teclado y lo devuelve al cerrarse', async ({ page }) => {
+  const opener = page.getByRole('button', { name: 'Guardar versión con nota' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Guardar versión' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Nota')).toBeFocused()
+
+  // The cross goes up and to the right, whole, and level with the title.
+  const [box, cross, title] = await Promise.all([
+    dialog.boundingBox(),
+    dialog.getByRole('button', { name: 'Cerrar' }).boundingBox(),
+    dialog.getByRole('heading').boundingBox(),
+  ])
+  if (!box || !cross || !title) throw new Error('El diálogo no está a la vista')
+  expect(cross.x + cross.width).toBeLessThanOrEqual(box.x + box.width)
+  expect(cross.x).toBeGreaterThan(box.x + box.width - 80)
+  expect(cross.y).toBeGreaterThanOrEqual(box.y)
+  expect(cross.y).toBeLessThan(title.y + title.height)
+
+  // All the way round, and once more. Between the last stop and the first one the browser goes
+  // through its own bar, and then nothing of the page has the keyboard.
+  const stops = new Set<string>()
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const node = document.activeElement as HTMLInputElement | HTMLButtonElement | null
+      if (!node || node.matches('body, dialog')) return null
+      const name = node.labels?.[0]?.textContent ?? node.ariaLabel ?? node.textContent
+      return node.closest('dialog') ? name : `fuera: ${name}`
+    })
+    if (stop !== null) stops.add(stop)
+  }
+  expect([...stops].sort()).toEqual([
+    'Cerrar',
+    'Guardar versión',
+    'Nota (opcional)',
+    'Seguir editando',
+  ])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+
+  await opener.click()
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})
+
+test('una pregunta empieza por la respuesta que no rompe nada', async ({ page }) => {
+  const opener = page.getByRole('button', { name: 'Borrar una sala' })
+  await opener.click()
+  const question = page.getByRole('alertdialog', { name: '¿Borrar «Cocina y descanso»?' })
+  await expect(question.getByRole('button', { name: 'Dejarla como está' })).toBeFocused()
+  await expect(question).toHaveAccessibleDescription(/Los muebles/)
+  await page.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+  await expect(page.getByTestId('respuesta')).toHaveText('Se queda')
+  await opener.click()
+  await question.getByRole('button', { name: 'Borrar la sala' }).click()
+  await expect(page.getByTestId('respuesta')).toHaveText('Borrada')
+  await expect(opener).toBeFocused()
+})
+
+test('un menú se maneja con las flechas y devuelve el teclado a su botón', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'Más acciones', exact: true })
+  await button.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(focused(page)).toHaveText('Duplicar')
+  await page.keyboard.press('ArrowDown')
+  await expect(focused(page)).toHaveText('Girar 90°')
+  await page.keyboard.press('End')
+  await expect(focused(page)).toHaveText('Borrar…')
+  await page.keyboard.press('ArrowDown')
+  await expect(focused(page)).toHaveText('Duplicar')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Duplicar' })).toBeHidden()
+  await expect(button).toBeFocused()
+
+  // It opens next to its button, and not over it.
+  await page.keyboard.press('Enter')
+  const [own, list] = [
+    await button.boundingBox(),
+    await page.locator(':popover-open').boundingBox(),
+  ]
+  expect(list?.y).toBeGreaterThanOrEqual((own?.y ?? 0) + (own?.height ?? 0))
+  expect(list?.y).toBeLessThan((own?.y ?? 0) + (own?.height ?? 0) + 12)
+  await page.mouse.click(5, 5)
+  await expect(page.locator(':popover-open')).toHaveCount(0)
+
+  // What it opens gives the keyboard back to the button too, and not to an item that is gone.
+  // The arrows also work once it is open.
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect(focused(page)).toHaveText('Duplicar')
+  await page.keyboard.press('Escape')
+
+  await button.click()
+  await page.getByRole('button', { name: 'Borrar…' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await expect(page.locator(':popover-open')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+})
+
+test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ page }) => {
+  const row = page.getByRole('button', { name: 'Abrir la sala de reuniones' })
+  await row.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('region', { name: 'Sala de reuniones' })
+  await expect(panel.getByRole('heading')).toBeFocused()
+
+  // The first Escape is for the menu that is open inside, and the second one for the panel.
+  await panel.getByRole('button', { name: 'Más de esta sala' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(focused(page)).toHaveText('Cambiar el nombre')
+  await page.keyboard.press('Escape')
+  await expect(page.locator(':popover-open')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(row).toBeFocused()
+
+  // Whoever has gone on to something else meanwhile stays there.
+  await page.keyboard.press('Enter')
+  const elsewhere = page.getByRole('button', { name: 'Más acciones', exact: true })
+  await elsewhere.focus()
+  await panel.getByRole('button', { name: 'Cerrar' }).evaluate((node: HTMLElement) => node.click())
+  await expect(panel).toBeHidden()
+  await expect(elsewhere).toBeFocused()
+})
+
+test('las respuestas de una pregunta se eligen con las flechas', async ({ page }) => {
+  const group = page.getByRole('group', { name: 'Vista' })
+  await group.getByRole('radio', { checked: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(group.getByRole('radio', { name: 'Planta' })).toBeChecked()
+  await expect(group.getByRole('radio', { name: 'Planta' })).toBeFocused()
+})
+
+test('nada recibe el teclado sin que se vea', async ({ page }) => {
+  const seen = new Set<string>()
+  for (let i = 0; i < 200; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const node = document.activeElement
+      if (!node || node === document.body) return null
+      const box = node.getBoundingClientRect()
+      // The answers of a question are drawn by their cell, and so is the ring around them.
+      const isSeen =
+        [node, node.parentElement as Element].some((drawn) => {
+          const { outlineStyle, outlineWidth } = getComputedStyle(drawn)
+          return outlineStyle !== 'none' && Number.parseFloat(outlineWidth) >= 2
+        }) &&
+        box.width > 0 &&
+        box.top < innerHeight &&
+        box.bottom > 0
+      return { name: `${node.tagName} ${node.id} ${node.textContent}`, isSeen }
+    })
+    if (!stop) break
+    expect(stop.isSeen, `se ve dónde está el teclado en ${stop.name}`).toBe(true)
+    seen.add(stop.name)
+  }
+  expect(seen.size).toBeGreaterThan(30)
+})

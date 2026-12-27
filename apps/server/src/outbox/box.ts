@@ -1,5 +1,5 @@
 import { eq, type SQL, sql } from 'drizzle-orm'
-import { accountOutbox } from '../accounts/tables.ts'
+import { accountOutbox, LINK_LASTS } from '../accounts/tables.ts'
 import type { Database, OrgTx, Outside, RawTx } from '../db/index.ts'
 import { outbox } from './tables.ts'
 
@@ -45,10 +45,10 @@ export const companyBox = (database: Database, orgId: string, hold?: Hold): Outg
   isWorthIt: sql`true`,
 })
 
-/** Its links last for an hour, so nobody goes on trying for longer than that. */
+/** Nobody goes on trying for longer than its links are good for. */
 export const accountsBox = (outside: Outside): OutgoingBox => ({
   table: sql`${accountOutbox}`,
   within: (fn) => outside.transaction((tx) => fn(tx, async () => null)),
   waits: [5, 30, 120, 600, 1800],
-  isWorthIt: sql`created_at > now() - interval '1 hour'`,
+  isWorthIt: sql`created_at > now() - ${LINK_LASTS}`,
 })

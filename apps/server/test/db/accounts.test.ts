@@ -1,5 +1,5 @@
 import { ApiError, endpoints, Session } from '@office/contracts/api'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createAuth, forgetExpired } from '../../src/accounts/index.ts'
 import {
@@ -773,8 +773,16 @@ describe('what is over', () => {
     await db.update(session).set(past).where(eq(session.userId, gone.userId))
     await db.update(accountLink).set(past).where(eq(accountLink.email, oldAddress))
     await db.insert(attempt).values({ key: 'de-ayer', count: 3, ...past })
+    const mailsOf = async (email: string) => (await accountMails(test, email)).length
+    // Whether it left or not: nobody can use its link any more.
+    await db
+      .update(accountOutbox)
+      .set({ createdAt: new Date(Date.now() - 61 * 60 * 1000) })
+      .where(sql`message ->> 'to' = ${oldAddress}`)
+    expect(await mailsOf(oldAddress)).toBe(1)
 
     await forgetExpired(test.accounts)
+    expect([await mailsOf(oldAddress), await mailsOf(address)]).toEqual([0, 1])
     expect(await db.$count(session, eq(session.userId, gone.userId))).toBe(0)
     expect(await db.$count(accountLink, eq(accountLink.email, oldAddress))).toBe(0)
     expect(await db.$count(attempt, eq(attempt.key, 'de-ayer'))).toBe(0)

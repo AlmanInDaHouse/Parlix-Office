@@ -14,19 +14,22 @@ from office_scan.geometry import level, square_turn, turn_about_up
 from office_scan.views import View
 from office_scan.walls import Wall, find, spans
 
-# What can be measured with a tape, as the guide asks for it. From the least exact to the most: the
-# same two centimetres are nothing in a long wall, and a lot in a door.
+# What can be measured with a tape, as the guide asks for it.
 MEASURES = {
     "puerta": "Ancho de una puerta, de marco a marco",
+    "pared": "Una pared larga, de esquina a esquina",
     "altura": "Del suelo al techo",
-    "pared": "La pared más larga, de esquina a esquina",
 }
 LIMITS = {"puerta": (0.5, 4), "pared": (1, 200), "altura": (2, 10)}
-# How high a phone is held at chest height. Only good for a first idea of the size.
+# How high a phone is held at chest height: a first idea of the size, and how far it may be.
 CHEST = 1.35
-# How far a measure may be from that guess, as a part of it, and from what a less exact one said.
-# Not every ceiling of an office is at the same height: that one has to agree with the door.
-GUESS, AGREED = 0.35, {"altura": 0.03, "pared": 0.06}
+GUESS = 0.35
+# How far from the truth each thing comes out in the scan, as a part of it. A door is short, and its
+# own leaf hides some of it. With ceilings at several heights, nobody said which one was measured.
+DOUBTS = {"puerta": 0.06, "pared": 0.015, "altura": 0.015}
+SEVERAL_CEILINGS = 0.08
+# Walls that are closer to each other than this may be taken for the same one.
+ALIKE = 1.06
 SAMPLE_FRAMES, SAMPLE_SIZE = 80, (63, 35)
 
 
@@ -60,6 +63,27 @@ class Reference:
     what: str
     real: float
     estimated: float
+
+
+@dataclass(frozen=True)
+class Found:
+    """What could be the thing that was measured, and how far from the truth it may be."""
+
+    options: list[float]
+    doubt: float
+
+
+@dataclass(frozen=True)
+class Scale:
+    """By how much the scan had to grow. The first measure used decides, and the rest agree.
+
+    `unfit` are far from the rest, and of `unclear` there are several that it could be.
+    """
+
+    factor: float
+    used: list[Reference]
+    unfit: list[Reference]
+    unclear: list[str]
 
 
 def stand(folder: Path) -> tuple[Frame, list[View], float]:
@@ -124,40 +148,45 @@ def placed(
         yield number, unproject(meters, reach, turn, eye), meters, sure[::step, ::step]
 
 
-def measured(survey: Survey, what: str) -> list[float]:
+def measured(survey: Survey, what: str) -> Found:
     """What a tape could give in the scan."""
     if what == "altura":
         ceiling = survey.evidence.ceiling()
-        return [ceiling] if ceiling else []
+        doubt = DOUBTS[what] if survey.evidence.same_ceiling() else SEVERAL_CEILINGS
+        return Found([ceiling] if ceiling else [], doubt)
     if what == "pared":
-        return spans(survey.walls)
+        return Found(spans(survey.walls), DOUBTS[what])
     widths = [hole.width for wall in survey.walls for hole in wall.holes]
     usual = [width for width in widths if 0.55 < width < 1.35]
-    return [float(np.median(usual))] if usual else []
+    return Found([float(np.median(usual))] if usual else [], DOUBTS[what])
 
 
-def survey(folder: Path, measures: Mapping[str, float]) -> tuple[Survey, list[Reference]]:
-    """The most exact measure that fits gives the scale, and comes first. The rest say if they fit.
+def settle(found: Mapping[str, Found], measures: Mapping[str, float]) -> Scale:
+    """The most exact measure that fits gives the scale.
 
-    Each one only has a say near what the ones before it found: a wall that did not come out whole,
+    Each one only has a say near what the ones before it said: a wall that did not come out whole,
     or a mistake of whoever held the tape, must not change the size of the office.
     """
+    scale, doubt = Scale(1.0, [], [], []), GUESS
+    for what in sorted(measures, key=lambda what: -found[what].doubt):
+        real, options, own = measures[what], found[what].options, found[what].doubt
+        off = [abs(np.log(real / one / scale.factor)) for one in options]
+        fit = [one for one, far in zip(options, off, strict=True) if far < doubt + own]
+        if fit and max(fit) / min(fit) < ALIKE:
+            here, doubt = float(np.median(fit)), own
+            scale.used.insert(0, Reference(what, real, here))
+            scale = replace(scale, factor=real / here)
+        elif fit:
+            scale.unclear.append(what)
+        elif options:
+            scale.unfit.append(Reference(what, real, options[int(np.argmin(off))]))
+    return scale
+
+
+def survey(folder: Path, measures: Mapping[str, float]) -> tuple[Survey, Scale]:
     frame, seen, focal = stand(folder)
     result = look(folder, frame, seen, focal)
-    factor = 1.0
-    used, rest = [], []
-    for what in (what for what in MEASURES if what in measures):
-        real, options = measures[what], measured(result, what)
-        doubt = AGREED[what] if used else GUESS
-        fit = [one for one in options if abs(np.log(real / one / factor)) < doubt]
-        if fit:
-            # Rooms are often as long as each other, and it was not said which one was measured.
-            used.insert(0, Reference(what, real, float(np.median(fit))))
-            factor = real / used[0].estimated
-        elif options:
-            nearest = min(options, key=lambda one: abs(np.log(real / one / factor)))
-            rest.append(Reference(what, real, nearest))
-    if used:
-        frame = frame.larger(factor)
-        result = look(folder, frame, seen, focal)
-    return result, used + rest
+    scale = settle({what: measured(result, what) for what in measures}, measures)
+    if scale.used:
+        result = look(folder, frame.larger(scale.factor), seen, focal)
+    return result, scale

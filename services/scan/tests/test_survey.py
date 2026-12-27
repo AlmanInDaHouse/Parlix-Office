@@ -10,7 +10,7 @@ from test_walls import DOORWAY, FURNITURE, LEFT, RIGHT, lines
 from office_scan import depth, views
 from office_scan.accuracy import compare
 from office_scan.geometry import turn_about_up
-from office_scan.survey import stand, survey
+from office_scan.survey import Found, Reference, Scale, settle, stand, survey
 from office_scan.views import Lens, View
 
 SIZE = 0.37  # what a metre measures in this reconstruction: it can be anything
@@ -45,40 +45,76 @@ def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_with_the_width_of_a_door_it_comes_out_in_metres(folder: Path) -> None:
-    result, [reference] = survey(folder, {"puerta": 0.9})
-    assert reference.estimated == pytest.approx(0.9, rel=0.15)
+    result, scale = survey(folder, {"puerta": 0.9})
+    assert scale.used[0].estimated == pytest.approx(0.9, rel=0.15)
     assert result.frame.scale * SIZE == pytest.approx(1, abs=0.03)
     found = compare(lines(result.walls), PLAN)
     assert found.recall > 0.95 and found.precision > 0.95
 
 
 def test_a_long_wall_gives_a_much_better_scale_than_a_door(folder: Path) -> None:
-    result, references = survey(folder, {"altura": 2.7, "puerta": 0.9, "pared": 4.88})
+    result, scale = survey(folder, {"altura": 2.7, "puerta": 0.9, "pared": 4.88})
     assert result.frame.scale * SIZE == pytest.approx(1, abs=0.015)
-    assert [reference.what for reference in references] == ["pared", "altura", "puerta"]
-    ratios = [one.real / one.estimated for one in references]
+    assert [one.what for one in scale.used] == ["pared", "altura", "puerta"]
+    ratios = [one.real / one.estimated for one in scale.used]
     assert ratios[1] == pytest.approx(ratios[0], rel=0.02)
 
 
-def test_the_height_of_the_ceiling_refines_what_the_door_said(folder: Path) -> None:
-    result, references = survey(folder, {"puerta": 0.9, "altura": 2.7})
-    assert [reference.what for reference in references] == ["altura", "puerta"]
-    assert result.frame.scale * SIZE == pytest.approx(1, abs=0.01)
+# What the scan of an office a tenth too small gives, before knowing any measure, and how far from
+# the truth each thing may be.
+FOUND = {
+    "puerta": Found([0.8], 0.06),
+    "altura": Found([2.44], 0.015),
+    "pared": Found([3.02, 4.38, 4.4, 8.1], 0.015),
+}
 
 
-def test_the_height_of_another_room_does_not_change_the_size_of_the_office(folder: Path) -> None:
-    """In an office not all the ceilings are at the same height, and that is not a mistake."""
-    result, [first, other] = survey(folder, {"puerta": 0.9, "altura": 2.9})
-    assert (first.what, other.what) == ("puerta", "altura")
-    assert result.frame.scale * SIZE == pytest.approx(1, abs=0.03)
+def test_the_height_of_the_ceiling_refines_what_the_door_said() -> None:
+    scale = settle(FOUND, {"puerta": 0.9, "altura": 2.7})
+    assert [one.what for one in scale.used] == ["altura", "puerta"]
+    assert scale.factor == pytest.approx(2.7 / 2.44)
 
 
-def test_a_wall_that_is_not_there_does_not_spoil_the_scale(folder: Path) -> None:
+def test_if_the_ceilings_are_not_all_the_same_the_door_decides() -> None:
+    """The height was measured in one room, and it is not known in which."""
+    found = FOUND | {"altura": Found([2.6], 0.08)}
+    scale = settle(found, {"altura": 2.7, "puerta": 0.9})
+    assert [one.what for one in scale.used] == ["puerta", "altura"]
+    assert scale.factor == pytest.approx(0.9 / 0.8)
+    assert settle(found, {"altura": 2.7}).factor == pytest.approx(2.7 / 2.6)  # better than nothing
+
+
+def test_the_wall_that_was_measured_is_the_one_that_fits() -> None:
+    """There are two almost as long, and longer and shorter ones."""
+    scale = settle(FOUND, {"puerta": 0.9, "pared": 4.88})
+    assert scale.factor == pytest.approx(4.88 / 4.39)
+
+
+def test_a_wall_that_is_not_there_does_not_spoil_the_scale() -> None:
     """It was measured in a room that did not come out, or it did not come out whole."""
-    result, [first, other] = survey(folder, {"pared": 6.2, "puerta": 0.9})
-    assert (first.what, other.what) == ("puerta", "pared")
-    assert other.estimated / other.real < 0.9  # and whoever measured it will be told
-    assert result.frame.scale * SIZE == pytest.approx(1, abs=0.03)
+    scale = settle(FOUND, {"pared": 6.2, "puerta": 0.9})
+    assert scale.factor == pytest.approx(0.9 / 0.8)
+    assert scale.unfit == [Reference("pared", 6.2, 4.4)]  # the nearest one, so as to tell it
+
+
+def test_a_wall_that_could_be_several_needs_another_measure() -> None:
+    walls = FOUND | {"pared": Found([4.1, 4.4, 4.7], 0.015)}
+    scale = settle(walls, {"puerta": 0.9, "pared": 4.88})
+    assert (scale.factor, scale.unclear) == (pytest.approx(0.9 / 0.8), ["pared"])
+    scale = settle(walls, {"puerta": 0.9, "altura": 2.7, "pared": 4.88})
+    assert (scale.factor, scale.unclear) == (pytest.approx(4.88 / 4.4), [])
+
+
+def test_a_measure_that_nobody_could_have_taken_is_not_used() -> None:
+    """A door of five metres. The scan is a guess, but not that bad."""
+    scale = settle(FOUND, {"puerta": 5})
+    assert (scale.factor, scale.used) == (1, [])
+    assert scale.unfit == [Reference("puerta", 5, 0.8)]
+
+
+def test_what_was_not_seen_is_not_missed() -> None:
+    scale = settle(FOUND | {"altura": Found([], 0.08)}, {"altura": 2.7})
+    assert scale == Scale(1, [], [], [])
 
 
 def test_before_any_measure_the_floor_is_flat_the_walls_square_and_the_size_a_guess(

@@ -83,6 +83,13 @@ class Evidence:
     def ceiling(self) -> float | None:
         return float(np.median(self.ceilings)) if len(self.ceilings) >= 5 else None
 
+    def same_ceiling(self) -> bool:
+        """Whether it is at the same height wherever it was seen. A few frames may be wrong."""
+        if len(self.ceilings) < 5:
+            return False
+        there = np.array(self.ceilings) / np.median(self.ceilings)
+        return float(np.mean(np.abs(there - 1) < 0.03)) > 0.85
+
     def _add_faces(self, points: np.ndarray, normals: np.ndarray, good: np.ndarray) -> None:
         slices = np.floor(points[..., 1] / SLICE).astype(int)
         good = good & (slices >= 0) & (slices < SLICES)

@@ -71,3 +71,12 @@ def test_what_cannot_be_trusted_neither_draws_a_wall_nor_goes_through_one() -> N
     evidence.add(eye, points, depth, sure)
     rows = np.flatnonzero(evidence.faces[0].any(axis=(0, 2))) * CELL + evidence.top
     assert len(rows) and rows.min() > 2.3
+
+
+def test_it_knows_whether_all_the_ceilings_are_at_the_same_height() -> None:
+    evidence = Evidence.empty(np.zeros(2), np.ones(2))
+    assert not evidence.same_ceiling()
+    evidence.ceilings = [2.7, 2.72, 2.68, 2.75, 2.7, 2.69, 2.71, 2.66, 2.7, 3.1]
+    assert evidence.same_ceiling()
+    evidence.ceilings[:3] = [2.5, 2.52, 2.49]
+    assert not evidence.same_ceiling()

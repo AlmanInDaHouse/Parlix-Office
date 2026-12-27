@@ -17,7 +17,7 @@ from office_scan.grade import ANSWER, Grade, grade
 from office_scan.job import Job, apart
 from office_scan.models import locked
 from office_scan.plan import draft, warning
-from office_scan.survey import MEASURES, Reference, survey
+from office_scan.survey import MEASURES, Scale, survey
 
 STAGES = ("fotogramas", "camara", "profundidad", "repaso", "planta")
 PLAN, RESULT, DRAWING, GRADE = "planta.json", "resultado.json", "planta.png", "comparacion.json"
@@ -60,12 +60,12 @@ def _cover_again(job: Job) -> None:
 
 
 def _plan(job: Job) -> None:
-    found, references = survey(job.folder, job.inputs["measures"])
+    found, scale = survey(job.folder, job.inputs["measures"])
     name = f"Borrador de {Path(job.inputs['video']).stem}"[:120]
     plan, notes, corner = draft(found.walls, found.evidence, found.path, name)
     answer = Path(job.inputs["video"]).parent / ANSWER
     graded = grade(job.folder, answer, found, plan) if answer.is_dir() else None
-    result = report(job, plan, [*about(job, references), *notes], references, graded)
+    result = report(job, plan, [*about(job, scale), *notes], scale, graded)
     wrong = problems("office-plan", plan) + problems("scan-result", result)
     if wrong:
         raise ValueError("El resultado no cumple el contrato: " + "; ".join(wrong[:3]))
@@ -81,21 +81,23 @@ def _plan(job: Job) -> None:
         draw(job.folder / DRAWING, found, plan, place)
 
 
-def about(job: Job, references: list[Reference]) -> list[dict[str, Any]]:
+def about(job: Job, scale: Scale) -> list[dict[str, Any]]:
     """What the person has to know about how it went, before looking at the plan."""
     notes = []
     asked = job.inputs["measures"]
-    if not references:
-        why = "ninguna de las medidas se ha podido encontrar" if asked else "no se ha dado ninguna"
+    if not scale.used:
+        why = "ninguna medida casa con lo que se ve" if asked else "no se ha dado ninguna medida"
         message = f"Escala sin corregir: {why}. Puede estar mal en un 15 % o más"
         notes.append(warning("scale-not-corrected", message, severity="error"))
-    for reference in references[1:]:
-        first = references[0].real / references[0].estimated
-        off = reference.estimated * first / reference.real - 1
+    for reference in (*scale.used[1:], *scale.unfit):
+        off = reference.estimated * scale.factor / reference.real - 1
         if abs(off) > 0.04:
             side = "más" if off > 0 else "menos"
             message = f"{MEASURES[reference.what]}: sale un {abs(off):.0%} {side} de lo medido"
             notes.append(warning("measures-disagree", message.replace("%", " %")))
+    for what in scale.unclear:
+        message = f"{MEASURES[what]}: hay varias parecidas. Para saber cuál es, da otra medida"
+        notes.append(warning("measure-unclear", message))
     note, (_, seen) = gather.read(job.folder), views.load(job.folder)
     lost = len(note["names"]) - len(seen)
     if lost > 0.1 * len(note["names"]):
@@ -114,7 +116,7 @@ def report(
     job: Job,
     plan: dict[str, Any],
     notes: list[dict[str, Any]],
-    references: list[Reference],
+    scale: Scale,
     graded: Grade | None,
 ) -> dict[str, Any]:
     from office_scan.detectors import USED
@@ -122,7 +124,7 @@ def report(
     note, (_, seen) = gather.read(job.folder), views.load(job.folder)
     video = Path(job.inputs["video"])
     now = datetime.now(UTC)
-    first = references[0] if references else None
+    first = scale.used[0] if scale.used else None
     return {
         "schema": "scan-result/1",
         "scanId": re.sub(r"[^A-Za-z0-9_-]+", "-", f"{video.stem}-{now:%Y%m%d-%H%M%S}")[-64:],

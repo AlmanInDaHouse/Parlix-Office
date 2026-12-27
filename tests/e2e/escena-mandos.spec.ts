@@ -112,6 +112,11 @@ test.describe('la oficina se maneja con la mano', () => {
     expect(await moving()).toHaveLength(1)
     await button(page, 'Sí').click()
     await expect.poll(moving).toHaveLength(0)
+    // Nor does the light that was crossing the office.
+    const still = await rest(page)
+    await button(page, '1×').click()
+    await page.waitForTimeout(1000)
+    expect((await frames(page)) - still).toBeLessThan(10)
   })
 
   test('arrastrar mueve la maqueta y no elige; pulsar elige y no la mueve', async ({ page }) => {
@@ -159,6 +164,17 @@ test.describe('la oficina se maneja con la mano', () => {
     expect(direct.equals(nothing)).toBe(false)
     // The mark of a figure walks with it: the next one cannot start from where that one was.
     expect((await pictureAfter(person, piece)).equals(direct)).toBe(true)
+
+    // And that one is around its feet, not anywhere.
+    const { x, y } = await headOf(page, ONE)
+    const feet = async (press: { x: number; y: number }) => {
+      await page.mouse.click(press.x, press.y)
+      await page.mouse.move(NOWHERE.x, NOWHERE.y)
+      await rest(page)
+      return page.screenshot({ clip: { x: x - 45, y: y + 25, width: 90, height: 80 } })
+    }
+    const unmarked = await feet(NOWHERE)
+    expect((await feet({ x, y: y + 14 })).equals(unmarked)).toBe(false)
   })
 
   test('lo que ya está elegido al abrir sale marcado', async ({ page }) => {

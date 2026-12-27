@@ -86,16 +86,16 @@ export interface CameraLimits extends Area {
   minZoom: number
   maxZoom: number
   areas: readonly Area[]
-  /** Divided by the zoom twice, the metres that the middle of the screen can be away from a room. */
+  /** In pixels, how far from the middle of the screen the closest part of the office can be. */
   reach: number
 }
 
-/** Of half of the short side of the screen, how far a room can be from the middle with all in view. */
+/** Of half of the short side of the screen: what is nearer than all of it is still in the picture. */
 const ASTRAY = 0.9
 
 /**
- * The middle of the screen never leaves the building: that is what keeps it from getting lost. An
- * empty corner counts as inside only from afar, where the rooms around it are still in the picture.
+ * The middle of the screen never leaves the building: that is what keeps it from getting lost. In an
+ * empty corner it can only be while there is some of the office around it in the picture.
  */
 export function limitsFor(bounds: WorldBounds, size: Size): CameraLimits {
   const fit = framePose(bounds, size, VIEW_ANGLES.isometric).zoom
@@ -108,7 +108,7 @@ export function limitsFor(bounds: WorldBounds, size: Size): CameraLimits {
     minZ: z - bounds.depth / 2,
     maxZ: z + bounds.depth / 2,
     areas: bounds.areas,
-    reach: (ASTRAY * Math.min(size.width, size.height) * fit) / 2,
+    reach: (ASTRAY * Math.min(size.width, size.height)) / 2,
   }
 }
 
@@ -122,17 +122,17 @@ const inside = ({ x, z }: FloorPoint, area: Area): FloorPoint => ({
 export function clampPose(pose: CameraPose, limits: CameraLimits): CameraPose {
   const zoom = clamp(pose.zoom, limits.minZoom, limits.maxZoom)
   const place = inside(pose, limits)
-  return { ...pose, ...nearRooms(place, limits.areas, limits.reach / zoom ** 2), zoom }
+  return { ...pose, ...nearOffice(place, limits.areas, limits.reach / zoom), zoom }
 }
 
-function nearRooms(point: FloorPoint, areas: readonly Area[], meters: number): FloorPoint {
+function nearOffice(point: FloorPoint, areas: readonly Area[], meters: number): FloorPoint {
   let [nearest, distance] = [point, Number.POSITIVE_INFINITY]
   for (const area of areas) {
     const candidate = inside(point, area)
     const away = Math.hypot(point.x - candidate.x, point.z - candidate.z)
     if (away < distance) [nearest, distance] = [candidate, away]
   }
-  // Without any room there is nothing to stay close to.
+  // In an empty plan there is nothing to stay close to.
   if (distance <= meters || areas.length === 0) return point
   const share = meters / distance
   return {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { framePose, VIEW_ANGLES, VIEW_SECONDS } from '../src/camera/rig.ts'
+import { worldBounds } from '../src/geometry/world.ts'
 import { Stage } from '../src/stage.ts'
+import { floorOf, object, room } from './floors.ts'
 
 const bounds = {
   center: [11, 7.5] as [number, number],
@@ -31,6 +33,25 @@ describe('llevar la cámara a algo', () => {
       expect(stage.rig.pose.zoom, `${size.width} × ${size.height}`).toBeCloseTo(zoom, 6)
       expect(stage.rig.pose.x).toBeCloseTo(5, 6)
       expect(stage.rig.pose.z).toBeCloseTo(4, 6)
+    }
+  })
+
+  it('llega también a quien se sienta donde no hay ninguna sala', () => {
+    const hall = worldBounds(
+      floorOf({
+        rooms: [room('a', [0, 0, 16, 28]), room('b', [44, 0, 16, 28])],
+        objects: [object('mostrador', 'desk', [30, 14])],
+      }),
+    )
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      const stage = new Stage()
+      stage.still = true
+      stage.resize(size, hall)
+      stage.goTo({ x: 15, z: 7 }, 6)
+      expect(stage.rig.pose).toMatchObject({ x: 15, z: 7 })
     }
   })
 

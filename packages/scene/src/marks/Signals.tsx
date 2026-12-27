@@ -108,7 +108,7 @@ function Arc({
   paper: string
   onEnd: () => void
 }) {
-  const [isStill] = useState(stage.still)
+  const [isStill, setIsStill] = useState(stage.still)
   const elapsed = useRef(0)
   const head = useRef<Group>(null)
   const { pixel, line, edge, progress, halo } = useMemo(() => {
@@ -147,8 +147,11 @@ function Arc({
   }, [stage, isStill])
 
   useFrame(() => {
-    if (isStill) {
+    // Also when less movement is asked for with the light halfway.
+    if (stage.still && !isStill) setIsStill(true)
+    if (stage.still || isStill) {
       progress.at.value = 1
+      progress.fade.value = 1
       return
     }
     elapsed.current += stage.life

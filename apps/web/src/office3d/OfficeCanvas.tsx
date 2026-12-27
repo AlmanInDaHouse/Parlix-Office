@@ -8,7 +8,7 @@ import { useHour, useReducedMotion, useTheme } from './surroundings.ts'
 
 interface OfficeCanvasProps extends Omit<OfficeSceneProps, 'reducedMotion' | 'onReady'> {
   /** What is seen until the office is drawn. The same as in `Suspense`: for a person it is one wait. */
-  loading?: ReactNode
+  loading: ReactNode
 }
 
 /** The office of this moment: who is in it comes from the live snapshot unless the page says else. */

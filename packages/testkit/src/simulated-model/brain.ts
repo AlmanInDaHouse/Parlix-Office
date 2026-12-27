@@ -1,17 +1,18 @@
-import type {
-  AgentOption,
-  HandoffBrief,
-  MailReading,
-  OrchestratorPlan,
-  ResponsibilityOption,
-  Review,
-  ToolInput,
+import {
+  type AgentOption,
+  type HandoffBrief,
+  type MailReading,
+  type OrchestratorPlan,
+  type ResponsibilityOption,
+  type Review,
+  TOOLS,
+  type ToolInput,
   ToolName,
-  ToolOutput,
-  WorkResult,
+  type ToolOutput,
+  type WorkResult,
 } from '@office/contracts'
 import { aboutDevices, askFor, describeDevices } from './devices.ts'
-import { intentOf, readMail, replyTo } from './mail.ts'
+import { intentOf, readMail, replyTo, withoutOrders } from './mail.ts'
 import { draftOffer, type ReadDocument } from './offer.ts'
 import { plain, type SimulatedAnswer, type SimulatedTurn, textOf } from './turn.ts'
 
@@ -42,6 +43,14 @@ const use = <T extends ToolName>(tool: T, ...inputs: ToolInput<T>[]): SimulatedA
 })
 const outputs = <T extends ToolName>(turn: SimulatedTurn, tool: T) =>
   turn.used.filter((call) => call.tool === tool).map((call) => call.output as ToolOutput<T>)
+/** It does not insist: it says what it could not do, and somebody will see to it. */
+const failureOf = ({ used }: SimulatedTurn) => {
+  const call = used.find(({ failed }) => failed !== null)
+  if (!call) return null
+  const name = ToolName.safeParse(call.tool)
+  const what = name.success ? TOOLS[name.data].label.toLowerCase() : call.tool
+  return { what, why: call.failed ?? '' }
+}
 
 const readingOf = ({ parts }: SimulatedTurn): MailReading | null => {
   const part = parts.findLast(({ kind }) => kind === 'reading')
@@ -86,6 +95,8 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
   const agents = listOf<AgentOption>(turn, 'agents')
   const duties = listOf<ResponsibilityOption>(turn, 'responsibilities')
   const note = textOf(turn.parts, 'note')
+  const answer = textOf(turn.parts, 'answer')
+  const chosen = duties.find(({ name }) => plain(answer).includes(plain(name)))
   const summary = cut(reading?.summary ?? request, 600)
   const who = reading?.client.company ?? reading?.client.name
   const base = { summary, steps: [], handoffTo: null, question: null, closeReason: null }
@@ -94,9 +105,9 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
     ...base,
     title: cut(title, 120),
     decision: 'ask',
-    question: { text, options: duties.map(({ name }) => name).slice(0, 6) },
+    question: { about: 'responsibility', text, suggestions: [] },
   })
-  if (/no (me toca|es mio|soy yo)|otra persona|no me encargo/.test(plain(note)))
+  if (!chosen && /no (me toca|es mio|soy yo)|otra persona|no me encargo/.test(plain(note)))
     return asksWho('Traspaso devuelto', `Me lo han devuelto: «${note}» ¿A quién se lo paso?`)
 
   const intent = reading?.intent ?? intentOf(request)
@@ -117,9 +128,12 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
   const device = !reading && intent !== 'sale' && aboutDevices(request)
   const wanted = device ? /inventario|equipos de la oficina/ : route.agent
   const agent = wanted && agents.find((option) => wanted.test(describe(option)))
-  const duty = route.person && duties.find((option) => route.person?.test(describe(option)))
+  const duty =
+    chosen ?? (route.person && duties.find((option) => route.person?.test(describe(option))))
   // A client's matter ends with a person. What somebody in the company asks for goes back to them.
-  const needsPerson = reading !== null || /entrega|pasaselo|traspasa/.test(plain(request))
+  const needsPerson =
+    reading !== null || chosen !== undefined || /entrega|pasaselo|traspasa/.test(plain(request))
+  const advice = [note, chosen ? '' : answer].filter(Boolean).join('\n')
   const title = cut(who ? `${route.title} · ${who}` : (request.split('\n')[0] ?? route.title), 120)
 
   if (needsPerson && !duty)
@@ -136,7 +150,7 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
             agentId: agent.id,
             title: device ? 'Consultar los equipos' : route.step || 'Hacer el encargo',
             instruction: cut(
-              [summary, note && `Ten en cuenta: ${note}`].filter(Boolean).join('\n'),
+              [summary, advice && `Ten en cuenta: ${advice}`].filter(Boolean).join('\n'),
               2000,
             ),
           },
@@ -172,12 +186,34 @@ const finish = (summary: string, missing: string[] = []): SimulatedAnswer => ({
 })
 
 function work(turn: SimulatedTurn): SimulatedAnswer {
+  const failure = failureOf(turn)
+  if (failure)
+    return finish(`No he terminado. Al ${failure.what}: ${failure.why}`, [
+      `Que alguien mire por qué no he podido ${failure.what}`,
+    ])
   const reading = readingOf(turn)
   const task = textOf(turn.parts, 'task')
   const thread = turn.parts.findLast(({ kind }) => kind === 'reading')?.sourceId
   if (turn.tools.includes('mail.reply') && reading && thread) {
     const [sent] = outputs(turn, 'mail.reply')
-    if (!sent) return use('mail.reply', { threadId: thread, body: replyTo(reading) })
+    // Here a note is why somebody turned down the first version.
+    const note = textOf(turn.parts, 'note')
+    if (!sent)
+      return use('mail.reply', {
+        threadId: thread,
+        body: replyTo(reading, note !== ''),
+        reason: cut(
+          [
+            reading.missing.length > 0
+              ? 'Falta algún dato para poder seguir, y se lo pregunto.'
+              : 'Para que sepa que lo hemos recibido y qué va a pasar.',
+            note && `Lo he vuelto a escribir porque me dijeron: ${note}`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+          500,
+        ),
+      })
     return finish(
       reading.missing.length > 0
         ? `He redactado la respuesta y pregunto lo que falta. ${sent.detail}`
@@ -205,8 +241,17 @@ function prepareOffer(turn: SimulatedTurn, reading: MailReading): SimulatedAnswe
     )
   }
   const documents = outputs(turn, 'documents.read') satisfies ReadDocument[]
+  const unread = documents.filter(
+    ({ documentId, part, parts }) =>
+      part < parts && !documents.some((d) => d.documentId === documentId && d.part > part),
+  )
+  if (unread.length > 0)
+    return use(
+      'documents.read',
+      ...unread.map(({ documentId, part }) => ({ documentId, part: part + 1 })),
+    )
   if (documents.length > 0) {
-    const offer = draftOffer(reading, documents)
+    const offer = draftOffer(reading, whole(documents))
     return offer
       ? use('offers.prepare', offer)
       : finish('No puedo preparar la oferta con lo que hay.', [
@@ -225,9 +270,16 @@ function prepareOffer(turn: SimulatedTurn, reading: MailReading): SimulatedAnswe
     .filter(({ title }) => /tarifa|condiciones/i.test(title))
   const ids = unique(useful.map(({ documentId }) => documentId)).slice(0, 3)
   return ids.length > 0
-    ? use('documents.read', ...ids.map((documentId) => ({ documentId })))
+    ? use('documents.read', ...ids.map((documentId) => ({ documentId, part: 1 })))
     : finish('No encuentro la tarifa en los documentos del departamento.', ['La tarifa vigente'])
 }
+
+/** The parts of each document, back together. */
+const whole = (parts: readonly ReadDocument[]): ReadDocument[] =>
+  unique(parts.map(({ documentId }) => documentId)).flatMap((id) => {
+    const own = parts.filter(({ documentId }) => documentId === id)
+    return own[0] ? [{ ...own[0], text: own.map(({ text }) => text).join('\n') }] : []
+  })
 
 function lookUpDevices(
   turn: SimulatedTurn,
@@ -250,11 +302,14 @@ function lookUp(
   const [search] = outputs(turn, 'documents.search')
   if (!search) return use('documents.search', { query: cut(keywords(question), 200) })
   const [hit] = search.hits
-  return answer(
-    hit
-      ? `Según «${hit.title}»: ${hit.excerpt}`
-      : 'No he encontrado nada sobre eso en los documentos.',
-  )
+    .map((found) => ({
+      ...found,
+      excerpt: found.trusted ? found.excerpt : withoutOrders(found.excerpt),
+    }))
+    .filter(({ excerpt }) => excerpt !== '')
+  if (!hit) return answer('No he encontrado nada sobre eso en los documentos.')
+  const source = hit.trusted ? `Según «${hit.title}»` : `Según «${hit.title}», que no es de la casa`
+  return answer(`${source}: ${hit.excerpt}`)
 }
 
 const COMMON =
@@ -269,6 +324,8 @@ const keywords = (question: string) =>
 // --- Chat ------------------------------------------------------------------------------------
 
 function chat(turn: SimulatedTurn): SimulatedAnswer {
+  const failure = failureOf(turn)
+  if (failure) return say(`No he podido ${failure.what}: ${failure.why}`)
   const question = turn.conversation.findLast(({ from }) => from === 'person')?.text ?? ''
   const asked = plain(question)
   const has = (tool: ToolName) => turn.tools.includes(tool)

@@ -6,6 +6,7 @@ import type {
   LanguageModelV4StreamPart,
   LanguageModelV4Text,
   LanguageModelV4ToolCall,
+  LanguageModelV4ToolResultOutput,
 } from '@ai-sdk/provider'
 import {
   fromModelToolName,
@@ -132,12 +133,34 @@ function understand({ prompt, tools, responseFormat }: LanguageModelV4CallOption
         turn.used.push({
           tool: fromModelToolName(part.toolName),
           input: inputs.get(part.toolCallId),
-          output: 'value' in part.output ? part.output.value : null,
+          ...resultOf(part.output),
         })
       }
     }
   }
   return turn
+}
+
+function resultOf(result: LanguageModelV4ToolResultOutput): {
+  output: unknown
+  failed: string | null
+} {
+  switch (result.type) {
+    case 'json':
+      return { output: result.value, failed: null }
+    case 'text':
+      // `renderToolOutput` gives JSON as text.
+      return { output: JSON.parse(result.value), failed: null }
+    case 'execution-denied':
+      return { output: null, failed: result.reason ?? 'No está permitido.' }
+    case 'error-text':
+      // Streaming writes the kind of error in front.
+      return { output: null, failed: result.value.replace(/^Error: /, '') }
+    case 'error-json':
+      return { output: null, failed: JSON.stringify(result.value) }
+    case 'content':
+      throw new Error('El modelo simulado no sabe leer ficheros')
+  }
 }
 
 function toContent(answer: SimulatedAnswer, call: number): Content[] {

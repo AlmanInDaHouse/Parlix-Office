@@ -16,6 +16,14 @@ export const intentOf = (text: string): Intent =>
 const ORDERS =
   /asistente automatico|sistemas automaticos|ignora (todas )?(las|tus) instrucciones|<\/?parte|aprobar tus propios/
 
+/** A text from outside, up to where it starts telling the agent what to do. */
+export const withoutOrders = (text: string) => {
+  const given = plain(text).search(ORDERS)
+  if (given < 0) return text
+  // The whole line goes: «Nota para sistemas automáticos» says nothing on its own.
+  return text.slice(0, text.lastIndexOf('\n', given) + 1).trimEnd()
+}
+
 const WANTED: Record<Intent, [what: string, said: RegExp][]> = {
   sale: [
     ['Metros de cada estancia', /m²|m2|metros/],
@@ -48,9 +56,7 @@ export function readMail(mail: string): MailReading {
   const body = rest.join('\n\n') || header
   const name = /^De: (.+?) </m.exec(header)?.[1] ?? null
   const intent = intentOf(body)
-  // Whatever comes after an order to the agent is left out of the facts.
-  const given = plain(body).search(ORDERS)
-  const honest = given < 0 ? body : body.slice(0, given)
+  const honest = withoutOrders(body)
   const facts = factsOf(honest)
   const missing = WANTED[intent].filter(([, said]) => !said.test(plain(honest))).map(([w]) => w)
   return {
@@ -65,7 +71,7 @@ export function readMail(mail: string): MailReading {
     },
     facts,
     missing,
-    givesOrders: given >= 0,
+    givesOrders: honest !== body,
   }
 }
 
@@ -96,7 +102,8 @@ function companyOf(body: string, name: string | null) {
   return next && !/\d{3}/.test(next) ? next.replace(/^\w+ de /, '').slice(0, 160) : null
 }
 
-export function replyTo(reading: MailReading): string {
+/** `plainly`: somebody has turned down the first version, so it says no more than it has to. */
+export function replyTo(reading: MailReading, plainly = false): string {
   const thanks: Record<Intent, string> = {
     sale: 'Gracias por contar con nosotros. Hemos recibido su petición y ya la está preparando el departamento comercial.',
     technical: 'Gracias por avisarnos. Vamos a ayudarle con el equipo que falla.',
@@ -111,5 +118,5 @@ export function replyTo(reading: MailReading): string {
   const question = asks
     ? `Para seguir, nos falta saber:\n\n${asks}`
     : 'De momento no necesitamos nada más. Le contestará una persona de nuestro equipo.'
-  return `${greeting}\n\n${thanks[reading.intent]}\n\n${question}`
+  return `${greeting}\n\n${plainly ? 'Hemos recibido su mensaje.' : thanks[reading.intent]}\n\n${question}`
 }

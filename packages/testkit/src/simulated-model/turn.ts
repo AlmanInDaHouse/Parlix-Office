@@ -9,9 +9,17 @@ export interface SimulatedTurn {
   /** Names of `TOOLS`, plus `work.finish` in a working turn. */
   tools: string[]
   /** What has been called so far in this turn and what came back, in order. */
-  used: { tool: string; input: unknown; output: unknown }[]
+  used: SimulatedCall[]
   /** Only in a chat: what has been said, oldest first. */
   conversation: { from: 'person' | 'agent'; text: string }[]
+}
+
+export interface SimulatedCall {
+  tool: string
+  input: unknown
+  output: unknown
+  /** Why it did not work: the gate said no, or the tool failed. */
+  failed: string | null
 }
 
 export type SimulatedAnswer =

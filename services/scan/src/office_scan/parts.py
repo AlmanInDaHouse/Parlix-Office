@@ -4,18 +4,21 @@ Going through a door the view changes in a second. With one frame in common COLM
 room is and how it is turned, but not its size: right inside, it may come out three times as big.
 """
 
-from collections.abc import Iterable, Sequence
+import itertools
+from collections.abc import Iterable, Mapping, Sequence
 
 import numpy as np
 
 from office_scan.geometry import floor_under, level
 from office_scan.views import View
 
-# With fewer frames a part may not have seen the floor, only tables. And how many times too big or
-# too small it has to be to touch it: the floor is more or less as good as that.
+# With fewer frames a part may not have seen the floor, only tables, but it only lasts a moment. And
+# how many times too big or too small one has to be to touch it: the floor is about as good as that.
 LEAST, WRONG = 10, 1.2
 # Times the usual pace: how far from it nobody would be surprised, and between what it can be.
 FINE, SLOWEST, FASTEST = 1.5, 0.15, 2.5
+# How much out of place a part may be, over the height of the eyes: some 35 cm.
+SLACK = 0.25
 
 
 def settled(
@@ -29,22 +32,51 @@ def settled(
     except ValueError:  # without a floor there is nothing to compare with
         return list(views)
     placed, usual = {number: views[number] for number in main}, pace(eyes, times, main)
+    slack = SLACK * float(np.median(eyes[main] @ turn[1]) - floor)
     while found := next(((p, i) for p in left for i in p if i in placed), None):
         part, door = found
         left.remove(part)
         size, going = 1.0, pace(eyes, times, part) / usual
-        if len(part) >= LEAST:
+        if len(part) < LEAST:
+            # At the usual pace it cannot end up far from its place.
+            if going < SLOWEST or going > FINE:
+                size = 1 / max(going, 1e-9)
+        else:
             own = floor_under(seen_from(views, part) @ turn.T, eyes[part] @ turn.T)
             size = (turn[1] @ placed[door].eye - floor) / (turn[1] @ eyes[door] - own)
             closer = times_off(size * going) < max(times_off(going), FINE)
             if times_off(size) < WRONG or not closer:
                 size = 1.0
+        moved = {
+            number: resized(views[number], size, eyes[door], placed[door].eye)
+            for number in part
+            if number != door
+        }
         if size * going < SLOWEST or size * going > FASTEST:
             continue
-        for number in part:
-            if number != door:
-                placed[number] = resized(views[number], size, eyes[door], placed[door].eye)
+        others = {number: view for number, view in placed.items() if number != door}
+        if elsewhere(moved, others, times, FINE * usual, slack):
+            continue
+        placed |= moved
     return [placed[number] for number in sorted(placed)]
+
+
+def elsewhere(
+    part: Mapping[int, View],
+    placed: Mapping[int, View],
+    times: np.ndarray,
+    fastest: float,
+    slack: float,
+) -> bool:
+    """Whether nobody would get there in time from the frame before, or from there to the next."""
+    late = []
+    for one, other in itertools.pairwise(sorted(part.keys() | placed.keys())):
+        if (one in part) != (other in part):
+            here, there = ({**placed, **part}[number].eye for number in (one, other))
+            late.append(
+                np.linalg.norm(here - there) > fastest * (times[other] - times[one]) + slack
+            )
+    return bool(late) and float(np.mean(late)) >= 0.5
 
 
 def seen_from(views: Sequence[View], part: Sequence[int]) -> np.ndarray:
@@ -57,10 +89,10 @@ def times_off(size: float) -> float:
 
 
 def pace(eyes: np.ndarray, times: np.ndarray, part: Sequence[int]) -> float:
-    """How fast the camera goes, counting frames that follow each other. With three, who knows."""
+    """How fast the camera goes, only counting frames that follow each other. Nan: none does."""
     ways, spans = np.linalg.norm(np.diff(eyes[part], axis=0), axis=1), np.diff(times[part])
     near = spans < 2
-    return float(ways[near].sum() / spans[near].sum()) if near.sum() > 2 else np.nan
+    return float(ways[near].sum() / spans[near].sum()) if near.any() else np.nan
 
 
 def resized(view: View, size: float, before: np.ndarray, after: np.ndarray) -> View:

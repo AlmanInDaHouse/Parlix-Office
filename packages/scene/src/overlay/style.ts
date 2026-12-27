@@ -186,6 +186,14 @@ export const STYLE = /* css */ `
   grid-row: 2;
   grid-column: 3;
 }
+/* A finger needs more room than a cursor. */
+@media (pointer: coarse) {
+  .office-tag {
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
 /* The red pencil is only for what waits for a person: like a mark in the margin of a plan. */
 .office-tag[data-waits] {
   border: 1.5px solid var(--office-pencil);

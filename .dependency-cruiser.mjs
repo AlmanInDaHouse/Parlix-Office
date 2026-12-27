@@ -86,12 +86,9 @@ export default {
     },
     {
       name: 'empresa-de-ejemplo-fuera-del-producto',
-      comment: 'dev-session.ts desaparece en la fase 2.',
+      comment: 'Solo la usa lo que la carga en la base de datos.',
       severity: 'error',
-      from: {
-        path: '^apps/[^/]+/src/',
-        pathNot: ['^apps/server/src/seed/', '^apps/server/src/http/dev-session\\.ts$'],
-      },
+      from: { path: '^apps/[^/]+/src/', pathNot: '^apps/server/src/seed/' },
       to: { path: '^packages/testkit/', pathNot: '^packages/testkit/src/simulated-model/' },
     },
     {

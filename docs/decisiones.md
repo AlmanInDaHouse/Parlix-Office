@@ -96,4 +96,12 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Ante la duda sobre el IVA, un aviso.** La oferta suma el IVA sola, así que un precio que ya lo lleva se cobraría con él dos veces. Hay demasiadas formas de decirlo para entenderlas todas: el revisor encontró cinco que pasaban por lo contrario. Ahora el código solo da por buenas unas pocas, enteras, y con cualquier otra guarda la oferta y le enseña la frase a quien la revisa. Sobran avisos; a cambio, casi nada pasa en silencio. Lo que aún puede escaparse está en los riesgos de la spec 202.
 
+**Un agente no se llama como nadie de la empresa.** «Agente Laura» o «Laura de ventas» no se admiten si hay una Laura: un cliente creería que escribe ella (sección 12). «Agente de luz» sí, aunque haya una Luz.
+
+**Lo que para quien lleva la empresa no lo reanuda un responsable.** Si los dos paran al mismo agente, hay dos paradas, y cada uno quita la suya. Quien lleva la empresa puede quitar las dos. El revisor paró a un agente como propietaria y un responsable lo puso otra vez en marcha sin saberlo.
+
+**Quien lleva un departamento ve lo gastado hoy en toda la empresa.** El tope diario para a todos, y si se llega tiene que poder saber por qué se ha parado lo suyo. Es dinero de agentes: no dice nada de ninguna persona.
+
+**Lo que cuesta una tarea se ve al abrirla, no en la lista.** En una lista, al lado de quién pidió cada una, bastaría un vistazo para saber cuánto gasta cada persona, y eso no se mide.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

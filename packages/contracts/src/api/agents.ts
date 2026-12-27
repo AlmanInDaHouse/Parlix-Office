@@ -96,7 +96,10 @@ export const HaltScope = z.discriminatedUnion('type', [
 ])
 export type HaltScope = z.infer<typeof HaltScope>
 
-/** R26. Stopping keeps the work where it is; starting again continues from there. */
+/**
+ * R26. Stopping keeps the work where it is; starting again continues from there. It adds or lifts only
+ * what whoever asks has a say in. Whoever has none in what is still on gets `forbidden`, and who put it.
+ */
 export const HaltRequest = z.strictObject({
   scope: HaltScope,
   halted: z.boolean(),
@@ -106,10 +109,16 @@ export type HaltRequest = z.infer<typeof HaltRequest>
 
 /**
  * A stop that is on. Each scope has its own, so lifting the one of the company does not wake up an
- * agent that somebody stopped on purpose.
+ * agent that somebody stopped on purpose. And in each scope, so has each level: what the owner stops, no
+ * manager starts again, not even by lifting their own.
  */
 export const Halt = z.strictObject({
   scope: HaltScope,
+  /**
+   * `organization`: put by somebody who may stop the whole company, and only they can lift it.
+   * `department`: put by whoever runs that department. They can lift it, and so can the others.
+   */
+  level: z.enum(['organization', 'department']),
   by: EventActor,
   reason: z.string().nullable(),
   at: IsoDateTime,

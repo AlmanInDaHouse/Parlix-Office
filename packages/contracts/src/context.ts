@@ -3,6 +3,9 @@ import type { DataUsed } from './action.ts'
 import { Id, type JsonValue } from './common.ts'
 import type { AgentOption, MailReading, ResponsibilityOption, WorkResult } from './turns.ts'
 
+/** Written by a stranger, or by a model that had just read what a stranger wrote. */
+const NEVER_TRUSTED: readonly string[] = ['mail', 'reading', 'question']
+
 /**
  * What an agent is given for one turn, piece by piece. The compiler builds it, the model reads it
  * and the inspector shows it: «qué sabía cuando lo hizo».
@@ -30,7 +33,9 @@ export const ContextPart = z
       'previous',
       /** What a person said on returning, rejecting or correcting something. */
       'note',
-      /** What a person answered to the orchestrator: `answerPart`. */
+      /** What the orchestrator asked a person before, in its own words: `answerParts`. */
+      'question',
+      /** What that person answered. */
       'answer',
       /** What a tool answered during the turn. */
       'tool_result',
@@ -42,9 +47,9 @@ export const ContextPart = z
     /** The mail thread, document, task or step it comes from. */
     sourceId: Id.nullable(),
   })
-  .refine(({ kind, trusted }) => !trusted || (kind !== 'mail' && kind !== 'reading'), {
+  .refine(({ kind, trusted }) => !trusted || !NEVER_TRUSTED.includes(kind), {
     path: ['trusted'],
-    message: 'Un correo de fuera y su lectura nunca son de fiar',
+    message: 'Un correo de fuera, su lectura y lo que se pregunta a raíz de él nunca son de fiar',
   })
 export type ContextPart = z.infer<typeof ContextPart>
 
@@ -107,34 +112,48 @@ export const readingPart = (threadId: string, reading: MailReading): ContextPart
 
 /**
  * What an earlier step left done. Whoever wrote it after reading something from outside may be
- * repeating it, so it is as trustworthy as the least trustworthy thing that step had in front.
+ * repeating it, so it is as trustworthy as the least trustworthy thing that step had in front:
+ * what it was given to begin with (`parts`) and what its tools brought (`dataUsed`).
  */
 export const previousPart = (step: {
   stepId: string
   title: string
   result: WorkResult
+  parts: readonly ContextPart[]
   dataUsed: readonly DataUsed[]
 }): ContextPart => ({
   kind: 'previous',
   title: step.title.slice(0, 200),
   text: JSON.stringify(step.result),
-  trusted: step.dataUsed.every(({ trusted }) => trusted),
+  trusted: [...step.parts, ...step.dataUsed].every(({ trusted }) => trusted),
   sourceId: step.stepId,
 })
 
-/** The option they chose, their own words, or both. Code makes sure that the plan goes by it. */
-export const answerPart = (answered: {
+/**
+ * What was asked and what a person answered: the option they chose, their own words, or both. Code
+ * makes sure that the plan goes by it. They go apart because only the answer is that person's.
+ */
+export const answerParts = (answered: {
   questionId: string
   question: string
   label: string | null
   text: string | null
-}): ContextPart => ({
-  kind: 'answer',
-  title: answered.question.slice(0, 200),
-  text: [answered.label, answered.text].filter(Boolean).join('\n'),
-  trusted: true,
-  sourceId: answered.questionId,
-})
+}): ContextPart[] => [
+  {
+    kind: 'question',
+    title: 'Lo que preguntaste',
+    text: answered.question,
+    trusted: false,
+    sourceId: answered.questionId,
+  },
+  {
+    kind: 'answer',
+    title: 'Lo que contestó una persona',
+    text: [answered.label, answered.text].filter(Boolean).join('\n'),
+    trusted: true,
+    sourceId: answered.questionId,
+  },
+]
 
 const list = <T>(kind: ContextPart['kind'], title: string) => {
   return (items: readonly T[]): ContextPart => ({

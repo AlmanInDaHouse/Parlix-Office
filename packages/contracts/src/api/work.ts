@@ -138,13 +138,32 @@ export const TaskDetail = z.strictObject({
 })
 export type TaskDetail = z.infer<typeof TaskDetail>
 
+/**
+ * One piece of what an agent was given. Being able to read a task does not open what its agents had
+ * in front: a piece that comes from something that whoever asks could not open by itself, such as a
+ * document of another department, says that it was there and nothing else.
+ */
+export const StepContextPart = z
+  .strictObject({ part: ContextPart, withheld: z.boolean() })
+  .refine(({ part, withheld }) => !withheld || (part.text === '' && part.sourceId === null), {
+    path: ['part'],
+    message: 'Una pieza reservada no lleva ni su texto ni de dónde sale',
+  })
+export type StepContextPart = z.infer<typeof StepContextPart>
+
+/** The title goes too: it can say as much as the text. */
+export const withheldPart = (part: ContextPart): StepContextPart => ({
+  part: { ...part, title: 'Algo que no puedes abrir', text: '', sourceId: null },
+  withheld: true,
+})
+
 /** «Qué sabía cuando lo hizo»: exactly what an agent was given for one step, piece by piece. */
 export const StepContext = z.strictObject({
   stepId: Id,
   agentName: z.string(),
   model: z.string(),
   tools: z.array(z.string()),
-  parts: z.array(ContextPart),
+  parts: z.array(StepContextPart),
   createdAt: IsoDateTime,
 })
 export type StepContext = z.infer<typeof StepContext>

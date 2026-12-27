@@ -4,6 +4,7 @@ COLMAP is only loaded in processes of its own: see `office_scan.cameras`.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -135,6 +136,27 @@ def test_what_is_already_placed_is_not_placed_again(
     before = {path.name: path.stat().st_mtime_ns for path in model.iterdir()}
     apart(place, job)
     assert before == {path.name: path.stat().st_mtime_ns for path in model.iterdir()}
+
+
+def believe_less_each_time(folder: Path) -> list[int]:
+    """How many pairs are left if the filter runs again on what it had already filtered."""
+    from office_scan import cameras
+
+    cameras.confirmed = lambda turns: set(sorted(turns)[3:])
+    return [cameras.without_denied(folder) for _ in range(3)]
+
+
+def test_if_the_mapping_is_cut_the_pairs_are_the_same_the_next_time(
+    scan: tuple[Job, dict[str, np.ndarray]], tmp_path: Path
+) -> None:
+    """With fewer pairs, some of the good ones lose who backed them."""
+    folder = shutil.copytree(scan[0].folder / "colmap", tmp_path / "colmap")
+    listing = folder / "parejas.json"
+    note = json.loads(listing.read_text("utf-8"))
+    note.pop("believed", None)
+    listing.write_text(json.dumps(note), "utf-8")
+    first, *rest = apart(believe_less_each_time, folder)
+    assert first > 50 and rest == [first, first]
 
 
 def loosen(job: Job) -> tuple[list[str], list[str]]:

@@ -147,7 +147,7 @@ def build(job: Job, folder: Path) -> None:
     if (folder / MODEL).exists():
         return
     job.breathe(whole=True)
-    without_denied(folder / "base.db")
+    without_denied(folder)
     unused = folder / "sin-usar"
     unused.mkdir(exist_ok=True)
     options = pycolmap.GlobalPipelineOptions()
@@ -177,13 +177,15 @@ def calibrate(base: Path) -> None:
     pycolmap.calibrate_view_graph(base, options)
 
 
-def without_denied(base: Path) -> int:
+def without_denied(folder: Path) -> int:
     """Takes out of the base the pairs that the rest say are wrong. Gives how many are left.
 
     A door is gone through in a few frames. If half of what ties them to the corridor is wrong, the
-    whole room ends up turned, or somewhere else.
+    whole room ends up turned, or somewhere else. Which ones stay is noted down before touching
+    anything: asked again after a cut, some would have lost the ones that backed them.
     """
-    with pycolmap.Database.open(base) as database:
+    note = json.loads((folder / PAIRS).read_text("utf-8"))
+    with pycolmap.Database.open(folder / "base.db") as database:
         images = sorted(database.read_all_images(), key=lambda image: image.name)
         order = {image.image_id: number for number, image in enumerate(images)}
         numbers, found = database.read_two_view_geometries()
@@ -194,7 +196,10 @@ def without_denied(base: Path) -> int:
             if geometry.cam2_from_cam1 is not None and len(geometry.inlier_matches) >= LEAST:
                 turn = geometry.cam2_from_cam1.rotation.matrix()
                 turns[pairs[number]] = turn if one < other else turn.T
-        good = confirmed(turns)
+        if "believed" not in note:
+            note["believed"] = sorted(confirmed(turns))
+            write_whole(folder / PAIRS, json.dumps(note))
+        good = {tuple(pair) for pair in note["believed"]}
         for number, pair in pairs.items():
             if pair not in good:
                 database.delete_two_view_geometry(*pycolmap.pair_id_to_image_pair(number))

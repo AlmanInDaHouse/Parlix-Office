@@ -20,8 +20,13 @@ const tooWide = (page: Page) =>
 
 for (const [path, ready] of [
   ['/', 'main [data-agent]'],
-  ['/lista', 'main h1'],
-  ['/organigrama', 'main h1'],
+  ['/lista', 'main table'],
+  ['/organigrama', 'main h3'],
+  // With something open next to it, of each kind.
+  ['/?ver=agent:0a000005-0000-4000-8000-000000000004', 'main dl'],
+  ['/lista?ver=person:0a000003-0000-4000-8000-000000000003', 'main dl'],
+  ['/lista?ver=object:laura-laptop', 'main dl'],
+  ['/organigrama?ver=room:sala-ventas', 'main dl'],
   ['/editor', 'main h1'],
   ['/componentes', 'main table'],
   ['/no-existe', 'main h1'],
@@ -61,7 +66,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
   await expect(page.getByRole('status')).toHaveText('En directo')
   expect(await tooWide(page)).toEqual([])
   for (const name of ['Oficina', 'Lista', 'Organigrama', 'Editar planta']) {
-    const link = page.getByRole('link', { name })
+    const link = page.getByRole('link', { name, exact: true })
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
   }
@@ -82,7 +87,7 @@ test('en un móvil con la letra grande no se queda nada fuera', async ({ page })
       await page.addStyleTag({ content: `html { font-size: ${size} }` })
       await expect(page.getByRole('status')).toHaveText('En directo')
       expect(await tooWide(page), `${path} al ${size}`).toEqual([])
-      await expect(page.getByRole('button', { name: 'Planta', exact: true })).toBeInViewport({
+      await expect(page.getByRole('button', { name: 'Datos de la planta' })).toBeInViewport({
         ratio: 1,
       })
       await page.getByRole('button', { name: /^Cuenta de/ }).click()
@@ -130,15 +135,104 @@ test('con el contraste alto de Windows se sigue viendo qué está elegido', asyn
   )
 })
 
-test('en la oficina, lo que no hace nada no parece un botón', async ({ page }) => {
+test('la oficina dice qué es, y antes de entrar en ella ofrece lo mismo en una lista', async ({
+  page,
+}) => {
   await page.goto('/')
-  // Each bubble says who it is and how they are, but there is still nothing to open with it.
-  const bubbles = page.locator('.office-tag')
-  await expect(bubbles.first()).toBeVisible()
-  await expect(bubbles.first()).toHaveRole('img')
-  await expect(bubbles.first()).toHaveAccessibleName(/^\S.+: .+/)
-  await expect(bubbles.first()).toHaveCSS('cursor', 'default')
-  await expect(page.locator('.office-scene').getByRole('button')).toHaveCount(0)
+  const drawing = page.getByRole('region', { name: /^Oficina central de Brisa Norte, en 3D/ })
+  const bubbles = drawing.getByRole('button')
+  await expect(bubbles).toHaveCount(6)
+  for (const bubble of await bubbles.all()) {
+    await expect(bubble).toHaveAccessibleName(/^\S.+: .+/)
+  }
+  // Going back from the drawing with the keyboard: first what is on top of it, and then the way out.
+  await drawing.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('radio', { name: 'Maqueta' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  const list = page.getByRole('link', { name: 'Ver esto mismo en una lista' })
+  await expect(list).toBeFocused()
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
+})
+
+test('con treinta agentes, sesenta personas y nombres largos no se rompe nada', async ({
+  page,
+}) => {
+  const long = 'Agente de Reclamaciones y Seguimiento de Instalaciones del Área Metropolitana'
+  const person = 'María de los Ángeles Fernández-Villaverde Gutiérrez de la Concha'
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const [agent] = office.agents.slice(-1)
+    const [somebody] = office.people
+    const { departments } = office
+    office.departments = departments.map((department: { name: string }, index: number) =>
+      index === 0
+        ? { ...department, name: 'Dirección, Administración y Relaciones Institucionales' }
+        : department,
+    )
+    const of = (index: number) => departments[index % departments.length].departmentId
+    for (let i = office.agents.length; i < 30; i++) {
+      office.agents.push({
+        ...agent,
+        agentId: `muchos-${i}`,
+        name: `${long} ${i}`,
+        departmentId: of(i),
+      })
+    }
+    for (let i = office.people.length; i < 60; i++) {
+      const jobTitle = 'Responsable de coordinación técnica y administrativa'
+      office.people.push({
+        ...somebody,
+        personId: `muchas-${i}`,
+        name: `${person} ${i}`,
+        jobTitle,
+        departmentId: of(i),
+      })
+    }
+    await route.fulfill({ response, json: office })
+  })
+  for (const size of [PHONE, DESK]) {
+    await page.setViewportSize(size)
+    for (const path of ['/lista', '/organigrama', '/']) {
+      await page.goto(path)
+      await expect(page.getByRole('link', { name: `${long} 29` })).toBeAttached()
+      expect(await tooWide(page), `${path} a ${size.width}`).toEqual([])
+      await page.goto(`${path}?ver=person:muchas-59`)
+      await expect(page.getByRole('region', { name: `${person} 59` })).toBeVisible()
+      expect(await tooWide(page), `${path} a ${size.width}, con alguien abierto`).toEqual([])
+    }
+  }
+})
+
+test('sin agentes, sin personas y sin planta, cada página dice lo que todavía no hay', async ({
+  page,
+}) => {
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const nobody = { departments: [], agents: [], people: [], devices: [] }
+    await route.fulfill({ response, json: { ...(await response.json()), ...nobody } })
+  })
+  await page.route('**/api/office/plan', (route) => route.fulfill({ json: { current: null } }))
+  for (const size of [PHONE, DESK]) {
+    await page.setViewportSize(size)
+    for (const [path, ...texts] of [
+      ['/', 'Todavía no hay planta', 'Todavía no hay ningún agente.'],
+      [
+        '/lista',
+        'Todavía no hay ningún agente.',
+        'Todavía no hay fichas de personas.',
+        'Todavía no hay planta.',
+      ],
+      ['/organigrama', 'Todavía no hay departamentos.'],
+    ] as const) {
+      await page.goto(path)
+      for (const text of texts) await expect(page.getByText(text, { exact: true })).toBeVisible()
+      expect(await tooWide(page), path).toEqual([])
+    }
+  }
 })
 
 test('con «reducir movimiento» no se mueve nada sin parar', async ({ page }) => {

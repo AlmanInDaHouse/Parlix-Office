@@ -121,8 +121,10 @@ test.describe('el armazón', () => {
       block.getByText(/no de una IA/),
     ]
     for (const fact of facts) await expect(fact).toBeHidden()
-    await block.getByRole('button', { name: 'Planta', expanded: false }).click()
-    await expect(block.getByRole('button', { name: 'Planta', expanded: true })).toBeVisible()
+    await block.getByRole('button', { name: 'Datos de la planta', expanded: false }).click()
+    await expect(
+      block.getByRole('button', { name: 'Datos de la planta', expanded: true }),
+    ).toBeVisible()
     for (const fact of facts) await expect(fact).toBeVisible()
   })
 
@@ -186,13 +188,13 @@ test.describe('el armazón', () => {
     await page.goto('/')
     await expect(page.getByRole('status')).toHaveText('En directo')
     const title = page.getByRole('heading', { level: 1 })
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     const notice = page.getByRole('alert')
     const again = notice.getByRole('button', { name: 'Volver a intentar' })
     await expect(notice).toContainText('Esta página no ha llegado')
     await page.getByRole('link', { name: 'Organigrama' }).click()
     await expect(title).toHaveText('Organigrama')
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
 
     // Trying it without a connection takes nothing away.
     await context.setOffline(true)
@@ -214,14 +216,14 @@ test.describe('el armazón', () => {
     await expect(page.getByRole('status')).toHaveText('En directo')
     await expect(page.locator('[data-agent]').first()).toBeVisible()
     await expect(page.getByText('Montando la oficina…')).toBeVisible()
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
   })
 
   /** Only the office is missing: the agents are there, and the menu takes you to another page and back. */
   const restWorks = async (page: Page) => {
     await expect(page.locator('[data-agent]').first()).toBeVisible()
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
     await page.getByRole('link', { name: 'Oficina' }).click()
     await expect(page.locator('[data-agent]').first()).toBeVisible()

@@ -49,12 +49,55 @@ for (const [path, name] of [
   })
 }
 
+for (const [path, name] of [
+  ['/?ver=agent:0a000005-0000-4000-8000-000000000004', 'agente'],
+  ['/?vista=planta&ver=object:laura-laptop', 'objeto'],
+  ['/lista?ver=person:0a000003-0000-4000-8000-000000000003', 'persona'],
+  ['/organigrama?ver=room:sala-ventas', 'sala'],
+] as const) {
+  test(`con algo abierto al lado: ${name}`, async ({ page }) => {
+    await page.goto(path)
+    await live(page)
+    if (path.startsWith('/?')) await model(page)
+    await expect(page.locator('main dl')).toBeVisible()
+    await shoot(page, `abierto-${name}`)
+  })
+}
+
+/** In the example company everybody is free. This is what the office is like on a bad day. */
+const DAY = [
+  { state: 'working', detail: 'Reparto lo que ha entrado esta mañana' },
+  { state: 'budget_stopped' },
+  { state: 'waiting_person', detail: 'Laura tiene la oferta de Clínica Sol' },
+  { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
+  { state: 'idle', halted: true },
+  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+]
+test('un día con de todo, y con algo abierto al lado', async ({ page }) => {
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    office.agents = office.agents.map((agent: object, i: number) => ({ ...agent, ...DAY[i] }))
+    await route.fulfill({ response, json: office })
+  })
+  for (const [path, name] of [
+    ['/lista', 'lista'],
+    ['/organigrama', 'organigrama'],
+    ['/?ver=room:sala-it', 'oficina'],
+  ] as const) {
+    await page.goto(path)
+    await live(page)
+    if (path.startsWith('/?')) await model(page)
+    await shoot(page, `dia-${name}`)
+  }
+})
+
 test('con la cartela abierta y con el menú de la cuenta', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await live(page)
   await model(page)
-  await page.getByRole('button', { name: 'Planta', exact: true }).click()
+  await page.getByRole('button', { name: 'Datos de la planta' }).click()
   await shoot(page, 'cartela')
   await page.getByRole('banner').getByRole('button').click()
   await shoot(page, 'cuenta')

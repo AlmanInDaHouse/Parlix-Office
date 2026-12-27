@@ -83,10 +83,11 @@ test('en un panel que no cabe, nada tapa lo que tiene el teclado', async ({ page
   await bench(page, 'lista')
   for (const [width, height, staysInSight] of [
     [1440, 560, true],
+    // The lowest that a page gets on a desk: from here on, it is the whole window that scrolls.
+    [1280, 480, true],
     [390, 844, true],
     // Here a title and a foot that stayed in sight would leave no room for what goes between them.
     [390, 500, false],
-    [1280, 480, false],
   ] as const) {
     await page.setViewportSize({ width, height })
     await press(page, 'Sala 1')
@@ -218,4 +219,16 @@ test('escribir en el buscador de un diálogo cierra su panel, y se sigue escribi
   await page.keyboard.press('Escape')
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(button(page, 'Poner un mueble')).toBeFocused()
+})
+
+test('lo que pasa mientras hay un diálogo abierto se dice dentro de él', async ({ page }) => {
+  await bench(page, 'oir')
+  const said = page.locator('[aria-live="polite"]')
+  await press(page, 'Antes')
+  await expect(said).toHaveText('Antes ha terminado.')
+  await press(page, 'Abrir un diálogo')
+  const inside = page.getByRole('dialog').locator('[aria-live="polite"]')
+  await press(page, 'Mientras')
+  // Nothing outside of it can be heard. And what was said before it opened is already old.
+  await expect(inside).toHaveText('Mientras ha terminado.')
 })

@@ -8,7 +8,7 @@ import {
 } from '@office/contracts/api'
 import { describe, expect, it } from 'vitest'
 import type { Database } from '../../src/db/index.ts'
-import { Api } from '../../src/http/api.ts'
+import { Api, DONE } from '../../src/http/api.ts'
 
 const WEB = 'http://localhost:5173'
 const ORG = 'f3a1c2d4-0000-4000-8000-000000000001'
@@ -136,8 +136,8 @@ describe('who can call an endpoint', () => {
     // @ts-expect-error It belongs to a company.
     api.signedIn(endpoints.getPlan, {}, async () => ({ current: null }))
     // @ts-expect-error It needs an account.
-    api.open(endpoints.signOut, async () => ({ ok: true }))
+    api.open(endpoints.signOut, async () => DONE)
     // @ts-expect-error Anybody calls it, so there is no company to look at.
-    api.route(endpoints.signIn, {}, async () => ({ ok: true }))
+    api.route(endpoints.signIn, {}, async () => DONE)
   })
 })

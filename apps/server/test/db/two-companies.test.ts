@@ -1,5 +1,6 @@
 import { DEFAULT_AVATAR, type OfficePlan, type PlanSubject } from '@office/contracts'
 import {
+  DOCUMENT_ORIGINAL_PATH,
   type EndpointName,
   EVENT_STREAM_PATH,
   endpoints,
@@ -84,6 +85,9 @@ async function fullCompany(word: string, version: number) {
     })
     return data.id
   }
+  const { data: uploaded } = await owner.browser.call('uploadDocument', {
+    body: paper(word, departmentId),
+  })
   const plan = planOf(word, departmentId)
   await test.database.withOrg(orgId, async (tx) => {
     const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
@@ -100,6 +104,7 @@ async function fullCompany(word: string, version: number) {
     recordId,
     invitationId: await invite(`${word}@prueba.example`),
     guestInvitationId: await invite(guest.email),
+    documentId: uploaded.id,
     plan,
     version,
   }
@@ -205,14 +210,6 @@ const PENDING = {
     'updateDepartmentPolicy',
     'getUsage',
   ],
-  '202': [
-    'listDocuments',
-    'getDocument',
-    'uploadDocument',
-    'updateDocument',
-    'deleteDocument',
-    ORIGINAL,
-  ],
   '203': [
     'listTasks',
     'getTask',
@@ -248,10 +245,7 @@ const PENDING = {
     'getBom',
     'deleteBom',
   ],
-} satisfies Record<
-  string,
-  (EndpointName | typeof CHAT | typeof ORIGINAL | typeof VIDEO | typeof REAL_VIEW)[]
->
+} satisfies Record<string, (EndpointName | typeof CHAT | typeof VIDEO | typeof REAL_VIEW)[]>
 const pending = Object.entries(PENDING).flatMap(([spec, names]) =>
   names.map((name) => ({ name: name as string, spec })),
 )
@@ -268,6 +262,16 @@ const record = {
   channel: null,
   avatar: DEFAULT_AVATAR,
 }
+
+const paper = (word: string, departmentId: string | null) => ({
+  title: `${word} documento`,
+  departmentId,
+  sensitivity: 'internal' as const,
+  trusted: true,
+  fileName: 'documento.txt',
+  format: 'text/plain' as const,
+  contentBase64: Buffer.from(`${word} por dentro`).toString('base64'),
+})
 
 /** They name nobody. The first answer of each one has to bring what is ours, and none what is theirs. */
 const plain = {
@@ -295,6 +299,12 @@ const plain = {
     await browser.call('listAudit', { query: { subjectId: owner.userId } }),
     await browser.call('listAudit', { query: { agentId } }),
     await browser.call('listAudit', { query: { departmentId } }),
+  ],
+  listDocuments: async ({ owner: { browser } }, { word, departmentId }) => [
+    await browser.call('listDocuments', { query: { q: 'documento' } }),
+    await browser.call('listDocuments'),
+    await browser.call('listDocuments', { query: { q: word } }),
+    await browser.call('listDocuments', { query: { departmentId } }),
   ],
 } satisfies Attacks
 
@@ -365,6 +375,26 @@ const aimed = {
   ],
   cancelInvitation: async ({ owner }, { invitationId }) => [
     await owner.browser.call('cancelInvitation', { params: { invitationId } }),
+  ],
+
+  getDocument: async ({ owner }, { documentId }) => [
+    await owner.browser.call('getDocument', { params: { documentId } }),
+  ],
+  uploadDocument: async ({ owner, word }, { departmentId }) => [
+    await owner.browser.call('uploadDocument', { body: paper(word, departmentId) }),
+  ],
+  updateDocument: async (us, them) => {
+    const change = (documentId: string, departmentId: string) => {
+      const { fileName: _, format: __, contentBase64: ___, ...body } = paper(us.word, departmentId)
+      return us.owner.browser.call('updateDocument', { params: { documentId }, body })
+    }
+    return [
+      await change(them.documentId, us.departmentId),
+      await change(us.documentId, them.departmentId),
+    ]
+  },
+  deleteDocument: async ({ owner }, { documentId }) => [
+    await owner.browser.call('deleteDocument', { params: { documentId } }),
   ],
 
   updateDepartment: async ({ owner }, { departmentId }) => [
@@ -471,6 +501,30 @@ const apart = {
       const data = stream.text()
       results.push(continued, { status: 200, data, error: null, headers: new Headers() })
     }
+    return results
+  },
+  /** Their file asked for in our company, and ours and theirs asked for in theirs. */
+  [ORIGINAL]: async (us, them) => {
+    const ask = async ({ owner }: Company, orgId: string, documentId: string) => {
+      const path = DOCUMENT_ORIGINAL_PATH.replace('{documentId}', documentId)
+      const answer = await owner.browser.raw('GET', inOrganization(path, orgId))
+      const { status, headers } = answer
+      return { status, data: await answer.text(), error: null, headers }
+    }
+    const { data: own } = await us.owner.browser.call('uploadDocument', {
+      body: paper(us.word, us.departmentId),
+    })
+    expect(await ask(us, us.orgId, own.id)).toMatchObject({
+      status: 200,
+      data: `${us.word} por dentro`,
+    })
+    const results = [
+      await ask(us, us.orgId, them.documentId),
+      await ask(mineForBoth, us.orgId, them.documentId),
+      await ask(us, them.orgId, them.documentId),
+      await ask(us, them.orgId, own.id),
+    ]
+    expect(results.map(({ status }) => status)).toEqual([404, 404, 403, 403])
     return results
   },
   'GET /api/openapi.json': async ({ owner }) => [

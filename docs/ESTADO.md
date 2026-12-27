@@ -41,6 +41,10 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
+**De las fases 3 y 4 · Los trabajos largos (102), primera parte, ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Se ha comprobado matando el proceso más de cien veces y cortando conexiones al azar. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
+
+**De la fase 3 · Los documentos (202), ya en `main`.** Cada departamento tiene los suyos: Markdown, texto, CSV o PDF. Al buscar sale el apartado que contesta; en 19 de 20 preguntas, entre los tres primeros. Un agente solo encuentra lo de su departamento y lo común. En una oferta, cada precio dice de qué documento sale; el código comprueba que está ahí, hace las sumas y avisa cuando no está claro si ya llevaba el IVA. Falta la pantalla (205).
+
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
 - Contratos y API de agentes, tareas, chat, aprobaciones, traspasos, correo, documentos y equipos. Revisados en dos rondas: ocho bloqueantes en la primera, tres en la segunda, y ninguno pendiente.
@@ -52,14 +56,13 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## En marcha
 
-| Carril   | Spec                      | En qué está                                                                                                                                                                                                       |
-| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Primera entrega en `main`. En marcha la segunda: el inspector, la lista y el organigrama                                                                                                                          |
-| nucleo   | 102 Worker y correo       | Los flujos durables están hechos y sobreviven a matar el proceso y a que se caiga la base de datos. Arreglados los tres bloqueantes; se revisan por segunda vez. Ahora, la bandeja de salida                      |
-| agentes  | 202 Documentos            | Terminada. El revisor encontró formas corrientes de decir lo del IVA con las que una oferta lo cobraba dos veces sin avisar. Arreglado, con menos cosas dadas por entendidas y más avisos. Entra detrás de la 102 |
-| agentes  | 201 Agentes y límites     | Terminada: agentes, topes de gasto, paradas, qué sabía el modelo en cada turno y la conexión con OpenRouter, sin usarla todavía. La está mirando un revisor                                                       |
-| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                                                |
-| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                                                   |
+| Carril   | Spec                      | En qué está                                                                                                                                                                                                               |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Primera entrega en `main`. En marcha la segunda: el inspector, la lista y el organigrama                                                                                                                                  |
+| nucleo   | 102 Worker y correo       | Primera parte en `main`. La segunda, la fila de cada agente y la bandeja que envía los correos, está escrita y se está comprobando                                                                                        |
+| agentes  | 201 Agentes y límites     | Revisada: todavía no entra. Aguantan los topes de gasto, las paradas y los permisos. Falta que una clave mal pegada no salga entera en los errores, y que lo que para quien lleva la empresa no lo reanude un responsable |
+| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                                                        |
+| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                                                           |
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -67,7 +70,7 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## Siguiente
 
-Juntar en `main` la 102, la 202 y la 201, por ese orden. Con ellas dentro empieza la 203 (tareas y orquestador), que es la que manda en la fecha del caso guía. A la vez, 103 (empresa) y el editor (003). El orden completo, en `docs/specs/000-plan.md`.
+Juntar en `main` la segunda parte de la 102 y la 201. Con ellas empieza la 203 (tareas y orquestador), que es la que manda en la fecha del caso guía. A la vez, 103 (empresa) y el editor (003). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 

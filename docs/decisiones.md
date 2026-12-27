@@ -94,4 +94,6 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **La consola dice qué falla, y nunca con qué datos.** El mensaje de un error de la base de datos lleva dentro lo que se iba a guardar: un correo entero, un documento, un enlace para entrar. `src/report.ts` escribe el tipo de error, su código, la tabla y el sitio del código, y nada más. Todo lo que el servidor escribe en la consola pasa por ahí.
 
+**Ante la duda sobre el IVA, un aviso.** La oferta suma el IVA sola, así que un precio que ya lo lleva se cobraría con él dos veces. Hay demasiadas formas de decirlo para entenderlas todas: el revisor encontró cinco que pasaban por lo contrario. Ahora el código solo da por buenas unas pocas, enteras, y con cualquier otra guarda la oferta y le enseña la frase a quien la revisa. Sobran avisos; a cambio, casi nada pasa en silencio. Lo que aún puede escaparse está en los riesgos de la spec 202.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

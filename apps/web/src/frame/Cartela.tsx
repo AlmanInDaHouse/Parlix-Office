@@ -52,7 +52,8 @@ export function Cartela({ floats = false }: { floats?: boolean }) {
             <Swatch />
             <span>
               Modelo simulado
-              <span className={floats ? 'max-lg:hidden' : 'max-xl:hidden'}>
+              {/* What it means, wherever there is room to say it. */}
+              <span className={cx(!isOpen && 'max-lg:hidden', !floats && 'lg:max-xl:hidden')}>
                 : respuestas de prueba
               </span>
             </span>

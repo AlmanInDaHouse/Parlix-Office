@@ -16,11 +16,13 @@ type Piece = Omit<Passage, 'part'>
 const PASSAGE_MAX = 1000
 /** The other half, at least, is its own text. */
 const CONTEXT_MAX = PASSAGE_MAX / 2
+/** A longer line is a paragraph, whatever it starts with. A title goes next to all that it has under. */
+export const TITLE_MAX = 150
 
 /** Splits a text by its titles and, where a section is long, between paragraphs, items or rows. */
 export function toPassages(text: string): Passage[] {
   const blocks = toBlocks(text)
-  const [first, ...others] = blocks.filter((block) => levelOf(block) === 1)
+  const [first, ...others] = blocks.filter(({ level }) => level === 1)
   // The title of the whole document goes next to every passage already. None has to repeat it.
   const own = others.length === 0 ? first : undefined
   const pieces: Piece[] = []
@@ -29,9 +31,12 @@ export function toPassages(text: string): Passage[] {
 
   for (const [index, block] of blocks.entries()) {
     const isTitle = block.kind === 'title'
-    const above = isTitle ? titles.filter((title) => levelOf(title) < levelOf(block)) : titles
+    const above = isTitle ? titles.filter(({ level }) => level < block.level) : titles
     if (isTitle) titles = [...above, block]
-    const headings = titles.map(({ text }) => text.replace(/^\s*#+/, '').trim()).join('\n')
+    const headings = titles
+      .map(({ text }) => text.replace(/^\s*#+/, '').trim())
+      .join('\n')
+      .slice(-CONTEXT_MAX)
     const context = toContext(
       above.filter((title) => title !== own).map(({ text }) => text),
       block.header,
@@ -79,6 +84,8 @@ function cutAt(text: string, room: number): number {
 /** A piece of text that is not cut unless it is too long. */
 interface Block {
   kind: 'title' | 'row' | 'text'
+  /** Of a title, from 1 to 6. */
+  level: number
   text: string
   /** In a table, the header that explains this row. */
   header: string
@@ -86,14 +93,17 @@ interface Block {
   heads: boolean
 }
 
-const TITLE = /^ {0,3}(#{1,6})\s+\S/
+const TITLE = /^ {0,3}(#{1,6})\s+(\S.*)/
 export const ROW = /^\s*\|/
 export const LINE_UNDER_HEADER = /^(?=.*-)\s*\|[\s:|-]*$/
 const ITEM = /^\s*(?:[-*+•]|\d{1,3}[.)])\s/
 const CODE = /^\s*(?:```|~~~)/
 
-const levelOf = ({ kind, text }: Block) =>
-  kind === 'title' ? (text.match(TITLE)?.[1]?.length ?? 0) : 0
+/** From 1 to 6, or 0 when the line is not a title. */
+export function titleLevel(line: string): number {
+  const [, marks = '', title = ''] = TITLE.exec(line) ?? []
+  return title.trimEnd().length > TITLE_MAX ? 0 : marks.length
+}
 
 function toBlocks(text: string): Block[] {
   const blocks: Block[] = []
@@ -103,7 +113,8 @@ function toBlocks(text: string): Block[] {
     const last = blocks.at(-1)
     const isBlank = !line.trim()
     const code = inCode || CODE.test(line)
-    const kind = code ? 'text' : TITLE.test(line) ? 'title' : ROW.test(line) ? 'row' : 'text'
+    const level = code ? 0 : titleLevel(line)
+    const kind = level > 0 ? 'title' : !code && ROW.test(line) ? 'row' : 'text'
     const sameTable = kind === 'row' && last?.kind === 'row' && !afterBlank
     const isLineUnder = sameTable && LINE_UNDER_HEADER.test(line) && !last.header && !last.heads
     const sameText = kind === 'text' && last?.kind === 'text' && !afterBlank && !ITEM.test(line)
@@ -112,7 +123,7 @@ function toBlocks(text: string): Block[] {
       last.heads ||= isLineUnder
     } else {
       const header = sameTable ? (last.heads ? last.text : last.header) : ''
-      blocks.push({ kind, text: line, header, heads: false })
+      blocks.push({ kind, level, text: line, header, heads: false })
     }
     if (CODE.test(line)) inCode = !inCode
     afterBlank = isBlank

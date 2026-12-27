@@ -1,5 +1,6 @@
 import type { StructuredTextItem } from 'unpdf'
 import { toTable } from './csv.ts'
+import { TITLE_MAX } from './passages.ts'
 
 interface Cell {
   text: string
@@ -126,7 +127,9 @@ function isRestOfCell({ cells: [cell, ...others], size }: PdfLine, header: PdfLi
 function kindOf(line: PdfLine, sizes: number[]): Block['kind'] {
   if (line.cells.length > 1) return 'table'
   const text = textOf(line)
-  return sizes.includes(line.size) && text.length <= 150 && /\p{L}/u.test(text) ? 'title' : 'text'
+  return sizes.includes(line.size) && text.length <= TITLE_MAX && /\p{L}/u.test(text)
+    ? 'title'
+    : 'text'
 }
 
 function write({ kind, lines }: Block, sizes: number[]): string {

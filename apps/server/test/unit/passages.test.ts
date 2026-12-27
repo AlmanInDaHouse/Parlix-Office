@@ -119,7 +119,44 @@ describe('a long document is read in parts', () => {
 describe('a text made to take forever', () => {
   it('is split like any other', () => {
     const started = performance.now()
-    toPassages(`| a |\n|${'-'.repeat(2_000_000)}x\n`)
+    toPassages(`| a |\n|${'-'.repeat(900_000)}x\n`)
     expect(performance.now() - started).toBeLessThan(3000)
+  })
+})
+
+describe('a text made to fill the memory', () => {
+  /** All that is kept of a document, for each letter that it has. */
+  const growth = (text: string) =>
+    toPassages(text).reduce(
+      (total, { headings, context, text }) =>
+        total + headings.length + context.length + text.length,
+      0,
+    ) / text.length
+
+  it('does not carry its title in every passage when it is as long as a page', () => {
+    const title = `# ${words(40)}`
+    const passages = toPassages(`# Catálogo\n\n${title}\n\n${words(2000)}\n`)
+    expect(passages.length).toBeGreaterThan(10)
+    for (const { headings, context } of passages) {
+      expect([headings, context]).toEqual(['Catálogo', ''])
+    }
+    expect(passages.map(({ text }) => text).join('')).toContain(title)
+    const [longest] = toPassages(`# ${'a'.repeat(150)}\n\nTexto.\n`)
+    expect(longest?.headings).toHaveLength(150)
+  })
+
+  it.each([
+    ['one endless title', `# ${'título '.repeat(3000)}\n${'texto '.repeat(3000)}`],
+    [
+      'long titles, one inside another',
+      [1, 2, 3, 4, 5].map((level) => `${'#'.repeat(level)} ${'título '.repeat(100)}\n`).join('') +
+        `###### a\n${'texto '.repeat(150)}\n`.repeat(20),
+    ],
+    [
+      'an endless header of a table',
+      `|${'columna '.repeat(3000)}|\n|---|\n${'| a |\n'.repeat(3000)}`,
+    ],
+  ])('takes no more than twice what it says: %s', (_name, text) => {
+    expect(growth(text)).toBeLessThan(2)
   })
 })

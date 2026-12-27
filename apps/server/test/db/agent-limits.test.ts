@@ -208,6 +208,10 @@ describe('asking for more than there is above', () => {
       { path: ['tools', 1], message: 'Su departamento no permite «Consultar tareas».' },
       { path: ['tools', 2], message: 'La empresa no permite «Responder a un cliente».' },
     ])
+    // Whoever only gets to read the message knows how much there is too.
+    expect(error?.message).toBe(
+      'Su departamento no pasa de «supervisado». La empresa da como mucho 0,25 $ por tarea. Su departamento da como mucho 0,50 $ al día. Y hay más.',
+    )
     const alone = await create({ perDayUsd: 1 })
     expect(alone.error?.message).toBe('Su departamento da como mucho 0,50 $ al día.')
   })

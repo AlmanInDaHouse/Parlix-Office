@@ -147,6 +147,23 @@ describe('uploading a document', () => {
     expect(data.documents.map(({ title }) => title)).not.toContain('Escaneado')
   })
 
+  it('measures its title once it is clean, because there are letters that are written with two', async () => {
+    const title = '\u0958'.repeat(200)
+    const { id } = await added(manager.browser)
+    for (const { status, error } of [
+      await manager.browser.call('uploadDocument', { body: upload({ title }) }),
+      await manager.browser.call('updateDocument', {
+        params: { documentId: id },
+        body: input({ title }),
+      }),
+    ]) {
+      expect(status).toBe(400)
+      expect(error?.issues).toEqual([
+        { path: ['title'], message: 'No puede pasar de 200 caracteres.' },
+      ])
+    }
+  })
+
   it('takes one of five megabytes, and not a bigger one', async () => {
     const page = [{ text: 'Un manual con muchas fotos, que aquí no cuentan para nada.', y: 700 }]
     const file = { title: 'Manual con fotos', format: 'application/pdf' as const }

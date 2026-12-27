@@ -3,9 +3,10 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
+import { agentRoutes } from '../modules/agents/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { officeRoutes } from '../modules/office/index.ts'
-import { orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
+import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -32,6 +33,12 @@ export function createHttpApp(dependencies: HttpDependencies) {
   orgRoutes(api, dependencies)
   eventStream(api, hub)
   officeRoutes(api)
+  agentRoutes(api, {
+    accountNames: async (context) =>
+      (await listMembers(dependencies.accounts, context)).map(({ name }) => name),
+    leavePlan: (tx, { id, name }, actor) =>
+      removeFromPlan(tx, { type: 'agent', id, label: name }, actor),
+  })
   knowledgeRoutes(api, dependencies)
 
   api.app.doc31('/api/openapi.json', {

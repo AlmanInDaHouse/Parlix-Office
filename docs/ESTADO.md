@@ -25,11 +25,19 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 **El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
+**Los componentes**, `http://localhost:5173/componentes`: de qué está hecha cada pantalla, en todos sus estados. Botones, campos, tablas, menús, diálogos y paneles.
+
+**Sin conexión**: con la oficina abierta, para `pnpm dev` con Ctrl+C. A los pocos segundos lo dice, pone en gris lo que ya puede no ser verdad, y se puede seguir de una página a otra. Al arrancarlo de nuevo, vuelve solo.
+
 ## Hecho
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
 
-**De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la 004. Faltan el editor (003) y la lista (004).
+**De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la segunda entrega de la 004.
+
+**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. La lista, el organigrama y el editor tienen su página, que dice que están pendientes.
+
+Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el catálogo (002) y el editor (003).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
@@ -46,7 +54,7 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 | Carril   | Spec                      | En qué está                                                                                                                                                                   |
 | -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Primera entrega terminada y en revisión: componentes propios, navegación y cartela                                                                                            |
+| interfaz | 004 Interfaz              | Primera entrega en `main`. La segunda, el inspector, la lista y el organigrama, espera hueco                                                                                  |
 | nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
 | agentes  | 202 Documentos            | Terminada y en revisión: subir, buscar en español y que cada agente vea solo lo suyo                                                                                          |
 | agentes  | 201 Agentes y límites     | Empezada                                                                                                                                                                      |

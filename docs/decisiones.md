@@ -84,6 +84,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Cada petición dice para qué empresa es.** Antes valía «la última que abriste»: con dos ventanas, o al perder una empresa mientras se miraba, lo que se pedía en una acababa en la otra. El revisor invitó así a una administradora a la empresa equivocada.
 
+**La ventana no se recarga sola.** Si no llega el fichero de una página, se dice en su sitio y lo demás sigue ahí. El router la recargaba entera, y sin conexión eso dejaba la página de error del navegador. El revisor lo hizo. «Volver a cargar» mira antes si hay servidor.
+
 **Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
 
 **Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.

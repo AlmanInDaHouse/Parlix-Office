@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises'
 import { DOCUMENT_PART_MAX } from '@office/contracts'
 import { describe, expect, it } from 'vitest'
 import { ApiFailure } from '../../src/http/failure.ts'
@@ -45,6 +46,13 @@ describe('a file is read in another thread', () => {
   it('and what is not the fault of the file is not blamed on it', async () => {
     const broken = readApart(empty, 'text/plain', doing(`throw new Error('nos hemos equivocado')`))
     expect(await refusal(broken)).toMatch(/ha fallado: .*nos hemos equivocado/)
+  })
+
+  it('and neither when the thread goes without a word, which is known at once', async () => {
+    const started = Date.now()
+    const gone = readApart(empty, 'text/plain', doing('process.exit(0)', { deadlineMs: 20_000 }))
+    expect(await refusal(gone)).toMatch(/ha fallado/)
+    expect(Date.now() - started).toBeLessThan(15_000)
   })
 })
 
@@ -116,6 +124,26 @@ describe('several files at once', () => {
     ])
     expect(ended).toEqual(['el texto', 'el PDF'])
   })
+})
+
+it('the thread is closed when it has answered, even if it had more to do', async () => {
+  const channel = new BroadcastChannel('de parte del hilo')
+  let beats = 0
+  channel.onmessage = () => {
+    beats++
+  }
+  const restless = doing(`
+    const channel = new BroadcastChannel('de parte del hilo')
+    setInterval(() => channel.postMessage(1), 5)
+    setTimeout(() => answer(1), 100)`)
+  await readApart(empty, 'text/plain', restless)
+  // The last ones may still be on their way.
+  await setTimeout(50)
+  const counted = beats
+  expect(counted).toBeGreaterThan(0)
+  await setTimeout(100)
+  expect(beats).toBe(counted)
+  channel.close()
 })
 
 it('nobody gives our keys to the program that opens files from outside', async () => {

@@ -1,6 +1,7 @@
 import { brisaNorteDocuments } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
-import { amountsIn, readPrices } from '../../src/modules/knowledge/prices.ts'
+import { amountsIn } from '../../src/modules/knowledge/amounts.ts'
+import { readPrices } from '../../src/modules/knowledge/prices.ts'
 
 /** What a document gives as a price that can be in an offer. */
 const fit = (text: string, title = 'Tarifa') =>
@@ -216,6 +217,11 @@ describe('the VAT, which is added later', () => {
     'Los precios anteriores eran sin IVA; estos no.',
     'Precios sin IVA, menos los de esta tabla.',
     'No trabajamos con precios sin IVA.',
+    '¿Más IVA? No, ya está incluido.',
+    'Precios sin IVA. Los de abajo ya lo llevan.',
+    'Precios sin IVA. Los de esta lista, sí.',
+    'Precios sin IVA. Salvo los de esta lista.',
+    'Precios sin IVA. Los marcados, con él.',
     'Los portes se facturan aparte, sin IVA.',
     'Los precios de instalación no llevan IVA.',
     '(1) IVA no incluido.',
@@ -393,11 +399,157 @@ describe('the VAT, which is added later', () => {
     expect(doubtsOf(text)).toEqual([null])
   })
 
-  it('is only of the prices with a mark when it is a note at the foot of the page', () => {
-    const text = '- Abrir una puerta: 100 €*\n- Cambiar un bombín: 58,08 €\n\n\\* IVA no incluido.'
-    expect(fateOf(text, 58_08)).toBe('sold with a notice')
-    const column = '| Trabajo | Precio* |\n| --- | --- |\n| Abrir | 100 € |\n\n\\* IVA no incluido.'
-    expect(fateOf(column, 100_00)).toBe('sold')
+  it.each<[string, string, number[], number[]]>([
+    [
+      'in the line on top of each one',
+      'Para empresas (sin IVA):\n- Split: 620 €\n- Mando: 30 €\n\nPara particulares (con IVA):\n- Split: 750,20 €',
+      [620_00, 30_00],
+      [],
+    ],
+    [
+      'in a sentence of that line',
+      'Lista A, equipos. Llevan el IVA dentro.\n- Split: 750,20 €\n\nLista B, montaje. Falta sumarles el IVA.\n- Split: 290 €',
+      [290_00],
+      [],
+    ],
+    [
+      'on top of tables',
+      'Equipos, IVA incluido:\n\n| Split | 750,20 € |\n\nMano de obra, IVA no incluido:\n\n| Split | 290 € |',
+      [290_00],
+      [],
+    ],
+    [
+      'and only on top of the first one',
+      'Para empresas (sin IVA):\n- Split: 620 €\n\nEn la tienda:\n- Split: 750,20 €',
+      [620_00],
+      [750_20],
+    ],
+    [
+      'and the first one ends where somebody says something else',
+      'Para empresas (sin IVA):\n- Split: 620 €\n\nLa instalación se cobra así.\n\n| Montaje | 290 € |',
+      [620_00],
+      [290_00],
+    ],
+    [
+      'for all, and one is for people who pay it with everything',
+      'Precios sin IVA.\n\nEmpresas:\n- Split: 620 €\n\nParticulares:\n- Split: 750,20 €',
+      [620_00],
+      [750_20],
+    ],
+    [
+      'for all, and something after them says otherwise',
+      'Precios sin IVA.\n- Split: 620 €\n\nOtros:\n- Mando: 30 €\n\nLos anteriores ya llevan el IVA.',
+      [],
+      [620_00, 30_00],
+    ],
+    [
+      'for all, and it is no name of what comes under it',
+      'Portes aparte, sin IVA\n- Split: 620 €',
+      [],
+      [620_00],
+    ],
+  ])(
+    'is what each list says when there are several without titles: %s',
+    (_where, text, sold, noticed) => {
+      expect(split(text)).toEqual({ sold, noticed })
+    },
+  )
+
+  it.each<[string, string, number[], number[]]>([
+    [
+      'one for each mark',
+      '- Limonero: 36,30 € *\n- Sustrato: 140 € **\n\n\\* IVA incluido.\n\\*\\* IVA no incluido.',
+      [140_00],
+      [],
+    ],
+    [
+      'with numbers',
+      'Tapizar una silla: 40 € ¹\nUn cojín: 30,25 € ²\n\n¹ Sin IVA.\n² IVA incluido.',
+      [40_00],
+      [],
+    ],
+    [
+      'in a table',
+      'Precios sin IVA.\n\n| Silla | 40 € |\n| Cojín | 30,25 € (1) |\n\n(1) IVA incluido.',
+      [40_00],
+      [],
+    ],
+    [
+      'next to the name',
+      'Precios sin IVA.\n\n| Silla | 40 € |\n| Cojín* | 30,25 € |\n\n\\* Ya lo lleva.',
+      [40_00],
+      [30_25],
+    ],
+    [
+      'of the whole column',
+      '| Trabajo | Precio* |\n| --- | --- |\n| Abrir | 100 € |\n\n\\* IVA no incluido.',
+      [100_00],
+      [],
+    ],
+    [
+      'and it can say something else, that somebody has to read before using the price',
+      'Precios sin IVA.\n\n- Silla: 40 €\n- Junta: 3,63 €*\n\n\\* Se cobra así en el mostrador.',
+      [40_00],
+      [3_63],
+    ],
+    [
+      'and it can be only about what else has to be paid',
+      'Precios sin IVA.\n\n- Silla: 40 €*\n\n\\* Transporte no incluido.',
+      [40_00],
+      [],
+    ],
+    [
+      'and it can be about the thing, and not about its price',
+      'Precios sin IVA.\n\n- Silla*: 40 €\n\n\\* En blanco y en negro.',
+      [40_00],
+      [],
+    ],
+    [
+      'whose mark has been lost, so it could be of any of them',
+      'Silla: 40 €\nCojín: 30,25 €\n\n(1) Sin IVA.',
+      [],
+      [40_00, 30_25],
+    ],
+  ])(
+    'is what the note at the foot says of the prices with its mark: %s',
+    (_what, text, sold, noticed) => {
+      expect(split(text)).toEqual({ sold, noticed })
+    },
+  )
+
+  it('is quoted with its note', () => {
+    const text = 'Precios sin IVA.\n\n- Junta: 3,63 €*\n\n\\* Se cobra así en el mostrador.'
+    expect(doubtsOf(text)).toEqual(['dice «\\* Se cobra así en el mostrador»'])
+  })
+
+  // The exception to what is said for all hardly ever names it again.
+  it.each([
+    'La visita ya lo lleva.',
+    'En la visita ya está sumado.',
+    'En la visita hay que restarlo o añadirlo, según el caso.',
+    'La visita es la excepción.',
+    'Salvo la visita.',
+    'La visita, no.',
+    'La visita, con todo incluido.',
+    'La visita se cobra tal cual.',
+  ])('is in doubt when something else is an exception: «%s»', (exception) => {
+    for (const all of ['Precios sin IVA.', 'Precios con IVA.']) {
+      const text = `${all}\n\n- Split: 620 €\n- Visita: 60,50 €\n\n${exception}\n`
+      expect(split(text)).toEqual({ sold: [], noticed: [620_00, 60_50] })
+    }
+  })
+
+  it.each([
+    'Garantía de tres años.',
+    'Wifi: sí. Bomba de calor: no.',
+    'Los portes se cobran aparte.',
+    'Menos de 20 m² no necesitan proyecto.',
+    'Salvo error tipográfico.',
+    'Los equipos ya están en el almacén.',
+    'Instalación básica incluida en la península.',
+  ])('is in no doubt because of something that has nothing to do with it: «%s»', (other) => {
+    const text = `Precios sin IVA.\n\n- Split: 620 €\n- Visita: 60 €\n\n${other}\n`
+    expect(split(text)).toEqual({ sold: [620_00, 60_00], noticed: [] })
   })
 
   /** What is sold in silence and what is sold with a notice. The rest is turned down. */
@@ -429,6 +581,10 @@ describe('the VAT, which is added later', () => {
     ['Un split: 620 €. No hay que sumar el IVA.', [], [620_00]],
     ['Un split: 620 €, no hay que sumar el IVA', [], [620_00]],
     ['Un split: 620 €. Sumando el IVA, 750,20 €.', [], [620_00, 750_20]],
+    ['Un split: 620 € + IVA, con soportes de goma', [620_00], []],
+    ['Un split: 620 € + IVA, ya sumado', [], [620_00]],
+    ['Un split: 750,20 € con IVA (620 € sin él)', [], [620_00]],
+    ['Precios sin IVA. El mando: 30,25 € (ya lo lleva)', [], [30_25]],
     ['Un split: 620 €, IVA 21 %', [], [620_00]],
     ['Un split: 620 € (750,20 € con IVA)', [], [620_00]],
     ['Un split: 620 € + IVA, es decir, 750,20 €', [620_00], [750_20]],
@@ -582,6 +738,12 @@ describe('money that is not what something is sold for', () => {
     'Precio de compra del split: 410 €',
     'Se lo compramos al proveedor por 410 €',
     'A precio de costo: 410 €',
+    'Precio para distribuidores: 410 €',
+    'Precio proveedor: 410 €',
+    'Precio fabricante: 410 €',
+    'Precios de compra:\n- Split: 410 €',
+    'Señal: 300 €',
+    'Con un depósito de 300 €',
     'Split de pared: 410 €, precio de coste',
     'Split de pared: 410 € (coste)',
     'Venta y coste: 620 € y 410 €',
@@ -644,6 +806,9 @@ describe('money that is not what something is sold for', () => {
     ['Split de pared: coste 410 €, venta 620 €', [620_00]],
     ['Split de pared: 620 € de venta y 410 € de coste', [620_00]],
     ['Antes 900 €, ahora 620 €', [620_00]],
+    ['Distribuidor de 4 salidas: 45 €', [45_00]],
+    ['Distribuidor oficial de la marca\nSplit de pared: 620 €', [620_00]],
+    ['Depósito de agua: 620 €', [620_00]],
     ['La visita cuesta 60 € si no hay garantía ni contrato. Se avisa antes.', [60_00]],
     ['El plazo es de tres semanas a partir de la firma. La visita cuesta 60 €.', [60_00]],
     ['Potencia máxima 5 kW: 1.120 €', [1120_00]],
@@ -771,7 +936,10 @@ describe('where a price is', () => {
     ],
     ['one sentence that never ends', `${'sin coste '.repeat(30_000)}IVA${', 1 €'.repeat(100_000)}`],
     ['a number that never ends', `| IVA | ${'1'.repeat(900_000)} |`],
-  ])('is found in a text made to take forever: %s', (_what, text) => {
+    ['a note for each price', '1 €*\n* x\n'.repeat(60_000)],
+    ['a list for each price', 'Para x (sin IVA):\n1 €\n'.repeat(20_000)],
+    ['a word that never ends', `Sin IVA. Ya ${'sumaselo'.repeat(100_000)}ñ`],
+  ])('is found in a text made to take forever: %s', { timeout: 30_000 }, (_what, text) => {
     // What it takes, and not how long: the computer may be busy with something else.
     const before = process.threadCpuUsage()
     expect(pricesOf(`${text}\n\nUn split: 620 €, sin IVA`)).toContain(620_00)

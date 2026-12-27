@@ -1,3 +1,5 @@
+import { around } from './quote.ts'
+
 // An offer adds the VAT by itself, so a price that already has it would be charged with it twice. Nobody
 // says it in just one way, and whoever tries to understand them all ends up taking one for its opposite.
 // So only a few plain ways are understood here, each of them from its first word to its last. With any
@@ -13,6 +15,9 @@ const MENTIONS =
   /\biva\b|\bi\.\s?v\.\s?a\b|\bimpuestos?\b|\bimp\.\s?(?:no\s)?inc|\bigic\b|\bipsi\b|\bvat\b|\btax(?:es)?\b|\bbase imponible\b/i
 
 export const mentionsVat = (text: string) => MENTIONS.test(text)
+/** «Instalación no incluida», «portes aparte»: something else that a price may have inside or not. */
+export const isAboutOthers = (text: string) =>
+  clausesOf(plain(text)).every((clause) => isAboutPrices(clause, true))
 
 /** All its names, and not those of other taxes: «impuestos municipales». */
 const NAMES =
@@ -59,43 +64,46 @@ const OTHERS =
 /** «Ni los portes ni el IVA». */
 const AND = anyOf(`${THE}|de|del|al|un|todos|ningun|y|e|o|ni|${OTHERS}`)
 const IS = 'se|esta|estan|es|son|va|van|ira|iran|viene|vienen|queda|quedan|ha|han|sido'
-const INSIDE = raw`(?:inc(?:l(?:uid[oa]s?|uyen?|uded)?)?|comprendid[oa]s?|incorporad[oa]s?)`
+const INSIDE = raw`(?:inc(?:l(?:uid[oa]s?|uyen?|uded)?)?|(?:comprendid|incorporad|contemplad|reflejad|repercutid|sumad|anadid)[oa]s?)`
 const ADD = '(?:sumar|anadir|aplicar|cargar|repercutir)'
 const PRICES = '(?:precios?|importes?|tarifas?|cifras?|cantidades|cuotas?|honorarios)'
-const IN_THEM = `(?: en (?:(?:${THE}|todos|est[aeo]s?|nuestr[oa]s?) )*(?:${PRICES}|lista|tabla)(?: (?:indicad|mostrad)[oa]s?| (?:de|que figuran en) (?:la|esta) (?:tarifa|lista|tabla)| que figuran a continuacion)?)?`
+const IN_THEM = `(?: en (?:(?:${THE}|tod[oa]s?|est[aeo]s?|nuestr[oa]s?) )*(?:${PRICES}|lista|tabla)(?: (?:indicad|mostrad|publicad|expresad|marcad)[oa]s?| (?:de|que figuran en) (?:la|esta) (?:tarifa|lista|tabla)| que figuran a continuacion)?)?`
 const UNIT =
   '(?:unidad|ud|metro|m2|hora|dia|mes|ano|semana|noche|jornada|persona|pieza|equipo|kilo|litro|sesion|visita|caja)'
 /** «€/hora». */
 const EACH = new RegExp(`/\\s?(?=${UNIT}\\b)`, 'g')
 /** What each of them can end with. «Salvo error» is what every price list says. */
-const END = raw`(?: (?:y|e|o|ni) (?:(?:${THE}) )?(?:${OTHERS}))*(?: (?:por|al|a la) ${UNIT})?(?: (?:en euros|euros|eur|€))?(?: salvo (?:error|indicacion|que se (?:indique|diga|especifique)) ?.*)?`
+const END = raw`(?: (?:y|e|o|ni) (?:(?:${THE}) )?(?:${OTHERS}))*(?: (?:por|al|a la) ${UNIT})?(?: (?:en euros|euros|eur|€))?(?: 20\d\d)?(?: salvo (?:error|indicacion|que se (?:indique|diga|especifique)) ?.*)?`
 const ways = (...all: string[]) => new RegExp(`^(?:${all.join('|')})${END}$`)
 
 const WITHOUT = ways(
   raw`sin (?:(?:incluir|contar) )?${SMALL}${VAT}(?: ${INSIDE})?`,
   raw`sin ${AND}${VAT}`,
-  `${VAT} sin incluir`,
+  raw`${VAT} sin (?:incluir|${ADD})`,
+  raw`a ${ADD} ${SMALL}${VAT}`,
+  raw`${VAT} a ${ADD}(?: (?:aparte|en (?:la )?factura))?`,
   raw`${AND}${VAT} ${AND}no ${anyOf(IS)}${INSIDE}${IN_THEM}`,
-  raw`no ${anyOf(IS)}${INSIDE} ${AND}${VAT}`,
+  raw`no ${anyOf(IS)}${INSIDE} ${AND}${VAT}${IN_THEM}`,
   raw`${INSIDE} ${AND}(?:pero no|no) (?:${INSIDE} )?${SMALL}${VAT}`,
-  raw`no (?:llevan?|tienen?|contienen?) (?:(?:incluid|anadid)[oa]s? )?${AND}${VAT}(?: (?:${INSIDE}|anadid[oa]s?))?`,
-  raw`${VAT} ${AND}${anyOf(`${IS}|cobran?|facturan?|pagan?`)}(?:aparte|excl(?:uid[oa]s?)?)`,
+  raw`no (?:llevan?|tienen?|contienen?|contemplan?|comprenden?) (?:(?:incluid|anadid)[oa]s? )?${AND}${VAT}(?: (?:${INSIDE}|anadid[oa]s?))?`,
+  raw`${VAT} ${AND}${anyOf(`${IS}|cobran?|facturan?|pagan?`)}(?:aparte|por separado|excl(?:uid[oa]s?)?)${IN_THEM}`,
   raw`excl(?:uid[oa]s?|uyen?)? ${AND}${VAT}`,
   raw`antes ${AND}${VAT}`,
+  raw`aparte ${SMALL}${VAT}`,
   raw`hay que ${ADD}(?:les?)? ${SMALL}${VAT}`,
   raw`faltan? (?:por )?(?:${ADD}(?:les?)? )?${SMALL}${VAT}`,
   raw`se (?:les? )?${ADD}an? ${SMALL}${VAT}`,
   raw`se (?:incrementaran?|veran? incrementad[oa]s?) (?:con|en) ${SMALL}${VAT}`,
   // «Se añade» may be already done. «Se añade al final» is not.
   raw`${VAT} se (?:les? )?${ADD}an?`,
-  raw`${VAT} se (?:les? )?(?:sumar?|anadir?|anade|aplicar?|cargar?|calcular?|cobrar?|facturar?|liquidar?)a?n? (?:aparte|al final|despues|luego|en (?:la )?(?:factura|caja))`,
+  raw`${VAT} se (?:les? )?(?:sumar?|anadir?|anade|aplicar?|cargar?|calcular?|cobrar?|facturar?|abonar?|liquidar?)a?n? (?:aparte|por separado|al final|al facturar|despues|luego|en (?:la )?(?:factura|caja))`,
 )
 const PLUS = ways(raw`(?:\+|mas) ${SMALL}${VAT}`)
 const WITH = ways(
   raw`con ${AND}${VAT}(?: (?:${INSIDE}|dentro))?`,
   raw`${VAT} ${AND}${anyOf(`${IS}|ya`)}(?:${INSIDE}|dentro)${IN_THEM}`,
   raw`(?:ya )?${INSIDE} (?:ya )?${AND}${VAT}`,
-  raw`(?:ya )?(?:llevan?|tienen?) (?:ya )?(?:incluid[oa]s? )?${AND}${VAT}(?: ${INSIDE})?`,
+  raw`(?:ya )?(?:llevan?|tienen?) (?:ya )?(?:incluid[oa]s? )?${AND}${VAT}(?: (?:${INSIDE}|dentro))?`,
 )
 /** «Cuota de IVA», «IVA (€)». */
 const TAX = new RegExp(`^${anyOf(`${THE}|de|del|importe|cuota|total|tipo|€|euros?|eur`)}${VAT}$`)
@@ -106,7 +114,7 @@ const isOnlyTheTax = (clause: string) =>
 const PRICE = `${PRICES}(?: base)?|pvp|valid[oa]s?`
 /** A word that says nothing of the VAT and that can go before it in a sentence about prices. */
 const HARMLESS = new RegExp(
-  `^(?:(?:por|al|a la|cada) ${UNIT}|${THE}|un|una|del?|en|al?|y|e|o|por|${IS}|dan?|entienden?|expresan?|expresados?|indican?|indicados?|muestran?|mostrados?|figuran?|est[aeo]s?|todos?|todas?|nuestr[oa]s?|nuev[oa]s?|dich[oa]s?|${PRICE}|lista|listado|catalogo|valores|net[oa]s?|unitari[oa]s?|recomendad[oa]s?|orientativ[oa]s?|vigentes?|finales|final|cerrados?|notas?|importante|observaciones|condiciones|pago(?: a [0-9]+ dias)?|contado|ello|esto|eso|euros?|eur|€|[0-9]+|[a-z])(?: |$)`,
+  `^(?:(?:por|al|a la|cada) ${UNIT}|${THE}|lo|un|una|del?|en|al?|y|e|o|por|${IS}|dan?|entienden?|expresan?|expresad[oa]s?|indican?|indicad[oa]s?|muestran?|mostrad[oa]s?|figuran?|anterior(?:es)?|siguientes?|est[aeo]s?|todos?|todas?|nuestr[oa]s?|nuev[oa]s?|dich[oa]s?|${PRICE}|lista|listado|catalogo|valores|net[oa]s?|unitari[oa]s?|recomendad[oa]s?|orientativ[oa]s?|vigentes?|finales|final|cerrados?|notas?|importante|observaciones|condiciones|pago(?: a [0-9]+ dias)?|contado|ello|esto|eso|euros?|eur|€|[0-9]+|[a-z])(?: |$)`,
 )
 const IS_PRICE = new RegExp(`^(?:${PRICE}) `)
 /** Whose prices they are, and until when: «precios de instalación para empresas». */
@@ -125,7 +133,7 @@ const REST_OF_THEM = new RegExp(
 )
 /** «No llevan IVA, que se añadirá en la factura». */
 const SO_IT_IS = new RegExp(
-  `^(?:(?:y|que) )*se (?:les? )?(?:${ADD}an?\\b|(?:suma|anade|cobra|factura|paga|abona|calcula|liquida)n? (?:aparte|al final|despues|luego|en (?:la |cada )?(?:factura|caja))$)`,
+  `^(?:(?:y|que) )*se (?:les? )?(?:${ADD}an?\\b|(?:suma|anade|cobra|factura|paga|abona|calcula|liquida)n? (?:aparte|por separado|al final|al facturar|despues|luego|en (?:la |cada )?(?:factura|caja))$)`,
 )
 /** «Día sin IVA»: the shop takes it off when you pay, and what the table says still has it. */
 const PROMOTION = raw`dias?|semanas?|mes|noches?|ofertas?|promo\w*|campanas?|rebajas?|black|regal\w+|celebra\w*`
@@ -134,10 +142,10 @@ const TURNS = new RegExp(
   raw`\b(?:no|ni|nunca|tampoco|nada|sin|con|mas|menos|salvo|excepto|ya|si|cuando|como|donde|que|se|para|pero|aunque|solo|antes|ahora|eran?|hay|${PROMOTION})\b|\+`,
 )
 const TURNS_ALL = new RegExp(
-  raw`\b(?:salvo|excepto|menos|pero|aunque|ya|antes|ahora|solo|nunca|tampoco|resto|${PROMOTION})\b|^(?:(?:incluid|sumad|anadid|aplicad)[oa]s?|dentro)$`,
+  raw`\b(?:salvo|excepto|menos|pero|aunque|ya|antes|ahora|solo|nunca|tampoco|resto|${PROMOTION})\b|^(?:(?:todo|los dos|ambos) )?(?:(?:incluid|sumad|anadid|aplicad)[oa]s?|dentro)$`,
 )
-/** What nobody says of a price that has to grow, and what nobody shouts in a price list. */
-const IS_FINAL = /(?<!\bal )\bfinal(?:es)?\b|\bcerrados?\b|\ba pagar\b|\btodo incluido\b|[¡!]/i
+/** What nobody says of a price that has to grow, and what nobody shouts or asks in a price list. */
+const IS_FINAL = /(?<!\bal )\bfinal(?:es)?\b|\bcerrados?\b|\ba pagar\b|\btodo incluido\b|[¡!¿?]/i
 /** Nobody needs more than this to say it, and it keeps short what looking for it takes. */
 const LONGEST = 200
 
@@ -145,9 +153,10 @@ interface Where {
   /**
    * What the text is. A sentence can be about anything, so it has to be plain from beginning to end. The
    * name of what comes under it or after it can have any words: «split de pared sin IVA». A title is one,
-   * and so are the header of a column and what goes right before an amount.
+   * and so are the header of a column and what goes right before an amount. What goes right after it is
+   * a sentence until it says it, and then only its description: «620 € + IVA, soportes de goma».
    */
-  as?: 'sentence' | 'name'
+  as?: 'sentence' | 'name' | 'after'
   /**
    * What «+ IVA» means right before an amount. After it, that it is without: «620 € + IVA». But in
    * «620 € + IVA: 750,20 €» the second one has it, and in a column called «Precio + IVA» nobody knows.
@@ -165,9 +174,9 @@ export function vatOf(text: string, { as = 'sentence', plus = 'without' }: Where
     let one: Vat | null = null
     if (said === 'without' && SO_IT_IS.test(clause)) continue
     if (/\biva\b/.test(clause)) one = inClause(clause, isName, isName ? plus : 'without')
-    else if (as === 'name' ? TURNS_ALL.test(clause) : !isAboutPrices(clause, said !== null)) {
-      one = 'unclear'
-    }
+    else if (as === 'name' || (as === 'after' && said))
+      one = TURNS_ALL.test(clause) ? 'unclear' : null
+    else if (!isAboutPrices(clause, said !== null)) one = 'unclear'
     if (one && said && one !== said) return 'unclear'
     said ??= one
     if (said === 'unclear') return said
@@ -221,3 +230,43 @@ export function together(pieces: (Vat | null)[]): Vat | null {
   if (pieces.includes('tax')) return 'tax'
   return others.length === 0 ? one : 'unclear'
 }
+
+/** What a document says of the VAT of a price, and with what words. */
+export interface Told {
+  vat: Vat
+  quote: string
+}
+export const toTold = (vat: Vat | null, text: string): Told | null =>
+  vat && { vat, quote: around(text, 0) }
+
+/** Two things that are said of the same prices. When they are not the same, the one to look at. */
+export function both(one: Told | null, other: Told | null): Told | null {
+  if (!one || !other) return one ?? other
+  const vat = together([one.vat, other.vat]) ?? 'unclear'
+  return { vat, quote: (one.vat === 'without' ? other : one).quote }
+}
+
+/**
+ * «Los marcados ya lo llevan», «la visita es la excepción»: nobody names the VAT again when the sentence
+ * before has just done it. These are the words that are hardly ever about something else.
+ */
+export const REFERS = new RegExp(
+  [
+    // «Lo traen», «falta añadirlo», «súmeselo», «con él».
+    raw`\blos?\s+(?:llev|inclu|contien|tien|tra[ei]|sum|a[nñ]ad)`,
+    raw`(?<!\p{L})(?:s[uú]m|a[nñ][aá]d|inclu)\p{L}*[aeiou]rl[oa]s?(?!\p{L})|(?<!\p{L})(?:s[uú]m|a[nñ][aá]d)\p{L}*selos?(?!\p{L})`,
+    raw`(?<!\p{L})(?:con|sin) [eé]l(?!\p{L})`,
+    // «Ya está sumado», «con todo dentro», «ni un euro más».
+    raw`(?<!\p{L})(?:ya|todo)\s+(?:(?:va|est[aá]|viene|queda)n?\s+)?(?:todo\s+)?(?:sumad|incluid|a[nñ]adid|metid|puest|contad|dentro)`,
+    raw`ni un (?:euro|c[eé]ntimo) m[aá]s|\bprecios? (?:final|cerrad|pelad|redond)|\bdefinitiv|\btal cual\b|\bjusto (?:es[eo]|esto|as[ií])`,
+    raw`\bsin (?:recargo|nada (?:m[aá]s|encima))|\bno hay recargo|\bsuma(?:r|mos|n)? nada`,
+    // «Es la excepción», «salvo la última», «la instalación, no». And not «wifi: sí».
+    raw`excepci[oó]n|salvedad|\bno vale para\b|\bes[at]a regla\b`,
+    raw`^\P{L}*(?:salvo(?! error)|excepto|menos(?! de))(?!\p{L})`,
+    raw`[^:·\s]\s+(?:s[ií]|no|tampoco|tambi[eé]n)\P{L}*$`,
+    // «Se le añade después».
+    raw`\bse (?:les?\s+)?(?:a[nñ]ad|sum|carg|aplic)\p{L}* (?:en la factura|despu[eé]s|luego)`,
+  ].join('|'),
+  'iu',
+)
+export const speaksOfVat = (text: string) => mentionsVat(text) || REFERS.test(text)

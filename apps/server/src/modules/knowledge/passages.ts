@@ -126,7 +126,12 @@ interface Block {
 const TITLE = /^ {0,3}(#{1,6})\s+(\S.*)/
 export const ROW = /^\s*\|/
 export const LINE_UNDER_HEADER = /^(?=.*-)\s*\|[\s:|-]*$/
-const ITEM = /^\s*(?:[-*+•]|\d{1,3}[.)])\s/
+export const ITEM = /^\s*(?:[-*+•]|\d{1,3}[.)])\s/
+export const cellsOf = (line: string) =>
+  line
+    .split(/(?<!\\)\|/)
+    .slice(1)
+    .map((cell) => cell.trim())
 const CODE = /^\s*(?:```|~~~)/
 
 /** From 1 to 6, or 0 when the line is not a title. */

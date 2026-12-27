@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { inspect } from 'node:util'
 import { EVENT_STREAM_PATH, inOrganization } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { member, session } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agent } from '../../src/modules/agents/tables.ts'
@@ -121,5 +122,32 @@ describe('the live channel of whoever loses the access', () => {
     await say(orgId, 'despues')
     expect(await stream.cutWithin(3000)).not.toBeNull()
     expect(stream.text()).not.toContain('despues')
+  })
+})
+
+describe('the live channel when the database fails', () => {
+  it('ends, and says what failed in the console and nothing of what it was asked with', async () => {
+    const { orgId, owner } = await app.company()
+    const { db } = test.accounts
+    const [open] = await db.select().from(session).where(eq(session.userId, owner.userId))
+    const stream = await listen(owner.browser)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const admin = await test.connect('admin')
+    await admin.query('ALTER TABLE auth.session RENAME COLUMN token TO other')
+    try {
+      await say(orgId, 'despues')
+      expect(await stream.cutWithin(3000)).not.toBeNull()
+    } finally {
+      await admin.query('ALTER TABLE auth.session RENAME COLUMN other TO token')
+    }
+    const written = said.mock.calls
+      .flat()
+      .map((one) => inspect(one))
+      .join('\n')
+    said.mockRestore()
+    expect(written).toContain(`GET ${EVENT_STREAM_PATH}`)
+    expect(written).toContain('code 42703')
+    expect(written).not.toContain(open?.token)
+    expect(stream.text(), 'a quien escuchaba no se le cuenta').not.toMatch(/error|42703/)
   })
 })

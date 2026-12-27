@@ -90,4 +90,14 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.
 
+**DBOS, solo dentro de `src/worker`.** Quien escribe un flujo usa `src/flows`, que es nuestro. Así nadie guarda por descuido datos de una empresa en la base de DBOS, que no las separa, y cambiar de motor sería cambiar una carpeta. Por lo mismo no se usa `@dbos-inc/vercel-ai`, que la ADR 004 nombra: guarda ahí cada respuesta del modelo. La llamada al modelo es un paso nuestro, bajo RLS.
+
+**La consola dice qué falla, y nunca con qué datos.** El mensaje de un error de la base de datos lleva dentro lo que se iba a guardar: un correo entero, un documento, un enlace para entrar. `src/report.ts` escribe el tipo de error, su código, la tabla y el sitio del código, y nada más. Todo lo que el servidor escribe en la consola pasa por ahí.
+
+**Ante la duda sobre el IVA, un aviso.** La oferta suma el IVA sola, así que un precio que ya lo lleva se cobraría con él dos veces. Hay demasiadas formas de decirlo para entenderlas todas: el revisor encontró cinco que pasaban por lo contrario. Ahora el código solo da por buenas unas pocas, enteras, y con cualquier otra guarda la oferta y le enseña la frase a quien la revisa. Sobran avisos; a cambio, casi nada pasa en silencio. Lo que aún puede escaparse está en los riesgos de la spec 202.
+
+**Quien guarda una ficha tiene que haber visto la última.** Un responsable la abre, su dueño la corrige y el responsable guarda la vieja: lo corregido se perdería sin que nadie lo supiera, y los agentes seguirían usando el dato malo. Ahora se le avisa y se le enseña la nueva.
+
+**La auditoría se escribe en palabras en el momento, y no al leerla.** Si mañana un departamento cambia de nombre o se borra, el registro sigue diciendo lo que pasó con los nombres de ese día. Se filtra por tema, departamento, agente o tarea; nunca por persona.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

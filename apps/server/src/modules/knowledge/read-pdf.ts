@@ -1,37 +1,28 @@
-import { once } from 'node:events'
-import { Worker } from 'node:worker_threads'
+import { extractTextItems, getDocumentProxy } from 'unpdf'
+import { lengthOf, type PdfLine, toLines, toMarkdown } from './pdf-layout.ts'
 
-export type PdfReading = { text: string } | { failure: 'scan' | 'locked' | 'broken' | 'too_much' }
-
-const DEADLINE_MS = 30_000
-const MEMORY_MB = 256
-
-let last: Promise<unknown> = Promise.resolve()
+export type PdfReading = { text: string } | { failure: 'scan' | 'locked' | 'broken' | 'too_long' }
 
 /**
- * What a PDF says. A file can be made on purpose to never end or to use up the memory, so it is read
- * in another thread, with a deadline and a limit, and one at a time. That thread does not get our keys.
+ * What a PDF says, up to a number of letters: packed as they are, a small file can bring them without
+ * end. It is a program of others opening a file of others, so only `reader.ts` calls it, apart.
  */
-export function readPdf(content: Uint8Array): Promise<PdfReading> {
-  const reading = last.then(() => readApart(content))
-  last = reading.catch(() => undefined)
-  return reading
-}
-
-async function readApart(content: Uint8Array): Promise<PdfReading> {
-  const worker = new Worker(new URL('./pdf-worker.ts', import.meta.url), {
-    workerData: new Uint8Array(content),
-    resourceLimits: { maxOldGenerationSizeMb: MEMORY_MB },
-    env: {},
-  })
+export async function readPdf(content: Uint8Array, max: number): Promise<PdfReading> {
+  const pages: PdfLine[][] = []
+  let length = 0
   try {
-    const [reading] = await once(worker, 'message', { signal: AbortSignal.timeout(DEADLINE_MS) })
-    return reading as PdfReading
+    // It keeps for itself what it is given.
+    const pdf = await getDocumentProxy(new Uint8Array(content), { verbosity: 0 })
+    for (let page = 1; page <= pdf.numPages; page++) {
+      const { items } = await extractTextItems(pdf, { pages: [page] })
+      const lines = toLines(items[0] ?? [])
+      length += lengthOf(lines)
+      if (length > max) return { failure: 'too_long' }
+      pages.push(lines)
+    }
   } catch (error) {
-    const { name, code } = error as NodeJS.ErrnoException
-    if (name === 'AbortError' || code === 'ERR_WORKER_OUT_OF_MEMORY') return { failure: 'too_much' }
-    throw error
-  } finally {
-    await worker.terminate()
+    return { failure: (error as Error).name === 'PasswordException' ? 'locked' : 'broken' }
   }
+  const text = toMarkdown(pages)
+  return text === null ? { failure: 'scan' } : { text }
 }

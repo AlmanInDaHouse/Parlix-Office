@@ -1,5 +1,6 @@
 import type { StructuredTextItem } from 'unpdf'
 import { toTable } from './csv.ts'
+import { TITLE_MAX } from './passages.ts'
 
 interface Cell {
   text: string
@@ -72,6 +73,8 @@ export function toMarkdown(pages: PdfLine[][]): string | null {
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0)
 const textOf = ({ cells }: PdfLine) => cells.map(({ text }) => text.trim()).join(' | ')
+/** How much they are going to take when they are written, with their line breaks. */
+export const lengthOf = (lines: PdfLine[]) => sum(lines.map((line) => textOf(line).length + 1))
 const lettersOf = (lines: PdfLine[]) =>
   lines
     .map(textOf)
@@ -126,7 +129,9 @@ function isRestOfCell({ cells: [cell, ...others], size }: PdfLine, header: PdfLi
 function kindOf(line: PdfLine, sizes: number[]): Block['kind'] {
   if (line.cells.length > 1) return 'table'
   const text = textOf(line)
-  return sizes.includes(line.size) && text.length <= 150 && /\p{L}/u.test(text) ? 'title' : 'text'
+  return sizes.includes(line.size) && text.length <= TITLE_MAX && /\p{L}/u.test(text)
+    ? 'title'
+    : 'text'
 }
 
 function write({ kind, lines }: Block, sizes: number[]): string {

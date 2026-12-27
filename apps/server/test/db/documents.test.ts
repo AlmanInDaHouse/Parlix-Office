@@ -14,7 +14,7 @@ import { document } from '../../src/modules/knowledge/tables.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
 import { writePdf } from '../pdf.ts'
 import { type Browser, openTestApp, type TestApp, type TestCompany } from './app.ts'
-import { addDocuments } from './documents.ts'
+import { addDocuments, deleteWhileReading } from './documents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 let test: TestDatabase
@@ -148,22 +148,29 @@ describe('uploading a document', () => {
   })
 
   it('takes one of five megabytes, and not a bigger one', async () => {
-    const line = 'Una línea cualquiera del manual, repetida.\n'
-    const text = line.repeat(Math.ceil(DOCUMENT_MAX_BYTES / line.length))
-    const full = Buffer.from(text).subarray(0, DOCUMENT_MAX_BYTES)
-    const file = { title: 'Manual enorme', format: 'text/plain' as const }
-    // Cut anywhere, a letter with an accent could be left in half.
-    const end = full.lastIndexOf('\n') + 1
-    const fits = Buffer.concat([full.subarray(0, end), Buffer.alloc(full.length - end, '.')])
+    const page = [{ text: 'Un manual con muchas fotos, que aquí no cuentan para nada.', y: 700 }]
+    const file = { title: 'Manual con fotos', format: 'application/pdf' as const }
+    const fits = writePdf([page], { bytes: DOCUMENT_MAX_BYTES })
     expect(fits).toHaveLength(DOCUMENT_MAX_BYTES)
     const card = await added(manager.browser, { ...file, contentBase64: base64(fits) })
-    expect(card.characters).toBeGreaterThan(4_000_000)
+    expect(card.characters).toBeLessThan(100)
+    const bigger = writePdf([page], { bytes: DOCUMENT_MAX_BYTES + 3 })
     const { status } = await manager.browser.call('uploadDocument', {
-      body: upload({ ...file, contentBase64: base64(Buffer.alloc(DOCUMENT_MAX_BYTES + 3, 'a')) }),
+      body: upload({ ...file, contentBase64: base64(bigger) }),
     })
     expect(status).toBe(400)
+  })
+
+  it('does not keep the rest of the company waiting, however much work it gives', async () => {
+    // One letter that is eighteen when it is looked for.
+    const heavy = base64('ﷺ'.repeat(300_000))
+    const before = performance.eventLoopUtilization()
+    const card = await added(manager.browser, { format: 'text/plain', contentBase64: heavy })
+    const { utilization } = performance.eventLoopUtilization(before)
+    expect(card.characters).toBe(300_000)
+    expect(utilization).toBeLessThan(0.3)
     await manager.browser.call('deleteDocument', { params: { documentId: card.id } })
-  }, 60_000)
+  })
 
   it('is for whoever edits the documents of that department, and the common ones for the whole company', async () => {
     const attempts: [string, Browser, string | null, number][] = [
@@ -185,6 +192,14 @@ describe('uploading a document', () => {
     expect(
       data.documents.filter(({ title }) => title.startsWith('Prueba de permisos')),
     ).toHaveLength(2)
+  })
+
+  it('is not even opened when it comes from somebody without permission', async () => {
+    const broken = { format: 'application/pdf' as const, contentBase64: base64('no soy un PDF') }
+    const tried = async (browser: Browser) =>
+      (await browser.call('uploadDocument', { body: upload(broken) })).status
+    expect(await tried(seller.browser)).toBe(403)
+    expect(await tried(manager.browser)).toBe(400)
   })
 
   it('leaves a trace, with the name the file came with and without what it says', async () => {
@@ -334,6 +349,38 @@ describe('reading documents', () => {
     expect((await asAgent(ours)).output.title).toBe('Plazo en ventas')
     expect((await asAgent(common)).output.title).toBe('Plazo común')
   })
+
+  it('answers that it does not exist when somebody deletes it half way, and not with half of it', async () => {
+    const params = (documentId: string) => ({ params: { documentId } })
+    const nowhere = await manager.browser.call('getDocument', params(randomUUID()))
+    const inHands = async () => (await added(manager.browser, { title: 'Entre las manos' })).id
+
+    const whole = await inHands()
+    const asked = await deleteWhileReading(test, whole, () =>
+      seller.browser.call('getDocument', params(whole)),
+    )
+    expect([asked.status, asked.error]).toEqual([404, nowhere.error])
+
+    const part = await inHands()
+    const asAgent = deleteWhileReading(test, part, () =>
+      test.database.withOrg(company.orgId, (tx) =>
+        readDocument(tx, agentIn(company.sales), { documentId: part, part: 1 }),
+      ),
+    )
+    await expect(asAgent).rejects.toThrow(nowhere.error?.message)
+
+    const file = await inHands()
+    const get = vi.spyOn(app.storage, 'get').mockImplementationOnce(async () => {
+      await manager.browser.call('deleteDocument', params(file))
+      return null
+    })
+    const download = await original(seller.browser, file)
+    expect(get).toHaveBeenCalled()
+    expect([download.status, ((await download.json()) as { error: unknown }).error]).toEqual([
+      404,
+      nowhere.error,
+    ])
+  })
 })
 
 describe('changing a document', () => {
@@ -393,6 +440,17 @@ describe('changing a document', () => {
     expect(await foundBy(company.support, 'cambiado')).toEqual(['Cambiado'])
     expect(await foundBy(company.sales, 'cambiado')).toEqual([])
     expect((await change(manager.browser, card.id, input())).status).toBe(404)
+  })
+
+  it('leaves its trace in the department that loses it when it becomes of everybody', async () => {
+    const card = await added(company.owner.browser, { title: 'Ya no es solo nuestro' })
+    await change(company.owner.browser, card.id, input({ title: card.title, departmentId: null }))
+    expect(await rowOf(card.id)).toMatchObject({ departmentId: null })
+    expect(await lastAudit()).toMatchObject({
+      action: 'document.updated',
+      subject: { id: card.id },
+      departmentId: company.sales,
+    })
   })
 })
 
@@ -455,13 +513,38 @@ describe('deleting a document', () => {
 
   it('is done even if the file does not want to go, and it is written down', async () => {
     const card = await added(manager.browser, { title: 'Con el fichero abierto' })
+    const row = await rowOf(card.id)
     const told = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const stuck = vi.spyOn(app.storage, 'remove').mockRejectedValueOnce(new Error('en uso'))
+    const inUse = Object.assign(new Error('lo que ponía el documento'), { code: 'EBUSY' })
+    const stuck = vi.spyOn(app.storage, 'remove').mockRejectedValueOnce(inUse)
     expect((await remove(manager.browser, card.id)).status).toBe(200)
     expect(await rowOf(card.id)).toBeUndefined()
-    expect(told).toHaveBeenCalled()
+    // What failed and with which file, in letters. Never an error as it comes, which can carry anything.
+    expect(told.mock.calls).toEqual([[expect.stringMatching(/EBUSY/)]])
+    expect(told.mock.calls[0]?.[0]).toContain(row?.fileId)
+    expect(told.mock.calls[0]?.[0]).not.toContain('ponía')
     stuck.mockRestore()
     told.mockRestore()
+  })
+
+  it('does not touch the file until it is certain that the document is gone', async () => {
+    const card = await added(manager.browser, { title: 'Que no se deja borrar' })
+    const admin = await test.connect('admin')
+    // It fails when everything has been done and only confirming it is left.
+    await admin.query(`
+      CREATE FUNCTION public.do_not_confirm() RETURNS trigger LANGUAGE plpgsql
+        AS 'BEGIN RAISE EXCEPTION ''no se confirma''; END';
+      CREATE CONSTRAINT TRIGGER do_not_confirm AFTER DELETE ON document
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.do_not_confirm()`)
+    const told = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await remove(manager.browser, card.id)).status).toBe(500)
+    told.mockRestore()
+    await admin.query(`
+      DROP TRIGGER do_not_confirm ON document;
+      DROP FUNCTION public.do_not_confirm()`)
+    await admin.end()
+    expect(await rowOf(card.id)).toBeDefined()
+    expect((await original(manager.browser, card.id)).status).toBe(200)
   })
 })
 

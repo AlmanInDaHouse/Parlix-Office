@@ -2,6 +2,7 @@ import type { DocumentCard } from '@office/contracts/api'
 import { inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { document, documentPassage } from './tables.ts'
+import { toSearchable } from './words.ts'
 
 /** The departments whose documents are within reach, besides the common ones. Null: all of them. */
 export type Reach = readonly string[] | null
@@ -87,30 +88,19 @@ async function rootsOf(tx: OrgTx, query: string): Promise<string[]> {
   return rows.map(({ lexeme }) => lexeme)
 }
 
+/** The roots of each word, which has to be searchable already. The ones that say nothing have none. */
+export async function rootsOfEach(
+  tx: OrgTx,
+  words: ReadonlySet<string>,
+): Promise<Map<string, string[]>> {
+  const { rows } = await tx.execute<{ word: string; roots: string[] }>(sql`
+    SELECT word, tsvector_to_array(${toVector(sql`word`)}) AS roots
+    FROM unnest(${sql.param([...words])}::text[]) AS word`)
+  return new Map(rows.map(({ word, roots }) => [word, roots]))
+}
+
 /** What is searched of a title. It goes apart from its passages, and weighs more than any of them. */
 export const titleToSearch = (title: string) =>
   sql`setweight(${toVector(toSearchable(title))}, 'A')`
 
-const toVector = (words: string) => sql`to_tsvector('spanish', ${words})`
-
-/**
- * What is kept and what is asked for are written in the same way before looking for their roots.
- * People write without accents, and Postgres gives some words another root without them, or in plural:
- * 18 of 134 everyday nouns. With this, 3.
- */
-export const toSearchable = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    // The same number: 1.120 and 1120, 2,5 and 2.5.
-    .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.])/g, (number) => number.replaceAll('.', ''))
-    .replace(/(\d),(?=\d)/g, '$1.')
-    // The same root: «unidades» and «unidad», «años» and «año», «splits» and «split».
-    .replace(/([aeiou][dlnr])es\b/g, '$1')
-    .replace(/\b([a-z]{2,3}[aeo])s\b/g, '$1')
-    .replace(/([bcdfgklmnprt])s\b/g, '$1')
-    // This one the other way round: only in plural is it the root of «instalar».
-    .replace(/([cs])ion\b/g, '$1iones')
-    .replace(/[^\p{L}\p{N}.]+|(?<!\d)\.|\.(?!\d)/gu, ' ')
-    .trim()
+const toVector = (words: string | SQL) => sql`to_tsvector('spanish', ${words})`

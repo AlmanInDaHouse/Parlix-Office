@@ -6,6 +6,7 @@ import { toOrgContext } from '../../src/http/context.ts'
 import { DEFAULT_POLICY, NOTHING_OF_ITS_OWN } from '../../src/modules/agents/limits.ts'
 import { updatePolicy } from '../../src/modules/agents/policy.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
+import { lastChange } from './agents.ts'
 import { openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { untilWaiting } from './waiting.ts'
@@ -235,11 +236,11 @@ describe('asking for more than there is above', () => {
     await setDepartment({ perDayUsd: 1.5 })
     await setCompany({ ceiling: 'supervised', perDayUsd: 1, forbiddenTools: ['mail.reply'] })
     const params = { agentId: agent.id }
-    const change = (fields: Partial<AgentInput>) =>
-      company.owner.browser.call('updateAgent', {
-        params,
-        body: agentInput({ ...own, tools: [...own.tools], ...fields }),
-      })
+    const change = async (fields: Partial<AgentInput>) => {
+      const basedOn = await test.database.withOrg(company.orgId, (tx) => lastChange(tx, agent.id))
+      const body = { ...agentInput({ ...own, tools: [...own.tools], ...fields }), basedOn }
+      return company.owner.browser.call('updateAgent', { params, body })
+    }
     const renamed = await change({ name: 'Agente de ofertas' })
     expect(renamed).toMatchObject({
       status: 200,

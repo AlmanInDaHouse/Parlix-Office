@@ -270,8 +270,9 @@ const paper = (word: string, departmentId: string | null) => ({
   contentBase64: Buffer.from(`${word} por dentro`).toString('base64'),
 })
 
+/** After what it does: with the word in front it would be called like one of its people. */
 const assistant = (word: string, departmentId: string) => ({
-  name: `${word} ayudante`,
+  name: `Ayudante de ${word}`,
   departmentId,
   color: '#112233',
   instructions: `Ayudas a ${word}.`,
@@ -328,7 +329,11 @@ const plain = {
   ],
   listAgents: async ({ owner }) => [await owner.browser.call('listAgents')],
   updateOrchestrator: async ({ owner, word }) => {
-    const { tools: _, departmentId: __, ...body } = assistant(word, '')
+    const { tools: _, departmentId: __, ...input } = assistant(word, '')
+    const { data } = await owner.browser.call('listAgents')
+    // Whoever is not in the company is told nothing, not even that.
+    const own = data.agents?.find(({ orchestrator }) => orchestrator)
+    const body = { ...input, basedOn: own?.updatedAt ?? new Date().toISOString() }
     return [await owner.browser.call('updateOrchestrator', { body })]
   },
   listHalts: async ({ owner }) => [await owner.browser.call('listHalts')],
@@ -431,10 +436,12 @@ const aimed = {
     await owner.browser.call('createAgent', { body: assistant(word, departmentId) }),
   ],
   updateAgent: async (us, them) => {
+    const params = { agentId: us.idleAgentId }
+    const { data: own } = await us.owner.browser.call('getAgent', { params })
     const change = (agentId: string, departmentId: string) =>
       us.owner.browser.call('updateAgent', {
         params: { agentId },
-        body: assistant(us.word, departmentId),
+        body: { ...assistant(us.word, departmentId), basedOn: own.updatedAt },
       })
     return [
       await change(them.idleAgentId, us.departmentId),

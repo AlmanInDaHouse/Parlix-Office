@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ToolName } from '@office/contracts'
-import { ensureOrganization, type OrgTx } from '../../src/db/index.ts'
+import { eq } from 'drizzle-orm'
+import { ensureOrganization, isUuid, type OrgTx } from '../../src/db/index.ts'
 import { agent, agentGrant, agentState, policy, usage } from '../../src/modules/agents/tables.ts'
 import { department } from '../../src/modules/org/tables.ts'
 import type { TestDatabase } from './harness.ts'
@@ -22,6 +23,14 @@ export async function addAgent(tx: OrgTx, { tools = [], ...fields }: AgentFields
   if (tools.length > 0)
     await tx.insert(agentGrant).values(tools.map((tool) => ({ agentId: id, tool })))
   return id
+}
+
+/** What whoever is about to change an agent had in front: when it was changed for the last time. */
+export async function lastChange(tx: OrgTx, agentId: string) {
+  const [row] = isUuid(agentId)
+    ? await tx.select({ at: agent.updatedAt }).from(agent).where(eq(agent.id, agentId))
+    : []
+  return (row?.at ?? new Date()).toISOString()
 }
 
 /** Money that somebody has already spent. */

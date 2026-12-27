@@ -6,7 +6,7 @@ import { setHalt } from '../../src/modules/agents/halts.ts'
 import { isHalted, setAgentState } from '../../src/modules/agents/index.ts'
 import { agent } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
-import { addAgent } from './agents.ts'
+import { addAgent, lastChange } from './agents.ts'
 import { openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { door, untilWaiting } from './waiting.ts'
@@ -160,11 +160,15 @@ describe('stopping', () => {
     expect(await shown()).toEqual(expect.arrayContaining(['Agente nuevo', 'helper']))
 
     const params = { agentId: late.id }
-    const moved = { ...body, departmentId: company.sales }
-    expect((await browser.call('updateAgent', { params, body: moved })).status).toBe(200)
+    const moved = await browser.call('updateAgent', {
+      params,
+      body: { ...body, departmentId: company.sales, basedOn: late.updatedAt },
+    })
+    expect(moved.status).toBe(200)
     expect(await inCompany((tx) => isHalted(tx, late.id))).toBe(false)
     expect(await shown()).toEqual(['helper'])
-    await browser.call('updateAgent', { params, body })
+    const basedOn = moved.data.updatedAt
+    await browser.call('updateAgent', { params, body: { ...body, basedOn } })
     expect(await shown()).toEqual(expect.arrayContaining(['Agente nuevo', 'helper']))
   })
 
@@ -194,8 +198,9 @@ describe('stopping', () => {
     }
     await meanwhile(true, all(company.support), () => browser.call('createAgent', { body }))
     expect((await shown()).toSorted()).toEqual(['Agente nuevo', 'helper'])
+    const basedOn = await inCompany((tx) => lastChange(tx, seller))
     await meanwhile(false, all(company.support), () =>
-      browser.call('updateAgent', { params: { agentId: seller }, body }),
+      browser.call('updateAgent', { params: { agentId: seller }, body: { ...body, basedOn } }),
     )
     expect(await shown()).toEqual([])
   })

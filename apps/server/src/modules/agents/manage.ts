@@ -1,5 +1,11 @@
 import type { EventActor, ToolName } from '@office/contracts'
-import { type Agent, AgentInput, type OrchestratorInput } from '@office/contracts/api'
+import {
+  type Agent,
+  type AgentChange,
+  AgentInput,
+  type OrchestratorChange,
+  type OrchestratorInput,
+} from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
@@ -61,7 +67,7 @@ export async function createAgent(
 export async function updateAgent(
   context: OrgContext,
   agentId: string,
-  input: AgentInput,
+  { basedOn, ...input }: AgentChange,
   { accountNames }: AgentDependencies,
 ): Promise<Agent> {
   const staff = await accountNames(context)
@@ -74,13 +80,13 @@ export async function updateAgent(
       )
     }
     requirePermission(context, 'agents.edit', input.departmentId)
-    return save(tx, context, row, input, staff)
+    return save(tx, context, row, { basedOn, input, staff })
   })
 }
 
 export async function updateOrchestrator(
   context: OrgContext,
-  input: OrchestratorInput,
+  { basedOn, ...input }: OrchestratorChange,
   { accountNames }: AgentDependencies,
 ): Promise<Agent> {
   requirePermission(context, 'agents.edit')
@@ -92,7 +98,7 @@ export async function updateOrchestrator(
       .where(eq(agent.orchestrator, true))
       .for('no key update')
     if (!row) throw new Error('La empresa no tiene orquestador')
-    return save(tx, context, row, input, staff)
+    return save(tx, context, row, { basedOn, input, staff })
   })
 }
 
@@ -136,13 +142,23 @@ async function save(
   tx: OrgTx,
   context: OrgContext,
   row: AgentRow,
-  input: AgentInput | OrchestratorInput,
-  staff: readonly string[],
+  change: {
+    basedOn: string
+    input: AgentInput | OrchestratorInput
+    staff: readonly string[]
+  },
 ): Promise<Agent> {
   const before = fieldsOf(row, await grantsOf(tx, row.id))
-  const after = tidied({ ...before, ...input })
-  await check(tx, after, before, staff)
+  const after = tidied({ ...before, ...change.input })
   const changes = changesBetween(before, after)
+  // In milliseconds, which is all that the date they were given keeps.
+  if (changes && row.updatedAt.getTime() !== Date.parse(change.basedOn)) {
+    throw new ApiFailure(
+      'conflict',
+      `Alguien ha cambiado a «${row.name}» mientras lo tenías abierto. Ábrelo otra vez para no deshacer lo suyo.`,
+    )
+  }
+  await check(tx, after, before, change.staff)
   if (!changes) return readAgent(tx, row.id)
   const isMoving = after.departmentId !== before.departmentId
   if (isMoving) await lockHalts(tx)

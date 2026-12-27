@@ -104,7 +104,7 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Lo que cuesta una tarea se ve al abrirla, no en la lista.** En una lista, al lado de quién pidió cada una, bastaría un vistazo para saber cuánto gasta cada persona, y eso no se mide.
 
-**Quien guarda una ficha tiene que haber visto la última.** Un responsable la abre, su dueño la corrige y el responsable guarda la vieja: lo corregido se perdería sin que nadie lo supiera, y los agentes seguirían usando el dato malo. Ahora se le avisa y se le enseña la nueva.
+**Quien guarda una ficha tiene que haber visto la última.** Un responsable la abre, su dueño la corrige y el responsable guarda la vieja: lo corregido se perdería sin que nadie lo supiera, y los agentes seguirían usando el dato malo. Ahora se le avisa y se le enseña la nueva. Con las instrucciones de un agente pasa lo mismo, y se hace igual.
 
 **La auditoría se escribe en palabras en el momento, y no al leerla.** Si mañana un departamento cambia de nombre o se borra, el registro sigue diciendo lo que pasó con los nombres de ese día. Se filtra por tema, departamento, agente o tarea; nunca por persona.
 

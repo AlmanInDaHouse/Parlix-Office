@@ -42,6 +42,17 @@ export type AgentInput = z.infer<typeof AgentInput>
 export const OrchestratorInput = AgentInput.omit({ departmentId: true, tools: true })
 export type OrchestratorInput = z.infer<typeof OrchestratorInput>
 
+/**
+ * The `updatedAt` of the agent as whoever changes it had it in front. If somebody has changed it since,
+ * `conflict`: instructions are long, and one left open would take away what the other has written.
+ * Saving again what is already there is not a change.
+ */
+const basedOn = IsoDateTime
+export const AgentChange = z.strictObject({ ...AgentInput.shape, basedOn })
+export type AgentChange = z.infer<typeof AgentChange>
+export const OrchestratorChange = z.strictObject({ ...OrchestratorInput.shape, basedOn })
+export type OrchestratorChange = z.infer<typeof OrchestratorChange>
+
 export const Agent = z.strictObject({
   ...AgentInput.shape,
   id: Id,
@@ -204,14 +215,14 @@ export const agentEndpoints = {
     path: '/api/agents/{agentId}',
     summary: 'Cambia un agente. Vale desde su siguiente paso',
     params: agentParams,
-    body: AgentInput,
+    body: AgentChange,
     response: Agent,
   }),
   updateOrchestrator: endpoint({
     method: 'put',
     path: '/api/orchestrator',
     summary: 'Cambia el orquestador',
-    body: OrchestratorInput,
+    body: OrchestratorChange,
     response: Agent,
   }),
   deleteAgent: endpoint({

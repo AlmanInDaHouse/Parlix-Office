@@ -9,6 +9,7 @@ El módulo `agents`: configurar agentes, limitar hasta dónde llegan, pararlos, 
 ## Criterios
 
 - [x] Crear, cambiar y borrar agentes. El orquestador se cambia, pero no se borra ni se duplica, y sus herramientas son `ORCHESTRATOR_TOOLS`. Con trabajo a medias, borrar responde `conflict`.
+- [x] Un agente que alguien dejó abierto no deshace lo que otra persona ha cambiado después: responde `conflict` (`basedOn`).
 - [x] Un agente no puede llamarse como alguien de la empresa, sin mirar tildes ni mayúsculas. Tampoco «Agente Laura» ni «Laura de ventas», si hay una Laura.
 - [x] Los límites bajan y solo recortan. Autonomía con `effectiveAutonomy`; herramientas, las del agente menos las prohibidas arriba; topes, el menor. Pedir más de lo que da el nivel de arriba se rechaza y dice cuál es el máximo. Si arriba bajan después, manda el de arriba.
 - [x] **Parar** por agente, departamento o empresa. Cada parada es una fila: quitar la general no despierta a quien alguien paró a propósito, y lo que para quien lleva la empresa no lo reanuda quien lleva un departamento. En dos segundos no empieza ninguna llamada y se corta la que está en curso. `listHalts` dice qué está parado, quién lo paró y por qué.

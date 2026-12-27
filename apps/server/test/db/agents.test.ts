@@ -7,7 +7,7 @@ import type { OrgTx } from '../../src/db/index.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agent, agentGrant } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
-import { addSpending, setLimits } from './agents.ts'
+import { addSpending, lastChange, setLimits } from './agents.ts'
 import { createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { door, untilWaiting } from './waiting.ts'
@@ -54,6 +54,27 @@ async function created(fields: Partial<AgentInput> = {}, { browser } = company.o
   const { status, data, error } = await browser.call('createAgent', { body: input(fields) })
   if (status !== 200) throw new Error(`No se ha creado: ${error?.message}`)
   return data
+}
+/** As the screen does it: from what the agent is like now, unless somebody had it open for longer. */
+async function change(
+  agentId: string,
+  fields: Partial<AgentInput> = {},
+  { browser } = company.owner,
+  basedOn?: string,
+) {
+  const last = basedOn ?? (await inCompany((tx) => lastChange(tx, agentId)))
+  return browser.call('updateAgent', {
+    params: { agentId },
+    body: { ...input(fields), basedOn: last },
+  })
+}
+async function changeOrchestrator(
+  fields: Partial<OrchestratorInput>,
+  { browser } = company.owner,
+  basedOn?: string,
+) {
+  const last = basedOn ?? (await inCompany(async (tx) => lastChange(tx, await orchestratorId())))
+  return browser.call('updateOrchestrator', { body: { ...orchestrator(fields), basedOn: last } })
 }
 const orchestratorId = async () => {
   const [row] = await inCompany((tx) => tx.select().from(agent).where(eq(agent.orchestrator, true)))
@@ -225,14 +246,8 @@ describe('the name of an agent', () => {
 
   it('is looked at also when it is changed, and the one of the orchestrator too', async () => {
     const { id } = await created()
-    const { browser } = company.owner
-    const changed = await browser.call('updateAgent', {
-      params: { agentId: id },
-      body: input({ name: 'Irene Vidal' }),
-    })
-    expect(changed.status).toBe(400)
-    const body = orchestrator({ name: 'Laura' })
-    expect((await browser.call('updateOrchestrator', { body })).status).toBe(400)
+    expect((await change(id, { name: 'Irene Vidal' })).status).toBe(400)
+    expect((await changeOrchestrator({ name: 'Laura' })).status).toBe(400)
   })
 
   it.each<[string, string, (person: string) => Promise<unknown>]>([
@@ -258,16 +273,14 @@ describe('the name of an agent', () => {
     // But nobody can save it again with that name, whatever they change in it.
     const before = await everything()
     for (const fields of [{}, { color: '#112233' }, { instructions: 'Llevas la agenda.' }]) {
-      const body = input({ name, ...fields })
-      const { status, error } = await browser.call('updateAgent', { params, body })
+      const { status, error } = await change(id, { name, ...fields })
       expect(status).toBe(400)
       expect(error?.issues).toEqual([
         { path: ['name'], message: expect.stringMatching(`^«${who} Ríos» trabaja aquí`) },
       ])
     }
     expect(await everything()).toEqual(before)
-    const body = input({ name: 'Agente de citas' })
-    expect(await browser.call('updateAgent', { params, body })).toMatchObject({
+    expect(await change(id, { name: 'Agente de citas' })).toMatchObject({
       status: 200,
       data: { name: 'Agente de citas' },
     })
@@ -277,9 +290,8 @@ describe('the name of an agent', () => {
 describe('changing an agent', () => {
   it('applies from its next step, and leaves written what has changed', async () => {
     const { id } = await created({ perDayUsd: 1 })
-    const params = { agentId: id }
-    const body = input({ name: 'Agente de ofertas', tools: ['documents.read'], perDayUsd: 0.5 })
-    const { status, data } = await manager.browser.call('updateAgent', { params, body })
+    const fields = { name: 'Agente de ofertas', tools: ['documents.read' as const], perDayUsd: 0.5 }
+    const { status, data } = await change(id, fields, manager)
     expect(status).toBe(200)
     expect(data).toMatchObject({
       name: 'Agente de ofertas',
@@ -301,12 +313,10 @@ describe('changing an agent', () => {
   })
 
   it('while somebody else is changing it waits, and writes down what it really was before', async () => {
-    const { id } = await created()
-    const params = { agentId: id }
-    const body = input({ name: 'Agente de ofertas' })
+    const { id, updatedAt } = await created()
     const { status } = await meanwhile(
       (tx) => tx.update(agent).set({ color: '#112233' }).where(eq(agent.id, id)),
-      () => manager.browser.call('updateAgent', { params, body }),
+      () => change(id, { name: 'Agente de ofertas' }, manager, updatedAt),
     )
     expect(status).toBe(200)
     expect((await lastAudit())?.data).toEqual({
@@ -318,22 +328,47 @@ describe('changing an agent', () => {
   it('that changes nothing leaves no trace', async () => {
     const { id } = await created()
     const before = await everything()
-    const params = { agentId: id }
-    const { status } = await manager.browser.call('updateAgent', { params, body: input() })
-    expect(status).toBe(200)
+    expect((await change(id, {}, manager)).status).toBe(200)
     expect(await everything()).toEqual(before)
+  })
+
+  it('does not take away what somebody else has written since it was opened', async () => {
+    const opened = await created()
+    const { id, updatedAt } = opened
+    const theirs = { instructions: 'Preparas ofertas, y nunca con descuento.' }
+    expect((await change(id, theirs, manager)).status).toBe(200)
+
+    const before = await everything()
+    const late = await change(id, { color: '#112233' }, company.owner, updatedAt)
+    expect([late.status, late.error?.code]).toEqual([409, 'conflict'])
+    expect(late.error?.message).toContain(opened.name)
+    expect(await everything()).toEqual(before)
+    // Sending twice the same, as when somebody presses the button twice, is not in anybody's way.
+    expect((await change(id, theirs, manager, updatedAt)).status).toBe(200)
+    expect(await everything()).toEqual(before)
+    // And with the last one in front, it goes on.
+    const both = await change(id, { ...theirs, color: '#112233' })
+    expect(both).toMatchObject({ status: 200, data: { ...theirs, color: '#112233' } })
+  })
+
+  it('is for one of the two that change it from the same version at the same moment', async () => {
+    const { id, updatedAt } = await created()
+    const answers = await Promise.all(
+      ['#112233', '#445566'].map((color) => change(id, { color }, company.owner, updatedAt)),
+    )
+    expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 409])
   })
 
   it('to another department needs to run both', async () => {
     const { id } = await created()
-    const params = { agentId: id }
-    const body = input({ departmentId: company.support })
-    expect((await manager.browser.call('updateAgent', { params, body })).status).toBe(403)
-    const moved = await company.owner.browser.call('updateAgent', { params, body })
-    expect(moved).toMatchObject({ status: 200, data: { departmentId: company.support } })
+    const departmentId = company.support
+    expect((await change(id, { departmentId }, manager)).status).toBe(403)
+    expect(await change(id, { departmentId })).toMatchObject({
+      status: 200,
+      data: { departmentId },
+    })
     // And from now on it is not one of theirs.
-    const back = await manager.browser.call('updateAgent', { params, body: input() })
-    expect(back.status).toBe(403)
+    expect((await change(id, {}, manager)).status).toBe(403)
   })
 
   it('says that it does not exist when it does not', async () => {
@@ -341,7 +376,7 @@ describe('changing an agent', () => {
       const { browser } = company.owner
       const params = { agentId }
       expect((await browser.call('getAgent', { params })).status).toBe(404)
-      expect((await browser.call('updateAgent', { params, body: input() })).status).toBe(404)
+      expect((await change(agentId)).status).toBe(404)
       expect((await browser.call('deleteAgent', { params })).status).toBe(404)
     }
   })
@@ -349,10 +384,13 @@ describe('changing an agent', () => {
 
 describe('the orchestrator', () => {
   it('is changed on its own, by whoever runs the whole company, and always has its tools', async () => {
-    const body = orchestrator({ instructions: 'Reparte.', perDayUsd: 1.5 })
-    expect((await manager.browser.call('updateOrchestrator', { body })).status).toBe(403)
-    const { status, data } = await company.owner.browser.call('updateOrchestrator', { body })
+    const fields = { instructions: 'Reparte.', perDayUsd: 1.5 }
+    const opened = await inCompany(async (tx) => lastChange(tx, await orchestratorId()))
+    expect((await changeOrchestrator(fields, manager)).status).toBe(403)
+    const { status, data } = await changeOrchestrator(fields)
     expect(status).toBe(200)
+    const late = await changeOrchestrator({ instructions: 'Otra cosa.' }, company.owner, opened)
+    expect([late.status, late.error?.code]).toEqual([409, 'conflict'])
     expect(data).toMatchObject({
       id: await orchestratorId(),
       orchestrator: true,
@@ -370,8 +408,8 @@ describe('the orchestrator', () => {
     const before = await everything()
     const deleted = await browser.call('deleteAgent', { params })
     expect([deleted.status, deleted.error?.code]).toEqual([409, 'conflict'])
-    const changed = await browser.call('updateAgent', { params, body: input() })
-    expect([changed.status, changed.error?.code]).toEqual([409, 'conflict'])
+    const changed = await change(params.agentId)
+    expect([changed.status, changed.error?.message]).toEqual([409, expect.stringMatching(/aparte/)])
     expect(await everything()).toEqual(before)
   })
 })

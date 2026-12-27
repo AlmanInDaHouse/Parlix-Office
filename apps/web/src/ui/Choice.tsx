@@ -1,0 +1,82 @@
+import { type ReactNode, useId } from 'react'
+import { cx } from './cx.ts'
+
+export interface ChoiceOption<Value extends string> {
+  value: Value
+  label: string
+  /** With one of these, the answers go one under the other and each one has its explanation. */
+  hint?: ReactNode
+}
+
+export interface ChoiceProps<Value extends string> {
+  /** What is being asked. */
+  label: string
+  options: readonly ChoiceOption<Value>[]
+  value: Value
+  onChange: (value: Value) => void
+  className?: string
+}
+
+/** One of a few, all of them in sight. From five on, it is better a `SelectField`. */
+export function Choice<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  className,
+}: ChoiceProps<Value>) {
+  const id = useId()
+  const isList = options.some(({ hint }) => hint != null)
+  const radio = (option: Value) => ({
+    type: 'radio',
+    id: `${id}-${option}`,
+    name: id,
+    value: option,
+    checked: option === value,
+    onChange: () => onChange(option),
+  })
+  return (
+    <fieldset className={cx('min-w-0', className)}>
+      <legend className="lettering-label mb-1 text-sm text-soft">{label}</legend>
+      {isList ? (
+        <div className="divide-y divide-line border-line border-y">
+          {options.map((option) => (
+            <div key={option.value} className="flex gap-3 py-3">
+              <input
+                {...radio(option.value)}
+                aria-describedby={option.hint != null ? `${id}-${option.value}-hint` : undefined}
+                className="mt-0.5 size-4.5 shrink-0 accent-mat"
+              />
+              <div>
+                <label htmlFor={`${id}-${option.value}`} className="font-[560]">
+                  {option.label}
+                </label>
+                {option.hint != null && (
+                  <p id={`${id}-${option.value}-hint`} className="text-sm text-soft">
+                    {option.hint}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex min-h-control divide-x divide-line rounded-sheet border border-rule">
+          {options.map((option) => (
+            <div
+              key={option.value}
+              className="relative flex flex-1 items-center justify-center px-3 py-1 text-center transition-colors duration-150 has-checked:bg-mat has-checked:text-on-mat has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-mat has-focus-visible:outline-offset-2 forced-colors:has-checked:outline-2"
+            >
+              {/* On top of its words and as big as the cell: a finger, or a reader, finds all of it. */}
+              <input
+                {...radio(option.value)}
+                className="absolute inset-0 cursor-pointer appearance-none outline-none"
+              />
+              <label htmlFor={`${id}-${option.value}`}>{option.label}</label>
+            </div>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  )
+}

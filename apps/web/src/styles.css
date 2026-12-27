@@ -48,3 +48,171 @@ body {
   font-weight: 560;
   letter-spacing: 0.02em;
 }
+
+/* Five sizes and no more: when two texts are almost as big, one of them is not needed. */
+@theme {
+  --text-*: initial;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.2;
+  --text-4xl: 2.125rem;
+  --text-4xl--line-height: 1.1;
+
+  /* The edge of what is written in or pressed: 3:1 on both backgrounds, which `line` does not reach. */
+  --color-rule: light-dark(#7a8681, #6a7b73);
+  /* The row or the thing that is open. */
+  --color-chosen: light-dark(#e6efec, #21342d);
+  --color-mat-deep: light-dark(#164a3d, #99dcc5);
+  --color-veil: rgb(8 18 14 / 0.5);
+  /* Only for what floats. It is the one of the bubbles of the office. */
+  --shadow-float: 0 1px 2px rgb(8 18 14 / 0.18), 0 5px 14px rgb(8 18 14 / 0.14);
+  /* How tall everything that is pressed is. */
+  --spacing-control: 2.5rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --spacing-control: 2.75rem;
+  }
+}
+
+@layer base {
+  body {
+    font-size: var(--text-base);
+  }
+
+  /* One rule for everything: nothing can be reached with the keyboard without being seen. */
+  :focus-visible {
+    outline: 2px solid var(--color-mat);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  label,
+  input:is([type="checkbox"], [type="radio"]) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/*
+  What is around every page. On a phone, what is pressed most goes down, where the thumb is. If the
+  window is very low, or has a lot of zoom, it is the whole page that scrolls.
+*/
+@utility frame {
+  display: grid;
+  height: 100dvh;
+  min-height: 30rem;
+  grid-template:
+    "company account" auto
+    "block block" auto
+    "warning warning" auto
+    "page page" minmax(0, 1fr)
+    "places places" auto / minmax(0, 1fr) auto;
+
+  @variant lg {
+    grid-template:
+      "company places account" auto
+      "warning warning warning" auto
+      "page page page" minmax(0, 1fr)
+      "block block block" auto / auto minmax(0, 1fr) auto;
+  }
+}
+
+/* Cells with a hairline between them, as in the title block of a plan. */
+@utility ruled {
+  gap: 1px;
+  background: var(--color-line);
+
+  :where(& > *) {
+    background: var(--color-card);
+  }
+}
+
+/* What is left for another phase, or is not real: hatched, as in a plan. */
+@utility hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--color-rule) 0 1px, transparent 1px 6px);
+}
+
+/*
+  A revision cloud: what goes around a part of a plan that somebody has to look at again. It is drawn
+  arc by arc, in two halves: the upper and lower edges, and the two sides.
+*/
+@utility cloud {
+  --arc: #0000 12.6px, #000 13.2px 14.2px, #0000 14.8px;
+  position: relative;
+  border: 7px solid transparent;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    background: var(--color-pencil);
+    pointer-events: none;
+  }
+  &::before {
+    inset: -7px -1px;
+    mask:
+      radial-gradient(circle at 50% 14.5px, var(--arc)) top / 20px 7px round no-repeat,
+      radial-gradient(circle at 50% calc(100% - 14.5px), var(--arc)) bottom / 20px 7px round
+      no-repeat;
+  }
+  &::after {
+    inset: -1px -7px;
+    mask:
+      radial-gradient(circle at 14.5px 50%, var(--arc)) left / 7px 20px no-repeat round,
+      radial-gradient(circle at calc(100% - 14.5px) 50%, var(--arc)) right / 7px 20px no-repeat
+      round;
+  }
+}
+
+/* The scale bar of a plan, on the move while something is on its way. */
+@utility scale-running {
+  background: linear-gradient(90deg, var(--color-soft) 50%, transparent 50%) 0 0 / 2rem 100%;
+  animation: scale-running 1.2s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes scale-running {
+  to {
+    background-position-x: 2rem;
+  }
+}
+
+/* For what almost never gets to be seen. */
+@utility appear-late {
+  animation: appear 150ms 300ms both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Under its button. A browser that does not know how to do that leaves it in the middle. */
+@utility menu {
+  margin: auto;
+
+  @supports (position-area: block-end) {
+    inset: auto;
+    margin: 0.25rem 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}

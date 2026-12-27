@@ -1,0 +1,82 @@
+import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { CloseButton } from './Button.tsx'
+
+export interface SidePanelProps {
+  title: string
+  /** What kind of thing it is about: «Agente», «Sala». */
+  kind?: string
+  /** Without it, the panel is always there. With it, Escape closes it too. */
+  onClose?: () => void
+  /**
+   * The keyboard goes into it when it opens, and back to where it was when it closes. For whoever
+   * has opened it with the keyboard; pressing something in the office with the mouse moves nobody.
+   */
+  takesFocus?: boolean
+  /** What is always in sight at the bottom: the button that the panel is for. */
+  footer?: ReactNode
+  children: ReactNode
+}
+
+/** A sheet next to the office. Unlike a dialog, everything else can still be used. */
+export function SidePanel({
+  title,
+  kind,
+  onClose,
+  takesFocus = false,
+  footer,
+  children,
+}: SidePanelProps) {
+  const id = useId()
+  const panel = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (!takesFocus) return
+    const before = document.activeElement
+    const node = panel.current
+    heading.current?.focus()
+    return () => {
+      // If the person has gone somewhere else meanwhile, they stay there.
+      if (node?.contains(document.activeElement) && before instanceof HTMLElement) before.focus()
+    }
+  }, [takesFocus])
+
+  return (
+    <section
+      ref={panel}
+      aria-labelledby={id}
+      className="flex min-h-0 flex-col border-line bg-card max-lg:border-t lg:border-l"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !onClose) return
+        // A menu that is open inside goes first, and that is up to the browser.
+        if (event.currentTarget.querySelector(':popover-open')) return
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <header className="flex shrink-0 items-start gap-2 px-6 pt-5 pb-3">
+        <div className="min-w-0 flex-1">
+          {kind && <p className="lettering-label text-sm text-soft">{kind}</p>}
+          <h2 ref={heading} id={id} tabIndex={-1} className="lettering-title text-lg outline-none">
+            {title}
+          </h2>
+        </div>
+        {onClose && <CloseButton onClick={onClose} className="-my-1.5 -mr-3" />}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
+      {footer && (
+        <div className="flex shrink-0 flex-wrap gap-3 border-line border-t px-6 py-4">{footer}</div>
+      )}
+    </section>
+  )
+}
+
+/** The office, or the editor, with its panel: beside it on a desk and under it on a phone. */
+export function WithPanel({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid h-full grid-rows-[minmax(12rem,45%)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="relative min-w-0 overflow-hidden">{children}</div>
+      {panel}
+    </div>
+  )
+}

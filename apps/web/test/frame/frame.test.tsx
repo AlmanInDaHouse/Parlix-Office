@@ -142,8 +142,7 @@ describe('what is around every page', () => {
   it.each([
     ['/', 'Los agentes todavía no trabajan.', 3],
     ['/', 'Salir y cambiar de empresa.', 2],
-    ['/lista', 'Los agentes, las personas y las salas, sin tener que usar el 3D.', 1],
-    ['/organigrama', 'Cada departamento, con quien lo lleva, su gente y sus agentes.', 1],
+    ['/organigrama', 'Quién lleva cada departamento.', 2],
   ])('in %s, says that it is not done yet: %s', async (path, what, phase) => {
     open(path)
     const text = await screen.findByText(what)

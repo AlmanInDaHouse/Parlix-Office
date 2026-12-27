@@ -1,6 +1,6 @@
 import { OfficeEvent } from '@office/contracts'
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
-import { call } from '../api/client.ts'
+import { call, isRefusal } from '../api/client.ts'
 import { receive, useLive } from './store.ts'
 
 const RETRY_MS = 1500
@@ -8,6 +8,7 @@ const RETRY_MS = 1500
 /**
  * Keeps the store up to date: a snapshot first and then the stream from that exact point. The browser
  * reconnects on its own and asks for what it missed; if it gives up, this starts again from scratch.
+ * It only stops when the server says that whoever is looking has no access.
  */
 export function connectLive(): () => void {
   let source: EventSource | null = null
@@ -29,8 +30,10 @@ export function connectLive(): () => void {
       if (stopped) return
       useLive.setState({ snapshot })
       source = new EventSource(`${EVENT_STREAM_PATH}?after=${snapshot.seq}`)
-    } catch {
-      restart()
+    } catch (error) {
+      if (stopped) return
+      if (isRefusal(error)) useLive.setState({ connection: 'closed', snapshot: null, recent: [] })
+      else restart()
       return
     }
     source.onopen = () => useLive.setState({ connection: 'live' })

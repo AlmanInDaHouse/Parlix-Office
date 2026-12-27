@@ -5,7 +5,8 @@ import { create } from 'zustand'
 const RECENT = 60
 
 export interface LiveState {
-  connection: 'connecting' | 'live' | 'reconnecting'
+  /** `closed`: not signed in, or not any more. Nothing is kept of what could be seen before. */
+  connection: 'connecting' | 'live' | 'reconnecting' | 'closed'
   snapshot: OfficeSnapshot | null
   /** Newest first. */
   recent: OfficeEvent[]

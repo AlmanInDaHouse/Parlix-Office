@@ -34,6 +34,10 @@ export class ApiCallError extends Error {
   }
 }
 
+/** Nobody has signed in, or this account cannot do it. Asking again gives the same answer. */
+export const isRefusal = (error: unknown): error is ApiCallError =>
+  error instanceof ApiCallError && ['unauthenticated', 'forbidden'].includes(error.code)
+
 /** Calls an endpoint by name. What it accepts and returns comes from packages/contracts. */
 export async function call<N extends EndpointName>(
   name: N,

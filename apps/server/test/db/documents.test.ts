@@ -426,6 +426,33 @@ describe('deleting a document', () => {
     expect((await original(seller.browser, card.id)).status).toBe(200)
   })
 
+  it('waits for whoever is moving it, and afterwards it may not be theirs to delete', async () => {
+    const card = await added(manager.browser, { title: 'En plena mudanza' })
+    const [moved, seen] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const moving = test.database.withOrg(company.orgId, async (tx) => {
+      const [departmentId, isIt] = [company.support, eq(document.id, card.id)]
+      await tx.update(document).set({ departmentId }).where(isIt)
+      moved.resolve()
+      await seen.promise
+    })
+    await moved.promise
+    const removing = remove(manager.browser, card.id)
+    const admin = await test.connect('admin')
+    await expect
+      .poll(async () => {
+        const { rows } = await admin.query(
+          `SELECT FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        )
+        return rows.length
+      })
+      .toBe(1)
+    seen.resolve()
+    await moving
+    expect((await removing).status).toBe(404)
+    expect(await rowOf(card.id)).toMatchObject({ departmentId: company.support })
+  })
+
   it('is done even if the file does not want to go, and it is written down', async () => {
     const card = await added(manager.browser, { title: 'Con el fichero abierto' })
     const told = vi.spyOn(console, 'error').mockImplementation(() => {})

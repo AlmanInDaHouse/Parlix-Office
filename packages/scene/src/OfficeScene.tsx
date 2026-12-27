@@ -191,6 +191,7 @@ function Model({
   focus = null,
   hour = NOON,
   theme = 'light',
+  onReady,
 }: ModelProps) {
   const { photos, textures } = useTextures()
   const light = useMemo(createOfficeLight, [])
@@ -239,7 +240,7 @@ function Model({
       <Signals {...marked} signals={signals} />
       <Occlusion light={light} bounds={bounds} tableY={-SLAB} version={floor} />
       <Focus {...marked} focus={focus} />
-      <Overlay stage={stage} />
+      <Overlay stage={stage} onReady={onReady} />
     </>
   )
 }
@@ -267,9 +268,13 @@ function Focus({
 }
 
 /** Last in the frame: what floats over the canvas moves with what has just been placed. */
-function Overlay({ stage }: { stage: Stage }) {
+function Overlay({ stage, onReady }: { stage: Stage; onReady: OfficeSceneProps['onReady'] }) {
+  const isReady = useRef(false)
   useFrame(() => {
     for (const draw of stage.onDraw) draw()
+    if (isReady.current) return
+    isReady.current = true
+    onReady?.()
   })
   return null
 }

@@ -37,4 +37,6 @@ export interface OfficeSceneProps {
   reducedMotion?: boolean
   /** Below 1 or above 1 while replaying (R8), and 0 in a pause. The camera does not depend on it. */
   speed?: number
+  /** Once, when the office is drawn. Until then there is an empty canvas, waiting for its textures. */
+  onReady?: () => void
 }

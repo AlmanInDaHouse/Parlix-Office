@@ -6,12 +6,18 @@ import { openAccounts } from './db/accounts.ts'
 import { openDatabase } from './db/index.ts'
 import { createEventHub } from './events/index.ts'
 import { createHttpApp } from './http/server.ts'
+import { openModels } from './modules/agents/index.ts'
 import { filesOf, openDiskStorage } from './ports/storage.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
 loadEnvFile(fromRoot('.env.local'))
 const config = loadConfig()
 const database = openDatabase(config.database)
+// In the browser tests nobody is watching the office: there the simulated one answers at once.
+const models = openModels({
+  apiKey: config.openRouterKey,
+  atOnce: process.env.PARLIX_E2E === '1',
+})
 const closing: (() => Promise<unknown>)[] = []
 
 if (config.role !== 'worker') {
@@ -20,9 +26,16 @@ if (config.role !== 'worker') {
   const webOrigin = `http://localhost:${config.webPort}`
   const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
   const auth = createAuth({ accounts, webOrigin, secret })
-  const models = config.openRouterKey ? 'live' : 'simulated'
   const storage = openDiskStorage(filesOf(config.database))
-  const app = createHttpApp({ database, accounts, hub, auth, storage, webOrigin, models })
+  const app = createHttpApp({
+    database,
+    accounts,
+    hub,
+    auth,
+    storage,
+    webOrigin,
+    models: models.kind,
+  })
   if (config.devEntry) {
     const { DEV_ENTRY_PATH, openDevEntry } = await import('./seed/dev-entry.ts')
     openDevEntry(app, { auth, webOrigin })

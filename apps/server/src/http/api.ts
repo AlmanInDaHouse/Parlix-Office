@@ -73,8 +73,8 @@ export class Api {
     })
     this.app.onError((error, c) => {
       if (error instanceof ApiFailure) return failureResponse(c, error)
-      // The only one Hono throws by itself: a body that is not JSON.
-      if (error instanceof HTTPException && error.status === 400) {
+      // What Hono refuses by itself: a body that is not JSON, or that does not say it is.
+      if (error instanceof HTTPException && error.status < 500) {
         return failureResponse(c, new ApiFailure('invalid', 'La petición no se entiende.'))
       }
       console.error(`${c.req.method} ${c.req.path}`, error)

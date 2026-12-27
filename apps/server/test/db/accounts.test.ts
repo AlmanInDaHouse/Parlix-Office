@@ -200,6 +200,29 @@ describe('without having signed in', () => {
     }
   })
 
+  it('explains a request that arrives broken, instead of failing', async () => {
+    const send = (body: string, type = 'application/json') =>
+      app.app.request('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { origin: WEB, 'content-type': type },
+        body,
+      })
+    const cut = await send('{"email":"ana@prueba.example","pass')
+    expect([cut.status, await cut.json()]).toEqual([
+      400,
+      { error: { code: 'invalid', message: 'La petición no se entiende.' } },
+    ])
+    const fine = JSON.stringify({ email: 'ana@prueba.example', password: 'da-lo-mismo-cual' })
+    for (const [body, type] of [
+      ['[]', 'application/json'],
+      ['null', 'application/json'],
+      [fine, 'text/plain'],
+    ] as const) {
+      const { status } = await send(body, type)
+      expect(status, `${type}: ${body}`).toBe(400)
+    }
+  })
+
   it('leaves nothing in the browser for whoever sits down next', async () => {
     const { browser } = await app.signedIn()
     for (const path of ['/api/session', '/api/office/plan', '/api/nada']) {

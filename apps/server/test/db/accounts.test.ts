@@ -486,7 +486,7 @@ describe('without having signed in', () => {
 
   it('explains a request that arrives broken, instead of failing', async () => {
     const send = (body: string | Uint8Array<ArrayBuffer>, type = 'application/json') =>
-      app.app.request(SIGN_IN, {
+      app.send(SIGN_IN, {
         method: 'POST',
         headers: { origin: WEB, 'content-type': type },
         body,
@@ -727,12 +727,12 @@ describe('writing from another site', () => {
   it('is refused when a cookie comes without saying where from', async () => {
     const { browser } = await app.signedIn()
     const cookie = [...browser.cookies].map(([name, value]) => `${name}=${value}`).join('; ')
-    const response = await app.app.request('/api/auth/sign-out', {
+    const response = await app.send('/api/auth/sign-out', {
       method: 'POST',
       headers: { cookie },
     })
     expect(response.status).toBe(403)
-    const crossed = await app.app.request(SIGN_IN, {
+    const crossed = await app.send(SIGN_IN, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
       body: '{}',

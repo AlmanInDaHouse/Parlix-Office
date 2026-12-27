@@ -8,8 +8,8 @@ import { takeTurn } from '../../src/db/index.ts'
 import { composeMail, enqueueAccountMail } from '../../src/outbox/index.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { DEMO_PASSWORD, seedDemoAccounts } from '../../src/seed/demo-accounts.ts'
-import { DEV_ENTRY_PATH, openDevEntry } from '../../src/seed/dev-entry.ts'
-import { openTestApp, type TestApp, WEB } from './app.ts'
+import { DEV_ENTRY_PATH } from '../../src/seed/dev-entry.ts'
+import { openTestApp, type TestApp } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { mailsTo, newAddress, tidyUp } from './mailpit.ts'
 import { freePort, startProcess, stopProcesses } from './processes.ts'
@@ -18,8 +18,7 @@ let test: TestDatabase
 let app: TestApp
 beforeAll(async () => {
   test = await createTestDatabase({ flows: true })
-  app = await openTestApp(test)
-  openDevEntry(app.app, { auth: app.auth, webOrigin: WEB })
+  app = await openTestApp(test, { devEntry: true })
   await seedCompany(test.config, test.database, brisaNorte)
   await seedDemoAccounts(test.config, test.accounts)
 })
@@ -149,7 +148,7 @@ describe('the door for development', () => {
     from = '127.0.0.1' as string | null,
     headers = {},
   } = {}) =>
-    app.app.request(
+    app.send(
       `http://${host}${DEV_ENTRY_PATH}`,
       { headers },
       { incoming: { socket: { remoteAddress: from ?? undefined } } },
@@ -178,6 +177,18 @@ describe('the door for development', () => {
     const response = await knock(options)
     expect(response.status).toBe(404)
     expect(response.headers.getSetCookie()).toEqual([])
+  })
+
+  it('is all that changes when it is open, and whoever starts the server adds nothing else', async () => {
+    const closed = await openTestApp(test)
+    try {
+      const paths = ({ app }: TestApp) => app.routes.map(({ method, path }) => `${method} ${path}`)
+      expect(paths(app)).toEqual([...paths(closed), `GET ${DEV_ENTRY_PATH}`])
+      // A list of them, which is what the attacks go over, and nothing to add one with.
+      expect(Object.keys(app.app).sort()).toEqual(['fetch', 'routes'])
+    } finally {
+      await closed.close()
+    }
   })
 
   it('opens nothing that the example password does not open', async () => {

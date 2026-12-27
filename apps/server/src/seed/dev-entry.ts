@@ -1,7 +1,7 @@
 import type { Auth } from '../accounts/index.ts'
 import { addressOf, isThisComputer } from '../http/address.ts'
+import type { Api } from '../http/api.ts'
 import { ApiFailure } from '../http/failure.ts'
-import type { createHttpApp } from '../http/server.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demo-accounts.ts'
 
 export const DEV_ENTRY_PATH = '/api/dev/entrar'
@@ -13,10 +13,10 @@ const ON_PURPOSE = new Set(['none', 'same-origin'])
 /**
  * A way in as Marta without typing anything, while there is no page to sign in. It uses the example
  * password that everybody knows and the same way in as the rest, so it opens nothing that the
- * password does not open already. Only main.ts adds it, and only with PARLIX_DEV_ENTRY.
+ * password does not open already. It only exists with PARLIX_DEV_ENTRY.
  */
 export function openDevEntry(
-  app: ReturnType<typeof createHttpApp>,
+  app: Api['app'],
   { auth, webOrigin }: { auth: Auth; webOrigin: string },
 ) {
   app.get(DEV_ENTRY_PATH, async (c) => {

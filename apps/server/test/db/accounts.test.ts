@@ -107,6 +107,7 @@ describe('a password', () => {
 
   it('can be chosen again when it is forgotten, and that closes what was open', async () => {
     const { email, userId, browser: old } = await app.signedIn({ name: 'Laura' })
+    const { browser: neighbour } = await app.signedIn()
     expect((await old.call('getSession')).status).toBe(200)
     const token = await linkTo(email)
     expect((await look(token)).data).toEqual({ email, name: 'Laura' })
@@ -121,44 +122,80 @@ describe('a password', () => {
       email,
     })
     expect((await old.call('getSession')).status).toBe(401)
+    expect((await neighbour.call('getSession')).status, 'a nadie más se le cierra').toBe(200)
     expect((await app.browser().signIn(email)).status, 'la de antes ya no vale').toBe(401)
     expect((await app.browser().signIn(email, password)).status).toBe(200)
   })
 
-  it('leaves outside whoever was getting in with the old one at that very moment', async () => {
-    const { email } = await createAccount(test)
-    const token = await linkTo(email)
-    const [admin, porter] = [await test.connect('admin'), await test.connect('admin')]
-    // Every session that is about to open waits here, with its password already checked.
-    await admin.query(`
-      CREATE FUNCTION auth.wait_for_porter() RETURNS trigger LANGUAGE plpgsql AS
-        $$ BEGIN PERFORM pg_advisory_xact_lock_shared(4242); RETURN NEW; END $$;
-      CREATE TRIGGER porter BEFORE INSERT ON auth.session
-        FOR EACH ROW EXECUTE FUNCTION auth.wait_for_porter()`)
-    await porter.query('SELECT pg_advisory_lock(4242)')
-    const waiting = async () => {
-      const { rows } = await admin.query(`
-        SELECT 1 FROM pg_locks JOIN pg_database d ON d.oid = database
-        WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted AND datname = current_database()`)
-      return rows.length
+  describe('leaves outside whoever was getting in with the old one at that very moment', () => {
+    /** Stops at a step of the database whoever gets to it, until `open`. */
+    async function porterAt(step: string) {
+      const [admin, porter] = [await test.connect('admin'), await test.connect('admin')]
+      await admin.query(`
+        CREATE FUNCTION auth.wait_for_porter() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN PERFORM pg_advisory_xact_lock_shared(4242); RETURN NEW; END $$;
+        CREATE ${step} FOR EACH ROW EXECUTE FUNCTION auth.wait_for_porter()`)
+      await porter.query('SELECT pg_advisory_lock(4242)')
+      return {
+        /** How many are stopped, by the porter or by somebody who is. */
+        async waiting() {
+          const { rows } = await admin.query(`
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+          return rows.length
+        },
+        open: () => porter.query('SELECT pg_advisory_unlock_all()'),
+        async leave() {
+          await porter.query('SELECT pg_advisory_unlock_all()')
+          await admin.query('DROP FUNCTION auth.wait_for_porter() CASCADE')
+        },
+      }
     }
-    try {
-      const [thief, owner] = [app.browser(), app.browser()]
-      const entering = thief.signIn(email)
-      await expect.poll(waiting).toBe(1)
-      const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
-      await expect.poll(waiting).toBe(2)
-      await porter.query('SELECT pg_advisory_unlock(4242)')
 
-      expect((await choosing).status).toBe(200)
-      expect((await owner.call('getSession')).status).toBe(200)
-      await entering
-      expect((await thief.call('getSession')).status).toBe(401)
-      expect((await entering).status).toBe(401)
-    } finally {
-      await porter.query('SELECT pg_advisory_unlock_all()')
-      await admin.query('DROP FUNCTION auth.wait_for_porter() CASCADE')
-    }
+    it('with their password checked and their session about to open', async () => {
+      const { email } = await createAccount(test)
+      const token = await linkTo(email)
+      const porter = await porterAt('TRIGGER porter BEFORE INSERT ON auth.session')
+      try {
+        const [thief, owner] = [app.browser(), app.browser()]
+        const entering = thief.signIn(email)
+        await expect.poll(porter.waiting).toBe(1)
+        const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
+        await expect.poll(porter.waiting).toBe(2)
+        await porter.open()
+
+        expect((await choosing).status).toBe(200)
+        expect((await owner.call('getSession')).status).toBe(200)
+        expect((await entering).status).toBe(401)
+        expect((await thief.call('getSession')).status).toBe(401)
+      } finally {
+        await porter.leave()
+      }
+    })
+
+    it('with the new one chosen, the sessions closed and all of it about to be saved', async () => {
+      const { email } = await createAccount(test)
+      const token = await linkTo(email)
+      const porter = await porterAt(
+        'CONSTRAINT TRIGGER porter AFTER UPDATE ON auth.account DEFERRABLE INITIALLY DEFERRED',
+      )
+      try {
+        const [thief, owner] = [app.browser(), app.browser()]
+        const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
+        await expect.poll(porter.waiting).toBe(1)
+        // The old one is still good for whoever asks now, and their session is nobody's to close.
+        const entering = thief.signIn(email)
+        await Promise.race([entering, expect.poll(porter.waiting).toBe(2)])
+        await porter.open()
+
+        expect((await choosing).status).toBe(200)
+        expect((await owner.call('getSession')).status).toBe(200)
+        expect((await entering).status).toBe(401)
+        expect((await thief.call('getSession')).status).toBe(401)
+      } finally {
+        await porter.leave()
+      }
+    })
   })
 
   it('cannot be left ready by somebody else for the owner to confirm', async () => {
@@ -230,6 +267,18 @@ describe('whoever asks for a link', () => {
       expect(results[6]?.error?.message).toMatch(/60 minutos/)
       expect(await accountMails(test, target)).toHaveLength(5)
     }
+  })
+
+  it('cannot do it to many from the same place either', async () => {
+    const browser = app.browser()
+    const addresses = Array.from({ length: 12 }, newAddress)
+    const results = []
+    for (const email of addresses) {
+      results.push(await browser.call('requestAccountLink', { body: { email } }))
+    }
+    expect(results.map(({ status }) => status)).toEqual([...Array(10).fill(200), 429, 429])
+    expect(results[11]?.error?.message).toMatch(/segundos/)
+    for (const email of addresses.slice(10)) expect(await accountMails(test, email)).toEqual([])
   })
 
   it('finds out when what they write is not an address', async () => {

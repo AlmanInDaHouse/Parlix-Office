@@ -121,6 +121,15 @@ describe('inviting', () => {
       await app.auth.limits.count('invitation/company', company.orgId)
     }
     const email = 'muy.pedida@prueba.example'
+    const admin = await test.connect('admin')
+    await admin.query('ALTER TABLE outbox ADD CONSTRAINT roto CHECK (false) NOT VALID')
+    try {
+      for (const _twice of [1, 2]) {
+        expect((await invite(company, { ...employee, email })).status).toBe(500)
+      }
+    } finally {
+      await admin.query('ALTER TABLE outbox DROP CONSTRAINT roto')
+    }
     const inside = await company.join('employee')
     for (const [expected, body] of [
       [400, { ...employee, email: 'esto no es un correo' }],

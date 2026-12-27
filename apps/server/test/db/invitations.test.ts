@@ -114,6 +114,21 @@ describe('inviting', () => {
     ])
   })
 
+  it('cannot be used to fill the inbox of anybody, not even from two companies', async () => {
+    const senders = [(await app.company()).owner, (await app.company('Otra')).owner]
+    const seen: number[] = []
+    for (const email of ['a', 'A', 'a', 'A', 'a', 'A'].map((a) => `${a}gobio@prueba.example`)) {
+      const sender = senders[seen.length % 2]?.browser ?? app.browser()
+      const { data, status } = await sender.call('createInvitation', {
+        body: { ...employee, email },
+      })
+      seen.push(status)
+      if (status !== 200) continue
+      await sender.call('cancelInvitation', { params: { invitationId: data.id } })
+    }
+    expect(seen).toEqual([200, 200, 200, 200, 200, 429])
+  })
+
   it('gives only what exists in the company, and never the ownership', async () => {
     const [company, theirs] = [await app.company(), await app.company('Otra')]
     const taken = await company.join('employee', { worksIn: company.sales })

@@ -14,6 +14,8 @@ const LIMITS = {
   'sign-in/account': { max: 10, seconds: 15 * 60 },
   'mail/address': { max: 10, seconds: 60 },
   'mail/account': { max: 5, seconds: 60 * 60 },
+  // Apart from the one above: whoever invites cannot use up the confirmations of the person invited.
+  'invitation/account': { max: 5, seconds: 60 * 60 },
 }
 type Door = keyof typeof LIMITS
 

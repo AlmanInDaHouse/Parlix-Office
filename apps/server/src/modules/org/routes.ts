@@ -58,9 +58,10 @@ export function orgRoutes(api: Api, { auth, accounts, webOrigin }: OrgRoutesDepe
     invitations: await listInvitations(accounts, context),
   }))
 
-  api.route(peopleEndpoints.createInvitation, managed, ({ body }, context) =>
-    createInvitation(accounts, context, body, webOrigin),
-  )
+  api.route(peopleEndpoints.createInvitation, managed, async ({ body }, context) => {
+    await auth.limits.count('invitation/account', body.email.toLowerCase())
+    return createInvitation(accounts, context, body, webOrigin)
+  })
 
   api.route(peopleEndpoints.cancelInvitation, managed, async ({ params }, context) => {
     await cancelInvitation(accounts, context, params.invitationId)

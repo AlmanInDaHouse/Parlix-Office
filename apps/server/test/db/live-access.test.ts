@@ -35,8 +35,9 @@ describe('the live channel of whoever loses the access', () => {
     await expect.poll(() => hers.text()).toContain('antes')
 
     await owner.browser.call('removeMember', { params: { userId: laura.userId } })
-    await say(orgId, 'despues')
+    // And nothing else happens: it waits neither for the next event nor for the next beat.
     expect(await hers.cutWithin(3000)).not.toBeNull()
+    await say(orgId, 'despues')
     expect(hers.text()).not.toContain('despues')
     await expect.poll(() => ours.text()).toContain('despues')
     expect(ours.isClosed()).toBe(false)

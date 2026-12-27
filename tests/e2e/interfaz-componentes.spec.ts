@@ -94,7 +94,7 @@ test('un menú se maneja con las flechas y devuelve el teclado a su botón', asy
   await page.keyboard.press('ArrowDown')
   await expect(focused(page)).toHaveText('Duplicar')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Duplicar' })).toBeHidden()
+  await expect(page.locator(':popover-open')).toHaveCount(0)
   await expect(button).toBeFocused()
 
   // It opens next to its button, and not over it.

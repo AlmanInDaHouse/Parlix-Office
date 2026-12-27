@@ -46,6 +46,7 @@ export const STYLE = /* css */ `
 }
 .office-tag {
   --office-tone: var(--office-state, currentColor);
+  --office-face: var(--office-card);
   position: absolute;
   left: 0;
   top: 0;
@@ -58,7 +59,7 @@ export const STYLE = /* css */ `
   padding: 0 9px 0 5px;
   border: 1px solid var(--office-line);
   border-radius: 3px;
-  background: var(--office-card);
+  background: var(--office-face);
   color: var(--office-ink);
   box-shadow: 0 1px 2px rgb(8 18 14 / 0.18), 0 5px 14px rgb(8 18 14 / 0.14);
   font: inherit;
@@ -103,7 +104,11 @@ export const STYLE = /* css */ `
   font-weight: 460;
   color: var(--office-soft);
 }
-/* The tail: a corner under the box and, only when it has gone up to make room, a line to the head. */
+/*
+  The tail: a corner under the box and, only when it has gone up to make room, a line to the head.
+  Its colour comes in a variable: inheriting the background, moving the box made the browser work out
+  its whole style again, twenty times slower.
+*/
 .office-tag::before {
   content: '';
   position: absolute;
@@ -113,7 +118,7 @@ export const STYLE = /* css */ `
   height: 7px;
   border: solid var(--office-line);
   border-width: 0 1px 1px 0;
-  background: inherit;
+  background: var(--office-face);
   transform: rotate(45deg);
 }
 .office-tag::after {
@@ -200,7 +205,7 @@ export const STYLE = /* css */ `
   background: var(--office-pencil);
 }
 .office-tag[data-state='halted'] {
-  background: var(--office-ink);
+  --office-face: var(--office-ink);
   border-color: var(--office-ink);
   color: var(--office-card);
   --office-tone: var(--office-card);
@@ -223,7 +228,7 @@ export const STYLE = /* css */ `
   display: block;
   height: auto;
   padding: 6px 10px 7px;
-  background: var(--office-mat);
+  --office-face: var(--office-mat);
   border-color: var(--office-mat);
   color: var(--office-on-mat);
   pointer-events: none;

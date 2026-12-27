@@ -50,8 +50,8 @@ export function Tags({
   onSelect: (selection: SceneSelection) => void
 }) {
   const nodes = useRef(new Map<string, HTMLElement>())
-  const sizes = useRef(new Map<string, TagBox['sizes']>())
-  const shown = useRef(new Map<string, string>())
+  const sizes = useRef(new Map<string, Measured>())
+  const shown = useRef(new Map<string, Shown>())
   const isAbout = (selection: SceneSelection | null, id: string) =>
     selection?.type === 'agent' && selection.id === id
 
@@ -79,7 +79,7 @@ export function Tags({
     for (const agent of agents) {
       const key = `agent:${agent.agentId}`
       const actor = crowd.actors.get(key)
-      const all = sizes.current.get(key)
+      const all = sizes.current.get(key)?.sizes
       if (!actor || !all) continue
       const { x, z } = actor
       const isChosen = isAbout(selected, agent.agentId) || isAbout(hovered, agent.agentId)
@@ -96,7 +96,7 @@ export function Tags({
     }
     for (const { key, at } of names) {
       const point = at()
-      const all = sizes.current.get(key)
+      const all = sizes.current.get(key)?.sizes
       if (point && all) {
         boxes.push({ id: key, ...project(pose, stage.size, point), rank: -2, sizes: all })
       }
@@ -107,29 +107,22 @@ export function Tags({
 
   // Bubbles are measured once for each thing they say, and not in the middle of a frame.
   useLayoutEffect(() => {
-    const measure = () => {
-      for (const [key, node] of nodes.current) {
-        const isName = key.startsWith('name:')
-        const kept = node.dataset.size
-        sizes.current.set(
-          key,
-          (isName ? (['full'] as const) : (['full', 'label', 'icon'] as const)).map((name) => {
-            if (!isName) node.dataset.size = name
-            return { name, w: node.offsetWidth, h: node.offsetHeight }
-          }),
-        )
-        if (!isName) node.dataset.size = kept ?? 'label'
-      }
-      arrange.current()
-    }
-    measure()
-    // The first time, the typeface may still be on its way.
+    measure(nodes.current, sizes.current)
+    arrange.current()
+  }, [agents, names])
+  // The first time, the typeface may still be on its way.
+  useEffect(() => {
     let isHere = true
-    document.fonts.ready.then(() => isHere && measure())
+    document.fonts.ready.then(() => {
+      if (!isHere) return
+      sizes.current.clear()
+      measure(nodes.current, sizes.current)
+      arrange.current()
+    })
     return () => {
       isHere = false
     }
-  }, [agents, names])
+  }, [])
   useEffect(() => arrange.current(), [selected, hovered])
   useEffect(() => {
     const draw = () => arrange.current()
@@ -172,28 +165,74 @@ export function Tags({
   )
 }
 
-function show(
-  { id, left, top, w, size, stem, tail, layer, isHidden }: TagPlace,
-  nodes: Map<string, HTMLElement>,
-  shown: Map<string, string>,
-) {
+interface Measured {
+  /** What it said when it was measured. */
+  text: string
+  sizes: TagBox['sizes']
+}
+
+const ALL_SIZES = ['full', 'label', 'icon'] as const
+
+/** All of them at once for each size: asking one by one would lay out the page every time. */
+function measure(nodes: ReadonlyMap<string, HTMLElement>, known: Map<string, Measured>) {
+  const news = [...nodes].flatMap(([key, node]) => {
+    const text = `${node.dataset.state} ${node.textContent} ${node.childElementCount}`
+    if (known.get(key)?.text === text) return []
+    const isName = key.startsWith('name:')
+    return [
+      { key, node, text, isName, kept: node.dataset.size, sizes: [] as TagBox['sizes'][number][] },
+    ]
+  })
+  for (const name of ALL_SIZES) {
+    const those = news.filter(({ isName }) => !isName || name === 'full')
+    for (const { node, isName } of those) if (!isName) node.dataset.size = name
+    for (const { node, sizes } of those)
+      sizes.push({ name, w: node.offsetWidth, h: node.offsetHeight })
+  }
+  for (const { key, node, text, isName, kept, sizes } of news) {
+    if (!isName) node.dataset.size = kept ?? 'label'
+    known.set(key, { text, sizes })
+  }
+}
+
+/** What each bubble has on right now. */
+type Shown = Record<'opacity' | 'size' | 'layer' | 'transform' | 'stem' | 'tail', string>
+
+/** Only what changes is written: with thirty of them walking, the browser notices. */
+function show(place: TagPlace, nodes: Map<string, HTMLElement>, shown: Map<string, Shown>) {
+  const { id, left, top, w, size, stem, tail, layer, isHidden } = place
   const node = nodes.get(id)
   if (!node) return
-  // Whole pixels, or the letters get blurred.
-  const now = `${isHidden} ${size} ${layer} ${Math.round(left)} ${Math.round(top)} ${Math.round(stem)} ${Math.round(tail)}`
-  if (shown.get(id) === now) return
+  const before = shown.get(id)
+  if (isHidden) {
+    if (before?.opacity === '0') return
+    // Out of the picture it is still read aloud, so it does not disappear: it only stops being seen.
+    node.dataset.isAway = ''
+    node.style.opacity = '0'
+    node.style.pointerEvents = 'none'
+    shown.set(id, { opacity: '0', size: '', layer: '', transform: '', stem: '', tail: '' })
+    return
+  }
+  const now: Shown = {
+    opacity: '1',
+    size,
+    layer: `${layer}`,
+    // Whole pixels, or the letters get blurred.
+    transform: `translate(${Math.round(left)}px, ${Math.round(top)}px)`,
+    stem: `${Math.max(0, Math.round(stem))}px`,
+    tail: `${Math.round(Math.min(w - 1, tail))}px`,
+  }
   shown.set(id, now)
-  // Out of the picture it is still read aloud, so it does not disappear: it only stops being seen.
-  if (isHidden) node.dataset.isAway = ''
-  else delete node.dataset.isAway
-  node.style.opacity = isHidden ? '0' : '1'
-  node.style.pointerEvents = isHidden ? 'none' : ''
-  if (isHidden) return
-  if (!id.startsWith('name:')) node.dataset.size = size
-  node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
-  node.style.setProperty('--office-stem', `${Math.max(0, Math.round(stem))}px`)
-  node.style.setProperty('--office-tail', `${Math.round(Math.min(w - 1, tail))}px`)
-  node.style.zIndex = `${layer}`
+  if (before?.opacity !== now.opacity) {
+    delete node.dataset.isAway
+    node.style.opacity = now.opacity
+    node.style.pointerEvents = ''
+  }
+  if (before?.size !== now.size && !id.startsWith('name:')) node.dataset.size = now.size
+  if (before?.layer !== now.layer) node.style.zIndex = now.layer
+  if (before?.transform !== now.transform) node.style.transform = now.transform
+  if (before?.stem !== now.stem) node.style.setProperty('--office-stem', now.stem)
+  if (before?.tail !== now.tail) node.style.setProperty('--office-tail', now.tail)
 }
 
 const CLOCK =

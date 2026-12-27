@@ -1,5 +1,12 @@
 import type { OfficePlan } from '@office/contracts'
-import { OfficeScene, type SceneSelection, type SceneSignal, sceneStats } from '@office/scene'
+import {
+  OfficeScene,
+  PiecePreview,
+  type SceneSelection,
+  type SceneSignal,
+  sceneStats,
+} from '@office/scene'
+import { PIECE_CATEGORIES, PIECES } from '@office/scene/catalog'
 import {
   brisaNorteScene,
   type LabScene,
@@ -261,6 +268,7 @@ export default function Lab() {
         <p className="text-soft text-sm" data-testid="elegido">
           {selected ? `${NAMES[selected.type]}: ${selected.id}` : 'Nada elegido'}
         </p>
+        {settings.escena === 'piezas' && <Palette />}
       </aside>
     </div>
   )
@@ -300,6 +308,26 @@ function Stats({ scale }: { scale: number }) {
       ))}
     </dl>
   )
+}
+
+/** Every piece as it is shown in the list to choose from. */
+function Palette() {
+  return Object.entries(PIECE_CATEGORIES).map(([category, name]) => (
+    <section key={category}>
+      <h2 className="lettering-label mb-1 text-soft text-sm">{name}</h2>
+      <ul className="grid grid-cols-3 gap-2">
+        {PIECES.filter((piece) => piece.category === category).map((piece) => (
+          <li key={piece.id} className="text-xs leading-tight">
+            <PiecePreview
+              piece={piece.id}
+              className="mb-1 block aspect-square w-full rounded-sheet bg-board"
+            />
+            {piece.name}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
 }
 
 const clock = (hour: number) =>

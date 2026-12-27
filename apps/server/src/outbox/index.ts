@@ -1,44 +1,98 @@
-import { type SQL, sql } from 'drizzle-orm'
+import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { accountOutbox } from '../accounts/tables.ts'
-import type { OrgTx } from '../db/index.ts'
+import type { OrgTx, RawTx } from '../db/index.ts'
 import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
+export type { Hold } from './box.ts'
 export { composeMail, type MailDraft } from './compose.ts'
 export type { OutgoingMessage } from './message.ts'
 
 /**
- * The only way for something to leave the company (ADR 003). It is written in the transaction of the
- * action that causes it and sent later by the worker. Repeating a key adds nothing: that is what lets
- * an action be retried without writing twice to anyone. Returns whether it has been added.
+ * The only way for something to leave the company (ADR 003).
+ *
+ * Nobody sends anything. It is written here in the `withOrg` transaction of the change that causes it, so
+ * it leaves if the change is saved and not otherwise, and the worker sends it right after:
+ *
+ *   await database.withOrg(orgId, async (tx) => {
+ *     await tx.update(action).set({ … })
+ *     await enqueueOutgoing(tx, `mail.reply:${actionId}`, composeMail({ … }), { actionId })
+ *   })
+ *
+ * The key says what is being sent. Repeating one adds nothing: that is what lets an action be done again
+ * without writing twice to anyone. Returns whether it has been added.
+ *
+ * What cannot leave now is tried again, each time later, until it is `sent` or `failed`. One that was cut half
+ * way is never sent again unless it is certain that it did not get there: if nobody can tell, it is
+ * `doubtful` and a person decides, with `resolveOutgoing`. We would rather ask than write twice.
+ *
+ * To hold something back, the worker is given a `Hold` in main.ts. It is asked about each message right before
+ * sending it, and what it holds stays `pending`, with the reason where people see it:
+ *
+ *   export const holdStopped: Hold = async (tx, { actionId }) =>
+ *     actionId && (await isStopped(tx, actionId)) ? 'El agente está parado.' : null
+ *
+ * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it.
  */
-export function enqueueOutgoing(tx: OrgTx, idempotencyKey: string, message: OutgoingMessage) {
-  return addOnce(tx, sql`${outbox}`, idempotencyKey, message)
+export function enqueueOutgoing(
+  tx: OrgTx,
+  idempotencyKey: string,
+  message: OutgoingMessage,
+  { actionId }: { actionId?: string } = {},
+) {
+  return addOnce(tx, sql`${outbox}`, idempotencyKey, message, actionId)
 }
 
 /** The same for the mail of an account, which may not have a company to write it in. */
-export function enqueueAccountMail(
-  tx: Pick<OrgTx, 'execute'>,
-  idempotencyKey: string,
-  message: OutgoingMessage,
-) {
+export function enqueueAccountMail(tx: RawTx, idempotencyKey: string, message: OutgoingMessage) {
   return addOnce(tx, sql`${accountOutbox}`, idempotencyKey, message)
 }
 
+/** Looks again at what this company has waiting, once this is saved. */
+export async function wakeOutgoing(tx: OrgTx): Promise<void> {
+  const notice = sql`json_build_object('table', 'outbox', 'orgId', app.current_org())`
+  await tx.execute(sql`SELECT pg_notify('work', ${notice}::text)`)
+}
+
+/**
+ * What a person decides about one that failed, or that nobody can tell how it went: that it did arrive, to
+ * send it again or to leave it unsent. Says whether it was one of those. Who may decide it is for whoever
+ * calls this.
+ */
+export async function resolveOutgoing(
+  tx: OrgTx,
+  id: string,
+  outcome: 'sent' | 'retry' | 'discard',
+): Promise<boolean> {
+  const change = {
+    sent: { status: 'sent', sentAt: sql`coalesce(attempted_at, now())`, detail: null },
+    retry: { status: 'pending', notBefore: null, detail: null },
+    discard: { status: 'discarded' },
+  } as const
+  const { rowCount } = await tx
+    .update(outbox)
+    .set(change[outcome])
+    .where(and(eq(outbox.id, id), inArray(outbox.status, ['failed', 'doubtful'])))
+  return rowCount === 1
+}
+
 async function addOnce(
-  db: Pick<OrgTx, 'execute'>,
+  tx: RawTx,
   table: SQL,
   idempotencyKey: string,
   message: OutgoingMessage,
+  actionId?: string,
 ): Promise<boolean> {
-  const content = JSON.stringify(message)
-  const added = await db.execute(sql`
-    INSERT INTO ${table} (idempotency_key, message) VALUES (${idempotencyKey}, ${content}::jsonb)
-    ON CONFLICT DO NOTHING`)
+  const content = sql`${JSON.stringify(message)}::jsonb`
+  const its = actionId ? { column: sql`, action_id`, value: sql`, ${actionId}` } : null
+  const added = await tx.execute(sql`
+    INSERT INTO ${table} (idempotency_key, message${its?.column ?? sql``})
+    VALUES (${idempotencyKey}, ${content}${its?.value ?? sql``}) ON CONFLICT DO NOTHING`)
   if (added.rowCount === 1) return true
-  const { rows } = await db.execute<{ same: boolean }>(sql`
-    SELECT message = ${content}::jsonb AS same FROM ${table}
-    WHERE idempotency_key = ${idempotencyKey}`)
+  // Of one whose text has been forgotten, what is left has to be the same.
+  const { rows } = await tx.execute<{ same: boolean }>(sql`
+    SELECT message IN (${content}, ${content} || '{"text": "", "html": ""}') AS same
+    FROM ${table} WHERE idempotency_key = ${idempotencyKey}`)
   if (!rows[0]?.same) {
     throw new Error(`La clave de envío «${idempotencyKey}» ya se usó con otro contenido`)
   }

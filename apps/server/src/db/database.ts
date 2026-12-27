@@ -6,7 +6,8 @@ import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-
 /** What is said on each channel of Postgres. A notice only means «look again»: what counts is written. */
 export interface Notices {
   office_event: { orgId: string; seq: number }
-  work: { orgId: string }
+  /** Without a company, it is the mail of the accounts. */
+  work: { table: 'flow'; orgId: string } | { table: 'outbox'; orgId: string | null }
 }
 
 export interface Database {

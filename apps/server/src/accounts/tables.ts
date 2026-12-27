@@ -111,6 +111,11 @@ export const accountOutbox = auth.table('outbox', {
   message: jsonb().$type<OutgoingMessage>().notNull(),
   status: text().$type<OutgoingStatus>().notNull().default('pending'),
   createdAt: moment('created_at').notNull().defaultNow(),
+  attempts: integer().notNull().default(0),
+  detail: text(),
+  notBefore: moment('not_before'),
+  attemptedAt: moment('attempted_at'),
+  sentAt: moment('sent_at'),
 })
 
 export const accountsSchema = {

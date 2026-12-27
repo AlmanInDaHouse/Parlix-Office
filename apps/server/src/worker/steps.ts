@@ -5,18 +5,11 @@ import { isOutage } from '../db/index.ts'
 import type { AsJson, Flow, FlowRun } from '../flows/index.ts'
 import { report, SafeError } from '../report.ts'
 import { type Claim, type Done, NotOurs } from './claim.ts'
+import { forEver, type Session } from './session.ts'
 
 export const WAKE = 'wake'
 const NOBODY = 'nobody'
 const WAIT = 'waitForWake'
-
-/** From when a worker takes its turn until it stops or loses it. */
-export interface Session {
-  /** Whatever was half way when this is aborted is as if it had never been begun: the next one does it. */
-  readonly over: AbortSignal
-  /** For what has to finish before stopping. Once it is stopping, it does not even begin. */
-  during<T>(work: () => Promise<T>): Promise<T>
-}
 
 /** What a flow gets to know of a step that went wrong. The rest is in the console. */
 class StepFailed extends SafeError {
@@ -213,6 +206,3 @@ async function withItsSignal<T>(over: AbortSignal, work: (signal: AbortSignal) =
     over.removeEventListener('abort', abort)
   }
 }
-
-/** For what must neither go on nor fail. Nobody keeps it, so it takes up no room either. */
-export const forEver = () => new Promise<never>(() => {})

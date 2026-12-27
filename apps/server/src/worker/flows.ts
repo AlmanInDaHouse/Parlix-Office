@@ -3,27 +3,26 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { and, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { type Database, insist, isUuid, type OrgTx, type Turn } from '../db/index.ts'
+import { type Database, insist, isUuid, type OrgTx } from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
 import { flow } from '../flows/tables.ts'
 import { report, SafeError } from '../report.ts'
 import { claimFlow, NotOurs, OPEN, type Place } from './claim.ts'
 import { looker } from './looker.ts'
-import { forEver, type Session, takeSteps, WAKE } from './steps.ts'
+import { forEver, type Session } from './session.ts'
+import { takeSteps, WAKE } from './steps.ts'
 
-/** The flows of a worker, from when it takes its turn until it stops or loses it. */
+/** The flows of a worker, for as long as its session lasts. */
 export interface Flows {
   /** Starts and wakes what a company has asked for. */
   look(orgId: string): void
   /** Looks at everything that is open, in case a notice got lost or DBOS has something else in mind. */
   lookEverywhere(): void
-  /** Lets what is being done finish, for as long as it is told, and begins nothing else. */
-  stop(graceMs: number): Promise<void>
 }
 
 export interface FlowsOptions {
   readonly database: Database
-  readonly turn: Turn
+  readonly session: Session
   readonly flows: readonly Flow[]
   listCompanies(): Promise<string[]>
 }
@@ -43,7 +42,7 @@ const companyOf = (workflowID: string) => workflowID.slice(0, workflowID.indexOf
  * Our database says which flows are open, what they have done and who has called them. DBOS does them and
  * remembers until when each one sleeps; if it does not agree with ours, it is put right.
  */
-export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions): Flows {
+export function openFlows({ database, session, flows, listCompanies }: FlowsOptions): Flows {
   const known = new Map(flows.map((one) => [one.name, one]))
   const twice = flows.find((one) => known.get(one.name) !== one)
   if (twice) throw new SafeError(`Hay dos flujos que se llaman ${twice.name}`)
@@ -55,28 +54,7 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
     registered.set(name, begin)
   }
 
-  const closed = new AbortController()
-  const over = AbortSignal.any([turn.lost, closed.signal])
-  const doing = new Set<Promise<unknown>>()
-  let isStopping = false
-
-  const session: Session = {
-    over,
-    async during(work) {
-      if (isStopping || over.aborted) return forEver()
-      const current = work()
-      doing.add(current)
-      try {
-        return await current
-      } catch (error) {
-        if (over.aborted) return forEver()
-        throw error
-      } finally {
-        doing.delete(current)
-      }
-    },
-  }
-  const { during } = session
+  const { over, during, check } = session
 
   /** The ones that this process is doing, each with the mark of the last one to begin. */
   const alive = new Map<string, symbol>()
@@ -104,7 +82,7 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
       if (error instanceof NotOurs || error instanceof DBOSWorkflowConflictError) {
         letGo()
         // Somebody else is doing it. It may be because this worker has lost its turn without knowing.
-        void turn.check()
+        void check()
       } else {
         void outside(startOver, place, letGo, error)
       }
@@ -231,7 +209,7 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
       })
     if (left.length > 0) {
       // Unless there are two, because this one has lost its turn and does not know yet.
-      await during(() => turn.check())
+      await during(check)
       await begin(left, () => DBOS.resumeWorkflows(left))
     }
 
@@ -261,7 +239,7 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
   }
 
   const lookEverywhere = looker(async () => {
-    await during(() => turn.check())
+    await during(check)
     const companies = await during(() => insist(listCompanies, over))
     // Also the ones that only DBOS knows, when our database comes from an older copy.
     const theirs = await during(() => listInDbos({}))
@@ -272,12 +250,6 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
   return {
     look: (orgId) => lookerOf(orgId)(),
     lookEverywhere: () => lookEverywhere(),
-
-    async stop(graceMs) {
-      isStopping = true
-      await Promise.race([Promise.allSettled(doing), wait(graceMs, undefined, { ref: false })])
-      closed.abort()
-    },
   }
 }
 

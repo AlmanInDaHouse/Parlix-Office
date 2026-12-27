@@ -5,11 +5,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { forgetOnTime } from '../../src/accounts/index.ts'
 import { account, session, user } from '../../src/accounts/tables.ts'
 import { takeTurn } from '../../src/db/index.ts'
+import { composeMail, enqueueAccountMail } from '../../src/outbox/index.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { DEMO_PASSWORD, seedDemoAccounts } from '../../src/seed/demo-accounts.ts'
 import { DEV_ENTRY_PATH, openDevEntry } from '../../src/seed/dev-entry.ts'
 import { openTestApp, type TestApp, WEB } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { mailsTo, newAddress, tidyUp } from './mailpit.ts'
 import { freePort, startProcess, stopProcesses } from './processes.ts'
 
 let test: TestDatabase
@@ -23,6 +25,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await app?.close()
+  await tidyUp()
   await test?.destroy()
 })
 
@@ -79,6 +82,10 @@ describe('the server, started for real', SLOW, () => {
     const worker = await starting
     expect(await isTurnFree()).toBe(false)
     await expect(worker.get('/api/session')).rejects.toThrow('fetch failed')
+    const to = newAddress('arranque')
+    const message = composeMail({ to, subject: 'Prueba', paragraphs: ['Hola.'], closing: 'Adiós.' })
+    await enqueueAccountMail(test.accounts.db, to, message)
+    await expect.poll(() => mailsTo(to), { timeout: 10_000 }).toHaveLength(1)
 
     // It asks for a session and has no other way in.
     expect((await api.get('/api/session')).status).toBe(401)

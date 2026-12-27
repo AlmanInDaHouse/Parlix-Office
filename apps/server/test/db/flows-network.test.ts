@@ -1,8 +1,16 @@
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { type Database, flowsDatabase, openDatabase } from '../../src/db/index.ts'
+import {
+  type Database,
+  flowsDatabase,
+  type Outside,
+  openDatabase,
+  openOutside,
+} from '../../src/db/index.ts'
+import { composeMail, enqueueAccountMail } from '../../src/outbox/index.ts'
+import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import type { WorkerOptions } from '../../src/worker/index.ts'
-import { openBench, PATIENCE } from './bench.ts'
+import { ASKS_FOR_THE_TURN, openBench, PATIENCE } from './bench.ts'
 import type { TestDatabase } from './harness.ts'
 import { openProxy } from './proxy.ts'
 import { saves, waits } from './some-flows.ts'
@@ -14,6 +22,7 @@ let admin: pg.Client
 let dbos: pg.Client
 let proxy: Awaited<ReturnType<typeof openProxy>>
 let database: Database
+let outside: Outside
 const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
 const warned = () => warnings.mock.calls.flat().join('\n')
 
@@ -26,7 +35,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await bench.rest()
-  await database.close()
+  await Promise.all([database.close(), outside.close()])
   await proxy.close()
 })
 afterAll(() => bench.close())
@@ -35,7 +44,8 @@ afterAll(() => bench.close())
 async function work(options: Partial<WorkerOptions> = {}) {
   const config = { ...test.config, port: proxy.port }
   database = openDatabase(config)
-  await bench.work({ config, database, ...options })
+  outside = openOutside(config)
+  await bench.work({ config, database, outside, ...options })
 }
 
 it('gives DBOS its connections, because those that it opens can kill the process', async () => {
@@ -54,20 +64,34 @@ it('gives DBOS its connections, because those that it opens can kill the process
 })
 
 it('starts again when nobody answers any more in any of its connections', async () => {
-  await work({ checkEveryMs: 300 })
+  const mail = createSimulatedMail()
+  const write = (key: string) => {
+    const text = { subject: 'Prueba', paragraphs: ['Hola.'], closing: 'Adiós.' }
+    return enqueueAccountMail(
+      test.accounts.db,
+      key,
+      composeMail({ to: `${key}@a.example`, ...text }),
+    )
+  }
+  const received = () => mail.inbox.map(({ to }) => to)
+  await work({ checkEveryMs: 300, mail })
   await start(saves, 'before')
+  await write('before')
   expect(await timesOnceOver(saves, 'before')).toBe(1)
+  await expect.poll(received, PATIENCE).toEqual(['before@a.example'])
   expect(proxy.kill('')).toBeGreaterThan(5)
   await expect.poll(warned, PATIENCE).toContain('ha perdido su turno')
   await start(saves, 'after')
+  await write('after')
   expect(await timesOnceOver(saves, 'after')).toBe(1)
+  await expect.poll(received, PATIENCE).toEqual(['before@a.example', 'after@a.example'])
 })
 
 it('takes nothing back from the one that has its turn, although it does not know yet', async () => {
   await work({ checkEveryMs: 3000 })
   await start(waits, 'of the next one')
   await expect.poll(notes, PATIENCE).toContain('of the next one waits')
-  expect(proxy.kill('parlix-office:worker')).toBe(1)
+  expect(proxy.kill(ASKS_FOR_THE_TURN)).toBe(1)
   const next = await test.connect('dbos')
   await next.query("SELECT pg_advisory_lock(hashtext('parlix-office:worker'))")
   await inDbos('of the next one', "owner_xid = 'another', executor_id = 'another worker'")

@@ -30,8 +30,8 @@ async function newCompany() {
   const id = randomUUID()
   await ensureOrganization(test.config, { id, name: id, slug: id })
   return {
-    send: (key: string, message = mail()) =>
-      test.database.withOrg(id, (tx) => enqueueOutgoing(tx, key, message)),
+    send: (key: string, message = mail(), actionId?: string) =>
+      test.database.withOrg(id, (tx) => enqueueOutgoing(tx, key, message, { actionId })),
     waiting: () => test.database.withOrg(id, (tx) => tx.select().from(outbox)),
     run: <T>(fn: Parameters<typeof test.database.withOrg<T>>[1]) => test.database.withOrg(id, fn),
   }
@@ -49,8 +49,15 @@ describe('enqueueOutgoing', () => {
 
     expect(await send('aviso')).toBe(true)
     expect(await waiting()).toMatchObject([
-      { idempotencyKey: 'aviso', status: 'pending', message: mail() },
+      { idempotencyKey: 'aviso', status: 'pending', message: mail(), actionId: null },
     ])
+  })
+
+  it('says which action it comes from, when it comes from one', async () => {
+    const { send, waiting } = await newCompany()
+    const actionId = randomUUID()
+    await send('respuesta', mail(), actionId)
+    expect(await waiting()).toMatchObject([{ actionId, attempts: 0, detail: null }])
   })
 
   it('adds nothing when the same key comes again, one after another or at the same time', async () => {
@@ -78,13 +85,28 @@ describe('enqueueOutgoing', () => {
     await send('estados')
     const { db } = test.accounts
     await enqueueAccountMail(db, 'estados', mail())
-    for (const status of OutgoingStatus.options) {
-      await run((tx) => tx.update(outbox).set({ status }))
-      await db.update(accountOutbox).set({ status })
+    const change = async (how: Partial<typeof outbox.$inferInsert>) => {
+      await run((tx) => tx.update(outbox).set(how))
+      await db.update(accountOutbox).set(how)
     }
-    const lost = { status: 'lost' as never }
-    await expect(run((tx) => tx.update(outbox).set(lost))).rejects.toThrow()
-    await expect(db.update(accountOutbox).set(lost)).rejects.toThrow()
+    for (const status of OutgoingStatus.options) {
+      const sentAt = status === 'sent' ? new Date() : null
+      await change({ status, sentAt, detail: 'Lo que ha pasado.' })
+    }
+    await expect(change({ status: 'lost' as never })).rejects.toThrow()
+    // What a person needs to know about each one is always there.
+    for (const status of ['failed', 'doubtful'] as const) {
+      const unsaid = { status, sentAt: null, detail: null }
+      await expect(
+        run((tx) => tx.update(outbox).set(unsaid)),
+        status,
+      ).rejects.toThrow()
+      await expect(db.update(accountOutbox).set(unsaid), status).rejects.toThrow()
+    }
+    for (const how of [{ status: 'sent' as const }, { sentAt: new Date() }]) {
+      await expect(run((tx) => tx.update(outbox).set(how))).rejects.toThrow()
+      await expect(db.update(accountOutbox).set(how)).rejects.toThrow()
+    }
   })
 })
 

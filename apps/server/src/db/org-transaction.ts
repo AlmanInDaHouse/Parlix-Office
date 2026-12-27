@@ -6,6 +6,9 @@ export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0
 /** A transaction that already belongs to a company. Modules never see anything else. */
 export type OrgTx = Transaction & { readonly orgId: string }
 
+/** For what is said in SQL, whoever's transaction it is. */
+export type RawTx = Pick<Transaction, 'execute'>
+
 export interface OrgTransactionOptions {
   isolationLevel?: 'read committed' | 'repeatable read'
   readOnly?: boolean

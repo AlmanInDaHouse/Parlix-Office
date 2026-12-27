@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { loadConfig, loadEnvFile } from './config.ts'
 import { openAccounts } from './db/accounts.ts'
-import { listCompanies, openDatabase } from './db/index.ts'
+import { openDatabase, openOutside } from './db/index.ts'
 import { report } from './report.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
@@ -50,18 +50,21 @@ if (config.role !== 'worker') {
   })
 }
 if (config.role !== 'api') {
+  const { createMailpit } = await import('./ports/mailpit.ts')
   const { startWorker } = await import('./worker/index.ts')
   const database = openDatabase(config.database)
+  const outside = openOutside(config.database)
   const worker = await startWorker({
     config: config.database,
     database,
-    listCompanies: () => listCompanies(config.database),
+    outside,
+    mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     // The ones that each module exports from its index.ts.
     flows: [],
   })
   closing.push(async () => {
     await worker.close()
-    await database.close()
+    await Promise.all([database.close(), outside.close()])
   })
 }
 

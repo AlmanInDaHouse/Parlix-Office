@@ -7,6 +7,17 @@ export type Flat = readonly [x: number, z: number]
 /** Two faces that meet at less than this look like one that bends. */
 const SMOOTH = Math.cos((40 * Math.PI) / 180)
 const TURN = 2 * Math.PI
+/** In metres. Less than half a pixel, from as near as one can get. */
+const UNSEEN = 0.002
+
+/**
+ * How many sides something round has: as many as it takes not to notice them, and no more, because each
+ * triangle costs the same however small it is. In fours, so that it measures the same on all sides.
+ */
+export function sidesOf(radius: number): number {
+  const half = Math.acos(1 - UNSEEN / Math.max(radius, UNSEEN))
+  return Math.max(8, 4 * Math.ceil(Math.PI / half / 4))
+}
 
 /** Gathers corners and triangles. Each corner knows which way it looks and where it is on its cloth. */
 class Skin {
@@ -100,7 +111,7 @@ export const board = (w: number, d: number, radius: number, steps = 4): Flat[] =
     steps,
   )
 
-export const disc = (radius: number, sides = 40): Flat[] =>
+export const disc = (radius: number, sides = sidesOf(radius)): Flat[] =>
   Array.from({ length: sides }, (_, i) => [
     radius * Math.cos((i / sides) * TURN),
     radius * Math.sin((i / sides) * TURN),
@@ -272,7 +283,7 @@ export function softBox([w, h, d]: Triple, radius: number, steps = 1): BufferGeo
  */
 export function lathe(
   profile: readonly (readonly [radius: number, y: number])[],
-  sides = 28,
+  sides = sidesOf(Math.max(...profile.map(([radius]) => radius))),
 ): BufferGeometry {
   const skin = new Skin()
   const segments = profile.slice(1).map(([r1, y1], i) => {

@@ -36,27 +36,23 @@ export const roundTable: Draw = ({ size: { w, h } }) => {
   const under = h - thick
   return new Sketch()
     .of('lacquer', { color: '#e9e7e1' })
-    .lathe(
-      [
-        [0, 0],
-        [0.29, 0],
-        [0.29, 0.007],
-        [0.24, 0.018],
-        [0.13, 0.05],
-        [0.06, 0.13],
-        [0.042, 0.26],
-        [0.042, 0.42],
-        [0.06, 0.55],
-        [0.12, under - 0.04],
-        [0.2, under - 0.004],
-        [0.2, under],
-        [0, under],
-      ],
-      [0, 0, 0],
-      { sides: 36 },
-    )
+    .lathe([
+      [0, 0],
+      [0.29, 0],
+      [0.29, 0.007],
+      [0.24, 0.018],
+      [0.13, 0.05],
+      [0.06, 0.13],
+      [0.042, 0.26],
+      [0.042, 0.42],
+      [0.06, 0.55],
+      [0.12, under - 0.04],
+      [0.2, under - 0.004],
+      [0.2, under],
+      [0, under],
+    ])
     .of('oak', WOOD)
-    .prism(disc(w / 2, 56), [0, h, 0], thick)
+    .prism(disc(w / 2), [0, h, 0], thick)
 }
 
 /** To stand at, or to sit on a stool with the feet on the rail. */

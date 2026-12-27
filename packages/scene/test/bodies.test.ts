@@ -1,5 +1,7 @@
 import { Box3, type BufferGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { limitsFor } from '../src/camera/rig.ts'
+import type { WorldBounds } from '../src/geometry/world.ts'
 import {
   board,
   disc,
@@ -9,6 +11,7 @@ import {
   pipe,
   prism,
   sheet,
+  sidesOf,
   softBox,
 } from '../src/pieces/bodies.ts'
 
@@ -185,6 +188,23 @@ describe('the bodies that pieces are made of', () => {
   it.each(bodies)('%s is closed, and all of it looks out', (_name, geometry) => {
     expect(openEdgesOf(geometry)).toBe(0)
     expect(looksOut(geometry)).toBe(true)
+  })
+
+  it('draws something round with the sides it takes not to notice them, and no more', () => {
+    const bounds: WorldBounds = { center: [0, 0], width: 22, depth: 15, areas: [] }
+    const { maxZoom } = limitsFor(bounds, { width: 1440, height: 900 })
+    for (const radius of [0.001, 0.01, 0.03, 0.08, 0.15, 0.3, 0.6, 1.2]) {
+      const sides = sidesOf(radius)
+      /** In pixels, from as near as one can get. */
+      const missing = (count: number) => radius * (1 - Math.cos(Math.PI / count)) * maxZoom
+      expect(missing(sides), `${radius}`).toBeLessThan(0.5)
+      if (sides > 8) expect(missing(sides - 4), `${radius}`).toBeGreaterThan(0.4)
+      expect(sizeOf(prism(disc(radius), 0, 1))).toEqual([
+        expect.closeTo(2 * radius),
+        1,
+        expect.closeTo(2 * radius),
+      ])
+    }
   })
 
   it('bends a cushion where it is told, and narrows it towards the top', () => {

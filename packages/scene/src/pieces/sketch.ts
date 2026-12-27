@@ -66,14 +66,13 @@ export class Sketch {
   /** A cylinder, or a cone cut at the top when it has two radii. */
   tube(center: Triple, radius: number | [number, number], height: number, place?: Place): this {
     const [bottom, top] = typeof radius === 'number' ? [radius, radius] : radius
-    const widest = Math.max(bottom, top)
-    const sides = widest > 0.08 ? 28 : widest > 0.02 ? 14 : 8
+    const sides = bodies.sidesOf(Math.max(bottom, top))
     return this.shape(inMeters(new CylinderGeometry(top, bottom, height, sides)), center, place)
   }
 
   ball(center: Triple, [rx, ry, rz]: Triple, place?: Place): this {
     // As round as a globe, the castors of the chairs were almost half of the triangles of the furniture.
-    const [around, high] = Math.max(rx, ry, rz) < 0.05 ? [8, 6] : [18, 12]
+    const [around, high] = Math.max(rx, ry, rz) < 0.05 ? [8, 5] : [18, 12]
     const geometry = new SphereGeometry(1, around, high)
     geometry.scale(rx, ry, rz)
     geometry.computeVertexNormals()
@@ -93,9 +92,9 @@ export class Sketch {
   lathe(
     profile: readonly (readonly [radius: number, y: number])[],
     center?: Triple,
-    { sides, ...place }: Place & { sides?: number } = {},
+    place?: Place,
   ): this {
-    return this.shape(bodies.lathe(profile, sides), center, place)
+    return this.shape(bodies.lathe(profile), center, place)
   }
 
   pipe(

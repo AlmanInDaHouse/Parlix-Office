@@ -101,7 +101,7 @@ export const smallPlant: Draw = ({ size: { w, h } }) => {
       fall: rise - 0.65 - 0.95 * share,
       belly: 0.62,
       fold: 0.4,
-      parts: 5,
+      parts: 4,
     })
     const tone = random() > 0.5 ? '#7d9c62' : '#6b8c58'
     sketch.shape(
@@ -178,19 +178,15 @@ export const largePlant: Draw = ({ size: { w, h } }) => {
   const rim = 0.4
   const sketch = new Sketch()
     .of('lacquer', { color: '#dcd6c8' })
-    .lathe(
-      [
-        [0, 0],
-        [0.135, 0],
-        [0.145, 0.012],
-        [0.185, rim - 0.012],
-        [0.183, rim],
-        [0.168, rim],
-        [0.165, rim - 0.035],
-      ],
-      [0, 0, 0],
-      { sides: 32 },
-    )
+    .lathe([
+      [0, 0],
+      [0.135, 0],
+      [0.145, 0.012],
+      [0.185, rim - 0.012],
+      [0.183, rim],
+      [0.168, rim],
+      [0.165, rim - 0.035],
+    ])
     .of('matte', { color: '#4a3d32' })
     .lathe([
       [0.166, rim - 0.035],

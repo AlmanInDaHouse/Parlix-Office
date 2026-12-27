@@ -77,17 +77,13 @@ export const floorLamp: Draw = ({ size: { w, h } }) => {
     .of('brass')
     .tube([0, low + 0.04, 0], 0.02, 0.05)
     .of('lampshade')
-    .lathe(
-      [
-        [radius, low],
-        [radius * 0.88, h],
-        [radius * 0.88 - 0.005, h],
-        [radius - 0.005, low],
-        [radius, low],
-      ],
-      [0, 0, 0],
-      { sides: 36 },
-    )
+    .lathe([
+      [radius, low],
+      [radius * 0.88, h],
+      [radius * 0.88 - 0.005, h],
+      [radius - 0.005, low],
+      [radius, low],
+    ])
     .ball([0, low + 0.17, 0], [0.036, 0.046, 0.036])
     .of('steel')
     .box([0, h - 0.03, 0], [radius * 1.72, 0.006, 0.006])

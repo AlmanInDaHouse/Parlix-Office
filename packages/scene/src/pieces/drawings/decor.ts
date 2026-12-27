@@ -66,7 +66,7 @@ export const booth: Draw = ({ size: { w, d, h } }) => {
     .of('oak')
     .prism(board(inside - 0.02, 0.3, 0.012), [0, 1.06, -d / 2 + wall + 0.155], 0.024)
     .of('steel')
-    .prism(disc(0.15, 24), [0, base + 0.02, 0.05], 0.012)
+    .prism(disc(0.15), [0, base + 0.02, 0.05], 0.012)
     .tube([0, base + 0.3, 0.05], 0.018, 0.56)
     .of('leather', { color: '#4d5753' })
     .lathe(
@@ -190,7 +190,7 @@ export const picture: Draw = ({ size: { w, d, h } }) => {
     .of('matte', { color: '#b9c6bf', tint: true })
     .box([0, middle, paper + 0.0005], [wide, high, 0.001])
     .of('matte', { color: '#f2dfb4' })
-    .prism(disc(0.062, 30), [wide * 0.2, middle + high * 0.17, paper + 0.0016], 0.001, {
+    .prism(disc(0.062), [wide * 0.2, middle + high * 0.17, paper + 0.0016], 0.001, {
       turn: FACING,
     })
   /** A ridge from side to side, given by its heights over the bottom edge of the print. */
@@ -234,19 +234,15 @@ export const coatStand: Draw = ({ size: { w, h } }) => {
       [0, 0.04],
     ])
     .of('timber')
-    .lathe(
-      [
-        [0.017, 0.03],
-        [0.02, 0.5],
-        [0.02, h - 0.3],
-        [0.017, h - 0.03],
-        [0.021, h - 0.018],
-        [0.014, h],
-        [0, h],
-      ],
-      [0, 0, 0],
-      { sides: 12 },
-    )
+    .lathe([
+      [0.017, 0.03],
+      [0.02, 0.5],
+      [0.02, h - 0.3],
+      [0.017, h - 0.03],
+      [0.021, h - 0.018],
+      [0.014, h],
+      [0, h],
+    ])
   for (let i = 0; i < 8; i++) {
     const isLow = i % 2 === 1
     const turn = (i / 8) * 2 * Math.PI
@@ -272,29 +268,21 @@ export const bin: Draw = ({ size: { w, h } }) => {
   const rim = w / 2
   const sketch = new Sketch()
     .of('steel')
-    .lathe(
-      [
-        [0, 0],
-        [rim * 0.76, 0],
-        [rim * 0.79, 0.008],
-        [rim - 0.006, h - 0.02],
-        [rim, h - 0.016],
-        [rim, h],
-        [rim - 0.012, h],
-      ],
-      [0, 0, 0],
-      { sides: 32 },
-    )
+    .lathe([
+      [0, 0],
+      [rim * 0.76, 0],
+      [rim * 0.79, 0.008],
+      [rim - 0.006, h - 0.02],
+      [rim, h - 0.016],
+      [rim, h],
+      [rim - 0.012, h],
+    ])
     .of('dark')
-    .lathe(
-      [
-        [rim - 0.012, h],
-        [rim * 0.8, 0.03],
-        [0, 0.03],
-      ],
-      [0, 0, 0],
-      { sides: 32 },
-    )
+    .lathe([
+      [rim - 0.012, h],
+      [rim * 0.8, 0.03],
+      [0, 0.03],
+    ])
     .of('matte', { color: PAPER })
   for (const [x, y, z, radius, turn] of [
     [-0.02, 0.29, -0.05, 0.05, 0.4],
@@ -304,5 +292,5 @@ export const bin: Draw = ({ size: { w, h } }) => {
     // Few faces and no round edges: it is crumpled paper.
     sketch.crumple([x, y, z], radius, turn)
   }
-  return sketch.of('matte', { color: '#d8d2c4' }).prism(disc(rim * 0.86, 20), [0, 0.25, 0], 0.01)
+  return sketch.of('matte', { color: '#d8d2c4' }).prism(disc(rim * 0.86), [0, 0.25, 0], 0.01)
 }

@@ -132,7 +132,7 @@ export const tower: Draw = ({ size: { w, d, h } }) => {
     .box([w / 2 - 0.045, h - 0.085, d / 2], [0.022, 0.006, 0.003])
     .of('dark')
   for (const x of BOTH) {
-    for (const z of BOTH) sketch.tube([x * 0.07, 0.005, z * 0.17], 0.014, 0.01)
+    for (const z of BOTH) sketch.box([x * 0.07, 0.005, z * 0.17], [0.026, 0.01, 0.026])
   }
   return sketch
 }

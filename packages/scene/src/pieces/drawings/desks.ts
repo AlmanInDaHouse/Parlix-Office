@@ -31,7 +31,7 @@ function frame(sketch: Sketch, { w, d, h }: Size, portals = 2) {
 const cables = (sketch: Sketch, { h }: Size, [x, z]: [number, number], tray: number) =>
   sketch
     .of('dark')
-    .prism(disc(0.032, 20), [x, h + 0.002, z], 0.003)
+    .prism(disc(0.032), [x, h + 0.002, z], 0.003)
     .box([x > 0 ? x - tray / 2 : x + tray / 2, h - TOP - 0.075, z - 0.03], [tray, 0.05, 0.11])
 
 export const straightDesk: Draw = ({ size }) => {
@@ -60,7 +60,7 @@ export const cornerDesk: Draw = ({ size: { w, d, h } }) => {
     .box([0, under - 0.02, z - 0.07], [w - 0.12, 0.04, 0.03])
     .box([x - 0.06, under - 0.02, 0], [0.03, 0.04, d - 0.14])
     .of('dark')
-    .prism(disc(0.032, 20), [x - 0.12, h + 0.002, z - 0.12], 0.003)
+    .prism(disc(0.032), [x - 0.12, h + 0.002, z - 0.12], 0.003)
     .box([-0.1, under - 0.075, z - 0.12], [w * 0.5, 0.05, 0.11])
     .of('oak', { tint: true })
     .prism(

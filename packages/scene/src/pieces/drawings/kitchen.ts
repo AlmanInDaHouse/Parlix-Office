@@ -77,7 +77,7 @@ export const kitchenCounter: Draw = ({ size }) => {
       .box([sink.x + (side * sink.w) / 2, h + 0.0015, sink.z], [0.024, 0.003, sink.d + 0.024])
       .box([sink.x, h + 0.0015, sink.z + (side * sink.d) / 2], [sink.w, 0.003, 0.024])
   }
-  sketch.of('dark').prism(disc(0.028, 18), [sink.x, floor + 0.005, sink.z - 0.06], 0.004)
+  sketch.of('dark').prism(disc(0.028), [sink.x, floor + 0.005, sink.z - 0.06], 0.004)
 
   const hob = { x: -0.28, w: 0.5, d: 0.46 }
   sketch.prism(board(hob.w, hob.d, 0.014), [hob.x, h + 0.004, 0], 0.005)
@@ -120,7 +120,6 @@ export const coffeeMachine: Draw = ({ size: { w, d, h } }) => {
         [0, isUpsideDown ? 0.046 : 0.008],
       ],
       [x, y, z],
-      { sides: 14 },
     )
   }
   const sketch = new Sketch()

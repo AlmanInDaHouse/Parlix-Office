@@ -68,6 +68,7 @@ export const officeChair: Draw = ({ size: { w, h }, seat }) => {
       pad(0.5, 0.49, 0.095, {
         bow: (x, y) => 0.012 * x * x - 0.035 * Math.max(0, -y - 0.35) ** 2 * 2.4,
         roundness: 0.22,
+        parts: 7,
       }),
       [0, top - 0.04, 0.02],
       { turn: FLAT },
@@ -77,6 +78,7 @@ export const officeChair: Draw = ({ size: { w, h }, seat }) => {
         bow: (x, y) => 0.055 * x * x + 0.02 * Math.cos((y + 0.45) * 2.2),
         taper: (y) => 1 - 0.13 * Math.max(0, y),
         roundness: 0.3,
+        parts: 7,
       }),
       [0, h - back / 2 - 0.004, -0.255],
       { turn: [-0.09, 0, 0] },

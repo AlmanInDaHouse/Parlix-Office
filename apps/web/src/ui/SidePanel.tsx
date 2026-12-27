@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
 import { CloseButton } from './Button.tsx'
 
 export interface SidePanelProps {
@@ -17,7 +17,10 @@ export interface SidePanelProps {
   children: ReactNode
 }
 
-/** A sheet next to the office. Unlike a dialog, everything else can still be used. */
+/**
+ * A sheet next to the office. Unlike a dialog, everything else can still be used. Give it a `key`
+ * with what it is about: then to open another thing is to open another panel, and it starts again.
+ */
 export function SidePanel({
   title,
   kind,
@@ -29,15 +32,17 @@ export function SidePanel({
   const id = useId()
   const panel = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  /** Asked while it closes it would be late: the button that had the keyboard may be gone. */
+  const hasKeyboard = useRef(false)
 
-  useEffect(() => {
+  // In layout and not later: when it closes, this has to run while the panel is still on the page.
+  useLayoutEffect(() => {
     if (!takesFocus) return
     const before = document.activeElement
-    const node = panel.current
     heading.current?.focus()
     return () => {
       // If the person has gone somewhere else meanwhile, they stay there.
-      if (node?.contains(document.activeElement) && before instanceof HTMLElement) before.focus()
+      if (hasKeyboard.current && before instanceof HTMLElement) before.focus()
     }
   }, [takesFocus])
 
@@ -46,6 +51,13 @@ export function SidePanel({
       ref={panel}
       aria-labelledby={id}
       className="flex min-h-0 flex-col border-line bg-card max-lg:border-t lg:border-l"
+      onFocus={() => {
+        hasKeyboard.current = true
+      }}
+      onBlur={({ relatedTarget }) => {
+        // Without anywhere to go it has not left: it is the window that has, or what had it is gone.
+        if (relatedTarget && !panel.current?.contains(relatedTarget)) hasKeyboard.current = false
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || !onClose) return
         // A menu that is open inside goes first, and that is up to the browser.

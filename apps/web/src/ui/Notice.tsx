@@ -8,7 +8,7 @@ const TONES = {
   /** What was asked for is done. It does not congratulate anybody. */
   done: 'border-mat border-l-[3px] pl-4',
   /** Somebody has to do something about it. The red pencil is only for this. */
-  problem: 'cloud bg-card p-4',
+  problem: 'cloud p-4',
 }
 
 export interface NoticeProps {
@@ -33,7 +33,7 @@ export function Notice({
   return (
     <div
       role={isNews ? (tone === 'problem' ? 'alert' : 'status') : undefined}
-      className={cx('relative', TONES[tone], className)}
+      className={cx(TONES[tone], className)}
     >
       <div className="flex gap-2">
         {tone === 'done' && <Icon name="check" className="mt-px text-mat" />}

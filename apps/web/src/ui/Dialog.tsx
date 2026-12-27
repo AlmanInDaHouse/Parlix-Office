@@ -71,7 +71,9 @@ export function Dialog({
         <div className="flex shrink-0 flex-wrap gap-3 border-line border-t px-6 py-4">{footer}</div>
       )}
       {/* The last one for the keyboard: a form starts by its first field, not by leaving. */}
-      <CloseButton onClick={onClose} className="absolute top-4 right-4" />
+      <div className="absolute top-4 right-4">
+        <CloseButton onClick={onClose} />
+      </div>
     </dialog>
   )
 }

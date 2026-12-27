@@ -15,7 +15,9 @@ export type ButtonKind = keyof typeof KINDS
 export const buttonLook = (kind: ButtonKind = 'secondary', isSmall = false) =>
   cx(
     'inline-flex items-center justify-center gap-2 rounded-sheet text-center font-[560] underline-offset-4 transition-colors duration-150',
-    isSmall ? 'min-h-8 px-3 py-1 text-sm pointer-coarse:min-h-control' : 'min-h-control px-4 py-2',
+    isSmall ? 'min-h-8 py-1 text-sm pointer-coarse:min-h-control' : 'min-h-control py-2',
+    // Without an edge, much space around it would look like a mistake when it starts a line.
+    kind === 'quiet' ? 'px-2' : isSmall ? 'px-3' : 'px-4',
     KINDS[kind],
     'disabled:border disabled:border-rule disabled:border-dashed disabled:bg-transparent disabled:text-soft disabled:no-underline',
     'aria-disabled:cursor-progress',
@@ -73,7 +75,7 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
       aria-label={label}
       aria-pressed={isPressed}
       className={cx(
-        'relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-line disabled:hover:bg-transparent',
+        'relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-rule disabled:hover:bg-transparent',
         className,
       )}
       onPointerEnter={(event) => setNamed(event.pointerType === 'mouse')}

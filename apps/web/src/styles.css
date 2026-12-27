@@ -146,11 +146,11 @@ body {
 }
 
 /*
-  A revision cloud: what goes around a part of a plan that somebody has to look at again. It is drawn
-  arc by arc, in two halves: the upper and lower edges, and the two sides.
+  A revision cloud: what goes around a part of a plan that somebody has to look at again. The arcs are
+  uneven, as they come out by hand. Two halves, one for the upper and lower edges and another for the
+  sides, so that both start at the corners and meet there.
 */
 @utility cloud {
-  --arc: #0000 12.6px, #000 13.2px 14.2px, #0000 14.8px;
   position: relative;
   border: 7px solid transparent;
 
@@ -162,18 +162,20 @@ body {
     pointer-events: none;
   }
   &::before {
-    inset: -7px -1px;
+    inset: -7px 0;
     mask:
-      radial-gradient(circle at 50% 14.5px, var(--arc)) top / 20px 7px round no-repeat,
-      radial-gradient(circle at 50% calc(100% - 14.5px), var(--arc)) bottom / 20px 7px round
-      no-repeat;
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='8' preserveAspectRatio='none' viewBox='0 0 64 8'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M0 7a13 13 0 0 1 22 0a11 11 0 0 1 18 0a14.5 14.5 0 0 1 24 0'/%3E%3C/svg%3E")
+      0 0 / 64px 8px round no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='8' preserveAspectRatio='none' viewBox='0 0 64 8'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M0 1a11 11 0 0 0 18 0a14.5 14.5 0 0 0 24 0a13 13 0 0 0 22 0'/%3E%3C/svg%3E")
+      0 100% / 64px 8px round no-repeat;
   }
   &::after {
-    inset: -1px -7px;
+    inset: 0 -7px;
     mask:
-      radial-gradient(circle at 14.5px 50%, var(--arc)) left / 7px 20px no-repeat round,
-      radial-gradient(circle at calc(100% - 14.5px) 50%, var(--arc)) right / 7px 20px no-repeat
-      round;
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='40' preserveAspectRatio='none' viewBox='0 0 8 40'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M7 0a13 13 0 0 0 0 22a11 11 0 0 0 0 18'/%3E%3C/svg%3E")
+      0 0 / 8px 40px no-repeat round,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='40' preserveAspectRatio='none' viewBox='0 0 8 40'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M1 0a11 11 0 0 1 0 18a13 13 0 0 1 0 22'/%3E%3C/svg%3E")
+      100% 0 / 8px 40px no-repeat round;
   }
 }
 

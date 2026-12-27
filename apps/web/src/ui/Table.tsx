@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react'
+import type { ReactNode } from 'react'
 import { cx } from './cx.ts'
 
 export interface Column<Row> {
@@ -23,23 +23,27 @@ export interface TableProps<Row> {
 }
 
 export function Table<Row>({ caption, columns, rows, rowKey, current }: TableProps<Row>) {
-  const id = useId()
   const look = ({ isNumber, isExtra }: Column<Row>) =>
-    cx('py-3 pr-6 last:pr-0', isNumber && 'text-right tabular-nums', isExtra && '@max-2xl:hidden')
+    cx(
+      'py-3 pr-6 last:pr-3 @max-xl:pr-3',
+      isNumber && 'text-right tabular-nums',
+      isExtra && '@max-xl:hidden',
+    )
   return (
     // As wide as it is, and not as the window: next to an open panel there is less room.
     <div className="@container overflow-x-auto">
-      <table aria-labelledby={id} className="w-full text-left align-top">
-        <caption id={id} className="sr-only">
-          {caption}
-        </caption>
+      <table className="w-full text-left align-top">
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-ink border-b-[1.5px]">
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className={cx(look(column), 'lettering-label py-2 align-bottom text-sm text-soft')}
+                className={cx(
+                  look(column),
+                  'lettering-label py-2 align-bottom text-sm text-soft first:pl-3',
+                )}
               >
                 {column.title}
               </th>

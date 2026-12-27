@@ -37,9 +37,10 @@ export function Choice<Value extends string>({
   })
   return (
     <fieldset className={cx('min-w-0', className)}>
-      <legend className="lettering-label mb-1 text-sm text-soft">{label}</legend>
+      {/* Floating, it is inside of the box like everything else, and not on top of its edge. */}
+      <legend className="lettering-label float-left mb-1 w-full text-sm text-soft">{label}</legend>
       {isList ? (
-        <div className="divide-y divide-line border-line border-y">
+        <div className="clear-both divide-y divide-line border-line border-y">
           {options.map((option) => (
             <div key={option.value} className="flex gap-3 py-3">
               <input
@@ -61,11 +62,11 @@ export function Choice<Value extends string>({
           ))}
         </div>
       ) : (
-        <div className="flex min-h-control divide-x divide-line rounded-sheet border border-rule">
+        <div className="ruled clear-both flex flex-wrap rounded-sheet border border-rule">
           {options.map((option) => (
             <div
               key={option.value}
-              className="relative flex flex-1 items-center justify-center px-3 py-1 text-center transition-colors duration-150 has-checked:bg-mat has-checked:text-on-mat has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-mat has-focus-visible:outline-offset-2 forced-colors:has-checked:outline-2"
+              className="relative flex min-h-control flex-1 items-center justify-center whitespace-nowrap px-3 py-1 transition-colors duration-150 has-checked:bg-mat has-checked:text-on-mat has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-mat has-focus-visible:outline-offset-2 forced-colors:has-checked:outline-2"
             >
               {/* On top of its words and as big as the cell: a finger, or a reader, finds all of it. */}
               <input

@@ -142,7 +142,7 @@ export function Check({ label, hint, className, id, ...input }: CheckProps) {
   const own = useId()
   const field = id ?? own
   return (
-    <div className={cx('flex gap-3', className)}>
+    <div className={cx('flex gap-3 has-disabled:text-soft', className)}>
       <input
         {...input}
         id={field}

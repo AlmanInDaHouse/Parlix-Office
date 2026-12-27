@@ -11,7 +11,7 @@ import pytest
 from invented import DOORWAY, LEFT, PLAN, RIGHT, walk
 from test_survey import SIZE, folder  # noqa: F401
 
-from office_scan import pipeline, redact, views
+from office_scan import gather, pipeline, redact, result, views
 from office_scan.accuracy import true_lines
 from office_scan.contracts import problems
 from office_scan.grade import BARE, DETAILED, kinds, visited
@@ -24,12 +24,12 @@ PACE = 5  # frames of the video for each one that is kept
 def finish(place: Path, video: Path, measures: dict[str, float]) -> dict[str, Any]:
     job = Job(place, pipeline.STAGES)
     job.use(str(video), {"measures": "planta"}, measures=measures)
-    pipeline._plan(job)
+    result.write(job)
     return json.loads((place / pipeline.RESULT).read_text("utf-8"))
 
 
 @pytest.fixture(scope="module")
-def result(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:  # noqa: F811
+def scanned(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:  # noqa: F811
     """The scan of the invented office, with its exact answer next to the video."""
     place = tmp_path_factory.mktemp("resultado")
     shutil.copytree(folder, place, dirs_exist_ok=True)
@@ -55,8 +55,8 @@ def result(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path
     return place, finish(place, place / "video" / "oficina.mp4", {"altura": 2.7, "puerta": 5})
 
 
-def test_the_result_keeps_the_contract(result: tuple[Path, dict[str, Any]]) -> None:
-    place, document = result
+def test_the_result_keeps_the_contract(scanned: tuple[Path, dict[str, Any]]) -> None:
+    place, document = scanned
     assert problems("scan-result", document) == []
     plan = json.loads((place / pipeline.PLAN).read_text("utf-8"))
     assert plan == document["plan"]
@@ -64,30 +64,30 @@ def test_the_result_keeps_the_contract(result: tuple[Path, dict[str, Any]]) -> N
     assert {model["license"] for model in document["models"]} <= {"apache-2.0", "mit"}
 
 
-def test_it_is_measured_against_the_exact_answer(result: tuple[Path, dict[str, Any]]) -> None:
-    accuracy = result[1]["metrics"]["accuracy"]
+def test_it_is_measured_against_the_exact_answer(scanned: tuple[Path, dict[str, Any]]) -> None:
+    accuracy = scanned[1]["metrics"]["accuracy"]
     assert accuracy["wallsWithin25cm"] > 0.98
     assert accuracy["medianWallErrorMeters"] < 0.05
     assert accuracy["doorsFound"] == 1
 
 
-def test_what_is_not_looked_for_yet_is_said(result: tuple[Path, dict[str, Any]]) -> None:
-    codes = {note["code"] for note in result[1]["warnings"]}
+def test_what_is_not_looked_for_yet_is_said(scanned: tuple[Path, dict[str, Any]]) -> None:
+    codes = {note["code"] for note in scanned[1]["warnings"]}
     assert "furniture-not-searched" in codes
     assert "scale-not-corrected" not in codes
 
 
-def test_a_measure_that_does_not_fit_is_said(result: tuple[Path, dict[str, Any]]) -> None:
+def test_a_measure_that_does_not_fit_is_said(scanned: tuple[Path, dict[str, Any]]) -> None:
     """There is no door of five metres."""
-    assert result[1]["metrics"]["scaleReference"]["realMeters"] == 2.7
-    notes = [note for note in result[1]["warnings"] if note["code"] == "measures-disagree"]
+    assert scanned[1]["metrics"]["scaleReference"]["realMeters"] == 2.7
+    notes = [note for note in scanned[1]["warnings"] if note["code"] == "measures-disagree"]
     assert len(notes) == 1 and "puerta" in notes[0]["message"]
 
 
 def test_the_drawing_shows_the_plan_on_top_of_the_real_one(
-    result: tuple[Path, dict[str, Any]],
+    scanned: tuple[Path, dict[str, Any]],
 ) -> None:
-    picture = redact.load(result[0] / pipeline.DRAWING)
+    picture = redact.load(scanned[0] / pipeline.DRAWING)
     assert picture.shape[1] > 8 * 40
     found = np.all(np.abs(picture.astype(int) - (140, 70, 20)) < 12, axis=2)
     assert found.sum() > 1000
@@ -97,15 +97,15 @@ def test_the_drawing_shows_the_plan_on_top_of_the_real_one(
 
 @pytest.mark.parametrize("scale", [Scale(1, [], [Reference("puerta", 5, 0.9)], ["pared"]), None])
 def test_without_an_answer_there_is_no_mark_and_without_a_good_measure_it_warns(
-    result: tuple[Path, dict[str, Any]],
+    scanned: tuple[Path, dict[str, Any]],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     scale: Scale | None,
 ) -> None:
-    done = look(result[0], *stand(result[0]))
-    monkeypatch.setattr(pipeline, "survey", lambda *_: (done, scale or Scale(1, [], [], [])))
+    done = look(scanned[0], *stand(scanned[0]))
+    monkeypatch.setattr(result, "survey", lambda *_: (done, scale or Scale(1, [], [], [])))
     place = tmp_path / "otro"
-    shutil.copytree(result[0], place, ignore=shutil.ignore_patterns("video", "estado.json"))
+    shutil.copytree(scanned[0], place, ignore=shutil.ignore_patterns("video", "estado.json"))
     (place / pipeline.GRADE).unlink()
     document = finish(place, tmp_path / "oficina.mp4", {"puerta": 5, "pared": 4.9} if scale else {})
     assert problems("scan-result", document) == []
@@ -130,6 +130,27 @@ def test_whoever_waits_is_told_which_step_it_is_on(
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 4
     assert lines[0].startswith("2 de 5 · ") and lines[-1].startswith("5 de 5 · ")
+
+
+@pytest.mark.parametrize("noise", [0, 60])
+def test_a_video_that_cannot_be_followed_is_said(tmp_path: Path, noise: int) -> None:
+    """With the real processes: if COLMAP shared its own with OpenVINO, it would just close."""
+    video, out = tmp_path / "oficina.mp4", tmp_path / "escaneo"
+    video.write_bytes(b"un video")
+    note = {"names": [f"{number:06}.jpg" for number in range(3)], "times": [0, 1, 2]}
+    rng = np.random.default_rng(1)
+    for name in note["names"]:
+        picture = redact.redact(
+            rng.normal(128, noise, (180, 320, 3)).clip(0, 255).astype(np.uint8), ()
+        )
+        for kind in (gather.FRAMES, gather.MASKS):
+            (out / kind).mkdir(parents=True, exist_ok=True)
+        redact.save(picture, out / gather.FRAMES / name)
+        redact.save_mask([], (320, 180), out / gather.MASKS / f"{name}.png")
+    (out / f"{gather.FRAMES}.json").write_text(json.dumps(note), "utf-8")
+    Job(out, pipeline.STAGES).run("fotogramas", lambda _: None)
+    with pytest.raises(ValueError, match="faltan detalles"):
+        pipeline.scan(video, out, {})
 
 
 def test_a_room_counts_only_if_the_camera_went_in() -> None:

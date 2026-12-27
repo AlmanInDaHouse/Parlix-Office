@@ -21,6 +21,8 @@ def summaries(details: Callable[[], Iterable[np.ndarray]], seed: int = 0) -> np.
     """
     rng = np.random.default_rng(seed)
     some = [one[rng.permutation(len(one))[:80]] for one in details() if len(one)]
+    if not some:  # the lens was covered, or it was dark
+        return np.zeros((sum(1 for _ in details()), 1), np.float32)
     sample = np.concatenate(some).astype(np.float32)
     words = min(WORDS, len(sample))
     stop = (cv2.TERM_CRITERIA_MAX_ITER, 12, 0)

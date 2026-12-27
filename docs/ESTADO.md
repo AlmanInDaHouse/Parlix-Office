@@ -44,15 +44,16 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 ## En marcha
 
-| Carril   | Spec                      | En qué está                                                                           |
-| -------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Terminando la primera entrega: componentes propios, navegación y cartela              |
-| nucleo   | 102 Worker y correo       | Los flujos ya sobreviven a un reinicio. Falta la bandeja de salida                    |
-| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos |
+| Carril   | Spec                      | En qué está                                                                                                                                                                   |
+| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Cerrando la primera entrega: componentes propios, navegación y cartela                                                                                                        |
+| nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
+| agentes  | 202 Documentos            | Subir, buscar en español y que cada agente vea solo lo suyo. Probándolo                                                                                                       |
+| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos                                                                                         |
 
 ## Siguiente
 
-202 (documentos) en cuanto quede un hueco, porque el carril de los agentes es el que manda en la fecha del caso guía. Después, 201 y 203 (agentes, tareas y orquestador), 002 y 003 (catálogo y editor) y 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
+201 y 203 (agentes, tareas y orquestador), en cuanto entre la 202: ese carril es el que manda en la fecha del caso guía. A la vez, 002 y 003 (catálogo y editor) y la segunda entrega de la 004 (inspector, lista y organigrama). Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 
@@ -76,6 +77,7 @@ Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 
 ## Dudas
 
 - **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
+- **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
 - **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

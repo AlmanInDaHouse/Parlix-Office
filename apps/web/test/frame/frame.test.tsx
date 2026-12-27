@@ -75,6 +75,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('what is around every page', () => {
@@ -97,6 +98,17 @@ describe('what is around every page', () => {
     expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama'])
     expect(await screen.findByText('No puedes cambiar la planta')).toBeTruthy()
   })
+})
+
+it('keeps the workshop of the components out of what people use', async () => {
+  const paths = async () => {
+    vi.resetModules()
+    const { router: fresh } = await import('../../src/router.tsx')
+    return Object.keys(fresh.routesByPath)
+  }
+  expect(await paths()).toContain('/componentes')
+  vi.stubEnv('DEV', false)
+  expect(await paths()).not.toContain('/componentes')
 })
 
 describe('when the office cannot be shown', () => {
@@ -152,6 +164,7 @@ describe('when the connection is lost', () => {
     vi.useFakeTimers()
     act(() => useLive.setState({ connection: 'reconnecting' }))
     act(() => void vi.advanceTimersByTime(1500))
+    expect(stale()).toBe(false)
     act(() => useLive.setState({ connection: 'live' }))
     act(() => void vi.advanceTimersByTime(5000))
     expect(stale()).toBe(false)

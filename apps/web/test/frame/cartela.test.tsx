@@ -84,6 +84,8 @@ describe('the title block', () => {
     const text = show(saved(brisaNorte.plan)).textContent
     expect(text).toContain('Modelo simulado')
     expect(text).toContain('respuestas de prueba')
+    // On a phone, where that does not fit, it is with the rest of what is folded.
+    expect(screen.getByText('Las respuestas son de prueba, no de una IA')).toBeTruthy()
     cleanup()
     const real = show(saved(brisaNorte.plan), { ...session, models: 'live' }).textContent
     expect(real).not.toMatch(/simulado|de prueba/)

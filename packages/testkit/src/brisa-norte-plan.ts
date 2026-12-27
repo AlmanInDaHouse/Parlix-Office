@@ -1,147 +1,17 @@
+import { type OfficePlan, type PlanSubject, TILE_METERS } from '@office/contracts'
 import {
-  type FloorFinish,
-  type GridRect,
-  type OfficePlan,
-  type Opening,
-  type PlacedObject,
-  type PlanSubject,
-  type Room,
-  type RoomKind,
-  TILE_METERS,
-  type Wall,
-  type WallMaterial,
-} from '@office/contracts'
+  door,
+  gap,
+  outerWall,
+  put,
+  room,
+  wall,
+  windowAt,
+  workplace,
+} from '@office/contracts/plan-parts'
 import { demoId } from './demo-id.ts'
 
 const HEIGHT = 2.8
-
-function room(
-  id: string,
-  name: string,
-  kind: RoomKind,
-  floor: FloorFinish,
-  rects: GridRect[],
-  departmentId: string | null = null,
-): Room {
-  return { id, name, kind, departmentId, rects, floor, source: 'template' }
-}
-
-const door = (id: string, offsetMeters: number, extra: { double?: boolean } = {}): Opening => ({
-  kind: 'door',
-  id,
-  offsetMeters,
-  widthMeters: extra.double ? 1.6 : 0.9,
-  heightMeters: 2.1,
-  leaf: extra.double ? 'double' : 'single',
-  hinge: 'start',
-  opensTo: 'right',
-  source: 'template',
-})
-const windowAt = (id: string, offsetMeters: number, widthMeters: number): Opening => ({
-  kind: 'window',
-  id,
-  offsetMeters,
-  widthMeters,
-  heightMeters: 1.6,
-  sillMeters: 0.8,
-  source: 'template',
-})
-const gap = (id: string, offsetMeters: number, widthMeters: number): Opening => ({
-  kind: 'gap',
-  id,
-  offsetMeters,
-  widthMeters,
-  source: 'template',
-})
-
-function wall(
-  id: string,
-  [ax, az]: [number, number],
-  [bx, bz]: [number, number],
-  openings: Opening[] = [],
-  material: WallMaterial = 'plaster',
-): Wall {
-  const outside = id.startsWith('w-ext')
-  return {
-    id,
-    a: { x: ax, z: az },
-    b: { x: bx, z: bz },
-    thicknessMeters: outside ? 0.24 : material === 'glass' ? 0.06 : 0.12,
-    material,
-    openings,
-    source: 'template',
-  }
-}
-
-interface Extra {
-  elevation?: number
-  ref?: PlanSubject
-}
-
-function put(
-  id: string,
-  piece: string,
-  roomId: string,
-  x: number,
-  z: number,
-  rotation = 0,
-  { elevation = 0, ref }: Extra = {},
-): PlacedObject {
-  return {
-    id,
-    piece,
-    position: { x, z },
-    rotation: rotation % 360,
-    elevationMeters: elevation,
-    color: null,
-    roomId,
-    ref: ref ?? null,
-    source: 'template',
-  }
-}
-
-type Gear = 'laptop' | 'screen' | 'dual' | 'extra-screen' | 'phone' | 'plant' | 'lamp'
-/** Piece and where it goes, in tiles: to the right of whoever sits there, and away from them. */
-const GEAR: Record<Gear, [piece: string, right: number, ahead: number]> = {
-  laptop: ['device.laptop', 0, 0],
-  screen: ['device.monitor-27', 0, 0.5],
-  dual: ['device.monitor-dual', 0, 0.5],
-  'extra-screen': ['device.monitor-27', 0.75, 0.5],
-  phone: ['device.phone', -0.75, 0],
-  plant: ['plant.small', 1.25, 0.5],
-  lamp: ['lamp.desk', -1.25, 0.25],
-}
-
-interface Workplace {
-  id: string
-  roomId: string
-  x: number
-  z: number
-  /** Where they look, in degrees. The desk is in front of them. */
-  facing?: 0 | 180
-  who: PlanSubject
-  gear: Gear[]
-  desk?: string
-  chair?: string
-}
-
-function workplace({ id, roomId, x, z, facing = 0, who, gear, ...pieces }: Workplace) {
-  const turn = facing === 0 ? 1 : -1
-  const big = pieces.desk === 'desk.boss-200'
-  const top = big ? 0.75 : 0.74
-  const seat = [x, z - 1.5 * turn] as const
-  return [
-    put(`${id}-mesa`, pieces.desk ?? 'desk.straight-160', roomId, x, z, facing),
-    put(`${id}-silla`, pieces.chair ?? 'chair.office', roomId, ...seat, facing),
-    put(`${id}-ocupante`, `avatar.${who.type}`, roomId, ...seat, facing, { ref: who }),
-    ...gear.map((item) => {
-      const [piece, side, ahead] = GEAR[item]
-      const right = big && Math.abs(side) > 1 ? side * 1.4 : side
-      const place = [x - right * turn, z + ahead * turn] as const
-      return put(`${id}-${item}`, piece, roomId, ...place, facing + 180, { elevation: top })
-    }),
-  ]
-}
 
 const person = (index: number): PlanSubject => ({ type: 'person', id: demoId('person', index) })
 const agent = (index: number): PlanSubject => ({ type: 'agent', id: demoId('agent', index) })
@@ -208,7 +78,7 @@ export const brisaNortePlan: OfficePlan = {
         ),
       ],
       walls: [
-        wall(
+        outerWall(
           'w-ext-norte',
           [0, 0],
           [44, 0],
@@ -220,17 +90,17 @@ export const brisaNortePlan: OfficePlan = {
             windowAt('v-n5', 19, 2.2),
           ],
         ),
-        wall(
+        outerWall(
           'w-ext-este',
           [44, 0],
           [44, 30],
           [windowAt('v-e1', 1.5, 3), windowAt('v-e2', 8, 3), windowAt('v-e3', 12, 2.4)],
         ),
-        wall('w-ext-sur-ventas', [32, 30], [44, 30], [windowAt('v-s1', 1.5, 3)]),
-        wall('w-ext-ventas-oeste', [32, 24], [32, 30]),
-        wall('w-ext-sur-ventas-2', [24, 24], [32, 24], [windowAt('v-s2', 0.8, 2.4)]),
-        wall('w-ext-cocina-este', [24, 24], [24, 30]),
-        wall(
+        outerWall('w-ext-sur-ventas', [32, 30], [44, 30], [windowAt('v-s1', 1.5, 3)]),
+        outerWall('w-ext-ventas-oeste', [32, 24], [32, 30]),
+        outerWall('w-ext-sur-ventas-2', [24, 24], [32, 24], [windowAt('v-s2', 0.8, 2.4)]),
+        outerWall('w-ext-cocina-este', [24, 24], [24, 30]),
+        outerWall(
           'w-ext-sur',
           [0, 30],
           [24, 30],
@@ -240,7 +110,7 @@ export const brisaNortePlan: OfficePlan = {
             door('p-entrada', 8.7, { double: true }),
           ],
         ),
-        wall('w-ext-oeste', [0, 0], [0, 30], [windowAt('v-o1', 1, 3), windowAt('v-o2', 9, 4)]),
+        outerWall('w-ext-oeste', [0, 0], [0, 30], [windowAt('v-o1', 1, 3), windowAt('v-o2', 9, 4)]),
         wall('w-jefe-este', [10, 0], [10, 10]),
         wall('w-jefe-sur', [0, 10], [10, 10], [door('p-jefe', 3.2)], 'wood'),
         wall('w-direccion-este', [20, 0], [20, 10]),

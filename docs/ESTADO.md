@@ -29,7 +29,7 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
 
-**De la fase 1 · La oficina en 3D (001).** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos, se maneja con el teclado y pasa a la vista desde arriba. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. Faltan el editor (003) y la lista (004).
+**De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la 004. Faltan el editor (003) y la lista (004).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 

@@ -1,17 +1,13 @@
-import { brisaNorteScene } from '@office/scene/lab'
-import OfficeCanvas from './OfficeCanvas.tsx'
+import { lazy, Suspense } from 'react'
 
-/** The scene on its own, with every piece and every state. */
+// The lab brings the sample company with it, and that one is never part of the product.
+const Lab = import.meta.env.DEV ? lazy(() => import('./Lab.tsx')) : null
+
 export default function LabPage() {
-  const params = new URLSearchParams(window.location.search)
+  if (!Lab) return <p className="p-6 text-soft">El laboratorio solo existe en desarrollo.</p>
   return (
-    <div className="h-full">
-      <OfficeCanvas
-        {...brisaNorteScene}
-        hour={Number(params.get('hora') ?? 11)}
-        theme={params.get('tema') === 'oscuro' ? 'dark' : 'light'}
-        view={params.get('vista') === 'planta' ? 'top' : 'isometric'}
-      />
-    </div>
+    <Suspense fallback={<p className="p-6 text-soft">Montando el laboratorio…</p>}>
+      <Lab />
+    </Suspense>
   )
 }

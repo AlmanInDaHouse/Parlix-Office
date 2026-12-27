@@ -1,1 +1,6 @@
+export { type Activity, nextActivity, nextSignal } from './activity.ts'
 export { brisaNorteScene } from './brisa-norte.ts'
+export { loadScene } from './load.ts'
+export { piecesScene } from './pieces.ts'
+export type { LabScene } from './scene.ts'
+export { statesScene } from './states.ts'

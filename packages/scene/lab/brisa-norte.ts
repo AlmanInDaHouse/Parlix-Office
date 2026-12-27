@@ -1,7 +1,7 @@
 import type { AgentLive, DepartmentCard, PersonCard } from '@office/contracts/api'
 import { brisaNorte } from '@office/testkit'
-import type { OfficeSceneProps } from '../src/index.ts'
 import { furnish } from './furnish.ts'
+import type { LabScene } from './scene.ts'
 
 const SINCE = '2026-12-27T09:00:00.000Z'
 
@@ -33,5 +33,10 @@ const agents: AgentLive[] = brisaNorte.agents.map((agent) => ({
   since: SINCE,
 }))
 
-export const brisaNorteScene: Pick<OfficeSceneProps, 'plan' | 'agents' | 'people' | 'departments'> =
-  { plan: furnish(brisaNorte.plan), agents, people, departments }
+export const brisaNorteScene: LabScene = {
+  plan: furnish(brisaNorte.plan),
+  agents,
+  people,
+  departments,
+  devices: [],
+}

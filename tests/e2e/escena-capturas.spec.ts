@@ -84,10 +84,13 @@ test.describe('capturas de la escena', () => {
       await rest(page)
       await page.getByRole('button', { name: /^Agente de marketing:/ }).click()
       await capture(page, `elegido-agente-${theme}`)
-      // In the usual view of a clean lab: somebody of customer care, and the table of the meeting room.
+      // In the usual view of a clean lab: somebody of customer care, the table of the meeting room, the
+      // floor of marketing, which is an L, and the two screens of a desk of IT.
       for (const [name, x, y] of [
         ['persona', 282, 360],
         ['mesa', 946, 398],
+        ['sala', 847, 686],
+        ['equipo', 1119, 462],
       ] as const) {
         await page.mouse.click(x, y)
         await expect(page.locator('.office-name')).toBeVisible()

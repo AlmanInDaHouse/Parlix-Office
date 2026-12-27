@@ -4,11 +4,10 @@ import json
 from dataclasses import astuple
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 
-from office_scan.redact import Redacted, Region, carried, cover, redact, save, save_mask
+from office_scan.redact import Redacted, Region, carried, cover, load, redact, save, save_mask
 
 STRIPES = (np.indices((400, 600)).sum(axis=0) // 4 % 2 * 255).astype(np.uint8)
 PICTURE = np.repeat(STRIPES[..., None], 3, axis=2)
@@ -74,7 +73,7 @@ def test_the_working_folder_only_has_covered_frames(tmp_path: Path) -> None:
     written = [path for path in tmp_path.rglob("*") if path.is_file()]
     assert len(written) == 3
     for path in written:
-        image = cv2.imread(str(path))
+        image = load(path)
         assert contrast(image, face) < 12
         assert contrast(image, paper) < 12
 

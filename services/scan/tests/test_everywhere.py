@@ -4,7 +4,6 @@ import json
 from dataclasses import astuple
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 from invented import FOCAL, WIDTH_PX, Box, camera, look
@@ -137,7 +136,7 @@ def test_a_saved_frame_can_only_be_covered_more(tmp_path: Path) -> None:
     redact.save_mask([first], (640, 360), mask)
     before = redact.load(frame)
     redact.cover_more(frame, mask, [second])
-    after, white = redact.load(frame), cv2.imread(str(mask), cv2.IMREAD_GRAYSCALE)
+    after, white = redact.load(frame), redact.load(mask)[..., 0]
     assert after[205:295, 305:415].std() < 12
     assert after[45:95, 45:115].std() < 12
     assert np.abs(after[:180].astype(int) - before[:180]).mean() < 4

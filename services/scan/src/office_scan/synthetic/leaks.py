@@ -1,11 +1,12 @@
 """How much of what is private got through, pixel by pixel, against the exact answer."""
 
+import json
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from office_scan import gather
+from office_scan import gather, redact
 from office_scan.synthetic.render import Lens, Renderer
 from office_scan.synthetic.scene import Scene, build_scene, load_plan
 from office_scan.synthetic.video import read_walk
@@ -16,25 +17,36 @@ NAMES = {1: "caras", 2: "pantallas", 3: "papeles"}
 DETAIL = {"face": (0.45, 16), "whiteboard": (0.028, 7), "screen": (0.022, 7), "document": (0.03, 7)}
 
 
-def leaks(folder: Path, answer: Path) -> dict[str, dict[str, float]]:
-    """For each kind, what part was covered: of all of it, and of what could be made out."""
+def leaks(folder: Path) -> dict[str, dict[str, float | None]]:
+    """For each kind, what part was covered: of all of it, and of what could be made out.
+
+    None if there was nothing of that kind to see.
+    """
+    state = folder / "estado.json"
+    video = json.loads(state.read_text("utf-8"))["inputs"]["video"] if state.exists() else ""
+    answer = Path(video).parent / "verdad"
+    if not (answer / "planta.json").exists():
+        raise ValueError(f"No hay respuesta exacta con la que comparar {folder}")
     scene, _ = build_scene(load_plan(answer / "planta.json"))
     note = gather.read(folder)
     lens = Lens().scaled(note["size"][0] / Lens().width)
+    last = (lens.width - 1, lens.height - 1)
     details = smallest(scene)
     poses = read_walk(answer).poses(np.array(note["times"]))
     bend = bending(lens)
+    # The lens bends the corners of the straight picture out of the real one.
+    shown = np.all([(0 <= at) & (at <= end) for at, end in zip(bend, last, strict=True)], axis=0)
     totals = {name: np.zeros(4) for name in NAMES.values()}
     renderer = Renderer(scene, lens, cache=answer.parent / "luz.npz")
     try:
         for name, pose in zip(note["names"], poses, strict=True):
             depth, kind, surface = renderer.answer(pose)
-            mask = cv2.imread(str(folder / gather.MASKS / f"{name}.png"), cv2.IMREAD_GRAYSCALE)
+            mask = redact.load(folder / gather.MASKS / f"{name}.png")[..., 0]
             covered = cv2.remap(mask, *bend, cv2.INTER_NEAREST, borderValue=255) == 0
             size, least = np.moveaxis(details[surface], -1, 0)
             clear = size * lens.focal / np.maximum(depth, 0.05) >= least
             for number, title in NAMES.items():
-                there = kind == number
+                there = (kind == number) & shown
                 totals[title] += (
                     np.sum(there),
                     np.sum(there & covered),
@@ -45,8 +57,8 @@ def leaks(folder: Path, answer: Path) -> dict[str, dict[str, float]]:
         renderer.close()
     return {
         title: {
-            "tapado": round(float(covered / max(seen, 1)), 4),
-            "tapado de lo legible": round(float(hidden / max(clear, 1)), 4),
+            "tapado": round(float(covered / seen), 4) if seen else None,
+            "tapado de lo legible": round(float(hidden / clear), 4) if clear else None,
         }
         for title, (seen, covered, clear, hidden) in totals.items()
     }

@@ -6,11 +6,15 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
+from office_scan import gather
 from office_scan.contracts import problems
+from office_scan.job import Job
 from office_scan.synthetic import video
+from office_scan.synthetic.leaks import leaks
 from office_scan.synthetic.render import LIGHTMAP, Lens, Renderer, Shot, pack
 from office_scan.synthetic.scene import Scene, build_scene, furnish, load_plan, private_corners
 from office_scan.synthetic.video import PLAN_FILE
@@ -102,12 +106,18 @@ def test_no_two_surfaces_share_their_light() -> None:
     assert used.max() == 1
 
 
+@pytest.fixture(scope="module")
+def light(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Painting the light takes most of a minute. It is the same for everybody."""
+    return tmp_path_factory.mktemp("luz") / "luz.npz"
+
+
 @pytest.mark.pesada
-def test_the_drawn_depth_is_the_real_distance(tmp_path: Path) -> None:
+def test_the_drawn_depth_is_the_real_distance(light: Path) -> None:
     """In the middle of the boss's office, looking west: the wall is at 2.5 m less its half."""
     _, scene, _ = office()
     lens = Lens().scaled(0.25)
-    renderer = Renderer(scene, lens, cache=tmp_path / "luz.npz")
+    renderer = Renderer(scene, lens, cache=light)
     try:
         west = np.array([[0, 0, -1, 2.5], [0, -1, 0, 2.5], [-1, 0, 0, 0.3]], float)
         depth, _, _ = renderer.answer(west)
@@ -119,6 +129,28 @@ def test_the_drawn_depth_is_the_real_distance(tmp_path: Path) -> None:
         assert 60 < picture.mean() < 200
     finally:
         renderer.close()
+
+
+@pytest.mark.pesada
+def test_what_the_redaction_misses_is_counted(tmp_path: Path, light: Path) -> None:
+    """Eight frames of the boss's office: first with nothing covered, then with everything."""
+    plan, scene, faces = office()
+    walk = record(plan["floors"][0], scene, rooms=("sala-jefe",))
+    place, folder = tmp_path / "video", tmp_path / "escaneo"
+    video.write_answer(place / "verdad", plan, scene, faces, walk)
+    shutil.copy(light, place / "luz.npz")
+    Job(folder, ()).use(video=str(place / video.VIDEO))
+    times = np.linspace(2, 16, 8).tolist()
+    note = {"names": [f"{time}.jpg" for time in times], "times": times, "size": [1280, 720]}
+    (folder / f"{gather.FRAMES}.json").write_text(json.dumps(note), "utf-8")
+    (folder / gather.MASKS).mkdir()
+    for value, covered in ((255, 0), (0, 1)):
+        for name in note["names"]:
+            image = np.full((720, 1280), value, np.uint8)
+            cv2.imwrite(str(folder / gather.MASKS / f"{name}.png"), image)
+        found = leaks(folder)
+        assert found["pantallas"] == {"tapado": covered, "tapado de lo legible": covered}
+        assert found["papeles"] == {"tapado": covered, "tapado de lo legible": None}  # far away
 
 
 def test_a_video_that_is_half_made_goes_on_with_the_plan_it_started_with(

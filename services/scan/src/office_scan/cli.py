@@ -33,6 +33,15 @@ def make_video(options: argparse.Namespace) -> int:
     return 0
 
 
+def measure_redaction(options: argparse.Namespace) -> int:
+    from office_scan.synthetic.leaks import leaks
+
+    for kind, parts in leaks(options.carpeta).items():
+        found = [f"{name}: {part:.1%}" for name, part in parts.items() if part is not None]
+        print(f"{kind:10s} {' · '.join(found) or 'no sale ninguna'}")
+    return 0
+
+
 def scan(options: argparse.Namespace) -> int:
     from office_scan import pipeline
     from office_scan.job import OutOfTime
@@ -73,16 +82,17 @@ def main(arguments: Sequence[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="office-scan", description="Del vídeo a la planta.")
     verbs = parser.add_subparsers(required=True, metavar="orden")
-    turn = {"type": float, "default": 0, "help": "para a los N minutos y sigue otro día"}
+    turn = {"type": float, "default": 0, "metavar": "MINUTOS"}
+    turn["help"] = "trabaja estos minutos y para. La misma orden sigue donde lo ha dejado"
 
     verb = verbs.add_parser("escanear", help="de un vídeo a un borrador de planta: la de siempre")
-    verb.add_argument("video", type=Path)
+    verb.add_argument("video", type=Path, help="tal como sale del móvil")
     verb.add_argument(
         "--medida",
         type=measure,
         action="append",
-        help="algo medido con metro: puerta=0.90, pared=6.35 (la más larga, de esquina a esquina) "
-        "o altura=2.70. Mejor varias: manda la más exacta que encaje y las demás comprueban",
+        help="algo medido con metro: puerta=0.90, altura=2.70 (del suelo al techo) o pared=6.35 "
+        "(una larga, de esquina a esquina). Mejor las tres: manda la más exacta que encaje",
     )
     verb.add_argument("--salida", type=Path, help="carpeta de trabajo y de resultados")
     verb.add_argument("--turno", **turn)
@@ -96,6 +106,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
     verb.add_argument("--salas", help="solo estas salas, separadas por comas, para un vídeo corto")
     verb.add_argument("--turno", **turn)
     verb.set_defaults(run=make_video)
+
+    verb = verbs.add_parser(
+        "difuminado", help="cuánto de lo privado se tapó, en el escaneo de un vídeo sintético"
+    )
+    verb.add_argument("carpeta", type=Path, help="la de --salida del escaneo")
+    verb.set_defaults(run=measure_redaction)
 
     given = list(sys.argv[1:] if arguments is None else arguments)
     if given and given[0] not in (*verbs.choices, "-h", "--help"):

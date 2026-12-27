@@ -103,7 +103,9 @@ def shoot(out: Path, rooms: Sequence[str] | None = None, budget: float = 0) -> f
     listing = pieces / "lista.txt"
     listing.write_text("".join(f"file '{name.name}'\n" for name in names), "utf-8")
     order = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", str(listing)]
-    subprocess.run([*order, "-c", "copy", str(out / VIDEO)], check=True)  # noqa: S603
+    half = out / f"medias-{VIDEO}"
+    subprocess.run([*order, "-c", "copy", str(half)], check=True)  # noqa: S603
+    half.replace(out / VIDEO)
     for leftover in (*names, listing):
         leftover.unlink()
     pieces.rmdir()

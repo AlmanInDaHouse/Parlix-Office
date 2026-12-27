@@ -53,6 +53,14 @@ def test_a_video_that_is_not_there_is_said_in_plain_words(
     assert "No encuentro el vídeo" in capsys.readouterr().err
 
 
+def test_the_redaction_is_only_measured_where_the_answer_is_known(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    Job(tmp_path, ()).use(video=str(tmp_path / "de-verdad.mp4"))
+    assert cli.main(["difuminado", str(tmp_path)]) == 1
+    assert "respuesta exacta" in capsys.readouterr().err
+
+
 def test_without_the_models_it_says_how_to_get_them(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -66,4 +66,9 @@ describe('receive', () => {
     expect(receive(state, event(7))).toBe('gap')
     expect(receive({ ...state, snapshot: null }, event(1))).toBe('gap')
   })
+
+  it('asks for a new snapshot when an agent it does not know does something', () => {
+    const stranger = { ...event(5), target: { type: 'agent' as const, id: 'nuevo' } }
+    expect(receive(state, stranger)).toBe('gap')
+  })
 })

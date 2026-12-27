@@ -1,6 +1,7 @@
 import type { OfficeSnapshot } from '@office/contracts/api'
+import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connectLive } from '../src/live/connect.ts'
+import { connectLive, reloadOffice } from '../src/live/connect.ts'
 import { useLive } from '../src/live/store.ts'
 
 const snapshot: OfficeSnapshot = {
@@ -19,19 +20,23 @@ class FakeStream {
   static readonly CLOSED = 2
   static opened: FakeStream[] = []
   readyState = 1
+  closed = false
   onopen?: () => void
   onerror?: () => void
   constructor() {
     FakeStream.opened.push(this)
   }
   addEventListener() {}
-  close() {}
+  close() {
+    this.closed = true
+  }
   drop() {
     this.readyState = FakeStream.CLOSED
     this.onerror?.()
   }
 }
 
+const fresh = { event: vi.fn(), everything: vi.fn() }
 let answer: () => Response
 let asked = 0
 let stop = () => {}
@@ -40,6 +45,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   asked = 0
   FakeStream.opened = []
+  fresh.event.mockClear()
+  fresh.everything.mockClear()
   useLive.setState({ connection: 'connecting', snapshot: null, recent: [] })
   vi.stubGlobal('EventSource', FakeStream)
   vi.stubGlobal('fetch', async () => {
@@ -78,7 +85,7 @@ describe('staying connected', () => {
 
   it('keeps trying when it is the server that fails, with the last office still there', async () => {
     answer = () => Response.json(snapshot)
-    stop = connectLive()
+    stop = connectLive(fresh)
     await minutes(0)
     answer = refuse(500, 'internal')
     FakeStream.opened[0]?.drop()
@@ -86,8 +93,47 @@ describe('staying connected', () => {
     expect(asked).toBeGreaterThan(10)
     expect(useLive.getState()).toMatchObject({ connection: 'reconnecting', snapshot })
 
+    // Nobody knows what happened in between, so the rest of the screen has to ask again too.
+    expect(fresh.everything).not.toHaveBeenCalled()
     answer = () => Response.json(snapshot)
     await minutes(1)
     expect(FakeStream.opened).toHaveLength(2)
+    expect(fresh.everything).toHaveBeenCalledOnce()
+  })
+})
+
+describe('changes in what the office has, which are not events', () => {
+  it('are asked for without a blink: same connection on screen, and one stream at a time', async () => {
+    answer = () => Response.json(snapshot)
+    stop = connectLive(fresh)
+    await minutes(0)
+    FakeStream.opened[0]?.onopen?.()
+    const seen: string[] = []
+    const unsubscribe = useLive.subscribe(({ connection }) => seen.push(connection))
+
+    answer = () => Response.json({ ...snapshot, seq: 9 })
+    reloadOffice()
+    await minutes(1)
+    unsubscribe()
+    expect(useLive.getState().snapshot?.seq).toBe(9)
+    expect(new Set(seen)).toEqual(new Set(['live']))
+    expect(FakeStream.opened.map(({ closed }) => closed)).toEqual([true, false])
+    expect(fresh.everything).not.toHaveBeenCalled()
+  })
+
+  it('are noticed on coming back to the window', async () => {
+    answer = () => Response.json(snapshot)
+    stop = connectLive(fresh)
+    await minutes(5)
+    expect(asked).toBe(1)
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await minutes(0)
+    expect(asked).toBe(2)
+    // Going back and forth is not a reason to ask every time.
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await minutes(0)
+    expect(asked).toBe(2)
   })
 })

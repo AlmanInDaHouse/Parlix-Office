@@ -1,10 +1,11 @@
 import type { AgentLive, Session } from '@office/contracts/api'
 import { STATUS, statusOf } from '@office/scene/status'
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect } from 'react'
-import { call, isRefusal } from '../api/client.ts'
-import { connectLive } from '../live/connect.ts'
+import { lazy, Suspense } from 'react'
+import { isRefusal } from '../api/client.ts'
+import { read } from '../api/queries.ts'
 import { useLive } from '../live/store.ts'
+import { useLiveOffice } from '../live/useLiveOffice.ts'
 import { SignedOut } from './SignedOut.tsx'
 
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
@@ -18,16 +19,16 @@ const CONNECTION_LABEL = {
 }
 
 export function OfficePage() {
-  const session = useQuery({ queryKey: ['session'], queryFn: () => call('getSession') })
+  const session = useQuery(read('getSession'))
   if (isRefusal(session.error)) return <SignedOut why="signed-out" />
   if (session.data && !session.data.organization) return <SignedOut why="no-company" />
   return <Office session={session.data} />
 }
 
 function Office({ session }: { session: Session | undefined }) {
-  useEffect(connectLive, [])
+  useLiveOffice()
   const { connection, snapshot, recent } = useLive()
-  const plan = useQuery({ queryKey: ['plan'], queryFn: () => call('getPlan') })
+  const plan = useQuery(read('getPlan'))
   const agents = snapshot?.agents ?? []
   if (connection === 'closed') return <SignedOut why="no-access" />
 

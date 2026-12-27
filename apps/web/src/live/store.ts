@@ -19,13 +19,20 @@ export const useLive = create<LiveState>(() => ({
 }))
 
 /**
- * Applies the next event. Says `gap` when one is missing in between: the caller has to take a new
- * snapshot, because applying it anyway would leave the office in a state that never existed.
+ * Applies the next event. Says `gap` when one is missing in between, or when it is about an agent
+ * that is newer than the snapshot: the caller has to take another one, because applying it anyway
+ * would leave the office in a state that never existed.
  */
 export function receive(state: LiveState, event: OfficeEvent): LiveState | 'gap' {
   if (!state.snapshot) return 'gap'
   if (event.seq <= state.snapshot.seq) return state
   if (event.seq !== state.snapshot.seq + 1) return 'gap'
+  if (
+    event.type === 'agent.state' &&
+    !state.snapshot.agents.some(({ agentId }) => agentId === event.target.id)
+  ) {
+    return 'gap'
+  }
   return {
     ...state,
     snapshot: {

@@ -15,7 +15,7 @@ export type CallInput<E extends Endpoint> = Part<'params', E['params']> &
   Part<'body', E['body']>
 export type CallOutput<N extends EndpointName> = z.output<Endpoints[N]['response']>
 
-type Arguments<E extends Endpoint> = object extends CallInput<E> ? [] : [input: CallInput<E>]
+export type Arguments<E extends Endpoint> = object extends CallInput<E> ? [] : [input: CallInput<E>]
 
 /** The message is written for the person using the app, so it can be shown as it is. */
 export class ApiCallError extends Error {
@@ -78,5 +78,14 @@ export async function call<N extends EndpointName>(
       error?.issues,
     )
   }
-  return endpoint.response.parse(payload) as CallOutput<N>
+  const answer = endpoint.response.safeParse(payload)
+  if (!answer.success) {
+    throw new ApiCallError(
+      'internal',
+      'El servidor ha contestado algo que esta pantalla no entiende. Recarga la página.',
+      undefined,
+      answer.error,
+    )
+  }
+  return answer.data as CallOutput<N>
 }

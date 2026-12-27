@@ -1,58 +1,103 @@
 import { OfficeEvent } from '@office/contracts'
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
+import { focusManager } from '@tanstack/react-query'
 import { call, isRefusal } from '../api/client.ts'
 import { receive, useLive } from './store.ts'
 
 const RETRY_MS = 1500
+/** Coming back to the window after longer than this, the office is asked for again. */
+const OLD_MS = 60_000
+
+/** What the rest of the screen has to know. */
+export interface Freshness {
+  event(event: OfficeEvent): void
+  /** The connection was lost for a while: anything may have changed. */
+  everything(): void
+}
+
+let reload: (() => void) | null = null
+
+/**
+ * For changes in what the office has: an agent, a person, a department. They are not events, so
+ * whoever makes one asks for the office again. Other windows do it on coming back to them.
+ */
+export function reloadOffice() {
+  reload?.()
+}
 
 /**
  * Keeps the store up to date: a snapshot first and then the stream from that exact point. The browser
  * reconnects on its own and asks for what it missed; if it gives up, this starts again from scratch.
  * It only stops when the server says that whoever is looking has no access.
  */
-export function connectLive(): () => void {
+export function connectLive(fresh?: Freshness): () => void {
   let source: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  let lost = false
+  let askedAt = 0
+  let turn = 0
 
-  const restart = () => {
+  const close = () => {
+    clearTimeout(retry)
     source?.close()
     source = null
-    if (stopped) return
+  }
+  const restart = () => {
+    close()
+    lost = true
     useLive.setState({ connection: 'reconnecting' })
-    clearTimeout(retry)
     retry = setTimeout(start, RETRY_MS)
   }
 
   async function start() {
+    const mine = ++turn
+    const isOld = () => stopped || mine !== turn
+    askedAt = Date.now()
     try {
       const snapshot = await call('getSnapshot')
-      if (stopped) return
+      if (isOld()) return
+      // Until here the previous stream was still working, so nobody has seen the office stop.
+      close()
       useLive.setState({ snapshot })
-      source = new EventSource(`${EVENT_STREAM_PATH}?after=${snapshot.seq}`)
+      follow(snapshot.seq)
     } catch (error) {
-      if (stopped) return
-      if (isRefusal(error)) useLive.setState({ connection: 'closed', snapshot: null, recent: [] })
-      else restart()
+      if (isOld()) return
+      if (!isRefusal(error)) return restart()
+      close()
+      useLive.setState({ connection: 'closed', snapshot: null, recent: [] })
       return
     }
-    source.onopen = () => useLive.setState({ connection: 'live' })
-    source.onerror = () => {
-      if (source?.readyState === EventSource.CLOSED) restart()
+    if (lost) fresh?.everything()
+    lost = false
+  }
+
+  function follow(seq: number) {
+    const stream = new EventSource(`${EVENT_STREAM_PATH}?after=${seq}`)
+    source = stream
+    stream.onopen = () => useLive.setState({ connection: 'live' })
+    stream.onerror = () => {
+      if (stream.readyState === EventSource.CLOSED) restart()
       else useLive.setState({ connection: 'reconnecting' })
     }
-    source.addEventListener(EVENT_STREAM_NAME, (message) => {
+    stream.addEventListener(EVENT_STREAM_NAME, (message) => {
       const event = OfficeEvent.parse(JSON.parse((message as MessageEvent<string>).data))
       const next = receive(useLive.getState(), event)
-      if (next === 'gap') restart()
-      else useLive.setState(next)
+      if (next === 'gap') return restart()
+      useLive.setState(next)
+      fresh?.event(event)
     })
   }
 
+  reload = () => void start()
+  const unsubscribe = focusManager.subscribe((focused) => {
+    if (focused && Date.now() - askedAt > OLD_MS) void start()
+  })
   void start()
   return () => {
     stopped = true
-    clearTimeout(retry)
-    source?.close()
+    reload = null
+    unsubscribe()
+    close()
   }
 }

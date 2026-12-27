@@ -688,7 +688,7 @@
       "objects": [
         {
           "id": "jefe-mesa",
-          "piece": "desk.straight-160",
+          "piece": "desk.boss-200",
           "position": {
             "x": 5,
             "z": 4.5
@@ -702,7 +702,7 @@
         },
         {
           "id": "jefe-silla",
-          "piece": "chair.office",
+          "piece": "chair.executive",
           "position": {
             "x": 5,
             "z": 3
@@ -732,11 +732,193 @@
           "source": "template"
         },
         {
+          "id": "jefe-dual",
+          "piece": "device.monitor-dual",
+          "position": {
+            "x": 5,
+            "z": 5
+          },
+          "rotation": 180,
+          "elevationMeters": 0.75,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-lamp",
+          "piece": "lamp.desk",
+          "position": {
+            "x": 6.75,
+            "z": 4.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.75,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-alfombra",
+          "piece": "decor.rug-300",
+          "position": {
+            "x": 5,
+            "z": 5
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-visita-1",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 4,
+            "z": 6.5
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-visita-2",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 6,
+            "z": 6.5
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-aparador",
+          "piece": "cabinet.low-160",
+          "position": {
+            "x": 0.75,
+            "z": 5
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-planta-2",
+          "piece": "plant.small",
+          "position": {
+            "x": 0.75,
+            "z": 4
+          },
+          "rotation": 0,
+          "elevationMeters": 0.76,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-estante-1",
+          "piece": "shelf.open-100",
+          "position": {
+            "x": 9.5,
+            "z": 2
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-estante-2",
+          "piece": "shelf.open-100",
+          "position": {
+            "x": 9.5,
+            "z": 4.25
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-planta",
+          "piece": "plant.large",
+          "position": {
+            "x": 1,
+            "z": 1
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-butaca",
+          "piece": "armchair.lounge",
+          "position": {
+            "x": 1.25,
+            "z": 8.5
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-lampara",
+          "piece": "lamp.floor",
+          "position": {
+            "x": 3,
+            "z": 9.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "jefe-cuadro",
+          "piece": "decor.picture-90",
+          "position": {
+            "x": 9.75,
+            "z": 7
+          },
+          "rotation": 270,
+          "elevationMeters": 1.4,
+          "color": null,
+          "roomId": "sala-jefe",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "marta-mesa",
           "piece": "desk.straight-160",
           "position": {
-            "x": 13,
-            "z": 3
+            "x": 13.5,
+            "z": 3.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -749,8 +931,8 @@
           "id": "marta-silla",
           "piece": "chair.office",
           "position": {
-            "x": 13,
-            "z": 1.5
+            "x": 13.5,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -763,8 +945,8 @@
           "id": "marta-ocupante",
           "piece": "avatar.person",
           "position": {
-            "x": 13,
-            "z": 1.5
+            "x": 13.5,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -777,11 +959,53 @@
           "source": "template"
         },
         {
+          "id": "marta-laptop",
+          "piece": "device.laptop",
+          "position": {
+            "x": 13.5,
+            "z": 3.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "marta-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 14.25,
+            "z": 3.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "marta-plant",
+          "piece": "plant.small",
+          "position": {
+            "x": 12.25,
+            "z": 3.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "ivan-mesa",
           "piece": "desk.straight-160",
           "position": {
-            "x": 17,
-            "z": 3
+            "x": 16.75,
+            "z": 3.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -794,8 +1018,8 @@
           "id": "ivan-silla",
           "piece": "chair.office",
           "position": {
-            "x": 17,
-            "z": 1.5
+            "x": 16.75,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -808,8 +1032,8 @@
           "id": "ivan-ocupante",
           "piece": "avatar.person",
           "position": {
-            "x": 17,
-            "z": 1.5
+            "x": 16.75,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -822,11 +1046,39 @@
           "source": "template"
         },
         {
+          "id": "ivan-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 16.75,
+            "z": 3.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ivan-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 17.5,
+            "z": 3.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "ag-admin-mesa",
           "piece": "desk.straight-160",
           "position": {
-            "x": 17,
-            "z": 8
+            "x": 16.75,
+            "z": 7.25
           },
           "rotation": 180,
           "elevationMeters": 0,
@@ -839,8 +1091,8 @@
           "id": "ag-admin-silla",
           "piece": "chair.office",
           "position": {
-            "x": 17,
-            "z": 9.5
+            "x": 16.75,
+            "z": 8.75
           },
           "rotation": 180,
           "elevationMeters": 0,
@@ -853,8 +1105,8 @@
           "id": "ag-admin-ocupante",
           "piece": "avatar.agent",
           "position": {
-            "x": 17,
-            "z": 9.5
+            "x": 16.75,
+            "z": 8.75
           },
           "rotation": 180,
           "elevationMeters": 0,
@@ -867,11 +1119,263 @@
           "source": "template"
         },
         {
+          "id": "ag-admin-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 16.75,
+            "z": 6.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "direccion-armario",
+          "piece": "cabinet.tall-100",
+          "position": {
+            "x": 10.75,
+            "z": 6.5
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "direccion-aparador",
+          "piece": "cabinet.low-160",
+          "position": {
+            "x": 19.25,
+            "z": 7
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "direccion-planta",
+          "piece": "plant.medium",
+          "position": {
+            "x": 19.25,
+            "z": 9.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "direccion-cuadro",
+          "piece": "decor.picture-90",
+          "position": {
+            "x": 19.75,
+            "z": 8.5
+          },
+          "rotation": 270,
+          "elevationMeters": 1.4,
+          "color": null,
+          "roomId": "sala-direccion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-mesa",
+          "piece": "table.meeting-240",
+          "position": {
+            "x": 25,
+            "z": 5
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-n1",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 23.5,
+            "z": 3.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-s1",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 23.5,
+            "z": 6.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-n2",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 25,
+            "z": 3.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-s2",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 25,
+            "z": 6.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-n3",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 26.5,
+            "z": 3.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-s3",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 26.5,
+            "z": 6.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-o",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 22,
+            "z": 5
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-silla-e",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 28,
+            "z": 5
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-pantalla",
+          "piece": "device.screen-65",
+          "position": {
+            "x": 20.25,
+            "z": 5
+          },
+          "rotation": 90,
+          "elevationMeters": 1,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-pizarra",
+          "piece": "decor.whiteboard-180",
+          "position": {
+            "x": 29.75,
+            "z": 5
+          },
+          "rotation": 270,
+          "elevationMeters": 0.9,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-aparador",
+          "piece": "cabinet.low-160",
+          "position": {
+            "x": 25,
+            "z": 0.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "reuniones-planta",
+          "piece": "plant.large",
+          "position": {
+            "x": 28.75,
+            "z": 1.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-reuniones",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "omar-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 34,
-            "z": 3.5
+            "z": 3.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -885,7 +1389,7 @@
           "piece": "chair.office",
           "position": {
             "x": 34,
-            "z": 2
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -899,7 +1403,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 34,
-            "z": 2
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -912,11 +1416,39 @@
           "source": "template"
         },
         {
+          "id": "omar-dual",
+          "piece": "device.monitor-dual",
+          "position": {
+            "x": 34,
+            "z": 3.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "omar-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 34.75,
+            "z": 3.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "elena-mesa",
           "piece": "desk.straight-160",
           "position": {
-            "x": 38,
-            "z": 3.5
+            "x": 38.5,
+            "z": 3.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -929,8 +1461,8 @@
           "id": "elena-silla",
           "piece": "chair.office",
           "position": {
-            "x": 38,
-            "z": 2
+            "x": 38.5,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -943,8 +1475,8 @@
           "id": "elena-ocupante",
           "piece": "avatar.person",
           "position": {
-            "x": 38,
-            "z": 2
+            "x": 38.5,
+            "z": 1.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -954,6 +1486,34 @@
             "type": "person",
             "id": "0a000003-0000-4000-8000-000000000007"
           },
+          "source": "template"
+        },
+        {
+          "id": "elena-laptop",
+          "piece": "device.laptop",
+          "position": {
+            "x": 38.5,
+            "z": 3.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "elena-extra-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 37.75,
+            "z": 3.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
           "source": "template"
         },
         {
@@ -1002,10 +1562,24 @@
           "source": "template"
         },
         {
+          "id": "ag-it-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 34,
+            "z": 7.5
+          },
+          "rotation": 0,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "ag-seguridad-mesa",
           "piece": "desk.straight-160",
           "position": {
-            "x": 38,
+            "x": 38.5,
             "z": 8
           },
           "rotation": 180,
@@ -1019,7 +1593,7 @@
           "id": "ag-seguridad-silla",
           "piece": "chair.office",
           "position": {
-            "x": 38,
+            "x": 38.5,
             "z": 9.5
           },
           "rotation": 180,
@@ -1033,7 +1607,7 @@
           "id": "ag-seguridad-ocupante",
           "piece": "avatar.agent",
           "position": {
-            "x": 38,
+            "x": 38.5,
             "z": 9.5
           },
           "rotation": 180,
@@ -1047,11 +1621,221 @@
           "source": "template"
         },
         {
+          "id": "ag-seguridad-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 38.5,
+            "z": 7.5
+          },
+          "rotation": 0,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-cajonera",
+          "piece": "drawers.mobile",
+          "position": {
+            "x": 36.25,
+            "z": 3.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-armario-1",
+          "piece": "cabinet.tall-100",
+          "position": {
+            "x": 30.75,
+            "z": 2
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-armario-2",
+          "piece": "cabinet.tall-100",
+          "position": {
+            "x": 30.75,
+            "z": 4.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-servidor",
+          "piece": "device.rack-42u",
+          "position": {
+            "x": 42.75,
+            "z": 10.75
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-red",
+          "piece": "device.rack-42u",
+          "position": {
+            "x": 42.75,
+            "z": 9.5
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-wifi",
+          "piece": "device.access-point",
+          "position": {
+            "x": 37,
+            "z": 11.75
+          },
+          "rotation": 180,
+          "elevationMeters": 2.3,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "it-planta",
+          "piece": "plant.medium",
+          "position": {
+            "x": 43,
+            "z": 1
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-it",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-planta-1",
+          "piece": "plant.large",
+          "position": {
+            "x": 1.25,
+            "z": 12
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-planta-2",
+          "piece": "plant.large",
+          "position": {
+            "x": 23,
+            "z": 15
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-taquillas",
+          "piece": "locker.four",
+          "position": {
+            "x": 14.75,
+            "z": 17
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-perchero",
+          "piece": "decor.coat-stand",
+          "position": {
+            "x": 14.75,
+            "z": 19.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-agua",
+          "piece": "kitchen.water-cooler",
+          "position": {
+            "x": 18.5,
+            "z": 10.5
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-cuadro-1",
+          "piece": "decor.picture-90",
+          "position": {
+            "x": 3,
+            "z": 10.25
+          },
+          "rotation": 0,
+          "elevationMeters": 1.4,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pasillo-cuadro-2",
+          "piece": "decor.picture-90",
+          "position": {
+            "x": 16,
+            "z": 10.25
+          },
+          "rotation": 0,
+          "elevationMeters": 1.4,
+          "color": null,
+          "roomId": "pasillo",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "nuria-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 4,
-            "z": 18
+            "z": 18.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1065,7 +1849,7 @@
           "piece": "chair.office",
           "position": {
             "x": 4,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1079,7 +1863,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 4,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1092,11 +1876,53 @@
           "source": "template"
         },
         {
+          "id": "nuria-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 4,
+            "z": 18.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "nuria-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 4.75,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "nuria-plant",
+          "piece": "plant.small",
+          "position": {
+            "x": 2.75,
+            "z": 18.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "pablo-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 9,
-            "z": 18
+            "z": 18.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1110,7 +1936,7 @@
           "piece": "chair.office",
           "position": {
             "x": 9,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1124,7 +1950,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 9,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1137,11 +1963,39 @@
           "source": "template"
         },
         {
+          "id": "pablo-laptop",
+          "piece": "device.laptop",
+          "position": {
+            "x": 9,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "pablo-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 9.75,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "sofia-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 4,
-            "z": 24
+            "z": 24.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1155,7 +2009,7 @@
           "piece": "chair.office",
           "position": {
             "x": 4,
-            "z": 22.5
+            "z": 22.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1169,7 +2023,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 4,
-            "z": 22.5
+            "z": 22.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1182,11 +2036,39 @@
           "source": "template"
         },
         {
+          "id": "sofia-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 4,
+            "z": 24.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "sofia-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 4.75,
+            "z": 24.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "ag-atencion-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 9,
-            "z": 24
+            "z": 24.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1200,7 +2082,7 @@
           "piece": "chair.office",
           "position": {
             "x": 9,
-            "z": 22.5
+            "z": 22.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1214,7 +2096,7 @@
           "piece": "avatar.agent",
           "position": {
             "x": 9,
-            "z": 22.5
+            "z": 22.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1227,11 +2109,305 @@
           "source": "template"
         },
         {
+          "id": "ag-atencion-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 9,
+            "z": 24.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-panel",
+          "piece": "decor.screen-160",
+          "position": {
+            "x": 6.5,
+            "z": 18.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-cabina",
+          "piece": "decor.booth",
+          "position": {
+            "x": 1.5,
+            "z": 15.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-aparador",
+          "piece": "cabinet.low-160",
+          "position": {
+            "x": 0.75,
+            "z": 21.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-impresora",
+          "piece": "device.printer",
+          "position": {
+            "x": 13.25,
+            "z": 20.5
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-estante-1",
+          "piece": "shelf.open-100",
+          "position": {
+            "x": 13.5,
+            "z": 23
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-estante-2",
+          "piece": "shelf.open-100",
+          "position": {
+            "x": 13.5,
+            "z": 25.25
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-mesa",
+          "piece": "table.round-120",
+          "position": {
+            "x": 10.5,
+            "z": 28
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-silla-1",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 8.75,
+            "z": 28
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-silla-2",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 12.25,
+            "z": 28
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "atencion-planta",
+          "piece": "plant.large",
+          "position": {
+            "x": 1.25,
+            "z": 28.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-atencion",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-nevera",
+          "piece": "kitchen.fridge",
+          "position": {
+            "x": 15,
+            "z": 21.75
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-encimera",
+          "piece": "kitchen.counter-240",
+          "position": {
+            "x": 15,
+            "z": 25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-cafetera",
+          "piece": "kitchen.coffee-machine",
+          "position": {
+            "x": 15,
+            "z": 23.5
+          },
+          "rotation": 90,
+          "elevationMeters": 0.9,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-planta-2",
+          "piece": "plant.small",
+          "position": {
+            "x": 15,
+            "z": 26.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0.9,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-papelera",
+          "piece": "decor.bin",
+          "position": {
+            "x": 14.75,
+            "z": 28.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-sofa",
+          "piece": "sofa.two",
+          "position": {
+            "x": 22.75,
+            "z": 24
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-mesa",
+          "piece": "table.coffee-100",
+          "position": {
+            "x": 20,
+            "z": 24
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-butaca",
+          "piece": "armchair.lounge",
+          "position": {
+            "x": 22.75,
+            "z": 27
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-lampara",
+          "piece": "lamp.floor",
+          "position": {
+            "x": 23,
+            "z": 21.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "cocina-planta",
+          "piece": "plant.large",
+          "position": {
+            "x": 22.75,
+            "z": 28.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "cocina",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "laura-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 28,
-            "z": 18
+            "z": 18.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1245,7 +2421,7 @@
           "piece": "chair.office",
           "position": {
             "x": 28,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1259,7 +2435,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 28,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1272,11 +2448,67 @@
           "source": "template"
         },
         {
+          "id": "laura-laptop",
+          "piece": "device.laptop",
+          "position": {
+            "x": 28,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "laura-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 28.75,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "laura-lamp",
+          "piece": "lamp.desk",
+          "position": {
+            "x": 29.25,
+            "z": 18.5
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "laura-plant",
+          "piece": "plant.small",
+          "position": {
+            "x": 26.75,
+            "z": 18.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "diego-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 33,
-            "z": 18
+            "z": 18.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1290,7 +2522,7 @@
           "piece": "chair.office",
           "position": {
             "x": 33,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1304,7 +2536,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 33,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1317,11 +2549,25 @@
           "source": "template"
         },
         {
+          "id": "diego-dual",
+          "piece": "device.monitor-dual",
+          "position": {
+            "x": 33,
+            "z": 18.75
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "carla-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 38,
-            "z": 18
+            "z": 18.25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1335,7 +2581,7 @@
           "piece": "chair.office",
           "position": {
             "x": 38,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1349,7 +2595,7 @@
           "piece": "avatar.person",
           "position": {
             "x": 38,
-            "z": 16.5
+            "z": 16.75
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1362,11 +2608,39 @@
           "source": "template"
         },
         {
+          "id": "carla-laptop",
+          "piece": "device.laptop",
+          "position": {
+            "x": 38,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "carla-phone",
+          "piece": "device.phone",
+          "position": {
+            "x": 38.75,
+            "z": 18.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
           "id": "ag-marketing-mesa",
           "piece": "desk.straight-160",
           "position": {
             "x": 38,
-            "z": 26
+            "z": 26.5
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1380,7 +2654,7 @@
           "piece": "chair.office",
           "position": {
             "x": 38,
-            "z": 24.5
+            "z": 25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1394,7 +2668,7 @@
           "piece": "avatar.agent",
           "position": {
             "x": 38,
-            "z": 24.5
+            "z": 25
           },
           "rotation": 0,
           "elevationMeters": 0,
@@ -1404,6 +2678,174 @@
             "type": "agent",
             "id": "0a000005-0000-4000-8000-000000000003"
           },
+          "source": "template"
+        },
+        {
+          "id": "ag-marketing-screen",
+          "piece": "device.monitor-27",
+          "position": {
+            "x": 38,
+            "z": 27
+          },
+          "rotation": 180,
+          "elevationMeters": 0.74,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-panel-1",
+          "piece": "decor.screen-160",
+          "position": {
+            "x": 30.5,
+            "z": 18.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-panel-2",
+          "piece": "decor.screen-160",
+          "position": {
+            "x": 35.5,
+            "z": 18.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-aparador",
+          "piece": "cabinet.low-160",
+          "position": {
+            "x": 28,
+            "z": 23.25
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-armario",
+          "piece": "cabinet.tall-100",
+          "position": {
+            "x": 43.25,
+            "z": 23
+          },
+          "rotation": 270,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-pizarra",
+          "piece": "decor.whiteboard-180",
+          "position": {
+            "x": 32.5,
+            "z": 27.25
+          },
+          "rotation": 90,
+          "elevationMeters": 0.9,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-mesa",
+          "piece": "table.round-120",
+          "position": {
+            "x": 34.75,
+            "z": 27.25
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-silla-1",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 34.75,
+            "z": 25.5
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-silla-2",
+          "piece": "chair.meeting",
+          "position": {
+            "x": 34.75,
+            "z": 29
+          },
+          "rotation": 180,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-planta-1",
+          "piece": "plant.large",
+          "position": {
+            "x": 42.75,
+            "z": 15
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-planta-2",
+          "piece": "plant.medium",
+          "position": {
+            "x": 25,
+            "z": 22.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
+          "source": "template"
+        },
+        {
+          "id": "ventas-planta-3",
+          "piece": "plant.large",
+          "position": {
+            "x": 42.75,
+            "z": 28.75
+          },
+          "rotation": 0,
+          "elevationMeters": 0,
+          "color": null,
+          "roomId": "sala-ventas",
+          "ref": null,
           "source": "template"
         }
       ]

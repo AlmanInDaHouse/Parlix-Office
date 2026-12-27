@@ -204,6 +204,28 @@ body {
   }
 }
 
+/*
+  The name of a button that is only a drawing, under it. It belongs to no box, so none of them cuts it
+  or grows because of it, and next to an edge of the window it moves over.
+*/
+@utility named-drawing {
+  anchor-name: --drawing;
+  anchor-scope: --drawing;
+}
+@utility name-tag {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+
+  @supports (anchor-scope: all) {
+    position: fixed;
+    inset: auto;
+    margin-block: 0.25rem;
+    position-anchor: --drawing;
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+  }
+}
+
 /* Under its button. A browser that does not know how to do that leaves it in the middle. */
 @utility menu {
   margin: auto;

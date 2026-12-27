@@ -75,7 +75,7 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
       aria-label={label}
       aria-pressed={isPressed}
       className={cx(
-        'relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-rule disabled:hover:bg-transparent',
+        'named-drawing relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-rule disabled:hover:bg-transparent',
         className,
       )}
       onPointerEnter={(event) => setNamed(event.pointerType === 'mouse')}
@@ -89,10 +89,11 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
     >
       <Icon name={icon} />
       {isNamed && (
-        <span aria-hidden="true" className="absolute top-full left-1/2 z-20 -translate-x-1/2 pt-1">
-          <span className="lettering-label block whitespace-nowrap rounded-sheet bg-ink px-2 py-1 text-card text-sm">
-            {label}
-          </span>
+        <span
+          aria-hidden="true"
+          className="name-tag lettering-label pointer-events-none z-20 whitespace-nowrap rounded-sheet bg-ink px-2 py-1 text-card text-sm"
+        >
+          {label}
         </span>
       )}
     </button>

@@ -154,6 +154,27 @@ test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ 
   await expect(elsewhere).toBeFocused()
 })
 
+test('el nombre de un botón de dibujo se lee entero, también en una esquina', async ({ page }) => {
+  await page.getByRole('button', { name: 'Abrir la sala de reuniones' }).click()
+  const panel = page.getByRole('region', { name: 'Sala de reuniones' })
+  // Up against the lower edge of the window, and against the right edge of a box that cuts.
+  await page.setViewportSize({ width: 1440, height: 300 })
+  const cross = panel.getByRole('button', { name: 'Cerrar' })
+  await cross.evaluate((node) => {
+    node.style.position = 'absolute'
+    node.style.right = '0'
+    node.scrollIntoView({ block: 'end' })
+  })
+  await cross.hover()
+  const name = panel.getByText('Cerrar', { exact: true })
+  await expect(name).toBeInViewport({ ratio: 1 })
+  const [button, tag] = [await cross.boundingBox(), await name.boundingBox()]
+  if (!button || !tag) throw new Error('No están a la vista')
+  const isApart = tag.y >= button.y + button.height || tag.y + tag.height <= button.y
+  expect(isApart, 'no tapa el dibujo').toBe(true)
+  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+})
+
 test('las respuestas de una pregunta se eligen con las flechas', async ({ page }) => {
   const group = page.getByRole('group', { name: 'Vista' })
   await group.getByRole('radio', { checked: true }).focus()

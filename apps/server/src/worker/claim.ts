@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { type Database, insist, isOutage, type OrgTx } from '../db/index.ts'
 import type { AsJson } from '../flows/index.ts'
 import { flow, flowStep } from '../flows/tables.ts'
+import { reasonsOf } from '../report.ts'
 
 /** Which flow it is. */
 export interface Place {
@@ -129,6 +130,8 @@ export async function claimFlow(
             if (before) return before
             isItsFault = true
             const result = asJson(await change(tx))
+            // From here on it is ours: whatever the step had to do has gone well.
+            isItsFault = false
             await tx
               .update(flowStep)
               .set({ result: asColumn(result) })
@@ -137,7 +140,8 @@ export async function claimFlow(
           })
         },
         stop,
-        (error) => error instanceof NotOurs || (isItsFault && !isOutage(error)),
+        (error) =>
+          error instanceof NotOurs || hasHiddenAnError(error) || (isItsFault && !isOutage(error)),
       )
     },
 
@@ -163,6 +167,13 @@ export async function claimFlow(
       }),
   }
 }
+
+/**
+ * A query of the step failed and it went on as if nothing had happened, but Postgres takes nothing else in
+ * that transaction. It comes out in what we ask next, and it would be the same every time.
+ */
+const hasHiddenAnError = (error: unknown) =>
+  [...reasonsOf(error)].some((reason) => Object(reason).code === '25P02')
 
 /** Like it will come back when it is read, so that it is the same the first time. */
 const asJson = <T>(result: T): AsJson<T> =>

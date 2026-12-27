@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flowsDatabase, type OrgTx } from '../../src/db/index.ts'
 import { type Flow, wakeFlow } from '../../src/flows/index.ts'
 import { openBench, PATIENCE, THE_LISTENER, THE_TURN } from './bench.ts'
 import { note, notesOf } from './errand.ts'
@@ -8,16 +9,24 @@ import type { TestDatabase } from './harness.ts'
 import { freePort } from './processes.ts'
 import { asked, asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
 
-/** Two queries in the same step, and in between the test does what it wants. */
+/** Two queries, and in between the test does what it wants. */
+const noteTwice = (id: string) => async (tx: OrgTx) => {
+  await note(tx, id)
+  asked.push(id)
+  await doorOf(id).promise
+  await note(tx, id)
+}
 const savesTwice: Flow = {
   name: 'test.saves_twice',
   run: async (flow, id) => {
-    await flow.withOrg('save', async (tx) => {
-      await note(tx, id)
-      asked.push(id)
-      await doorOf(id).promise
-      await note(tx, id)
-    })
+    await flow.withOrg('save', noteTwice(id))
+  },
+}
+/** The same in a step outside, with a connection that is not that of the step. */
+const savesOutside: Flow = {
+  name: 'test.saves_outside',
+  run: async (flow, id) => {
+    await flow.step('ask and save', () => test.database.withOrg(flow.orgId, noteTwice(id)))
   },
 }
 /** Asks somebody who is not there, from where only the database should be. */
@@ -42,7 +51,7 @@ const asksAndEnds: Flow = {
   },
 }
 
-const bench = openBench([saves, savesTwice, waits, asks, asksInside, asksAndEnds])
+const bench = openBench([saves, savesTwice, savesOutside, waits, asks, asksInside, asksAndEnds])
 const { ours, theirs, count, notes, start, wake, stateOf, timesOnceOver, inDbos } = bench
 let test: TestDatabase
 let admin: pg.Client
@@ -77,15 +86,18 @@ async function refuse(client: pg.Client, what: string) {
 }
 
 describe('a flow does not break because', () => {
-  it('its connection was cut between two queries of a step', async () => {
-    await start(savesTwice, 'cut')
-    await expect.poll(() => timesAsked('cut'), PATIENCE).toBe(1)
+  it.each([
+    ['a step', savesTwice],
+    ['a step outside, which is done again', savesOutside],
+  ])('its connection was cut between two queries of %s', async (id, flow) => {
+    await start(flow, id)
+    await expect.poll(() => timesAsked(id), PATIENCE).toBe(1)
     expect(await bench.cut("state = 'idle in transaction' AND query LIKE '%audit_log%'")).toBe(1)
     // By the time of the second query this side already knows, and then what fails has no code at all.
     await wait(100)
-    doorOf('cut').resolve('')
-    expect(await timesOnceOver(savesTwice, 'cut')).toBe(2)
-    expect(timesAsked('cut')).toBe(2)
+    doorOf(id).resolve('')
+    expect(await timesOnceOver(flow, id)).toBe(2)
+    expect(timesAsked(id)).toBe(2)
   })
 
   it('its connection was cut while it was being closed', async () => {
@@ -102,9 +114,11 @@ describe('a flow does not break because', () => {
   })
 
   it('somebody else has taken it up, and it asks nobody for anything any more', async () => {
+    // Of this worker: other tests have theirs at the same time.
     const query = `SELECT query_start FROM pg_stat_activity
-      WHERE ${THE_TURN} AND pid <> pg_backend_pid()`
-    const lastTimeItAskedForItsTurn = async () => (await admin.query(query)).rows
+      WHERE ${THE_TURN} AND datname = $1 AND pid <> pg_backend_pid()`
+    const lastTimeItAskedForItsTurn = async () =>
+      (await admin.query(query, [flowsDatabase(test.config)])).rows
     const before = await lastTimeItAskedForItsTurn()
     expect(before).toHaveLength(1)
     await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN ACCESS EXCLUSIVE MODE')
@@ -176,6 +190,21 @@ describe('a flow does not break because', () => {
       await admin.query('GRANT INSERT ON flow_step TO parlix_app')
     }
     expect(await timesOnceOver(saves, 'refused')).toBe(1)
+  })
+
+  it('what it was told outside could not be saved, and nobody is asked again', async () => {
+    const mend = await refuse(admin, 'BEFORE UPDATE ON flow_step FOR EACH ROW')
+    try {
+      doorOf('told').resolve('it')
+      await start(asks, 'told')
+      await isSaid('P0001')
+      expect(await stateOf(asks, 'told')).toBe('running')
+    } finally {
+      await mend()
+    }
+    await wake(asks, 'told')
+    expect(await timesOnceOver(asks, 'told', 'told got it')).toBe(1)
+    expect(timesAsked('told')).toBe(1)
   })
 
   it('it could not be closed', async () => {

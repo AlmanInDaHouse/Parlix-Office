@@ -1,8 +1,16 @@
 import type { EventActor } from '@office/contracts'
-import type { HaltRequest } from '@office/contracts/api'
+import type { Halt, HaltRequest, HaltScope } from '@office/contracts/api'
 import { and, asc, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm'
-import type { OrgTx } from '../../db/index.ts'
+import { isUuid, type OrgTx } from '../../db/index.ts'
+import { requirePermission } from '../../http/api.ts'
+import type { OrgContext } from '../../http/context.ts'
+import { type AuditRecord, writeAudit } from '../audit/index.ts'
+import { listDepartmentCards } from '../org/index.ts'
+import { canSee } from './agents.ts'
+import { nameOfDepartment } from './departments.ts'
+import { refused } from './failures.ts'
 import { setAgentState } from './live.ts'
+import { inSpanish } from './order.ts'
 import { agent, agentState, halt } from './tables.ts'
 
 /** One stop is enough, whatever its level: of the agent, of its department or of the whole company. */
@@ -25,6 +33,53 @@ export async function isHalted(tx: OrgTx, agentId: string): Promise<boolean> {
     .from(agent)
     .where(eq(agent.id, agentId))
   return row?.halted ?? true
+}
+
+/** Stops or starts again an agent, a department or the whole company, and leaves written who did it. */
+export function haltAgents(context: OrgContext, request: HaltRequest): Promise<Halt[]> {
+  return context.run(async (tx) => {
+    const { subject, departmentId } = await findScope(tx, context, request.scope)
+    if (await setHalt(tx, context.actor, request)) {
+      await writeAudit(tx, {
+        actor: context.actor,
+        action: request.halted ? 'agents.halted' : 'agents.resumed',
+        subject,
+        departmentId,
+        data: { reason: request.reason || null },
+      })
+    }
+    return listHalts(tx, context)
+  })
+}
+
+/** What is asked to be stopped, when it exists and whoever asks may stop it. */
+async function findScope(
+  tx: OrgTx,
+  context: OrgContext,
+  scope: HaltScope,
+): Promise<Pick<AuditRecord, 'subject' | 'departmentId'>> {
+  const missing = (message: string) => refused([{ path: ['scope', 'id'], message }])
+  if (scope.type === 'organization') {
+    requirePermission(context, 'agents.halt')
+    const label = context.session.organization?.name ?? ''
+    return { subject: { type: 'organization', id: context.orgId, label } }
+  }
+  if (scope.type === 'department') {
+    requirePermission(context, 'agents.halt', scope.id)
+    const label = await nameOfDepartment(tx, scope.id)
+    if (label === null) throw missing('Ese departamento no existe.')
+    return { subject: { type: 'department', id: scope.id, label }, departmentId: scope.id }
+  }
+  // It cannot go away before its stop is written down.
+  const [row] = isUuid(scope.id)
+    ? await tx.select().from(agent).where(eq(agent.id, scope.id)).for('key share')
+    : []
+  if (!row) throw missing('Ese agente no existe.')
+  requirePermission(context, 'agents.halt', row.departmentId)
+  return {
+    subject: { type: 'agent', id: row.id, label: row.name },
+    departmentId: row.departmentId,
+  }
 }
 
 /** Adds or lifts one stop, and says whether anything has changed. The others stay as they were. */
@@ -86,3 +141,38 @@ export async function showHalts(tx: OrgTx, actor: EventActor) {
     await setAgentState(tx, { agentId, state, actor, slow, halted, detail, taskId, deadlineAt })
   }
 }
+
+/**
+ * What is stopped, who did it and why: first the whole company, then the departments and then the agents.
+ * Each stop comes with the agents it reaches that whoever asks can look into. The one of the company is
+ * for everybody, because all of them see the office still.
+ */
+export async function listHalts(tx: OrgTx, context: Pick<OrgContext, 'session'>): Promise<Halt[]> {
+  const agents = (await tx.select().from(agent)).filter((one) => canSee(context, one))
+  const departments = await listDepartmentCards(tx)
+  const stops = (await tx.select().from(halt)).flatMap(({ departmentId, agentId, ...row }) => {
+    const said = { by: row.haltedBy, reason: row.reason, at: row.haltedAt.toISOString() }
+    const reached = agents.filter(
+      (one) =>
+        (agentId ?? one.id) === one.id && (departmentId ?? one.departmentId) === one.departmentId,
+    )
+    const agentIds = reached.map(({ id }) => id)
+    if (departmentId) {
+      // Also without agents: whoever adds one has to be able to find out why it does not start.
+      if (!canSee(context, { departmentId, orchestrator: false })) return []
+      const name = departments.find((one) => one.departmentId === departmentId)?.name ?? ''
+      return { name, stop: { scope: { type: 'department', id: departmentId }, ...said, agentIds } }
+    }
+    if (agentId) {
+      const [own] = reached
+      if (!own) return []
+      return { name: own.name, stop: { scope: { type: 'agent', id: agentId }, ...said, agentIds } }
+    }
+    return { name: '', stop: { scope: { type: 'organization' }, ...said, agentIds } }
+  }) satisfies { name: string; stop: Halt }[]
+  const levelOf = ({ stop }: { stop: Halt }) => WIDEST_FIRST.indexOf(stop.scope.type)
+  return stops
+    .toSorted((one, other) => levelOf(one) - levelOf(other) || inSpanish(one.name, other.name))
+    .map(({ stop }) => stop)
+}
+const WIDEST_FIRST: readonly HaltScope['type'][] = ['organization', 'department', 'agent']

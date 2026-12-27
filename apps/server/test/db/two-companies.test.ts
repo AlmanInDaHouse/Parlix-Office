@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member as membership } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
+import { addSpending } from './agents.ts'
 import {
   accountMails,
   type Browser,
@@ -88,11 +89,17 @@ async function fullCompany(word: string, version: number) {
   const { data: uploaded } = await owner.browser.call('uploadDocument', {
     body: paper(word, departmentId),
   })
+  // The one in the fixtures has work in its hands, and this one can also be deleted.
+  const { data: idle } = await owner.browser.call('createAgent', {
+    body: assistant(word, departmentId),
+  })
+  await owner.browser.call('haltAgents', { body: stopOf('agent', idle.id, word) })
   const plan = planOf(word, departmentId)
   await test.database.withOrg(orgId, async (tx) => {
     const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
     await tx.insert(floorPlan).values({ version, plan, note: word, savedBy: actor })
     await setAgentState(tx, { agentId, state: 'working', actor, detail: `${word} detalle` })
+    await addSpending(tx, { agentId, departmentId, model: `${word} modelo`, usd: 0.01 })
   })
   return {
     word,
@@ -105,6 +112,7 @@ async function fullCompany(word: string, version: number) {
     invitationId: await invite(`${word}@prueba.example`),
     guestInvitationId: await invite(guest.email),
     documentId: uploaded.id,
+    idleAgentId: idle.id,
     plan,
     version,
   }
@@ -193,21 +201,6 @@ const PENDING = {
     'updateMyRecord',
     'listAudit',
   ],
-  '201': [
-    'listTools',
-    'listAgents',
-    'getAgent',
-    'createAgent',
-    'updateAgent',
-    'updateOrchestrator',
-    'deleteAgent',
-    'listHalts',
-    'haltAgents',
-    'getPolicy',
-    'updateOrganizationPolicy',
-    'updateDepartmentPolicy',
-    'getUsage',
-  ],
   '203': [
     'listTasks',
     'getTask',
@@ -269,6 +262,29 @@ const paper = (word: string, departmentId: string | null) => ({
   contentBase64: Buffer.from(`${word} por dentro`).toString('base64'),
 })
 
+const assistant = (word: string, departmentId: string) => ({
+  name: `${word} ayudante`,
+  departmentId,
+  color: '#112233',
+  instructions: `Ayudas a ${word}.`,
+  tools: ['documents.search' as const],
+  autonomy: null,
+  perTaskUsd: null,
+  perDayUsd: null,
+})
+const stopOf = (type: 'agent' | 'department', id: string, word: string) => ({
+  scope: { type, id },
+  halted: true,
+  reason: `${word} motivo`,
+})
+const nothingOfItsOwn = {
+  autonomy: null,
+  ceiling: null,
+  perTaskUsd: null,
+  perDayUsd: null,
+  forbiddenTools: [],
+}
+
 /** They name nobody. The first answer of each one has to bring what is ours, and none what is theirs. */
 const plain = {
   getSession: async ({ owner }) => [await owner.browser.call('getSession')],
@@ -302,6 +318,13 @@ const plain = {
     await browser.call('listDocuments', { query: { q: word } }),
     await browser.call('listDocuments', { query: { departmentId } }),
   ],
+  listAgents: async ({ owner }) => [await owner.browser.call('listAgents')],
+  updateOrchestrator: async ({ owner, word }) => {
+    const { tools: _, departmentId: __, ...body } = assistant(word, '')
+    return [await owner.browser.call('updateOrchestrator', { body })]
+  },
+  listHalts: async ({ owner }) => [await owner.browser.call('listHalts')],
+  getUsage: async ({ owner }) => [await owner.browser.call('getUsage')],
 } satisfies Attacks
 
 /**
@@ -391,6 +414,37 @@ const aimed = {
   },
   deleteDocument: async ({ owner }, { documentId }) => [
     await owner.browser.call('deleteDocument', { params: { documentId } }),
+  ],
+
+  getAgent: async ({ owner }, { idleAgentId }) => [
+    await owner.browser.call('getAgent', { params: { agentId: idleAgentId } }),
+  ],
+  createAgent: async ({ owner, word }, { departmentId }) => [
+    await owner.browser.call('createAgent', { body: assistant(word, departmentId) }),
+  ],
+  updateAgent: async (us, them) => {
+    const change = (agentId: string, departmentId: string) =>
+      us.owner.browser.call('updateAgent', {
+        params: { agentId },
+        body: assistant(us.word, departmentId),
+      })
+    return [
+      await change(them.idleAgentId, us.departmentId),
+      await change(us.idleAgentId, them.departmentId),
+    ]
+  },
+  haltAgents: async ({ owner: { browser }, word }, { idleAgentId, departmentId }) => [
+    await browser.call('haltAgents', { body: stopOf('agent', idleAgentId, word) }),
+    await browser.call('haltAgents', { body: stopOf('department', departmentId, word) }),
+  ],
+  updateDepartmentPolicy: async ({ owner }, { departmentId }) => [
+    await owner.browser.call('updateDepartmentPolicy', {
+      params: { departmentId },
+      body: nothingOfItsOwn,
+    }),
+  ],
+  deleteAgent: async ({ owner }, { idleAgentId }) => [
+    await owner.browser.call('deleteAgent', { params: { agentId: idleAgentId } }),
   ],
 
   updateDepartment: async ({ owner }, { departmentId }) => [
@@ -521,6 +575,29 @@ const apart = {
       await ask(us, them.orgId, own.id),
     ]
     expect(results.map(({ status }) => status)).toEqual([404, 404, 403, 403])
+    return results
+  },
+  /** The same list for everybody: it says what an agent could do, not what theirs do. */
+  listTools: async ({ owner }) => [await owner.browser.call('listTools')],
+  // There is no word in the limits, so these two are looked at by their departments.
+  getPolicy: async (us) => {
+    const results: Result[] = []
+    for (const { owner, departmentId } of [us, mineForBoth]) {
+      const answer = await owner.browser.call('getPolicy')
+      expect(answer.data.departments.map((one) => one.departmentId)).toContain(departmentId)
+      results.push(answer)
+    }
+    return results
+  },
+  updateOrganizationPolicy: async (us) => {
+    const results: Result[] = []
+    for (const { owner, departmentId } of [us, mineForBoth]) {
+      const { organization } = (await owner.browser.call('getPolicy')).data
+      const body = { ...organization, perTaskUsd: 0.2 }
+      const answer = await owner.browser.call('updateOrganizationPolicy', { body })
+      expect(answer.data.departments.map((one) => one.departmentId)).toContain(departmentId)
+      results.push(answer)
+    }
     return results
   },
   'GET /api/openapi.json': async ({ owner }) => [

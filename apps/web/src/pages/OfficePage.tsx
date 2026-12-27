@@ -26,7 +26,7 @@ const NOBODY: AgentLive[] = []
 
 export function OfficePage() {
   const { organization } = useSession()
-  const agents = useLive((state) => state.snapshot?.agents) ?? NOBODY
+  const agents = useLive((state) => state.snapshot?.agents)
   return (
     <>
       <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
@@ -34,15 +34,19 @@ export function OfficePage() {
         panel={
           <SidePanel title="Agentes">
             <Pending phase={3}>Los agentes todavía no trabajan.</Pending>
-            <ul className="mt-6 divide-y divide-line border-line border-y">
-              {agents.map((agent) => (
-                <AgentRow key={agent.agentId} agent={agent} />
-              ))}
-            </ul>
+            {agents ? (
+              <ul className="mt-6 divide-y divide-line border-line border-y">
+                {agents.map((agent) => (
+                  <AgentRow key={agent.agentId} agent={agent} />
+                ))}
+              </ul>
+            ) : (
+              <Loading className="mt-6">Buscando a los agentes…</Loading>
+            )}
           </SidePanel>
         }
       >
-        <Model agents={agents} />
+        <Model agents={agents ?? NOBODY} />
       </WithPanel>
     </>
   )

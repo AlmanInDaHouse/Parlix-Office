@@ -95,6 +95,16 @@ describe('what is around every page', () => {
     expect(document.title).toBe('Oficina · Brisa Norte')
   })
 
+  it('in the office, says that the agents are on their way until it knows who there is', async () => {
+    vi.stubGlobal('fetch', (url: string) =>
+      url === '/api/office/snapshot' ? new Promise(() => {}) : server(url),
+    )
+    open('/')
+    const panel = within(await screen.findByRole('region', { name: 'Agentes' }))
+    expect(panel.getByText('Buscando a los agentes…')).toBeTruthy()
+    expect(panel.queryByRole('list')).toBeNull()
+  })
+
   it('offers the editor to whoever leads at least one department', async () => {
     open('/lista', { grants: [allows('office.edit', [departments[0]?.id ?? ''])] })
     expect(await places()).toContain('Editar planta')

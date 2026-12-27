@@ -48,6 +48,12 @@ const LIMITS = {
     seconds: 24 * HOUR,
     says: 'Tu empresa ha enviado demasiadas invitaciones en un día.',
   },
+  // Inviting and cancelling, one company could write to the same person all day.
+  'invitation/inbox': {
+    max: 5,
+    seconds: 24 * HOUR,
+    says: 'Tu empresa ya ha enviado varias invitaciones a este correo en un día.',
+  },
   'company/account': {
     max: 5,
     seconds: 24 * HOUR,

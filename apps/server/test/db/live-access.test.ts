@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member, session } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agent } from '../../src/modules/agents/tables.ts'
-import { type Browser, openTestApp, type TestApp } from './app.ts'
+import { listen, openTestApp, type TestApp } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 let test: TestDatabase
@@ -18,35 +18,6 @@ afterAll(async () => {
   await app?.close()
   await test?.destroy()
 })
-
-/** Opens the live channel and keeps what arrives. `ended` says how long it took to be cut, or null. */
-async function listen(browser: Browser) {
-  const response = await browser.raw('GET', EVENT_STREAM_PATH)
-  expect(response.status).toBe(200)
-  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
-  if (!reader) throw new Error('El canal no tiene cuerpo')
-  let text = ''
-  let closed = false
-  const finished = (async () => {
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
-      text += value
-    }
-    closed = true
-  })()
-  return {
-    text: () => text,
-    isClosed: () => closed,
-    /** Milliseconds until it is cut, or null when it is still open after waiting. */
-    async cutWithin(limit: number) {
-      const start = Date.now()
-      const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), limit))
-      return Promise.race([finished.then(() => Date.now() - start), late])
-    },
-    close: () => reader.cancel().catch(() => {}),
-  }
-}
 
 const say = (orgId: string, detail: string) =>
   test.database.withOrg(orgId, async (tx) => {

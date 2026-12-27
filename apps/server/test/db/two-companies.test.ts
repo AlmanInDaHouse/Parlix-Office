@@ -1,0 +1,548 @@
+import { DEFAULT_AVATAR, type OfficePlan, type PlanSubject } from '@office/contracts'
+import { type EndpointName, EVENT_STREAM_PATH, endpoints } from '@office/contracts/api'
+import type pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { accountEndpoints, CONFIRM_PATH } from '../../src/accounts/index.ts'
+import { setAgentState } from '../../src/modules/agents/index.ts'
+import { floorPlan } from '../../src/modules/office/tables.ts'
+import {
+  accountMails,
+  createRecord,
+  linkIn,
+  listen,
+  openTestApp,
+  PASSWORD,
+  type Result,
+  type TestApp,
+} from './app.ts'
+import { fillEveryTable } from './fixtures.ts'
+import { createTestDatabase, type TestDatabase } from './harness.ts'
+
+// Whoever owns one company goes after another. Each route that exists is asked for what is not theirs,
+// with the ids of the other company in every place that takes one. An owner, because no permission is
+// in their way: what stops them can only be that the other company is not theirs.
+
+let test: TestDatabase
+let app: TestApp
+let admin: pg.Client
+let mine: Company
+let theirs: Company
+beforeAll(async () => {
+  test = await createTestDatabase()
+  app = await openTestApp(test)
+  admin = await test.connect('admin')
+  mine = await fullCompany('granito', 2)
+  theirs = await fullCompany('zafiro', 40)
+})
+afterAll(async () => {
+  await app?.close()
+  await test?.destroy()
+})
+
+type Company = Awaited<ReturnType<typeof fullCompany>>
+
+/** Something of everything, with its own word in what can be read. */
+async function fullCompany(word: string, version: number) {
+  const owner = await app.signedIn({ name: `${word} dueña` })
+  const created = await owner.browser.call('createOrganization', {
+    body: { name: `${word} empresa` },
+  })
+  const orgId = created.data.organization?.id ?? ''
+  const ids = await test.database.withOrg(orgId, fillEveryTable)
+  const { departmentId, agentId } = ids
+  const member = await app.signedIn({
+    name: `${word} cuenta`,
+    orgId,
+    role: 'manager',
+    manages: [departmentId],
+    worksIn: departmentId,
+  })
+  const guest = await app.signedIn({ name: `${word} invitada` })
+  const recordId = await createRecord(test, orgId, `${word} ficha`)
+  const invite = async (email: string) => {
+    const { data } = await owner.browser.call('createInvitation', {
+      body: { email, role: 'manager', managedDepartmentIds: [departmentId], personId: null },
+    })
+    return data.id
+  }
+  const plan = planOf(word, departmentId)
+  await test.database.withOrg(orgId, async (tx) => {
+    const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
+    await tx.insert(floorPlan).values({ version, plan, note: word, savedBy: actor })
+    await setAgentState(tx, { agentId, state: 'working', actor, detail: `${word} detalle` })
+  })
+  return {
+    word,
+    orgId,
+    ...ids,
+    owner,
+    member,
+    guest,
+    recordId,
+    invitationId: await invite(`${word}@prueba.example`),
+    guestInvitationId: await invite(guest.email),
+    plan,
+    version,
+  }
+}
+
+const planOf = (word: string, departmentId: string): OfficePlan => ({
+  schema: 'office-plan/1',
+  tileMeters: 0.5,
+  name: `${word} planta`,
+  floors: [
+    {
+      id: 'baja',
+      name: 'Planta baja',
+      level: 0,
+      heightMeters: 3,
+      rooms: [
+        {
+          source: 'manual',
+          id: 'sala',
+          name: 'Sala',
+          kind: 'department',
+          departmentId,
+          rects: [{ x: 0, z: 0, w: 10, d: 10 }],
+          floor: 'oak',
+        },
+      ],
+      walls: [],
+      objects: [],
+    },
+  ],
+})
+function planWith(plan: OfficePlan, change: { ref?: PlanSubject; departmentId?: string }) {
+  const copy = structuredClone(plan)
+  for (const { rooms, objects } of copy.floors) {
+    for (const room of rooms) room.departmentId = change.departmentId ?? room.departmentId
+    if (!change.ref) continue
+    objects.push({
+      source: 'manual',
+      id: 'mesa',
+      piece: 'desk.straight-160',
+      position: { x: 2, z: 2 },
+      rotation: 0,
+      elevationMeters: 0,
+      color: null,
+      roomId: 'sala',
+      ref: change.ref,
+    })
+  }
+  return copy
+}
+
+type Attack = (mine: Company, theirs: Company) => Promise<Result[]>
+type Attacks = Partial<Record<EndpointName, Attack>>
+
+/** Written with spec 103. Once they exist, whoever adds them takes them out and they get attacked. */
+const PENDING: EndpointName[] = [
+  'listDepartments',
+  'createDepartment',
+  'updateDepartment',
+  'deleteDepartment',
+  'listResponsibilities',
+  'createResponsibility',
+  'updateResponsibility',
+  'deleteResponsibility',
+  'listPeople',
+  'getPerson',
+  'createPerson',
+  'updatePerson',
+  'deletePerson',
+  'getMyRecord',
+  'updateMyRecord',
+  'listAudit',
+]
+
+const department = { name: 'granito nuevo', color: '#112233', description: null }
+const duty = { name: 'granito nueva', description: null }
+const record = {
+  name: 'granito nueva',
+  jobTitle: null,
+  departmentId: null,
+  responsibilityIds: [],
+  schedule: null,
+  channel: null,
+  avatar: DEFAULT_AVATAR,
+}
+
+/** They name nobody. The first answer of each one has to bring what is ours, and none what is theirs. */
+const plain = {
+  getSession: async ({ owner }) => [await owner.browser.call('getSession')],
+  createOrganization: async ({ guest, word }) => [
+    await guest.browser.call('createOrganization', { body: { name: `${word} otra` } }),
+  ],
+  getPlan: async ({ owner }) => [await owner.browser.call('getPlan')],
+  listPlanVersions: async ({ owner }) => [await owner.browser.call('listPlanVersions')],
+  getSnapshot: async ({ owner }) => [await owner.browser.call('getSnapshot')],
+  listEvents: async ({ owner }) => [
+    await owner.browser.call('listEvents', { query: { after: 0, limit: 500 } }),
+  ],
+  listMembers: async ({ owner }) => [await owner.browser.call('listMembers')],
+  listInvitations: async ({ owner }) => [await owner.browser.call('listInvitations')],
+  listDepartments: async ({ owner }) => [await owner.browser.call('listDepartments')],
+  createDepartment: async ({ owner }) => [
+    await owner.browser.call('createDepartment', { body: department }),
+  ],
+  listResponsibilities: async ({ owner }) => [await owner.browser.call('listResponsibilities')],
+  listPeople: async ({ owner }) => [await owner.browser.call('listPeople')],
+  getMyRecord: async ({ member }) => [await member.browser.call('getMyRecord')],
+  listAudit: async ({ owner: { browser } }, { owner, departmentId }) => [
+    await browser.call('listAudit'),
+    await browser.call('listAudit', { query: { actorId: owner.userId } }),
+    await browser.call('listAudit', { query: { departmentId } }),
+  ],
+} satisfies Attacks
+
+/**
+ * They carry an id. With theirs, all have to be refused; and with ours all have to work, which is how
+ * we know that the request was well made. In an order in which each one leaves what the next needs.
+ */
+const aimed = {
+  switchOrganization: async ({ owner }, { orgId }) => [
+    await owner.browser.call('switchOrganization', { body: { organizationId: orgId } }),
+  ],
+  savePlan: async ({ owner: { browser }, plan }, { agentId, personId, departmentId }) => {
+    const results: Result[] = []
+    for (const change of [
+      { ref: { type: 'agent' as const, id: agentId } },
+      { ref: { type: 'person' as const, id: personId } },
+      { departmentId },
+    ]) {
+      const { current } = (await browser.call('getPlan')).data
+      const baseVersion = current?.info.version ?? null
+      const body = { plan: planWith(plan, change), baseVersion, note: null }
+      results.push(await browser.call('savePlan', { body }))
+    }
+    return results
+  },
+  getPlanVersion: async ({ owner }, { version }) => [
+    await owner.browser.call('getPlanVersion', { params: { version } }),
+  ],
+  restorePlanVersion: async ({ owner }, { version }) => [
+    await owner.browser.call('restorePlanVersion', { params: { version } }),
+  ],
+  createInvitation: async ({ owner: { browser } }, { departmentId, recordId }) => [
+    await browser.call('createInvitation', {
+      body: {
+        email: 'una@prueba.example',
+        role: 'manager',
+        managedDepartmentIds: [departmentId],
+        personId: null,
+      },
+    }),
+    await browser.call('createInvitation', {
+      body: {
+        email: 'otra@prueba.example',
+        role: 'employee',
+        managedDepartmentIds: [],
+        personId: recordId,
+      },
+    }),
+  ],
+  updateMember: async (us, them) => {
+    const { browser } = us.owner
+    const [ourMember, theirMember] = [us, them].map(({ member }) => ({ userId: member.userId }))
+    const body = { role: 'manager' as const, managedDepartmentIds: [], personId: null }
+    return [
+      await browser.call('updateMember', { params: theirMember, body }),
+      await browser.call('updateMember', {
+        params: ourMember,
+        body: { ...body, managedDepartmentIds: [them.departmentId] },
+      }),
+      await browser.call('updateMember', {
+        params: ourMember,
+        body: { ...body, personId: them.recordId },
+      }),
+    ]
+  },
+  acceptInvitation: async ({ guest }, { guestInvitationId }) => [
+    await guest.browser.call('acceptInvitation', { params: { invitationId: guestInvitationId } }),
+  ],
+  cancelInvitation: async ({ owner }, { invitationId }) => [
+    await owner.browser.call('cancelInvitation', { params: { invitationId } }),
+  ],
+
+  updateDepartment: async ({ owner }, { departmentId }) => [
+    await owner.browser.call('updateDepartment', { params: { departmentId }, body: department }),
+  ],
+  createResponsibility: async ({ owner }, { departmentId }) => [
+    await owner.browser.call('createResponsibility', { body: { ...duty, departmentId } }),
+  ],
+  updateResponsibility: async (us, them) => [
+    await us.owner.browser.call('updateResponsibility', {
+      params: { responsibilityId: them.responsibilityId },
+      body: { ...duty, departmentId: null },
+    }),
+    await us.owner.browser.call('updateResponsibility', {
+      params: { responsibilityId: us.responsibilityId },
+      body: { ...duty, departmentId: them.departmentId },
+    }),
+  ],
+  getPerson: async ({ owner }, { personId }) => [
+    await owner.browser.call('getPerson', { params: { personId } }),
+  ],
+  createPerson: async ({ owner: { browser } }, { departmentId, responsibilityId }) => [
+    await browser.call('createPerson', { body: { ...record, departmentId } }),
+    await browser.call('createPerson', {
+      body: { ...record, responsibilityIds: [responsibilityId] },
+    }),
+  ],
+  updatePerson: async (us, them) => {
+    const { browser } = us.owner
+    const [ours, theirs] = [{ personId: us.personId }, { personId: them.personId }]
+    return [
+      await browser.call('updatePerson', { params: theirs, body: record }),
+      await browser.call('updatePerson', {
+        params: ours,
+        body: { ...record, departmentId: them.departmentId },
+      }),
+      await browser.call('updatePerson', {
+        params: ours,
+        body: { ...record, responsibilityIds: [them.responsibilityId] },
+      }),
+    ]
+  },
+  updateMyRecord: async ({ member }, { responsibilityId }) => {
+    const { departmentId: _, ...own } = record
+    const body = { ...own, responsibilityIds: [responsibilityId] }
+    return [await member.browser.call('updateMyRecord', { body })]
+  },
+  deletePerson: async ({ owner }, { recordId }) => [
+    await owner.browser.call('deletePerson', { params: { personId: recordId } }),
+  ],
+  deleteResponsibility: async ({ owner }, { responsibilityId }) => [
+    await owner.browser.call('deleteResponsibility', { params: { responsibilityId } }),
+  ],
+  removeMember: async ({ owner }, { member }) => [
+    await owner.browser.call('removeMember', { params: { userId: member.userId } }),
+  ],
+  deleteDepartment: async ({ owner }, { departmentId }) => [
+    await owner.browser.call('deleteDepartment', { params: { departmentId } }),
+  ],
+} satisfies Attacks
+
+/** Its link is what lets somebody see it, before having an account. It is looked at on its own. */
+const BY_LINK = 'previewInvitation'
+
+/** What is missing here does not compile. */
+const attacks: Record<Exclude<EndpointName, typeof BY_LINK>, Attack> = { ...plain, ...aimed }
+
+/** The routes that are not in packages/contracts. */
+const outside: Record<string, Attack> = {
+  [keyOf(accountEndpoints.signUp)]: async (_mine, { owner }) => {
+    const body = { name: 'Intrusa', email: owner.email, password: 'la-clave-de-la-intrusa' }
+    return [await app.browser().request('POST', accountEndpoints.signUp.path, body)]
+  },
+  [keyOf(accountEndpoints.sendConfirmation)]: async (_mine, { owner: { email } }) => [
+    await app.browser().request('POST', accountEndpoints.sendConfirmation.path, { email }),
+  ],
+  [keyOf(accountEndpoints.signIn)]: async (_mine, { owner }) => [
+    await app.browser().signIn(owner.email, 'no-es-esta-clave'),
+  ],
+  [keyOf(accountEndpoints.signOut)]: async ({ owner }, them) => {
+    const browser = app.browser()
+    await browser.signIn(owner.email)
+    const body = { userId: them.owner.userId, organizationId: them.orgId }
+    return [await browser.request('POST', accountEndpoints.signOut.path, body)]
+  },
+  /** A real link of ours, changed so that it gives their account our address. */
+  [`GET ${CONFIRM_PATH}`]: async (_mine, { owner }) => {
+    const intruder = { name: 'Intrusa', email: 'intrusa@prueba.example', password: PASSWORD }
+    await app.browser().request('POST', accountEndpoints.signUp.path, intruder)
+    const link = new URL(linkIn((await accountMails(test, intruder.email)).at(-1)))
+    const [header, payload = '', signature] = link.searchParams.get('token')?.split('.') ?? []
+    const said = JSON.parse(Buffer.from(payload, 'base64url').toString())
+    const changed = { ...said, email: owner.email, updateTo: 'otra-intrusa@prueba.example' }
+    const forged = Buffer.from(JSON.stringify(changed)).toString('base64url')
+    link.searchParams.set('token', [header, forged, signature].join('.'))
+    const answer = await app.browser().request('GET', `${CONFIRM_PATH}${link.search}`)
+    expect(answer.headers.get('location')).toContain('error=enlace-no-valido')
+    return [answer]
+  },
+  /** From the start of time, and also going on from where they are. */
+  [`GET ${EVENT_STREAM_PATH}`]: async ({ owner: { browser }, word }, them) => {
+    const continued = await browser.request('GET', EVENT_STREAM_PATH, undefined, {
+      'last-event-id': `${them.orgId}:0`,
+    })
+    expect(continued.status).toBe(409)
+    const stream = await listen(browser, '?after=0')
+    await expect.poll(stream.text).toContain(`${word} detalle`)
+    await stream.close()
+    return [continued, { status: 200, data: stream.text(), error: null, headers: new Headers() }]
+  },
+  'GET /api/openapi.json': async ({ owner }) => [
+    await owner.browser.request('GET', '/api/openapi.json'),
+  ],
+}
+
+/** As Hono and packages/contracts write it, each in its own way. */
+function keyOf({ method, path }: { method: string; path: string }) {
+  return `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/g, ':$1')}`
+}
+/** What is not a route but a check that all of them share. */
+const SHARED = 'ALL /api/*'
+const routes = () => [...new Set(app.app.routes.map(keyOf))].filter((key) => key !== SHARED)
+const isWritten = (name: string) => !PENDING.includes(name as EndpointName)
+
+/** Every row of a company and of its people, in the business tables and in the ones of accounts. */
+async function photoOf({ orgId, owner, member, guest }: Company) {
+  const { rows: tables } = await admin.query<{ name: string; column: string }>(`
+    SELECT format('%I.%I', table_schema, table_name) AS name, min(column_name) AS column
+    FROM information_schema.columns
+    WHERE table_schema IN ('public', 'auth')
+      AND (column_name IN ('org_id', 'organization_id')
+        OR (table_schema = 'auth' AND table_name IN ('account', 'session') AND column_name = 'user_id')
+        OR (table_schema = 'auth' AND table_name IN ('organization', 'user') AND column_name = 'id'))
+    GROUP BY 1 ORDER BY 1`)
+  const ids = [orgId, owner.userId, member.userId, guest.userId]
+  const photo: Record<string, unknown[]> = {}
+  for (const { name, column } of tables) {
+    const { rows } = await admin.query(
+      `SELECT to_jsonb(t) AS row FROM ${name} t WHERE ${column} = ANY($1::uuid[]) ORDER BY 1`,
+      [ids],
+    )
+    photo[name] = rows.map(({ row }) => row)
+  }
+  return photo
+}
+
+/** Everything that would give them away: their word and each one of their ids. */
+const tracesOf = ({ word, owner, member, guest, plan: _, version: __, ...ids }: Company) => [
+  word,
+  ...[owner, member, guest].flatMap(({ userId, email }) => [userId, email]),
+  ...Object.values(ids),
+]
+
+async function attack(act: Attack) {
+  const before = await photoOf(theirs)
+  const results = await act(mine, theirs)
+  expect(await photoOf(theirs), 'no ha cambiado nada').toEqual(before)
+  expect(results).not.toEqual([])
+  return results.map(({ status, data, headers }) => {
+    const text = JSON.stringify([data, [...headers]])
+    const seen = tracesOf(theirs).filter((trace) => text.includes(trace))
+    expect(seen, `no se ve nada suyo en ${text}`).toEqual([])
+    return { status, text }
+  })
+}
+
+describe('the attack', () => {
+  it('covers every route there is, so that a new one is attacked too', () => {
+    const inContracts = Object.keys(endpoints) as EndpointName[]
+    expect([...Object.keys(attacks), BY_LINK].toSorted()).toEqual(inContracts.toSorted())
+    const known = inContracts.filter(isWritten).map((name) => keyOf(endpoints[name]))
+    expect(routes().toSorted()).toEqual([...known, ...Object.keys(outside)].toSorted())
+  })
+
+  it('has something to look for in every table', async () => {
+    const photo = await photoOf(theirs)
+    const { rows } = await admin.query<{ name: string }>(
+      `SELECT format('public.%I', relname) AS name FROM pg_class
+       WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')`,
+    )
+    expect(Object.keys(photo)).toEqual(expect.arrayContaining(rows.map(({ name }) => name)))
+    expect(Object.keys(photo).filter((table) => photo[table]?.length === 0)).toEqual([])
+  })
+})
+
+describe('one company, against another', () => {
+  it.each(Object.entries(plain).filter(([name]) => isWritten(name)))(
+    '%s brings what is ours and nothing of theirs',
+    async (_name, act) => {
+      const [first, ...rest] = await attack(act)
+      expect(first).toMatchObject({ status: 200, text: expect.stringContaining(mine.word) })
+      for (const { status, text } of rest) expect(status, text).toBeLessThan(500)
+    },
+  )
+
+  it.each(Object.entries(aimed).filter(([name]) => isWritten(name)))(
+    '%s is refused with their ids, and works with ours',
+    async (_name, act) => {
+      for (const { status, text } of await attack(act)) {
+        expect([400, 403, 404, 409], text).toContain(status)
+      }
+      for (const { status, data } of await act(mine, mine)) {
+        expect(status, JSON.stringify(data)).toBe(200)
+      }
+    },
+  )
+
+  it.each(Object.entries(outside))('%s says nothing about them', async (_key, act) => {
+    for (const { status, text } of await attack(act)) expect(status, text).toBeLessThan(500)
+  })
+
+  it.each(PENDING)('%s is still to come', async (name) => {
+    for (const { status } of await attack(attacks[name as keyof typeof attacks])) {
+      expect(status).toBe(404)
+    }
+  })
+
+  it('shows an invitation to whoever has its link, and only what the link is for', async () => {
+    const params = { invitationId: theirs.invitationId }
+    const { data } = await mine.owner.browser.call(BY_LINK, { params })
+    expect(data).toEqual({
+      organizationName: 'zafiro empresa',
+      email: 'zafiro@prueba.example',
+      role: 'manager',
+      status: 'pending',
+    })
+  })
+})
+
+describe('the routes of Better Auth that we do not use', () => {
+  it('are closed: its companies know nothing of our permissions', async () => {
+    const open = new Set(routes())
+    const closed = app.auth.routes.filter((route) => !open.has(keyOf(route)))
+    expect(closed.length).toBeGreaterThan(40)
+    const { orgId, member, invitationId, owner } = theirs
+    const everyName = {
+      organizationId: orgId,
+      userId: member.userId,
+      memberId: member.userId,
+      memberIdOrEmail: member.email,
+      invitationId,
+      email: owner.email,
+      newEmail: 'intrusa@prueba.example',
+      role: 'owner',
+      id: orgId,
+    }
+    await attack(async ({ owner: { browser } }) => {
+      const results: Result[] = []
+      for (const { method, path } of closed) {
+        const address = path.replace(/:\w+/g, orgId)
+        const result = await (method === 'GET'
+          ? browser.request(method, `${address}?${new URLSearchParams(everyName)}`)
+          : browser.request(method, address, everyName))
+        expect([result.status, result.error?.message], `${method} ${path}`).toEqual([
+          404,
+          'Esa ruta no existe.',
+        ])
+        results.push(result)
+      }
+      return results
+    })
+  })
+})
+
+describe('without having signed in', () => {
+  it('every route asks who you are, except the few that come before that', async () => {
+    const answered: string[] = []
+    for (const key of routes()) {
+      const [method = '', path = ''] = key.split(' ')
+      const address = path.replace(/:\w+/g, theirs.invitationId)
+      const body = method === 'GET' ? undefined : {}
+      const { status } = await app.browser().request(method, address, body)
+      if (status !== 401) answered.push(key)
+    }
+    expect(answered.toSorted()).toEqual([
+      'GET /api/auth/verify-email',
+      'GET /api/invitations/:invitationId/preview',
+      'GET /api/openapi.json',
+      'POST /api/auth/send-verification-email',
+      'POST /api/auth/sign-in/email',
+      'POST /api/auth/sign-up/email',
+    ])
+  })
+})

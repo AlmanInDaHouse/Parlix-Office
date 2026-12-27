@@ -4,6 +4,7 @@ import {
   type ApiError,
   type EndpointName,
   type Endpoints,
+  EVENT_STREAM_PATH,
   endpoints,
   type Role,
 } from '@office/contracts/api'
@@ -146,7 +147,7 @@ export const linkIn = (message: OutgoingMessage | undefined) => {
 }
 
 type Send = (path: string, init: RequestInit, env: object) => Response | Promise<Response>
-type Result<T = unknown> = {
+export type Result<T = unknown> = {
   status: number
   data: T
   error: ApiError['error'] | null
@@ -215,5 +216,34 @@ export class Browser {
 
   signIn(email: string, password = PASSWORD) {
     return this.request('POST', '/api/auth/sign-in/email', { email, password })
+  }
+}
+
+/** Opens the live channel and keeps what arrives. `ended` says how long it took to be cut, or null. */
+export async function listen(browser: Browser, query = '') {
+  const response = await browser.raw('GET', `${EVENT_STREAM_PATH}${query}`)
+  if (response.status !== 200) throw new Error(`El canal responde ${response.status}`)
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
+  if (!reader) throw new Error('El canal no tiene cuerpo')
+  let text = ''
+  let closed = false
+  const finished = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += value
+    }
+    closed = true
+  })()
+  return {
+    text: () => text,
+    isClosed: () => closed,
+    /** Milliseconds until it is cut, or null when it is still open after waiting. */
+    async cutWithin(limit: number) {
+      const start = Date.now()
+      const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), limit))
+      return Promise.race([finished.then(() => Date.now() - start), late])
+    },
+    close: () => reader.cancel().catch(() => {}),
   }
 }

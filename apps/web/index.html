@@ -6,6 +6,14 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Parlix Office</title>
+    <script>
+      // Before anything is painted: whoever has chosen the dark one does not get a white flash first.
+      // The rest is in src/frame/theme.ts.
+      try {
+        const chosen = localStorage.getItem('parlix-theme')
+        if (chosen === 'light' || chosen === 'dark') document.documentElement.dataset.theme = chosen
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

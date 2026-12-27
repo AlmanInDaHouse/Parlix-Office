@@ -69,11 +69,14 @@ export const STYLE = /* css */ `
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: default;
   pointer-events: auto;
   opacity: 0;
   /* Its own layer: moving it does not make the browser paint the others again. */
   will-change: transform;
+}
+button.office-tag {
+  cursor: pointer;
 }
 .office-tag:focus-visible {
   outline: 2px solid var(--office-mat);

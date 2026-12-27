@@ -289,7 +289,7 @@ function Stats() {
         ['Triángulos', triangles.toLocaleString('es')],
       ].map(([name, value]) => (
         <div key={name}>
-          <dt className="text-soft text-xs">{name}</dt>
+          <dt className="text-soft text-sm">{name}</dt>
           <dd>{value}</dd>
         </div>
       ))}

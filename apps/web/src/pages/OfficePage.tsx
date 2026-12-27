@@ -1,99 +1,135 @@
-import type { AgentLive, Session } from '@office/contracts/api'
-import { STATUS, statusOf } from '@office/scene/status'
+import type { AgentLive } from '@office/contracts/api'
 import { useQuery } from '@tanstack/react-query'
+import { CatchBoundary, Link } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
-import { read, sessionQuery } from '../api/queries.ts'
+import { read } from '../api/queries.ts'
+import { PageTitle } from '../frame/PageTitle.tsx'
+import { ReloadButton } from '../frame/Reload.tsx'
+import { canSomewhere, useSession } from '../frame/session.ts'
 import { useLive } from '../live/store.ts'
-import { useLiveOffice } from '../live/useLiveOffice.ts'
-import { SignedOut } from './SignedOut.tsx'
-import { whyOut } from './why-out.ts'
+import {
+  AgentStatus,
+  Blank,
+  buttonLook,
+  Failure,
+  Loading,
+  Notice,
+  Pending,
+  SidePanel,
+  WithPanel,
+} from '../ui/index.ts'
 
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
 const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
 
-const LOADING = <p className="p-6 text-soft">Montando la oficina…</p>
+const NOBODY: AgentLive[] = []
 
-const CONNECTION_LABEL = {
-  connecting: 'Conectando…',
-  live: 'En directo',
-  reconnecting: 'Sin conexión, reintentando…',
-  closed: 'Sin acceso',
-}
+/** While its file comes and then while it is drawn: for a person it is one wait. */
+const MOUNTING = <Loading className="p-6">Montando la oficina…</Loading>
 
 export function OfficePage() {
-  const { data: session, error, failureReason } = useQuery(sessionQuery())
-  const why = whyOut(session, error)
-  if (why) return <SignedOut why={why} />
-  if (!session?.organization)
-    return <p className="p-6 text-soft">{failureReason?.message ?? 'Cargando…'}</p>
-  return <Office session={session} name={session.organization.name} />
+  const { organization } = useSession()
+  return (
+    <>
+      <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
+      <WithPanel
+        panel={
+          <SidePanel title="Agentes">
+            <Pending phase={3}>Los agentes todavía no trabajan.</Pending>
+            <Agents />
+          </SidePanel>
+        }
+      >
+        <Model />
+      </WithPanel>
+    </>
+  )
 }
 
-function Office({ session, name }: { session: Session; name: string }) {
-  useLiveOffice()
-  const { connection, snapshot, recent } = useLive()
-  const plan = useQuery(read('getPlan'))
-  const agents = snapshot?.agents ?? []
-  if (connection === 'closed') return <SignedOut why="no-access" />
-
+function Model() {
+  const agents = useLive((state) => state.snapshot?.agents) ?? NOBODY
+  const canEdit = canSomewhere(useSession(), 'office.edit')
+  const { data, error, isPending, refetch } = useQuery(read('getPlan'))
+  if (isPending) return <Loading className="p-6">Buscando la planta…</Loading>
+  if (error && !data) {
+    return <Failure error={error} onRetry={() => void refetch()} className="m-6 max-w-md" />
+  }
+  if (!data?.current) {
+    return (
+      <Blank
+        title="Todavía no hay planta"
+        action={
+          canEdit && (
+            <Link to="/editor" className={buttonLook('primary')}>
+              Dibujar la planta
+            </Link>
+          )
+        }
+      >
+        Cuando esté dibujada, aquí verás la oficina con su gente y sus agentes.
+      </Blank>
+    )
+  }
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(20rem,1fr)_auto] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[auto_minmax(0,1fr)]">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-line border-b px-5 py-3 md:col-span-2">
-        <h1 className="lettering-title text-lg">{name}</h1>
-        <p role="status" data-connection={connection} className="text-soft text-sm">
-          {CONNECTION_LABEL[connection]}
-        </p>
-        <p className="ml-auto text-soft text-sm">
-          Los agentes todavía no trabajan: llega en la fase 3.
-          {session.models === 'simulated' && ' Modelo simulado: falta la clave.'}
-        </p>
-      </header>
+    <CatchBoundary getResetKey={() => data.current?.info.version ?? 0} errorComponent={NoModel}>
+      <Suspense fallback={MOUNTING}>
+        <OfficeCanvas plan={data.current.plan} agents={agents} loading={MOUNTING} />
+      </Suspense>
+    </CatchBoundary>
+  )
+}
 
-      <main className="relative min-w-0 overflow-hidden">
-        {plan.data?.current ? (
-          <Suspense fallback={LOADING}>
-            <OfficeCanvas plan={plan.data.current.plan} agents={agents} loading={LOADING} />
-          </Suspense>
-        ) : (
-          <p className="p-6 text-soft">
-            {plan.error?.message ?? (plan.isPending ? 'Cargando…' : 'Todavía no hay planta.')}
-          </p>
-        )}
-      </main>
+/** Asked once it has failed, to say which of the two things has happened. */
+const canDraw = () => document.createElement('canvas').getContext('webgl2') !== null
 
-      <aside className="overflow-y-auto border-line border-t bg-card p-6 md:border-t-0 md:border-l">
-        <h2 className="lettering-title">Agentes</h2>
-        <ul className="mt-2 divide-y divide-line">
-          {agents.map((agent) => (
-            <AgentRow key={agent.agentId} agent={agent} />
-          ))}
-        </ul>
-        <h2 className="lettering-title mt-6">Últimos eventos</h2>
-        <ol className="mt-2 space-y-1 text-soft text-sm">
-          {recent.length === 0 && <li>Ninguno todavía. Prueba con «pnpm demo:pulse».</li>}
-          {recent.slice(0, 12).map((event) => (
-            <li key={event.seq}>
-              #{event.seq} {event.type}
-              {event.type === 'agent.state' && `: ${STATUS[event.data.state].label.toLowerCase()}`}
-            </li>
-          ))}
-        </ol>
-      </aside>
-    </div>
+/**
+ * This browser cannot draw in 3D, or a part of the office has not arrived: the file that draws it, or a
+ * photograph of a material. It is only the office that is missing, and not the page.
+ */
+function NoModel() {
+  const [title, whatToDo] = canDraw()
+    ? ['La oficina no se ha podido dibujar', 'Puede que no haya llegado entera.']
+    : ['Este navegador no puede dibujar en 3D', 'Prueba con otro, o actualiza este.']
+  return (
+    <Notice
+      tone="problem"
+      isNews
+      title={title}
+      className="m-6 max-w-md"
+      // All of the page: what has not arrived is remembered as failed for as long as the page lives.
+      action={<ReloadButton />}
+    >
+      {whatToDo} Lo demás de la página sigue funcionando.
+    </Notice>
+  )
+}
+
+function Agents() {
+  const agents = useLive((state) => state.snapshot?.agents)
+  if (!agents) return <Loading className="mt-6">Buscando a los agentes…</Loading>
+  if (agents.length === 0) return <p className="mt-6">Todavía no hay ningún agente.</p>
+  return (
+    <ul className="mt-6 divide-y divide-line border-line border-y">
+      {agents.map((agent) => (
+        <AgentRow key={agent.agentId} agent={agent} />
+      ))}
+    </ul>
   )
 }
 
 function AgentRow({ agent }: { agent: AgentLive }) {
   return (
-    <li className="flex gap-3 py-2" data-agent={agent.agentId} data-state={agent.state}>
-      <span className="mt-1 size-3 shrink-0 rounded-sm" style={{ background: agent.color }} />
-      <span>
-        <span className="block">{agent.name}</span>
-        <span className="block text-soft text-sm">
-          {statusOf(agent).label}
-          {agent.detail && ` · ${agent.detail}`}
-        </span>
-      </span>
+    <li className="flex gap-3 py-3" data-agent={agent.agentId} data-state={agent.state}>
+      <span
+        aria-hidden="true"
+        className="mt-1.5 size-3 shrink-0 forced-color-adjust-none"
+        style={{ background: agent.color }}
+      />
+      <div className="min-w-0">
+        <p className="font-[560]">{agent.name}</p>
+        <AgentStatus agent={agent} />
+        {agent.detail && <p className="text-soft">{agent.detail}</p>}
+      </div>
     </li>
   )
 }

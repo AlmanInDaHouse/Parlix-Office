@@ -24,9 +24,9 @@ Lo que decide el orquestador sin preguntar, porque se puede deshacer. Lo caro de
 
 **El correo real no se activa con una variable.** El puerto de correo solo conecta con este ordenador. Quitar ese límite es un cambio de código, con permiso.
 
-**Turnos para lo pesado.** `pnpm verify` y `pnpm e2e` hacen cola entre todos los worktrees. Con 8 GB, dos navegadores a la vez tiran el equipo.
+**Turnos para lo pesado.** `pnpm verify` y `pnpm e2e` hacen cola entre todos los worktrees. Con 8 GB, dos navegadores a la vez tiran el equipo. Lo que dura dos o tres minutos pasa delante de lo largo, porque `verify` llegó a esperar 45 minutos para trabajar dos. Nadie se queda esperando sin fin: una orden que ya lleva una hora no deja pasar a nadie.
 
-**Tres carriles escribiendo, como dice el encargo.** El máximo de 15 agentes se entiende como techo contando revisores. Con esta memoria, más de tres irían más lentos, no más rápidos.
+**Tres carriles escribiendo, como dice el encargo.** El máximo de 15 agentes se entiende como techo contando revisores. Con esta memoria, más de tres irían más lentos, no más rápidos. Medido el 27/12 durante una hora, con tres carriles y sus revisores: la cola de lo pesado, ocupada el 100 % del tiempo, casi cinco órdenes esperando de media, y la memoria libre bajó a 0,1 GB.
 
 **Los carriles no tienen acceso a los conectores de la cuenta.** Solo a ficheros, terminal y web. No necesitan ni correo ni otros servicios.
 
@@ -83,6 +83,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **La contraseña se elige después de abrir el correo, no antes.** Al registrarse se pide solo la dirección. Si se pidiera también la contraseña, quien escribiera el correo de otra persona dejaría puesta la suya, y ella la confirmaría sin saberlo. El revisor lo hizo. El mismo enlace sirve para quien la ha olvidado.
 
 **Cada petición dice para qué empresa es.** Antes valía «la última que abriste»: con dos ventanas, o al perder una empresa mientras se miraba, lo que se pedía en una acababa en la otra. El revisor invitó así a una administradora a la empresa equivocada.
+
+**La ventana no se recarga sola.** Si no llega el fichero de una página, se dice en su sitio y lo demás sigue ahí. El router la recargaba entera, y sin conexión eso dejaba la página de error del navegador. El revisor lo hizo. «Volver a cargar» mira antes si hay servidor.
 
 **Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
 

@@ -48,3 +48,238 @@ body {
   font-weight: 560;
   letter-spacing: 0.02em;
 }
+
+/* Five sizes and no more: when two texts are almost as big, one of them is not needed. */
+@theme {
+  --text-*: initial;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.2;
+  --text-4xl: 2.125rem;
+  --text-4xl--line-height: 1.1;
+
+  /* The edge of what is written in or pressed: 3:1 on both backgrounds, which `line` does not reach. */
+  --color-rule: light-dark(#7a8681, #6a7b73);
+  /* The row or the thing that is open. */
+  --color-chosen: light-dark(#e6efec, #21342d);
+  --color-mat-deep: light-dark(#164a3d, #99dcc5);
+  --color-veil: rgb(8 18 14 / 0.5);
+  /* Only for what floats. It is the one of the bubbles of the office. */
+  --shadow-float: 0 1px 2px rgb(8 18 14 / 0.18), 0 5px 14px rgb(8 18 14 / 0.14);
+  /* How tall everything that is pressed is. */
+  --spacing-control: 2.5rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --spacing-control: 2.75rem;
+  }
+}
+
+/* With less than this, whatever stays in sight on top of the rest would leave no room for the rest. */
+@custom-variant tall (@media (height >= 30rem));
+
+@layer base {
+  body {
+    font-size: var(--text-base);
+  }
+
+  /* One rule for everything: nothing can be reached with the keyboard without being seen. */
+  :focus-visible {
+    outline: 2px solid var(--color-mat);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  label,
+  input:is([type="checkbox"], [type="radio"]) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/*
+  With the high contrast of Windows there are no shadows, and all the backgrounds are the same one. They
+  are what says which one is open or pressed, so then a thick line says it. Not a background of its own:
+  the browser puts a plate of the colour of the page behind the words, and they could not be read.
+*/
+@media (forced-colors: active) {
+  a[aria-current],
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    border-bottom: 4px solid SelectedItem;
+  }
+  tr[aria-current] {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+}
+
+/*
+  What is around every page. On a phone, what is pressed most goes down, where the thumb is. If the
+  window is very low, or has a lot of zoom, it is the whole page that scrolls.
+*/
+@utility frame {
+  display: grid;
+  height: 100dvh;
+  min-height: 30rem;
+  grid-template:
+    "company account" auto
+    "block block" auto
+    "warning warning" auto
+    "page page" minmax(0, 1fr)
+    "places places" auto / minmax(0, 1fr) auto;
+
+  @variant lg {
+    /* With little room and long names, they are what gives way: the places have to be whole. */
+    grid-template:
+      "company places account" auto
+      "warning warning warning" auto
+      "page page page" minmax(0, 1fr)
+      "block block block" auto / auto minmax(min-content, 1fr) auto;
+  }
+}
+
+/* Cells with a hairline between them, as in the title block of a plan. */
+@utility ruled {
+  gap: 1px;
+  background: var(--color-line);
+
+  :where(& > *) {
+    background: var(--color-card);
+  }
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+  }
+}
+
+/* What is left for another phase, or is not real: hatched, as in a plan. */
+@utility hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--color-rule) 0 1px, transparent 1px 6px);
+  /* It means something, so the high contrast of Windows does not take it away. */
+  forced-color-adjust: none;
+}
+
+/*
+  A revision cloud: what goes around a part of a plan that somebody has to look at again. The arcs are
+  uneven, as they come out by hand. Two halves, one for the upper and lower edges and another for the
+  sides, so that both start at the corners and meet there.
+*/
+@utility cloud {
+  position: relative;
+  border: 7px solid transparent;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    background: var(--color-pencil);
+    pointer-events: none;
+  }
+  &::before {
+    inset: -7px 0;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='8' preserveAspectRatio='none' viewBox='0 0 64 8'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M0 7a13 13 0 0 1 22 0a11 11 0 0 1 18 0a14.5 14.5 0 0 1 24 0'/%3E%3C/svg%3E")
+      0 0 / 64px 8px round no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='8' preserveAspectRatio='none' viewBox='0 0 64 8'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M0 1a11 11 0 0 0 18 0a14.5 14.5 0 0 0 24 0a13 13 0 0 0 22 0'/%3E%3C/svg%3E")
+      0 100% / 64px 8px round no-repeat;
+  }
+  &::after {
+    inset: 0 -7px;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='40' preserveAspectRatio='none' viewBox='0 0 8 40'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M7 0a13 13 0 0 0 0 22a11 11 0 0 0 0 18'/%3E%3C/svg%3E")
+      0 0 / 8px 40px no-repeat round,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='40' preserveAspectRatio='none' viewBox='0 0 8 40'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M1 0a11 11 0 0 1 0 18a13 13 0 0 1 0 22'/%3E%3C/svg%3E")
+      100% 0 / 8px 40px no-repeat round;
+  }
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+
+    &::before,
+    &::after {
+      background: CanvasText;
+    }
+  }
+}
+
+/* The scale bar of a plan, on the move while something is on its way. */
+@utility scale-running {
+  background: linear-gradient(90deg, var(--color-soft) 50%, transparent 50%) 0 0 / 2rem 100%;
+  animation: scale-running 1.2s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes scale-running {
+  to {
+    background-position-x: 2rem;
+  }
+}
+
+/* For what almost never gets to be seen: when it starts is up to each one. */
+@utility appear {
+  animation: appear 150ms both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+  The name of a button that is only a drawing, under it. It belongs to no box, so none of them cuts it
+  or grows because of it, and next to an edge of the window it moves over.
+*/
+@utility named-drawing {
+  anchor-name: --drawing;
+  anchor-scope: --drawing;
+}
+@utility name-tag {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+
+  @supports (anchor-scope: all) {
+    position: fixed;
+    inset: auto;
+    margin-block: 0.25rem;
+    position-anchor: --drawing;
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* Under its button. A browser that does not know how to do that leaves it in the middle. */
+@utility menu {
+  margin: auto;
+
+  @supports (position-area: block-end) {
+    inset: auto;
+    margin: 0.25rem 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+
+    /* So low that it does not fit on either side: on the one with more room, and it scrolls. */
+    @media (height < 30rem) {
+      max-height: calc(100% - 0.5rem);
+      overflow-y: auto;
+      position-try-order: most-height;
+    }
+  }
+}

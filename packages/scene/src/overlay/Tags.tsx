@@ -47,7 +47,8 @@ export function Tags({
   selected: SceneSelection | null
   hovered: SceneSelection | null
   onHover: (selection: SceneSelection | null) => void
-  onSelect: (selection: SceneSelection) => void
+  /** Without it there is nothing to press, and a bubble is only something to look at. */
+  onSelect: ((selection: SceneSelection) => void) | undefined
 }) {
   const nodes = useRef(new Map<string, HTMLElement>())
   const sizes = useRef(new Map<string, Measured>())
@@ -283,29 +284,25 @@ const AgentTag = memo(function AgentTag({
   keep: Keep
   onHover: (selection: SceneSelection | null) => void
   onFocus: (selection: SceneSelection) => void
-  onSelect: (selection: SceneSelection) => void
+  onSelect: ((selection: SceneSelection) => void) | undefined
 }) {
   const { agentId, name, detail, slow, halted } = agent
   const status = statusOf(agent)
   const self: SceneSelection = { type: 'agent', id: agentId }
-  return (
-    <button
-      ref={useHold(keep, `agent:${agentId}`)}
-      type="button"
-      className="office-tag"
-      data-state={status.key}
-      data-waits={isWaiting(status.key) || undefined}
-      data-quiet={isQuiet(status.key) || undefined}
-      data-selected={isSelected || undefined}
-      style={{ '--office-state': status[theme] } as React.CSSProperties}
-      aria-label={[`${name}: ${status.label.toLowerCase()}`, detail].filter(Boolean).join('. ')}
-      aria-pressed={isSelected}
-      onPointerEnter={() => onHover(self)}
-      onPointerLeave={() => onHover(null)}
-      onFocus={() => onFocus(self)}
-      onBlur={() => onHover(null)}
-      onClick={() => onSelect(self)}
-    >
+  const bubble = {
+    ref: useHold(keep, `agent:${agentId}`),
+    className: 'office-tag',
+    'data-state': status.key,
+    'data-waits': isWaiting(status.key) || undefined,
+    'data-quiet': isQuiet(status.key) || undefined,
+    'data-selected': isSelected || undefined,
+    style: { '--office-state': status[theme] } as React.CSSProperties,
+    'aria-label': [`${name}: ${status.label.toLowerCase()}`, detail].filter(Boolean).join('. '),
+    onPointerEnter: () => onHover(self),
+    onPointerLeave: () => onHover(null),
+  }
+  const says = (
+    <>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={status.icon} fillRule="evenodd" />
       </svg>
@@ -317,6 +314,25 @@ const AgentTag = memo(function AgentTag({
         </svg>
       )}
       {detail && <i>{detail}</i>}
+    </>
+  )
+  if (!onSelect) {
+    return (
+      <div {...bubble} role="img">
+        {says}
+      </div>
+    )
+  }
+  return (
+    <button
+      {...bubble}
+      type="button"
+      aria-pressed={isSelected}
+      onFocus={() => onFocus(self)}
+      onBlur={() => onHover(null)}
+      onClick={() => onSelect(self)}
+    >
+      {says}
     </button>
   )
 })

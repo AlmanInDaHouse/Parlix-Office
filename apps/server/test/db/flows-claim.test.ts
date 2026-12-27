@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import type pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ensureOrganization } from '../../src/db/index.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ensureOrganization, type OrgTx } from '../../src/db/index.ts'
 import { startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { type Claim, claimFlow, NotOurs } from '../../src/worker/claim.ts'
 import { note, notesOf } from './errand.ts'
@@ -9,6 +10,7 @@ import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 const orgId = randomUUID()
 const FLOW = { name: 'test.claimed' }
+const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
 let test: TestDatabase
 let admin: pg.Client
 beforeAll(async () => {
@@ -95,6 +97,100 @@ it('a step that two are saving at once is done by the first one, and both get wh
   const gave = { name: 'one', failed: false, result: 'from the first one' }
   expect([await saving, await next]).toEqual([gave, gave])
   expect((await notes()).filter((label) => label === 'at once')).toHaveLength(1)
+})
+
+/** Where our database may fail while it saves a step, without what the step does having failed. */
+const OURS = {
+  'is written down': 'TRIGGER trap BEFORE INSERT ON flow_step FOR EACH ROW EXECUTE FUNCTION trap()',
+  'has to be still ours':
+    'POLICY trap ON flow AS RESTRICTIVE FOR SELECT TO parlix_app USING (goes_past())',
+  'has given something':
+    'TRIGGER trap BEFORE UPDATE ON flow_step FOR EACH ROW EXECUTE FUNCTION trap()',
+  'is saved': `CONSTRAINT TRIGGER trap AFTER INSERT ON flow_step DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION trap()`,
+}
+
+/**
+ * Does something while there is a trap there: once it is set, it fails as nobody has seen before, and only
+ * once. What a sequence counts is not undone with the transaction, so whoever tries again gets past.
+ */
+async function withTrap(where: keyof typeof OURS, work: (set: () => Promise<unknown>) => unknown) {
+  await admin.query(`
+    CREATE SEQUENCE trap;
+    CREATE FUNCTION goes_past() RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER AS $$
+      BEGIN
+        IF nextval('trap') = 1 THEN RAISE EXCEPTION 'algo que nadie ha visto nunca'; END IF;
+        RETURN true;
+      END $$;
+    CREATE FUNCTION trap() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN PERFORM goes_past(); RETURN NEW; END $$;
+    CREATE ${OURS[where]};
+    SELECT setval('trap', 1)`)
+  let times = 0
+  try {
+    await work(() => admin.query("SELECT setval('trap', 1, false)"))
+    times = Number((await admin.query('SELECT last_value FROM trap')).rows[0].last_value)
+  } finally {
+    await admin.query('DROP FUNCTION goes_past(), trap() CASCADE; DROP SEQUENCE trap')
+  }
+  // Whoever fell into it, and whoever got past.
+  expect(times).toBeGreaterThan(1)
+}
+
+describe('a failure of ours that nobody has seen before', () => {
+  beforeEach(() => complaints.mockClear())
+  const places = Object.keys(OURS) as (keyof typeof OURS)[]
+
+  it.each(places)('is not of the step when it %s', async (where) => {
+    const claim = await mustTake(where)
+    await withTrap(where, async (set) => {
+      await set()
+      const saving = claim.save(1, 'one', async (tx) => {
+        await note(tx, where)
+        return 'it'
+      })
+      expect(await saving).toEqual({ name: 'one', failed: false, result: 'it' })
+    })
+    expect((await notes()).filter((label) => label === where)).toHaveLength(1)
+    expect(complaints).toHaveBeenCalledOnce()
+  })
+
+  it('is not of the step either if its connection was cut the time before', async () => {
+    const claim = await mustTake('cut before')
+    await withTrap('has to be still ours', async (set) => {
+      const done = vi.fn(async (tx: OrgTx) => {
+        if (done.mock.calls.length > 1) return note(tx, 'cut before')
+        const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)
+        await set()
+        await admin.query('SELECT pg_terminate_backend($1)', [rows[0]?.pid])
+        await tx.execute(sql`SELECT 'nobody is there'`)
+      })
+      expect(await claim.save(1, 'one', done)).toMatchObject({ failed: false })
+      expect(done).toHaveBeenCalledTimes(2)
+    })
+    expect((await notes()).filter((label) => label === 'cut before')).toHaveLength(1)
+  })
+
+  it('does not say either that it is of somebody else', async () => {
+    const claim = await mustTake('still ours')
+    await withTrap('has to be still ours', async (set) => {
+      await set()
+      await claim.check()
+    })
+  })
+})
+
+it.each<[string, (tx: OrgTx) => Promise<unknown>]>([
+  ['fails', () => Promise.reject(new Error('algo suyo'))],
+  ['gives something that cannot be written down', async () => 7n],
+  // Postgres takes nothing else in that transaction, and what it refuses is what comes next: ours.
+  ['hides that something of it has failed', (tx) => tx.execute(sql`SELECT 1 / 0`).catch(() => 0)],
+])('a step fails at the first attempt if what it does %s', async (what, change) => {
+  const claim = await mustTake(what)
+  const done = vi.fn(change)
+  await expect(claim.save(1, 'one', done)).rejects.toThrow()
+  expect(done).toHaveBeenCalledOnce()
+  expect((await writtenOf(what)).steps).toEqual([])
 })
 
 it.each(['finished', 'broken'] as const)('nobody takes up one that is %s', async (state) => {

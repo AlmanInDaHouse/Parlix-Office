@@ -27,11 +27,11 @@
     "infra:up": "node scripts/infra.ts up",
     "infra:down": "node scripts/infra.ts down",
     "infra:status": "node scripts/infra.ts status",
-    "db:migrate": "node apps/server/scripts/db.ts migrate",
-    "db:reset": "node apps/server/scripts/db.ts reset",
-    "demo:seed": "node apps/server/scripts/db.ts seed",
-    "demo:pulse": "node apps/server/scripts/pulse.ts",
-    "demo:mail": "node apps/server/scripts/demo-mail.ts",
+    "db:migrate": "node scripts/infra.ts up && node apps/server/scripts/db.ts migrate",
+    "db:reset": "node scripts/infra.ts up && node apps/server/scripts/db.ts reset",
+    "demo:seed": "node scripts/infra.ts up && node apps/server/scripts/db.ts seed",
+    "demo:pulse": "node scripts/infra.ts up && node apps/server/scripts/pulse.ts",
+    "demo:mail": "node scripts/infra.ts up && node apps/server/scripts/demo-mail.ts",
     "worktree:env": "node scripts/worktree-env.ts"
   },
   "devDependencies": {

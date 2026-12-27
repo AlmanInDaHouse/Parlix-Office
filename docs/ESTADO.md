@@ -21,11 +21,17 @@ Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada 
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
-Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de datos de ejemplo: `pnpm db:reset --si`. Una planta guardada nunca se pisa sola.
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas y la planta. Una planta guardada nunca se pisa sola.
+
+**El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
 ## Hecho
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
+
+**De la fase 1 · La oficina en 3D (001).** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos, se maneja con el teclado y pasa a la vista desde arriba. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. Faltan el editor (003) y la lista (004).
+
+**De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
@@ -38,16 +44,15 @@ Para ver la planta nueva de Brisa Norte, amueblada, hay que rehacer la base de d
 
 ## En marcha
 
-| Carril  | Spec                      | En qué está                                                                                                                            |
-| ------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| escena  | 001 Escena                | Laboratorio con piezas, personas y estados. Midiendo y corrigiendo                                                                     |
-| nucleo  | 101 Cuentas               | Revisada: cinco bloqueantes. El peor, que un extraño podía quedarse con la cuenta de otra persona. Arreglándolos con un contrato nuevo |
-| nucleo  | 102 Worker y correo       | Empezada. Espera a la 101                                                                                                              |
-| escaneo | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Cámara y puntos a partir del vídeo                                                               |
+| Carril   | Spec                      | En qué está                                                                           |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Terminando la primera entrega: componentes propios, navegación y cartela              |
+| nucleo   | 102 Worker y correo       | Los flujos ya sobreviven a un reinicio. Falta la bandeja de salida                    |
+| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos |
 
 ## Siguiente
 
-Revisar y juntar lo que entreguen. Después, 002 y 003 (catálogo y editor), 102 y 103 (worker y empresa) y 004 (interfaz). El orden completo, en `docs/specs/000-plan.md`.
+202 (documentos) en cuanto quede un hueco, porque el carril de los agentes es el que manda en la fecha del caso guía. Después, 201 y 203 (agentes, tareas y orquestador), 002 y 003 (catálogo y editor) y 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 

@@ -34,6 +34,8 @@ import { flow } from './tables.ts'
  *   chance. To change the steps of a flow that may be half way in some company, give it another name.
  * - The names say what is done, not to whom: they end up in the console.
  * - It has an end. What goes on for ever, like looking for mail, is a timer that starts flows.
+ * - Whoever opens something listens to its errors. One that nobody hears ends the process, and with it what
+ *   everybody was doing.
  *
  * Those that must not go at once share a queue: `startFlow(tx, turnFlow, id, { queue: agentId })`. They go
  * one by one, in the order in which they were asked for, also if they are not the same flow. One that

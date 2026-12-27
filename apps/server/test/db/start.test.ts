@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { brisaNorte } from '@office/testkit'
 import { hashPassword } from 'better-auth/crypto'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { forgetOnTime } from '../../src/accounts/index.ts'
 import { account, session, user } from '../../src/accounts/tables.ts'
 import { takeTurn } from '../../src/db/index.ts'
+import { startFlow } from '../../src/flows/index.ts'
 import { composeMail, enqueueAccountMail } from '../../src/outbox/index.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { DEMO_PASSWORD, seedDemoAccounts } from '../../src/seed/demo-accounts.ts'
@@ -13,6 +15,7 @@ import { openTestApp, type TestApp } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { mailsTo, newAddress, tidyUp } from './mailpit.ts'
 import { freePort, startProcess, stopProcesses } from './processes.ts'
+import { deaf } from './some-flows.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -49,7 +52,7 @@ async function start(env: Record<string, string>, ready = 'API en ', script = 's
   )
   const get = (path: string, cookie = '') =>
     fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie } })
-  return { get, said: server.said, stop: server.stop }
+  return { ...server, get }
 }
 
 const cookieOf = ({ headers }: Response) =>
@@ -119,6 +122,23 @@ describe('the server, started for real', SLOW, () => {
     expect(await server.stop('lo-que-solo-sabe-la-empresa')).toBe(1)
     expect(server.said()).toMatch(/nadie esperaba: Error\n {4}at .*main-process\.ts/)
     expect(server.said()).not.toContain('lo-que-solo-sabe-la-empresa')
+  })
+
+  it('leaves broken the flow that ends it, or it would end every time that it starts', async () => {
+    const id = randomUUID()
+    const { rows } = await test.database.withOrg(brisaNorte.id, async (tx) => {
+      await startFlow(tx, deaf, id)
+      return tx.execute(sql`SELECT count(*)::int AS open FROM flow WHERE state = 'waiting'`)
+    })
+    expect(rows).toEqual([{ open: 1 }])
+    const server = await start({ PARLIX_ROLE: 'worker' }, WORKING, 'test/db/main-process.ts')
+    expect(await server.ended()).toBe(1)
+    expect(server.said()).toContain('nadie esperaba: Error (code ECONNREFUSED)')
+    expect(server.said()).toContain(`test.deaf (${id})\nEse flujo se queda roto`)
+    const left = await test.database.withOrg(brisaNorte.id, (tx) =>
+      tx.execute(sql`SELECT state, (SELECT count(*)::int FROM flow_step) AS steps FROM flow`),
+    )
+    expect(left.rows).toEqual([{ state: 'broken', steps: 0 }])
   })
 })
 

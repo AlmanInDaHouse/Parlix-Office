@@ -19,7 +19,12 @@ class StepFailed extends SafeError {
 }
 
 /** While the code of a flow is running, how to break that flow. Nothing while it is ours or of DBOS. */
-const itsFlow = new AsyncLocalStorage<((error: unknown) => void) | null>()
+const itsFlow = new AsyncLocalStorage<{
+  /** It goes no further than what it is doing. */
+  breakIt(error: unknown): void
+  /** It is over as it is, whatever it is doing. */
+  close(): Promise<void>
+} | null>()
 
 /**
  * For `unhandledRejection`: what fails in the code of a flow without anybody waiting for it. By itself it
@@ -27,10 +32,20 @@ const itsFlow = new AsyncLocalStorage<((error: unknown) => void) | null>()
  * does not come from there still does.
  */
 export function breakItsFlow(error: unknown) {
-  const breakIt = itsFlow.getStore()
-  if (!breakIt) throw error
+  const flow = itsFlow.getStore()
+  if (!flow) throw error
   // The step to which it belongs gets to know as well, and is done again.
-  if (!isOutage(error)) breakIt(error)
+  if (!isOutage(error)) flow.breakIt(error)
+}
+
+/**
+ * For `uncaughtException`: what comes out of the code of a flow without anywhere to go, like the error of a
+ * connection to which nobody listens. The process has to end, because nobody knows how it is left, but
+ * not before this: the next one would take up that flow, and end as well, and nobody else would get
+ * anything done. It does not wait for what the flow is doing, which may be waiting for just that.
+ */
+export async function closeItsFlow(): Promise<void> {
+  await itsFlow.getStore()?.close()
 }
 
 /**
@@ -139,10 +154,15 @@ export async function takeSteps(
     }
   }
 
+  async function close() {
+    console.error(`Viene del flujo ${place.name} (${place.id})`)
+    await claim.close('broken')
+    console.error('Ese flujo se queda roto, y no se vuelve a empezar')
+  }
   const itsCode =
     <A extends unknown[], T>(code: (...args: A) => Promise<T>) =>
     (...args: A) =>
-      itsFlow.run(breakIt, async () => code(...args))
+      itsFlow.run({ breakIt, close }, async () => code(...args))
 
   const flow: FlowRun = {
     orgId: place.orgId,

@@ -22,6 +22,8 @@ import { openOutgoing } from './outgoing.ts'
 import { openSession } from './session.ts'
 import { breakItsFlow } from './steps.ts'
 
+export { closeItsFlow } from './steps.ts'
+
 export interface WorkerOptions {
   config: Config['database']
   /** Only for the worker, like `outside`: it cuts their connections when it loses its turn. */

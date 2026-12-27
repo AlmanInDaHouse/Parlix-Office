@@ -9,10 +9,15 @@ loadEnvFile(fromRoot('.env.local'))
 const config = loadConfig()
 const closing: (() => Promise<unknown>)[] = []
 
+/** What cannot be left for later when something fails that nobody expected. */
+let beforeEnding = async () => {}
+
 // It ends the process, as always, but Node would write it whole, with the data that it was about.
 process.on('uncaughtException', (error) => {
   report('Se para por un fallo que nadie esperaba', error)
-  process.exit(1)
+  const end = () => process.exit(1)
+  setTimeout(end, 5000)
+  beforeEnding().then(end, end)
 })
 
 // Each role loads only its own part: the API does not need DBOS, nor the worker what serves the API. Each
@@ -51,7 +56,8 @@ if (config.role !== 'worker') {
 }
 if (config.role !== 'api') {
   const { createMailpit } = await import('./ports/mailpit.ts')
-  const { startWorker } = await import('./worker/index.ts')
+  const { closeItsFlow, startWorker } = await import('./worker/index.ts')
+  beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
   const outside = openOutside(config.database)
   const worker = await startWorker({

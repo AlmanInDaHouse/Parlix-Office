@@ -72,9 +72,14 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
 })
 
 test('con el contraste alto de Windows se sigue viendo qué está elegido', async ({ page }) => {
-  const background = (of: Locator) => of.evaluate((node) => getComputedStyle(node).backgroundColor)
+  // A line, and not a background: behind the words the browser puts one of its own, of one colour.
+  const line = (of: Locator) =>
+    of.evaluate((node) => {
+      const { borderBottomWidth, outlineStyle } = getComputedStyle(node)
+      return `${borderBottomWidth}, ${outlineStyle}`
+    })
   const differ = async (chosen: Locator, other: Locator) =>
-    expect(await background(chosen)).not.toBe(await background(other))
+    expect(await line(chosen)).not.toBe(await line(other))
   await page.emulateMedia({ forcedColors: 'active' })
 
   await page.goto('/lista')

@@ -108,14 +108,18 @@ body {
 
 /*
   With the high contrast of Windows there are no shadows, and all the backgrounds are the same one. They
-  are what says which one is open or pressed, so then its own colours for that say it.
+  are what says which one is open or pressed, so then a thick line says it. Not a background of its own:
+  the browser puts a plate of the colour of the page behind the words, and they could not be read.
 */
 @media (forced-colors: active) {
-  [aria-current]:not([aria-current="false"]),
+  a[aria-current],
   [aria-selected="true"],
   [aria-pressed="true"] {
-    background: SelectedItem;
-    color: SelectedItemText;
+    border-bottom: 4px solid SelectedItem;
+  }
+  tr[aria-current] {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
   }
 }
 

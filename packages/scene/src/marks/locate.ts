@@ -4,22 +4,31 @@ import type { Footprint } from '../geometry/footprint.ts'
 import { type FloorPoint, toWorld } from '../geometry/world.ts'
 import type { SceneSelection } from '../types.ts'
 
+/** What stays where the plan says. */
+export type Fixed =
+  { kind: 'object'; footprint: Footprint } | { kind: 'room'; room: Floor['rooms'][number] }
 /** Something of the office that can be pointed at, found in what is on screen. */
-export type Found =
-  | { kind: 'figure'; actor: Actor }
-  | { kind: 'object'; footprint: Footprint }
-  | { kind: 'room'; room: Floor['rooms'][number] }
+export type Found = Fixed | { kind: 'figure'; actor: Actor }
 
 export function find(
-  { type, id }: SceneSelection,
+  selection: SceneSelection,
   floor: Floor,
   footprints: readonly Footprint[],
   crowd: Crowd,
 ): Found | null {
+  const { type, id } = selection
   if (type === 'agent' || type === 'person') {
     const actor = crowd.actors.get(`${type}:${id}`)
     return actor ? { kind: 'figure', actor } : null
   }
+  return findFixed(selection, floor, footprints)
+}
+
+export function findFixed(
+  { type, id }: SceneSelection,
+  floor: Floor,
+  footprints: readonly Footprint[],
+): Fixed | null {
   if (type === 'room') {
     const room = floor.rooms.find((candidate) => candidate.id === id)
     return room ? { kind: 'room', room } : null

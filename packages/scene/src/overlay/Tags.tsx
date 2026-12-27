@@ -80,7 +80,10 @@ export function Tags({
       const key = `agent:${agent.agentId}`
       const actor = crowd.actors.get(key)
       const all = sizes.current.get(key)?.sizes
-      if (!actor || !all) continue
+      if (!actor || !all) {
+        hide(key, nodes.current, shown.current)
+        continue
+      }
       const { x, z } = actor
       const isChosen = isAbout(selected, agent.agentId) || isAbout(hovered, agent.agentId)
       const status = statusOf(agent).key
@@ -99,10 +102,12 @@ export function Tags({
       const all = sizes.current.get(key)?.sizes
       if (point && all) {
         boxes.push({ id: key, ...project(pose, stage.size, point), rank: -2, sizes: all })
-      }
+      } else hide(key, nodes.current, shown.current)
     }
-    for (const place of placeTags(boxes, stage.size, heads))
-      show(place, nodes.current, shown.current)
+    for (const place of placeTags(boxes, stage.size, heads)) {
+      if (place.isHidden) hide(place.id, nodes.current, shown.current)
+      else show(place, nodes.current, shown.current)
+    }
   }
 
   // Bubbles are measured once for each thing they say, and not in the middle of a frame.
@@ -156,11 +161,28 @@ export function Tags({
         />
       ))}
       {names.map(({ key, title, detail }) => (
-        <div key={key} ref={(node) => keep(key, node)} className="office-tag office-name">
-          {title}
-          {detail && <i>{detail}</i>}
-        </div>
+        <Name key={key} id={key} title={title} detail={detail} keep={keep} />
       ))}
+    </div>
+  )
+}
+
+type Keep = (key: string, node: HTMLElement | null) => void
+
+/** The same function while the tag lives: with a new one, React would let go of it in every render. */
+const useHold = (keep: Keep, key: string) =>
+  useCallback((node: HTMLElement | null) => keep(key, node), [keep, key])
+
+function Name({
+  id,
+  title,
+  detail,
+  keep,
+}: Omit<NameTag, 'key' | 'at'> & { id: string; keep: Keep }) {
+  return (
+    <div ref={useHold(keep, id)} className="office-tag office-name">
+      {title}
+      {detail && <i>{detail}</i>}
     </div>
   )
 }
@@ -198,21 +220,22 @@ function measure(nodes: ReadonlyMap<string, HTMLElement>, known: Map<string, Mea
 /** What each bubble has on right now. */
 type Shown = Record<'opacity' | 'size' | 'layer' | 'transform' | 'stem' | 'tail', string>
 
+/** It is still read aloud, so it does not disappear: it only stops being seen and pressed. */
+function hide(id: string, nodes: Map<string, HTMLElement>, shown: Map<string, Shown>) {
+  const node = nodes.get(id)
+  if (!node || shown.get(id)?.opacity === '0') return
+  node.dataset.isAway = ''
+  node.style.opacity = '0'
+  node.style.pointerEvents = 'none'
+  shown.set(id, { opacity: '0', size: '', layer: '', transform: '', stem: '', tail: '' })
+}
+
 /** Only what changes is written: with thirty of them walking, the browser notices. */
 function show(place: TagPlace, nodes: Map<string, HTMLElement>, shown: Map<string, Shown>) {
-  const { id, left, top, w, size, stem, tail, layer, isHidden } = place
+  const { id, left, top, w, size, stem, tail, layer } = place
   const node = nodes.get(id)
   if (!node) return
   const before = shown.get(id)
-  if (isHidden) {
-    if (before?.opacity === '0') return
-    // Out of the picture it is still read aloud, so it does not disappear: it only stops being seen.
-    node.dataset.isAway = ''
-    node.style.opacity = '0'
-    node.style.pointerEvents = 'none'
-    shown.set(id, { opacity: '0', size: '', layer: '', transform: '', stem: '', tail: '' })
-    return
-  }
   const now: Shown = {
     opacity: '1',
     size,
@@ -250,7 +273,7 @@ const AgentTag = memo(function AgentTag({
   agent: AgentLive
   theme: 'light' | 'dark'
   isSelected: boolean
-  keep: (key: string, node: HTMLElement | null) => void
+  keep: Keep
   onHover: (selection: SceneSelection | null) => void
   onFocus: (selection: SceneSelection) => void
   onSelect: (selection: SceneSelection) => void
@@ -260,7 +283,7 @@ const AgentTag = memo(function AgentTag({
   const self: SceneSelection = { type: 'agent', id: agentId }
   return (
     <button
-      ref={(node) => keep(`agent:${agentId}`, node)}
+      ref={useHold(keep, `agent:${agentId}`)}
       type="button"
       className="office-tag"
       data-state={status.key}

@@ -10,15 +10,13 @@ import { ribbon } from '../geometry/ribbon.ts'
 import { type FloorPoint, toWorld } from '../geometry/world.ts'
 import type { Stage } from '../stage.ts'
 import type { SceneSelection } from '../types.ts'
-import { type Found, find } from './locate.ts'
+import { type Fixed, findFixed } from './locate.ts'
 
 /** `mat` on `card`, from docs/direccion-visual.md: a line with a border, to be seen on any floor. */
 const INK = {
   light: { line: '#1d5a4b', border: '#ffffff' },
   dark: { line: '#7fd3b6', border: '#0f1815' },
 }
-
-const ORIGIN = [0, 0, 0] as const
 
 /** The mark around what is selected, or a lighter one around what is under the cursor. */
 export function Highlight({
@@ -40,11 +38,12 @@ export function Highlight({
 }) {
   const group = useRef<Group>(null)
   const { type, id } = about
-  const found = useMemo(
-    () => find({ type, id }, floor, footprints, crowd),
-    [type, id, floor, footprints, crowd],
-  )
-  const shapes = useMemo(() => found && shapesOf(found), [found])
+  const isFigure = type === 'agent' || type === 'person'
+  const shapes = useMemo(() => {
+    if (isFigure) return ring()
+    const found = findFixed({ type, id }, floor, footprints)
+    return found && shapesOf(found)
+  }, [isFigure, type, id, floor, footprints])
   useEffect(() => {
     stage.wake()
     return () => {
@@ -53,17 +52,20 @@ export function Highlight({
     }
   }, [stage, shapes])
 
-  // A figure takes its mark with it.
+  // Figures take their mark with them. They are looked for in every frame because they arrive after
+  // the first drawing, another plan brings others, and any of them may leave.
   useFrame(() => {
-    if (found?.kind === 'figure') group.current?.position.set(found.actor.x, 0, found.actor.z)
+    const mark = group.current
+    if (!mark) return
+    const actor = isFigure ? crowd.actors.get(`${type}:${id}`) : undefined
+    mark.visible = !isFigure || actor !== undefined
+    mark.position.set(actor?.x ?? 0, 0, actor?.z ?? 0)
   })
-  if (!found || !shapes) return null
+  if (!shapes) return null
 
   const { line, border } = INK[theme]
-  // Zero also has to be said: without a position, Fiber leaves it where the last figure was.
-  const at = found.kind === 'figure' ? ([found.actor.x, 0, found.actor.z] as const) : ORIGIN
   return (
-    <group ref={group} position={at}>
+    <group ref={group}>
       {shapes.fill && !isSoft && (
         <mesh geometry={shapes.fill} renderOrder={1}>
           <meshBasicMaterial
@@ -97,16 +99,22 @@ export function Highlight({
   )
 }
 
-function shapesOf(found: Found): Record<'line' | 'border', BufferGeometry> & {
+interface Shapes {
+  line: BufferGeometry
+  border: BufferGeometry
   fill?: BufferGeometry
-} {
-  if (found.kind === 'figure') {
-    const circle: FloorPoint[] = Array.from({ length: 40 }, (_, i) => {
-      const turn = (i / 40) * 2 * Math.PI
-      return { x: 0.46 * Math.cos(turn), z: 0.46 * Math.sin(turn) }
-    })
-    return draw([circle], 0.018, 0.055)
-  }
+}
+
+/** Around the feet of whoever it is, wherever they are. */
+function ring(): Shapes {
+  const circle: FloorPoint[] = Array.from({ length: 40 }, (_, i) => {
+    const turn = (i / 40) * 2 * Math.PI
+    return { x: 0.46 * Math.cos(turn), z: 0.46 * Math.sin(turn) }
+  })
+  return draw([circle], 0.018, 0.055)
+}
+
+function shapesOf(found: Fixed): Shapes {
   if (found.kind === 'room') {
     const { rects } = found.room
     const fill = new Boxes()

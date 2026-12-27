@@ -1,3 +1,4 @@
+import type { OfficePlan } from '@office/contracts'
 import { OfficeScene, type SceneSelection, type SceneSignal, sceneStats } from '@office/scene'
 import {
   brisaNorteScene,
@@ -8,7 +9,7 @@ import {
   piecesScene,
   statesScene,
 } from '@office/scene/lab'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './debug.ts'
 import { useReducedMotion, useTheme } from './surroundings.ts'
 
@@ -18,7 +19,7 @@ const SCENES: Record<string, { name: string; scene: LabScene }> = {
   estados: { name: 'Todos los estados', scene: statesScene },
   carga: { name: 'Carga: 30 agentes y 300 objetos', scene: loadScene },
 }
-const SPEEDS = [0.5, 1, 4, 8]
+const SPEEDS = [0, 0.5, 1, 4, 8]
 const CROWDS = [0, 1, 6, 30]
 const ACTIVITY_MS = 2500
 const NAMES: Record<SceneSelection['type'], string> = {
@@ -39,6 +40,27 @@ interface Settings {
   velocidad: string
   mueve: string
   limpio: string
+  elegido: string
+}
+
+/** From `agent:agente-it`, which is how it goes in the address. */
+function selectionFrom(text: string): SceneSelection | null {
+  const [type, id] = text.split(/:(.*)/)
+  return type && type in NAMES && id ? { type: type as SceneSelection['type'], id } : null
+}
+
+/** The same office without some things: another plan, as when somebody edits it. */
+function without(plan: OfficePlan, gone: readonly SceneSelection[]): OfficePlan {
+  if (gone.length === 0) return plan
+  const isGone = ({ id, ref }: OfficePlan['floors'][number]['objects'][number]) =>
+    gone.some((it) => it.id === (it.type === 'object' ? id : ref?.type === it.type && ref.id))
+  return {
+    ...plan,
+    floors: plan.floors.map((floor) => ({
+      ...floor,
+      objects: floor.objects.filter((object) => !isGone(object)),
+    })),
+  }
 }
 
 function useSettings(defaults: Settings) {
@@ -69,11 +91,14 @@ export default function Lab() {
     velocidad: '1',
     mueve: '0',
     limpio: 'no',
+    elegido: '',
   })
   const { scene } = SCENES[settings.escena] ?? { scene: brisaNorteScene }
   const [agents, setAgents] = useState(scene.agents)
   const [signals, setSignals] = useState<readonly SceneSignal[]>([])
-  const [selected, setSelected] = useState<SceneSelection | null>(null)
+  const [gone, setGone] = useState<readonly SceneSelection[]>([])
+  const plan = useMemo(() => without(scene.plan, gone), [scene, gone])
+  const selected = useMemo(() => selectionFrom(settings.elegido), [settings.elegido])
   const [focus, setFocus] = useState<SceneSelection | null>(null)
   const turn = useRef(0)
   const isDark = settings.tema === 'oscuro'
@@ -92,7 +117,7 @@ export default function Lab() {
   useEffect(() => {
     setAgents(scene.agents)
     setSignals([])
-    setSelected(null)
+    setGone([])
   }, [scene])
 
   const move = useRef((_count: number) => {})
@@ -113,10 +138,11 @@ export default function Lab() {
     <OfficeScene
       key={settings.escena}
       {...scene}
+      plan={plan}
       agents={agents}
       signals={signals}
       selected={selected}
-      onSelect={setSelected}
+      onSelect={(next) => change({ elegido: next ? `${next.type}:${next.id}` : '' })}
       focus={focus}
       hour={Number(settings.hora)}
       theme={isDark ? 'dark' : 'light'}
@@ -142,7 +168,7 @@ export default function Lab() {
               id={id}
               className="w-full rounded-sheet border border-line bg-board px-2 py-1.5"
               value={settings.escena}
-              onChange={(event) => change({ escena: event.target.value })}
+              onChange={(event) => change({ escena: event.target.value, elegido: '' })}
             >
               {Object.entries(SCENES).map(([key, { name }]) => (
                 <option key={key} value={key}>
@@ -195,7 +221,10 @@ export default function Lab() {
         />
         <Choice
           label="Velocidad"
-          options={SPEEDS.map((speed) => [`${speed}`, `${speed.toLocaleString('es')}×`])}
+          options={SPEEDS.map((speed) => [
+            `${speed}`,
+            speed === 0 ? 'Pausa' : `${speed.toLocaleString('es')}×`,
+          ])}
           value={settings.velocidad}
           onChange={(velocidad) => change({ velocidad })}
         />
@@ -217,6 +246,12 @@ export default function Lab() {
           </Action>
           <Action isDisabled={!selected} onClick={() => setFocus(selected && { ...selected })}>
             Llevar la cámara a lo elegido
+          </Action>
+          <Action
+            isDisabled={!selected || selected.type === 'room'}
+            onClick={() => selected && setGone([...gone, selected])}
+          >
+            Quitar de la planta lo elegido
           </Action>
         </div>
         <p className="text-soft text-sm" data-testid="elegido">

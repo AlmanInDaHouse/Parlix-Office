@@ -60,6 +60,12 @@ async function findOne(page: Page, kind: string) {
   throw new Error(`En la maqueta no se ve nada de tipo «${kind}»`)
 }
 
+/** The model without the panel beside it. */
+async function picture(page: Page) {
+  await rest(page)
+  return page.screenshot({ clip: { x: 272, y: 0, width: 1168, height: 900 } })
+}
+
 /** Two agents of the sample company, near enough to still see both from twice as close. */
 const [ONE, OTHER] = ['Orquestador', 'Agente de administración']
 
@@ -79,6 +85,32 @@ test.describe('la oficina se maneja con la mano', () => {
     await page.waitForTimeout(3000)
     expect(await frames(page)).toBe(after)
     expect(errors).toEqual([])
+  })
+
+  test('en pausa nada se mueve ni se dibuja, y después sigue por donde iba', async ({ page }) => {
+    await open(page, '/lab')
+    const moving = () =>
+      page.evaluate(() =>
+        [...(window as unknown as Debug).officeSceneProbe].filter(([, { moving }]) => moving),
+      )
+    await button(page, 'Mover un agente').click()
+    await expect.poll(moving).toHaveLength(1)
+    await button(page, 'Pausa').click()
+    const paused = await rest(page)
+    const halfway = await moving()
+    expect(halfway).toHaveLength(1)
+    await page.waitForTimeout(1500)
+    expect(await frames(page)).toBe(paused)
+    expect(await moving()).toEqual(halfway)
+
+    await button(page, '1×').click()
+    await expect.poll(() => frames(page)).toBeGreaterThan(paused + 20)
+    // Whoever asks for less movement does not wait for the end of what was going on.
+    await button(page, 'Pausa').click()
+    await rest(page)
+    expect(await moving()).toHaveLength(1)
+    await button(page, 'Sí').click()
+    await expect.poll(moving).toHaveLength(0)
   })
 
   test('arrastrar mueve la maqueta y no elige; pulsar elige y no la mueve', async ({ page }) => {
@@ -119,14 +151,71 @@ test.describe('la oficina se maneja con la mano', () => {
     const [person, piece] = [await findOne(page, 'Persona'), await findOne(page, 'Pieza')]
     const pictureAfter = async (...presses: { x: number; y: number }[]) => {
       for (const { x, y } of presses) await page.mouse.click(x, y)
-      await rest(page)
-      return page.screenshot({ clip: { x: 272, y: 0, width: 1168, height: 900 } })
+      return picture(page)
     }
     const nothing = await pictureAfter(NOWHERE)
     const direct = await pictureAfter(NOWHERE, piece)
     expect(direct.equals(nothing)).toBe(false)
     // The mark of a figure walks with it: the next one cannot start from where that one was.
     expect((await pictureAfter(person, piece)).equals(direct)).toBe(true)
+  })
+
+  test('lo que ya está elegido al abrir sale marcado', async ({ page }) => {
+    await open(page, '/lab')
+    await findOne(page, 'Persona')
+    const chosenByHand = await picture(page)
+    // The address says what is chosen.
+    await open(page, page.url())
+    await expect(chosen(page)).toHaveText(/^Persona: /)
+    expect((await picture(page)).equals(chosenByHand)).toBe(true)
+  })
+
+  test('los carteles van con la maqueta, también después de elegir y de cambiar de tema', async ({
+    page,
+  }) => {
+    await open(page, '/lab')
+    await findOne(page, 'Persona')
+    await button(page, 'Oscuro').click()
+    await rest(page)
+    const name = page.locator('.office-name')
+    const nameAt = async () => (await name.boundingBox()) ?? { x: 0, y: 0 }
+    const before = [await headOf(page, ONE), await headOf(page, OTHER), await nameAt()]
+    await page.mouse.move(NOWHERE.x, NOWHERE.y)
+    await page.mouse.down()
+    await page.mouse.move(NOWHERE.x + 70, NOWHERE.y - 50, { steps: 5 })
+    await page.mouse.up()
+    await rest(page)
+    const after = [await headOf(page, ONE), await headOf(page, OTHER), await nameAt()]
+    for (const [i, { x, y }] of before.entries()) {
+      expect(between(after[i] ?? { x: 0, y: 0 }, { x: x + 70, y: y - 50 })).toBeLessThan(4)
+    }
+    await button(page, 'Llevar la cámara a lo elegido').click()
+    await rest(page)
+    const { x, y, width } = (await name.boundingBox()) ?? { x: 0, y: 0, width: 0 }
+    expect(Math.abs(x + width / 2 - 856)).toBeLessThan(width / 2)
+    expect(y).toBeGreaterThan(150)
+    expect(y).toBeLessThan(450)
+  })
+
+  test('si lo elegido deja de estar en la planta, se van su marca y su cartel', async ({
+    page,
+  }) => {
+    await open(page, '/lab')
+    await findOne(page, 'Persona')
+    await button(page, 'Quitar de la planta lo elegido').click()
+    const withoutPerson = await picture(page)
+    await expect(page.locator('.office-name')).toHaveCSS('opacity', '0')
+    await page.mouse.click(NOWHERE.x, NOWHERE.y)
+    expect((await picture(page)).equals(withoutPerson)).toBe(true)
+
+    // An agent without a place is still read aloud, but there is nothing to press on the model.
+    const start = await headOf(page, ONE)
+    await page.mouse.click(start.x, start.y + 14)
+    await button(page, 'Quitar de la planta lo elegido').click()
+    await rest(page)
+    const agent = page.getByRole('button', { name: new RegExp(`^${ONE}:`) })
+    await expect(agent).toHaveCSS('opacity', '0')
+    await expect(agent).toHaveCSS('pointer-events', 'none')
   })
 
   test('la rueda acerca hacia el cursor, y las teclas hacen lo mismo', async ({ page }) => {

@@ -22,6 +22,15 @@
         "$ref": "#/$defs/__schema0"
       }
     },
+    "resolved": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/__schema0"
+      }
+    },
     "effect": {
       "type": "string",
       "enum": [
@@ -93,6 +102,7 @@
     "schema",
     "tool",
     "args",
+    "resolved",
     "effect",
     "reason",
     "dataUsed"

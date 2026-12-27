@@ -1,4 +1,8 @@
-# Plan de specs · fases 1 y 2
+# Plan de specs
+
+Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2; 201–299, de la 3; 301–399, de la 4, y 601–699, de la 6. Las de las fases 5 y 7 se escriben cuando se acerquen.
+
+## Fases 1 y 2, y el vídeo
 
 | Spec                                                    | Carril   | Cubre                 | Necesita      |
 | ------------------------------------------------------- | -------- | --------------------- | ------------- |
@@ -12,23 +16,47 @@
 | [103 Empresa](103-empresa.md)                           | nucleo   | R17, R18, R19, R25    | 101           |
 | [104 Pantallas de empresa](104-pantallas-de-empresa.md) | interfaz | R17, R19              | 004, 101, 103 |
 
-Los números 001–099 son de la fase 1 y del vídeo; 101–199, de la fase 2.
+## Fases 3 y 4
+
+| Spec                                                                | Carril            | Cubre                     | Necesita      |
+| ------------------------------------------------------------------- | ----------------- | ------------------------- | ------------- |
+| [201 Agentes, límites y modelos](201-agentes-y-limites.md)          | agentes           | R11, R12, R26             | 101, 102      |
+| [202 Documentos](202-documentos.md)                                 | agentes           | R15                       | 101           |
+| [203 Tareas y orquestador](203-tareas-y-orquestador.md)             | agentes           | R4, R5, R12, R14          | 102, 201, 202 |
+| [204 Chat](204-chat.md)                                             | agentes           | R13                       | 203           |
+| [205 Pantallas de trabajo](205-pantallas-de-trabajo.md)             | interfaz          | R11, R13, R14, R15        | 201 a 204     |
+| [206 Elección de modelos](206-eleccion-de-modelos.md)               | agentes           | ADR 009                   | la clave      |
+| [301 Puerta y aprobaciones](301-puerta-y-aprobaciones.md)           | agentes           | R24, R25                  | 203           |
+| [302 Correo con clientes](302-correo-con-clientes.md)               | agentes           | R16                       | 102, 301      |
+| [303 Traspasos](303-traspasos.md)                                   | agentes           | R5, R18, R19              | 103, 301      |
+| [304 Repetición y transparencia](304-repeticion-y-transparencia.md) | agentes           | R8, sección 12            | 303           |
+| [305 Bandeja y control](305-bandeja-y-control.md)                   | interfaz y escena | R5, R7, R8, R24, R25, R26 | 301 a 304     |
+| [306 Evals](306-evals.md)                                           | agentes           | sección 14                | 302 y 303     |
+
+## Fase 6
+
+| Spec                                                    | Carril   | Cubre    | Necesita |
+| ------------------------------------------------------- | -------- | -------- | -------- |
+| [601 Inventario](601-inventario.md)                     | nucleo   | R20, R21 | 103      |
+| [602 Pantallas de equipos](602-pantallas-de-equipos.md) | interfaz | R6, R20  | 601      |
 
 ## Orden
 
-Tres carriles escribiendo a la vez, como mucho, y sin compartir ficheros:
+Tres carriles escribiendo a la vez, como mucho, y sin compartir ficheros. Cuando uno acaba, entra el siguiente:
 
-1. **escena** 001 · **nucleo** 101 · **escaneo** 005
-2. **escena** 002 y 003 · **nucleo** 102 y 103 · **interfaz** 004 cuando el escaneo entregue su primer tramo
-3. **interfaz** 104, y pruebas de punta a punta de las dos fases
+1. **escena** 001 · **nucleo** 101 · **escaneo** 005, primer tramo
+2. **escena** 002 y 003 · **nucleo** 102 y 103 · **interfaz** 004
+3. **interfaz** 104 · **agentes** 201 y 202 · **escaneo** 005, segundo tramo
+4. **agentes** 203 y 204 · **interfaz** 205 · **escena**, lo que pidan las capturas
+5. **agentes** 301, 302 y 303 · **interfaz** 305
+6. **agentes** 304 y 306 · **escena**, deslizador de repetición
 
-Cada entrega pasa por el **revisor** antes de entrar en `main`.
-
-## Qué hace el orquestador mientras tanto
-
-Contratos y API de las fases 3 y 4, resto de Brisa Norte (equipos, documentos, hilos de correo, modelo simulado), integración, y `docs/ESTADO.md`.
+El camino más largo es el de **agentes**: es el que manda en la fecha del caso guía. Si queda un hueco, se adelanta la fase 6. Cada entrega pasa por el **revisor** antes de entrar en `main`.
 
 ## Cuándo está hecha cada fase
 
 - **Fase 1.** Monto una oficina de cuatro salas en 15 minutos, la recargo y sigue. Las capturas parecen una maqueta, no un juego.
 - **Fase 2.** Dos empresas no se ven entre sí y los tests lo intentan de todas las formas.
+- **Fase 3.** Pido algo al orquestador, lo veo repartirse y terminar en la oficina. Con modelos reales: hace falta la clave.
+- **Fase 4.** El caso guía completo, y las evals en verde.
+- **Fase 6.** Diez preguntas sobre equipos bien respondidas.

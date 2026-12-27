@@ -92,7 +92,17 @@ export default {
         path: '^apps/[^/]+/src/',
         pathNot: ['^apps/server/src/seed/', '^apps/server/src/http/dev-session\\.ts$'],
       },
-      to: { path: '^packages/testkit/' },
+      to: { path: '^packages/testkit/', pathNot: '^packages/testkit/src/simulated-model/' },
+    },
+    {
+      name: 'modelo-simulado-por-un-solo-sitio',
+      comment: 'Quien lo elige es el puerto de modelos, que también lo dice en pantalla.',
+      severity: 'error',
+      from: {
+        path: '^apps/[^/]+/src/',
+        pathNot: '^apps/server/src/modules/agents/model/simulated\\.ts$',
+      },
+      to: { path: '^packages/testkit/src/simulated-model/' },
     },
   ],
   options: {

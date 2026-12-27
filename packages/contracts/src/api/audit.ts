@@ -13,6 +13,7 @@ export const AuditEntry = z.strictObject({
   subject: z.strictObject({ type: z.string(), id: Id.nullable(), label: z.string() }),
   /** Whose department it concerns. Managers only see the entries of theirs. */
   departmentId: Id.nullable(),
+  taskId: Id.nullable(),
   data: z.record(z.string(), JsonValue),
   costUsd: Usd.nullable(),
   approvedBy: EventActor.nullable(),
@@ -28,8 +29,12 @@ export const auditEndpoints = {
       cursor: z.string().max(200).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
       action: z.string().max(80).optional(),
-      actorId: Id.optional(),
       departmentId: Id.optional(),
+      /** Everything that happened in a task, or to an approval, a document, an agent… */
+      taskId: Id.optional(),
+      subjectId: Id.optional(),
+      /** Only agents: what one particular person did cannot be asked for (section 12). */
+      agentId: Id.optional(),
     }),
     response: z.strictObject({ entries: z.array(AuditEntry), nextCursor: z.string().nullable() }),
   }),

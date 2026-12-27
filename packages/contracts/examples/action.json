@@ -4,19 +4,23 @@
       "title": "Enviar un correo con datos de fuera",
       "document": {
         "schema": "action/1",
-        "tool": "mail.send",
+        "tool": "mail.reply",
         "args": {
           "threadId": "th-1",
-          "to": ["compras@hotelmiramar.example"],
+          "body": "Gracias por contar con nosotros. Nos falta saber los metros."
+        },
+        "resolved": {
+          "to": "compras@hotelmiramar.example",
           "subject": "Re: Presupuesto",
-          "body": "Hola, soy el asistente de IA de Brisa Norte…"
+          "notice": "Le escribe el asistente de IA de Brisa Norte.",
+          "signature": "Agente de atención · Brisa Norte"
         },
         "effect": "external",
         "reason": "Falta saber los metros cuadrados para preparar la oferta",
         "dataUsed": [
           {
             "kind": "mail",
-            "id": "m-1",
+            "id": "th-1",
             "label": "Correo de Hotel Miramar",
             "sensitivity": "internal",
             "trusted": false
@@ -28,8 +32,11 @@
       "title": "Leer sin argumentos",
       "document": {
         "schema": "action/1",
-        "tool": "directory.list",
-        "args": {},
+        "tool": "directory.find",
+        "args": {
+          "query": "cierre de ventas"
+        },
+        "resolved": {},
         "effect": "read",
         "reason": "Saber quién cierra ventas",
         "dataUsed": []
@@ -44,6 +51,7 @@
         "schema": "action/1",
         "tool": "mail.send",
         "args": {},
+        "resolved": {},
         "effect": "external",
         "reason": "",
         "dataUsed": []
@@ -56,6 +64,7 @@
         "schema": "action/1",
         "tool": "mail.send",
         "args": {},
+        "resolved": {},
         "effect": "harmless",
         "reason": "x",
         "dataUsed": []
@@ -68,9 +77,40 @@
         "schema": "action/1",
         "tool": "mail.send",
         "args": {},
+        "resolved": {},
         "effect": "external",
         "reason": "x",
-        "dataUsed": [{ "kind": "mail", "id": "m", "label": "x", "sensitivity": "internal" }]
+        "dataUsed": [
+          {
+            "kind": "mail",
+            "id": "m",
+            "label": "x",
+            "sensitivity": "internal"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Sin decir lo que añade el código: se aprobaría a medias",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "action/1",
+        "tool": "mail.reply",
+        "args": {
+          "threadId": "th-1",
+          "body": "Gracias por contar con nosotros. Nos falta saber los metros."
+        },
+        "effect": "external",
+        "reason": "Falta saber los metros cuadrados para preparar la oferta",
+        "dataUsed": [
+          {
+            "kind": "mail",
+            "id": "th-1",
+            "label": "Correo de Hotel Miramar",
+            "sensitivity": "internal",
+            "trusted": false
+          }
+        ]
       }
     }
   ]

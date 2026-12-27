@@ -22,8 +22,13 @@ export class ApiCallError extends Error {
   readonly code: ApiError['error']['code'] | 'offline'
   readonly issues: ApiError['error']['issues']
 
-  constructor(code: ApiCallError['code'], message: string, issues?: ApiCallError['issues']) {
-    super(message)
+  constructor(
+    code: ApiCallError['code'],
+    message: string,
+    issues?: ApiCallError['issues'],
+    cause?: unknown,
+  ) {
+    super(message, { cause })
     this.code = code
     this.issues = issues
   }

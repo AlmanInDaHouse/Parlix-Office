@@ -237,7 +237,24 @@
             "detail",
             "deadlineAt"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "not": {
+            "properties": {
+              "state": {
+                "const": "waiting_person"
+              },
+              "place": {
+                "properties": {
+                  "type": {
+                    "const": "person"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          }
         }
       },
       "required": [
@@ -361,7 +378,8 @@
               "enum": [
                 "mail",
                 "chat",
-                "person"
+                "person",
+                "agent"
               ]
             },
             "budgetUsd": {
@@ -771,27 +789,34 @@
           "const": "handoff.resolved"
         },
         "target": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "person",
-                "agent"
-              ]
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "agent"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
             },
-            "id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9_-]+$"
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "type",
-            "id"
-          ],
-          "additionalProperties": false
+          ]
         },
         "taskId": {
           "type": "string",
@@ -809,12 +834,21 @@
               "pattern": "^[A-Za-z0-9_-]+$"
             },
             "outcome": {
-              "type": "string",
-              "enum": [
-                "accepted",
-                "corrected",
-                "returned",
-                "expired"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "corrected",
+                    "returned",
+                    "expired",
+                    "superseded",
+                    "withdrawn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "note": {
@@ -1113,12 +1147,20 @@
               "pattern": "^[A-Za-z0-9_-]+$"
             },
             "decision": {
-              "type": "string",
-              "enum": [
-                "approved",
-                "rejected",
-                "expired",
-                "superseded"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "approved",
+                    "rejected",
+                    "expired",
+                    "superseded",
+                    "withdrawn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "note": {

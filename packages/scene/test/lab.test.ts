@@ -75,9 +75,10 @@ describe('the other scenes of the lab', () => {
   it('ask for no more triangles than a laptop draws in time, with 300 pieces and 30 agents', () => {
     const trianglesOf = ({ index }: BufferGeometry) => (index?.count ?? 0) / 3
     const objects = loadScene.plan.floors[0]?.objects ?? []
-    const furniture = objects
-      .filter(({ piece }) => pieceSpec(piece)?.category !== 'figure')
-      .flatMap(({ piece }) => drawingOf(piece).solids)
+    const pieces = objects.filter(({ piece }) => pieceSpec(piece)?.category !== 'figure')
+    expect(pieces.length).toBeGreaterThanOrEqual(300)
+    expect(loadScene.agents).toHaveLength(30)
+    const furniture = pieces.flatMap(({ piece }) => drawingOf(piece).solids)
     expect(furniture.reduce((sum, { geometry }) => sum + trianglesOf(geometry), 0)).toBeLessThan(
       180_000,
     )

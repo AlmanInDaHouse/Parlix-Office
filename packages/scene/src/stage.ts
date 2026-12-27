@@ -94,9 +94,10 @@ export class Stage {
   /** Brings a point to the middle, close enough to see `meters` around it. */
   goTo(point: { x: number; z: number }, meters: number) {
     const fits = Math.min(this.size.width, this.size.height * 1.5) / meters
-    const zoom = Math.max(this.rig.pose.zoom, fits)
+    const wanted = { ...this.rig.pose, ...point, zoom: Math.max(this.rig.pose.zoom, fits) }
+    const { x, z, zoom } = clampPose(wanted, this.#limits)
     this.#leave()
-    this.#go({ ...point, zoom }, VIEW_SECONDS)
+    this.#go({ x, z, zoom }, VIEW_SECONDS)
   }
 
   drag(dx: number, dy: number) {

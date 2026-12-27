@@ -141,11 +141,12 @@ describe('the limits of a company', () => {
 
   it('need whoever runs the money and whoever runs the agents, if some day they are not the same', async () => {
     const { data: session } = await company.owner.browser.call('getSession')
-    const without = (missing: Permission | null) =>
-      toOrgContext(test.database, company.orgId, {
-        ...session,
-        grants: session.grants.filter(({ permission }) => permission !== missing),
-      })
+    const without = (missing: Permission | null) => {
+      const grants = session.grants.filter(({ permission }) => permission !== missing)
+      return toOrgContext(test.database, company.orgId, { ...session, grants }, () =>
+        Promise.reject(new Error('Nadie tiene que volver a mirarlo')),
+      )
+    }
     for (const missing of ['budget.edit', 'agents.edit'] as const) {
       const change = updatePolicy(without(missing), null, { ...DEFAULT_POLICY, perDayUsd: 9 })
       await expect(change, missing).rejects.toMatchObject({ code: 'forbidden' })

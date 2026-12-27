@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { openAccounts } from '../../src/db/accounts.ts'
 import { openClient } from '../../src/db/client.ts'
 import {
   askPostgres,
   ensureOrganization,
   isOutage,
-  listCompanies,
   openDatabase,
   openFlowsPool,
+  openOutside,
   takeTurn,
 } from '../../src/db/index.ts'
 import { THE_LISTENER } from './bench.ts'
@@ -173,25 +174,74 @@ describe('a connection of its own', () => {
   })
 })
 
-describe('listCompanies', () => {
-  it('gives them all, and there is nothing else that its role can do', async () => {
+describe('a transaction that cannot even begin, because its connection has just been cut', () => {
+  const nothing = async () => {}
+  type Way = (config: typeof far) => { begin(): Promise<void>; close(): Promise<void> }
+  const ofACompany: Way = (config) => {
+    const { withOrg, close } = openDatabase(config)
+    return { begin: () => withOrg(randomUUID(), nothing), close }
+  }
+  const ofTheAccounts: Way = (config) => {
+    const { db, close } = openAccounts(config)
+    return { begin: () => db.transaction(nothing), close }
+  }
+  const ofTheWorker: Way = (config) => {
+    const { transaction, close } = openOutside(config)
+    return { begin: () => transaction(nothing), close }
+  }
+
+  it.each([
+    ['of a company', ofACompany],
+    ['of the accounts', ofTheAccounts],
+    ['of the worker', ofTheWorker],
+  ])('%s: gives it back, so there is always one for whoever comes next', async (_whose, open) => {
+    const { begin, close } = open(far)
+    // More times than connections any of them may have.
+    for (let i = 0; i < 12; i++) {
+      await begin()
+      expect(proxy.kill('')).toBe(1)
+      const failing = begin()
+      await expect.poll(() => proxy.unheard('begin'), { interval: 5 }).toBe(1)
+      proxy.bury()
+      await expect(failing).rejects.toSatisfy(isOutage)
+    }
+    await close()
+  })
+})
+
+describe('what the worker sees outside of any company', () => {
+  it('is which ones there are and the mail of the accounts, and nothing else', async () => {
     const ids = [randomUUID(), randomUUID(), randomUUID()]
     for (const id of ids) await ensureOrganization(test.config, { id, name: id, slug: id })
     // It asks with its own role, and not with that of the accounts, which can do much more.
     await admin.query('REVOKE SELECT ON auth.organization FROM parlix_auth')
-    expect((await listCompanies(test.config)).toSorted()).toEqual(ids.toSorted())
+    const outside = openOutside(test.config)
+    expect((await outside.listCompanies()).toSorted()).toEqual(ids.toSorted())
+    await outside.close()
     await admin.query('GRANT SELECT ON auth.organization TO parlix_auth')
 
-    const { rows } = await admin.query(`
-      SELECT format('%s.%s.%s', c.relnamespace::regnamespace, c.relname, a.attname) AS "column",
-        p.name AS can
+    const { rows } = await admin.query<{ column: string; can: string }>(`
+      SELECT format('%s.%s', c.relname, a.attname) AS "column",
+        string_agg(p.name, ' ' ORDER BY p.name) AS can
       FROM pg_class c
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
       CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p(name)
       WHERE c.relkind IN ('r', 'p', 'v', 'm')
         AND c.relnamespace IN ('public'::regnamespace, 'app'::regnamespace, 'auth'::regnamespace)
-        AND has_column_privilege('parlix_worker', c.oid, a.attnum, p.name)`)
-    expect(rows).toEqual([{ column: 'auth.organization.id', can: 'SELECT' }])
+        AND has_column_privilege('parlix_worker', c.oid, a.attnum, p.name)
+      GROUP BY 1`)
+    expect(Object.fromEntries(rows.map(({ column, can }) => [column, can]))).toEqual({
+      'organization.id': 'SELECT',
+      'outbox.id': 'SELECT',
+      'outbox.message': 'SELECT',
+      'outbox.created_at': 'SELECT',
+      'outbox.status': 'SELECT UPDATE',
+      'outbox.attempts': 'SELECT UPDATE',
+      'outbox.not_before': 'SELECT UPDATE',
+      'outbox.attempted_at': 'SELECT UPDATE',
+      'outbox.detail': 'UPDATE',
+      'outbox.sent_at': 'UPDATE',
+    })
     const others = await admin.query(`
       SELECT c.relname FROM pg_class c
       CROSS JOIN unnest(ARRAY['DELETE', 'TRUNCATE', 'TRIGGER']) AS p(name)
@@ -201,7 +251,9 @@ describe('listCompanies', () => {
     const worker = await test.connect('worker')
     for (const query of [
       'SELECT name FROM auth.organization',
-      'SELECT id FROM auth.outbox',
+      'SELECT id FROM public.outbox',
+      'SELECT idempotency_key FROM auth.outbox',
+      'DELETE FROM auth.outbox',
       'SELECT id FROM public.flow',
       'SET ROLE parlix_app',
       'SET ROLE parlix_auth',

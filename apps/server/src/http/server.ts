@@ -19,10 +19,15 @@ interface HttpDependencies {
   storage: StoragePort
   webOrigin: string
   models: Session['models']
+  /** Whether anybody at this computer gets in as Marta without a password. Only for development. */
+  devEntry: boolean
 }
 
-export function createHttpApp(dependencies: HttpDependencies) {
-  const { hub, auth } = dependencies
+/** The whole API. Whoever starts it can only listen with it: a route is added here, where the tests look. */
+export async function createHttpApp(
+  dependencies: HttpDependencies,
+): Promise<Pick<Api['app'], 'fetch' | 'routes'>> {
+  const { hub, auth, devEntry } = dependencies
   const api = new Api({
     ...dependencies,
     identify: auth.identify,
@@ -45,5 +50,11 @@ export function createHttpApp(dependencies: HttpDependencies) {
     openapi: '3.1.0',
     info: { title: 'Parlix Office', version: '0.0.0' },
   })
-  return api.app
+  if (devEntry) {
+    // Only when it is asked for: it brings the example company with it.
+    const { openDevEntry } = await import('../seed/dev-entry.ts')
+    openDevEntry(api.app, dependencies)
+  }
+  const { fetch, routes } = api.app
+  return { fetch, routes }
 }

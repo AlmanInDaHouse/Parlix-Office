@@ -42,7 +42,8 @@ export interface Claim {
 }
 
 /**
- * Takes up a flow, also from whoever had it, or gives null if it is over.
+ * Takes up a flow, also from whoever had it, or gives null if it is over or another one of its queue has
+ * the turn.
  *
  * In here only two things are for good: that it is not ours any more, and that what a step does fails. Of
  * anything else, known or not, the flow has no fault: it is tried again until it works or until `stop`.
@@ -84,9 +85,14 @@ export async function claimFlow(
     )
   }
 
-  const done = await inOrg(async (tx) => {
-    const { rowCount } = await tx.update(flow).set({ state: 'running', run }).where(and(isIt, OPEN))
-    return rowCount ? read(tx) : null
+  const takeUp = () =>
+    database.withOrg(orgId, async (tx) => {
+      const isTaken = await tx.update(flow).set({ state: 'running', run }).where(and(isIt, OPEN))
+      return isTaken.rowCount ? read(tx) : null
+    })
+  const done = await insist(takeUp, stop, isQueueBusy).catch((error) => {
+    if (isQueueBusy(error)) return null
+    throw error
   })
   if (!done) return null
 
@@ -167,6 +173,10 @@ export async function claimFlow(
       }),
   }
 }
+
+/** Two of the same queue were handed over, because the one that goes first was saved later. */
+const isQueueBusy = (error: unknown) =>
+  [...reasonsOf(error)].some((reason) => Object(reason).constraint === 'flow_queue_turn')
 
 /**
  * A query of the step failed and it went on as if nothing had happened, but Postgres takes nothing else in

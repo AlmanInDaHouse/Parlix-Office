@@ -18,6 +18,7 @@ beforeAll(async () => {
   await ensureOrganization(test.config, { id: orgId, name: 'Prueba', slug: orgId })
   admin = await test.connect('admin')
 })
+beforeEach(() => complaints.mockClear())
 afterAll(() => test?.destroy())
 
 const take = (id: string) =>
@@ -138,7 +139,6 @@ async function withTrap(where: keyof typeof OURS, work: (set: () => Promise<unkn
 }
 
 describe('a failure of ours that nobody has seen before', () => {
-  beforeEach(() => complaints.mockClear())
   const places = Object.keys(OURS) as (keyof typeof OURS)[]
 
   it.each(places)('is not of the step when it %s', async (where) => {
@@ -201,6 +201,36 @@ it.each(['finished', 'broken'] as const)('nobody takes up one that is %s', async
   expect(written).toMatchObject({ state, steps: [] })
   expect(await take(state)).toBeNull()
   expect(await writtenOf(state)).toEqual(written)
+})
+
+describe('of a queue', () => {
+  const queueUp = (queue: string, ids: string[]) =>
+    test.database.withOrg(orgId, async (tx) => {
+      for (const id of ids) await startFlow(tx, FLOW, id, { queue })
+    })
+
+  it('nobody takes up one until the one that has the turn is over', async () => {
+    await queueUp('Ana', ['has the turn', 'waits for it'])
+    const first = await mustTake('has the turn')
+    expect(await take('waits for it')).toBeNull()
+    expect(await writtenOf('waits for it')).toMatchObject({ state: 'waiting', run: null })
+    // Whoever takes up the same one again has its turn as well.
+    const again = await mustTake('has the turn')
+    await first.close('finished')
+    expect(await take('waits for it')).toBeNull()
+    await again.close('finished')
+    expect(await take('waits for it')).not.toBeNull()
+  })
+
+  it('only one is taken up if they are at once, and it is nothing to complain about', async () => {
+    await queueUp('Bea', ['gets there', 'is late'])
+    await admin.query("BEGIN; UPDATE flow SET state = 'running' WHERE id = 'gets there'")
+    const taking = take('is late')
+    await expect.poll(blocked).toBe(1)
+    await admin.query('COMMIT')
+    expect(await taking).toBeNull()
+    expect(complaints).not.toHaveBeenCalled()
+  })
 })
 
 it('whoever goes on because its time is over has heard nobody, and whoever is called has', async () => {

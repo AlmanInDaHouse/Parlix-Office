@@ -1,4 +1,5 @@
 import type { OutgoingStatus, Role } from '@office/contracts/api'
+import { sql } from 'drizzle-orm'
 import { boolean, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { OutgoingMessage } from '../outbox/message.ts'
 
@@ -89,6 +90,9 @@ export const invitation = auth.table('invitation', {
   createdAt: moment('created_at').notNull().defaultNow(),
 })
 
+/** For how long a link is good. After that nobody sends its mail, and nothing is kept of either. */
+export const LINK_LASTS = sql`interval '1 hour'`
+
 /** Ours, not Better Auth's: what whoever opens a mail chooses a password with. See links.ts. */
 export const accountLink = auth.table('account_link', {
   tokenHash: text('token_hash').primaryKey(),
@@ -111,6 +115,11 @@ export const accountOutbox = auth.table('outbox', {
   message: jsonb().$type<OutgoingMessage>().notNull(),
   status: text().$type<OutgoingStatus>().notNull().default('pending'),
   createdAt: moment('created_at').notNull().defaultNow(),
+  attempts: integer().notNull().default(0),
+  detail: text(),
+  notBefore: moment('not_before'),
+  attemptedAt: moment('attempted_at'),
+  sentAt: moment('sent_at'),
 })
 
 export const accountsSchema = {

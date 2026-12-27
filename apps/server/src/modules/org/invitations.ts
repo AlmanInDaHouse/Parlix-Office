@@ -40,9 +40,9 @@ export function createInvitation(
   return managingMembers(accounts, asker, async (tx) => {
     await refuseRepeated(tx, email)
     await checkGiven(tx, input, null)
-    // By company and not by address: `buzon+1@` is the same inbox, and what one company does cannot
-    // stop another from inviting the same person.
+    // Always by company: what one does cannot stop another from inviting the same person.
     await limits.count('invitation/company', tx.orgId, tx)
+    await limits.count('invitation/inbox', `${tx.orgId} ${inboxOf(email)}`, tx)
 
     const id = randomUUID()
     const expiresAt = new Date(Date.now() + VALID_DAYS * 86_400_000)
@@ -90,6 +90,9 @@ export function createInvitation(
     return created
   })
 }
+
+/** `buzon+1@` and `buzon+2@` are the same inbox. */
+const inboxOf = (email: string) => email.replace(/\+[^@]*(?=@)/, '')
 
 export function cancelInvitation(accounts: Accounts, asker: Asker, id: string): Promise<void> {
   return managingMembers(accounts, asker, async (tx) => {

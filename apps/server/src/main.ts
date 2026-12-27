@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { loadConfig, loadEnvFile } from './config.ts'
 import { openAccounts } from './db/accounts.ts'
-import { listCompanies, openDatabase } from './db/index.ts'
+import { openDatabase, openOutside } from './db/index.ts'
 import { openModels } from './modules/agents/index.ts'
 import { report } from './report.ts'
 
@@ -15,10 +15,15 @@ const models = openModels({
 })
 const closing: (() => Promise<unknown>)[] = []
 
+/** What cannot be left for later when something fails that nobody expected. */
+let beforeEnding = async () => {}
+
 // It ends the process, as always, but Node would write it whole, with the data that it was about.
 process.on('uncaughtException', (error) => {
   report('Se para por un fallo que nadie esperaba', error)
-  process.exit(1)
+  const end = () => process.exit(1)
+  setTimeout(end, 5000)
+  beforeEnding().then(end, end)
 })
 
 // Each role loads only its own part: the API does not need DBOS, nor the worker what serves the API. Each
@@ -35,19 +40,19 @@ if (config.role !== 'worker') {
   const webOrigin = `http://localhost:${config.webPort}`
   const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
   const auth = createAuth({ accounts, webOrigin, secret })
-  const storage = openDiskStorage(filesOf(config.database))
-  const app = createHttpApp({
+  const { devEntry } = config
+  const app = await createHttpApp({
     database,
     accounts,
     hub,
     auth,
-    storage,
+    storage: openDiskStorage(filesOf(config.database)),
     webOrigin,
     models: models.kind,
+    devEntry,
   })
-  if (config.devEntry) {
-    const { DEV_ENTRY_PATH, openDevEntry } = await import('./seed/dev-entry.ts')
-    openDevEntry(app, { auth, webOrigin })
+  if (devEntry) {
+    const { DEV_ENTRY_PATH } = await import('./seed/dev-entry.ts')
     console.warn(
       `Puerta de desarrollo: ${webOrigin}${DEV_ENTRY_PATH} entra como Marta sin contraseña`,
     )
@@ -65,18 +70,22 @@ if (config.role !== 'worker') {
   })
 }
 if (config.role !== 'api') {
-  const { startWorker } = await import('./worker/index.ts')
+  const { createMailpit } = await import('./ports/mailpit.ts')
+  const { closeItsFlow, startWorker } = await import('./worker/index.ts')
+  beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
+  const outside = openOutside(config.database)
   const worker = await startWorker({
     config: config.database,
     database,
-    listCompanies: () => listCompanies(config.database),
+    outside,
+    mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     // The ones that each module exports from its index.ts.
     flows: [],
   })
   closing.push(async () => {
     await worker.close()
-    await database.close()
+    await Promise.all([database.close(), outside.close()])
   })
 }
 

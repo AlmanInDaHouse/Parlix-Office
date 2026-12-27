@@ -8,21 +8,31 @@ import {
   type Database,
   flowsUrl,
   isOutage,
+  type Outside,
   openFlowsPool,
   type Turn,
   takeTurn,
 } from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
+import type { Hold } from '../outbox/index.ts'
+import type { MailPort } from '../ports/mail.ts'
 import { describe, report } from '../report.ts'
 import { openFlows } from './flows.ts'
+import { openOutgoing } from './outgoing.ts'
+import { openSession } from './session.ts'
 import { breakItsFlow } from './steps.ts'
+
+export { closeItsFlow } from './steps.ts'
 
 export interface WorkerOptions {
   config: Config['database']
-  /** Only for the worker: it cuts its connections when it loses its turn. */
+  /** Only for the worker, like `outside`: it cuts their connections when it loses its turn. */
   database: Database
-  listCompanies(): Promise<string[]>
+  outside: Outside
   flows: readonly Flow[]
+  mail: MailPort
+  /** What is not to leave yet. Without it, everything leaves. */
+  hold?: Hold
   /** How often it looks everywhere, in case a notice got lost, and tidies up. */
   lookEveryMs?: number
   /** How often it asks for its turn while another process has it. */
@@ -38,8 +48,8 @@ export interface Worker {
 }
 
 /**
- * Runs the durable flows, one process at a time: two would take what the other one is doing for something
- * that was left half way. The rest wait, and their turn comes when that one stops or dies.
+ * Runs the durable flows and sends what leaves, one process at a time: two would take what the other one is
+ * doing for something that was left half way. The rest wait, and their turn comes when that one stops or dies.
  *
  * It resolves when it is working or waiting for its turn. What fails until then is for whoever starts it;
  * after that, it starts again by itself.
@@ -107,8 +117,15 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
 
 /** Starts DBOS and what gives it work. Returns how to end both, and the turn with them. */
 async function work(options: WorkerOptions, turn: Turn) {
-  const { config, database, listCompanies, lookEveryMs = 60_000, graceMs = 10_000 } = options
-  const flows = openFlows({ database, turn, listCompanies, flows: options.flows })
+  const { config, database, outside, mail, hold, lookEveryMs = 60_000, graceMs = 10_000 } = options
+  const session = openSession(turn)
+  const { listCompanies } = outside
+  const flows = openFlows({ database, session, listCompanies, flows: options.flows })
+  const outgoing = openOutgoing({ database, outside, session, mail, hold })
+  const lookEverywhere = () => {
+    flows.lookEverywhere()
+    outgoing.lookEverywhere()
+  }
   const ofDbos = openFlowsPool(config)
   let isStopping = false
   // Whoever has it now goes on from here. And if it was lost because nobody answers there, it may be the
@@ -117,6 +134,7 @@ async function work(options: WorkerOptions, turn: Turn) {
     isStopping = true
     ofDbos.cut()
     database.cut()
+    outside.cut()
   })
   const inWords = (said: unknown) => (typeof said === 'string' ? said : describe(said))
   DBOS.setConfig({
@@ -139,17 +157,18 @@ async function work(options: WorkerOptions, turn: Turn) {
   try {
     await askPostgres(() => DBOS.launch())
     const stopListening = await database.listen('work', {
-      onNotice: ({ orgId }) => flows.look(orgId),
-      onReconnect: flows.lookEverywhere,
+      onNotice: (notice) =>
+        notice.table === 'flow' ? flows.look(notice.orgId) : outgoing.look(notice.orgId),
+      onReconnect: lookEverywhere,
     })
-    flows.lookEverywhere()
-    const timer = setInterval(flows.lookEverywhere, lookEveryMs)
+    lookEverywhere()
+    const timer = setInterval(lookEverywhere, lookEveryMs)
     console.info('Worker en marcha.')
     return async () => {
       isStopping = true
       clearInterval(timer)
       try {
-        await flows.stop(turn.lost.aborted ? 0 : graceMs)
+        await session.stop(turn.lost.aborted ? 0 : graceMs)
         await askPostgres(() => DBOS.shutdown())
       } finally {
         await ofDbos.pool.end()
@@ -159,7 +178,7 @@ async function work(options: WorkerOptions, turn: Turn) {
     }
   } catch (error) {
     // DBOS may already be going on with what another worker left.
-    await flows.stop(0)
+    await session.stop(0)
     await DBOS.shutdown()
     await ofDbos.pool.end()
     throw error

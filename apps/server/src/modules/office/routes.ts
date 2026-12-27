@@ -13,10 +13,14 @@ import {
 } from './plan.ts'
 import { readSnapshot } from './snapshot.ts'
 
-const editorOf = (context: OrgContext): PlanEditor => ({
-  actor: context.actor,
-  within: reachOf(context, 'office.edit'),
-})
+/** Whoever cannot change anything does not even get to wait. */
+function editorOf(context: OrgContext): PlanEditor {
+  reachOf(context, 'office.edit')
+  return {
+    actor: context.actor,
+    within: async (tx) => reachOf(await context.again(tx), 'office.edit'),
+  }
+}
 
 export function officeRoutes(api: Api) {
   api.route(officeEndpoints.getPlan, {}, async (_input, context) => ({

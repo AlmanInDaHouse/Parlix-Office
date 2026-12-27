@@ -1,7 +1,7 @@
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import type { Config } from '../config.ts'
-import { connectionFor, openPool } from './connection.ts'
+import { connectionFor, drizzleOn, openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 /** A company's transaction that can also change its accounts. See `Accounts.withOrg`. */
@@ -25,8 +25,8 @@ export interface Accounts {
 }
 
 export function openAccounts(config: Config['database']): Accounts {
-  const { pool } = openPool(config, 'auth', { max: 5 })
-  const db = drizzle({ client: pool })
+  const connections = openPool(config, 'auth', { max: 5 })
+  const db = drizzleOn(connections)
   return {
     db,
     withOrg: (orgId, fn, options) =>
@@ -36,7 +36,7 @@ export function openAccounts(config: Config['database']): Accounts {
         (tx) => fn(Object.assign(tx, { accounts: true as const })),
         options,
       ),
-    close: () => pool.end(),
+    close: () => connections.pool.end(),
   }
 }
 

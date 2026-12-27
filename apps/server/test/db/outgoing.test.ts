@@ -1,0 +1,500 @@
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { ensureOrganization } from '../../src/db/index.ts'
+import { messageIdOf, tryToSend } from '../../src/outbox/attempt.ts'
+import { companyBox } from '../../src/outbox/box.ts'
+import {
+  enqueueAccountMail,
+  enqueueOutgoing,
+  type Hold,
+  resolveOutgoing,
+  wakeOutgoing,
+} from '../../src/outbox/index.ts'
+import type { Delivery } from '../../src/ports/mail.ts'
+import { createSimulatedMail, type Planned } from '../../src/ports/simulated-mail.ts'
+import type { WorkerOptions } from '../../src/worker/index.ts'
+import { ASKS_FOR_THE_TURN, openBench } from './bench.ts'
+import type { TestDatabase } from './harness.ts'
+import { openProxy } from './proxy.ts'
+
+const bench = openBench([])
+const { ours, theirs, rest, cut } = bench
+const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+const saidIn = ({ mock }: typeof complaints) => mock.calls.flat().join('\n')
+
+let test: TestDatabase
+let admin: pg.Client
+const mail = createSimulatedMail()
+/** What has to wait, by what holds it back: its action or, if it comes from none, its id. */
+const held = new Map<string, string | (() => Promise<string>)>()
+const hold: Hold = async (_tx, { id, actionId }) => {
+  const why = held.get(actionId ?? id) ?? null
+  return typeof why === 'function' ? why() : why
+}
+const work = (options: Partial<WorkerOptions> = {}) => bench.work({ mail, hold, ...options })
+
+beforeAll(async () => {
+  ;({ test, admin } = await bench.open())
+  await work()
+})
+afterEach(() => {
+  complaints.mockClear()
+  warnings.mockClear()
+  mail.remembers = true
+})
+afterAll(bench.close)
+
+const messageFor = (key: string) => ({
+  kind: 'mail' as const,
+  to: `${key.replaceAll(' ', '-')}@prueba.example`,
+  subject: `Sobre ${key}`,
+  text: `Lo que dice ${key}`,
+  html: `<p>Lo que dice ${key}</p>`,
+})
+const write = (
+  key: string,
+  { orgId = ours, actionId }: { orgId?: string; actionId?: string } = {},
+) => test.database.withOrg(orgId, (tx) => enqueueOutgoing(tx, key, messageFor(key), { actionId }))
+const wake = (orgId = ours) => test.database.withOrg(orgId, wakeOutgoing)
+const plan = (key: string, next: Planned) => mail.plan(messageFor(key).to, next)
+const inbox = (key: string) => mail.inbox.filter(({ to }) => to === messageFor(key).to)
+const rowOf = async (key: string, table = 'outbox') => {
+  const { rows } = await admin.query(
+    `SELECT id, status, attempts, detail, message, sent_at IS NOT NULL AS "isSent",
+            extract(epoch FROM not_before - now())::float AS "delaySeconds"
+     FROM ${table} WHERE idempotency_key = $1`,
+    [key],
+  )
+  return rows[0]
+}
+const settled = (key: string, status: string, table?: string) =>
+  expect.poll(() => rowOf(key, table)).toMatchObject({ status })
+const DELIVERED = { outcome: 'delivered' } as const
+const POSTPONED = { outcome: 'postponed', reason: 'Ahora no lo aceptan.' } as const
+const UNKNOWN = { outcome: 'unknown' } as const
+
+/** For a mail that takes as long as the test says. */
+function slowly(delivery: Delivery = DELIVERED) {
+  const begun = Promise.withResolvers<void>()
+  const end = Promise.withResolvers<Delivery>()
+  const send = () => {
+    begun.resolve()
+    return end.promise
+  }
+  return { send, begun: begun.promise, end: () => end.resolve(delivery) }
+}
+
+describe('what a company sends', () => {
+  it('leaves as soon as it is saved, once, and not at all if it is undone', async () => {
+    const halfWay = test.database.withOrg(ours, async (tx) => {
+      await enqueueOutgoing(tx, 'undone', messageFor('undone'))
+      throw new Error('la acción falla')
+    })
+    await expect(halfWay).rejects.toThrow('la acción falla')
+    expect(await write('saved')).toBe(true)
+    await settled('saved', 'sent')
+    expect(await write('saved')).toBe(false)
+    await write('after both')
+    await settled('after both', 'sent')
+
+    const { id, ...row } = await rowOf('saved')
+    const { kind: _, ...content } = messageFor('saved')
+    expect(row).toMatchObject({ attempts: 1, detail: null, isSent: true, message: content })
+    expect(inbox('saved')).toEqual([{ ...content, messageId: `<${id}@parlix-office.example>` }])
+    expect(inbox('undone')).toEqual([])
+  })
+
+  it('is tried again a while later if they cannot take it now', async () => {
+    plan('later', POSTPONED)
+    await write('later')
+    const waiting = { status: 'pending', attempts: 1, detail: POSTPONED.reason }
+    await expect.poll(() => rowOf('later')).toMatchObject(waiting)
+    expect((await rowOf('later')).delaySeconds).toBeGreaterThan(0)
+    const postpone = async (interval: string) => {
+      const change =
+        "UPDATE outbox SET not_before = now() + $1::interval WHERE idempotency_key = 'later'"
+      await admin.query(change, [interval])
+      await wake()
+    }
+    // However much anybody looks, it does not leave before it is time.
+    await postpone('1 hour')
+    await write('meanwhile')
+    await settled('meanwhile', 'sent')
+    expect(inbox('later')).toEqual([])
+    // Then it leaves by itself.
+    await postpone('0.3 s')
+    await settled('later', 'sent')
+    expect(await rowOf('later')).toMatchObject({ attempts: 2, detail: null })
+    expect(inbox('later')).toHaveLength(1)
+  })
+
+  it('has failed, and says why, when there is no point in going on', async () => {
+    plan('unwanted', { outcome: 'refused', reason: 'No existe.' })
+    await write('unwanted')
+    await settled('unwanted', 'failed')
+    expect(await rowOf('unwanted')).toMatchObject({ attempts: 1, detail: 'No existe.' })
+
+    plan('unlucky', POSTPONED)
+    await admin.query(
+      `INSERT INTO outbox (org_id, idempotency_key, message, attempts) VALUES ($1, 'unlucky', $2, 7)`,
+      [ours, messageFor('unlucky')],
+    )
+    await settled('unlucky', 'failed')
+    const detail = 'Ahora no lo aceptan. Se ha intentado 8 veces.'
+    expect(await rowOf('unlucky')).toMatchObject({ attempts: 8, detail })
+
+    await wake()
+    await write('after the failures')
+    await settled('after the failures', 'sent')
+    for (const key of ['unwanted', 'unlucky']) expect(inbox(key), key).toEqual([])
+  })
+
+  it('leaves in small groups, and no company waits for those of another', async () => {
+    const keys = Array.from({ length: 6 }, (_, i) => `one of many ${i}`)
+    const slow = keys.map((key) => {
+      const one = slowly()
+      plan(key, one.send)
+      return one
+    })
+    await test.database.withOrg(ours, async (tx) => {
+      for (const key of keys) await enqueueOutgoing(tx, key, messageFor(key))
+    })
+    await Promise.all(slow.slice(0, 4).map(({ begun }) => begun))
+    await write('of the others', { orgId: theirs })
+    await settled('of the others', 'sent')
+    const statuses = async () =>
+      (await Promise.all(keys.map((key) => rowOf(key)))).map((r) => r.status)
+    const [out, waiting] = [Array(4).fill('sending'), Array(2).fill('pending')]
+    expect(await statuses()).toEqual([...out, ...waiting])
+    for (const { end } of slow) end()
+    for (const key of keys) await settled(key, 'sent')
+    for (const key of keys) expect(inbox(key), key).toHaveLength(1)
+  })
+
+  it('is written down as sent although Postgres is cut meanwhile, and does not leave again', async () => {
+    const slow = slowly()
+    plan('through a cut', slow.send)
+    await write('through a cut')
+    await slow.begun
+    await cut("usename = 'parlix_app'")
+    slow.end()
+    await settled('through a cut', 'sent')
+    expect(await rowOf('through a cut')).toMatchObject({ attempts: 1 })
+    expect(inbox('through a cut')).toHaveLength(1)
+  })
+})
+
+describe('one that was cut half way', () => {
+  it('has been sent if it got there', async () => {
+    plan('unheard', 'unheard')
+    await write('unheard')
+    await settled('unheard', 'sent')
+    expect(inbox('unheard')).toHaveLength(1)
+  })
+
+  it('is sent again if it is certain that it did not get there', async () => {
+    plan('cut', UNKNOWN)
+    await write('cut')
+    const detail = 'Se cortó antes de que saliera.'
+    await expect.poll(() => rowOf('cut')).toMatchObject({ status: 'pending', detail })
+    await admin.query("UPDATE outbox SET not_before = NULL WHERE idempotency_key = 'cut'")
+    await wake()
+    await settled('cut', 'sent')
+    expect(inbox('cut')).toHaveLength(1)
+  })
+
+  it('is left for a person if there is no way to tell, and nobody sends it again', async () => {
+    plan('who knows', UNKNOWN)
+    mail.remembers = false
+    await write('who knows')
+    await settled('who knows', 'doubtful')
+    expect((await rowOf('who knows')).detail).toMatch(/no hay forma de saber/)
+    await wake()
+    await write('after the doubt')
+    await settled('after the doubt', 'sent')
+    expect(await rowOf('who knows')).toMatchObject({ status: 'doubtful', attempts: 1 })
+    expect(inbox('who knows')).toEqual([])
+  })
+})
+
+describe('what a person decides', () => {
+  const resolve = (id: string, outcome: 'sent' | 'retry' | 'discard', orgId = ours) =>
+    test.database.withOrg(orgId, (tx) => resolveOutgoing(tx, id, outcome))
+
+  it('is what counts, for what nobody else can settle', async () => {
+    const [arrived, lost, unneeded, unwanted] = ['arrived', 'lost', 'unneeded', 'unwanted by them']
+    const ids: Record<string, string> = {}
+    mail.remembers = false
+    for (const key of [arrived, lost, unneeded]) plan(key, UNKNOWN)
+    plan(unwanted, { outcome: 'refused', reason: 'Está lleno.' })
+    for (const key of [arrived, lost, unneeded, unwanted]) {
+      await write(key)
+      await settled(key, key === unwanted ? 'failed' : 'doubtful')
+      ids[key] = (await rowOf(key)).id
+    }
+    const idOf = (key: string) => ids[key] ?? ''
+
+    expect(await resolve(idOf(arrived), 'sent', theirs)).toBe(false)
+    expect(await resolve(idOf(arrived), 'sent')).toBe(true)
+    expect(await rowOf(arrived)).toMatchObject({ status: 'sent', isSent: true, detail: null })
+    expect(await resolve(idOf(unneeded), 'discard')).toBe(true)
+    for (const key of [lost, unwanted]) expect(await resolve(idOf(key), 'retry')).toBe(true)
+    for (const key of [lost, unwanted]) await settled(key, 'sent')
+    expect(await rowOf(lost)).toMatchObject({ attempts: 2, detail: null })
+    expect(await rowOf(unneeded)).toMatchObject({ status: 'discarded' })
+    const numbers = [arrived, unneeded, lost, unwanted].map((key) => inbox(key).length)
+    expect(numbers).toEqual([0, 0, 1, 1])
+    // It is settled: nobody decides twice.
+    for (const id of Object.values(ids)) expect(await resolve(id, 'retry')).toBe(false)
+  })
+})
+
+describe('what has to wait', () => {
+  it('does not leave until nothing holds it back', async () => {
+    const actionId = randomUUID()
+    held.set(actionId, 'El agente está parado.')
+    await write('held', { actionId })
+    await write('of another action', { actionId: randomUUID() })
+    await write('of none')
+    for (const key of ['of another action', 'of none']) await settled(key, 'sent')
+    const waiting = { status: 'pending', attempts: 0, detail: 'El agente está parado.' }
+    await expect.poll(() => rowOf('held')).toMatchObject(waiting)
+    held.delete(actionId)
+    await wake()
+    await settled('held', 'sent')
+    expect(await rowOf('held')).toMatchObject({ detail: null })
+    expect(inbox('held')).toHaveLength(1)
+  })
+
+  it('is asked about again before each try', async () => {
+    const actionId = randomUUID()
+    plan('stopped later', POSTPONED)
+    await write('stopped later', { actionId })
+    await expect.poll(() => rowOf('stopped later')).toMatchObject({ attempts: 1 })
+    held.set(actionId, 'El agente está parado.')
+    await admin.query("UPDATE outbox SET not_before = NULL WHERE idempotency_key = 'stopped later'")
+    await wake()
+    const waiting = { status: 'pending', attempts: 1, detail: 'El agente está parado.' }
+    await expect.poll(() => rowOf('stopped later')).toMatchObject(waiting)
+  })
+
+  it('is not forgotten if what held it back is over while somebody was asking', async () => {
+    const actionId = randomUUID()
+    const asking = Promise.withResolvers<void>()
+    const answer = Promise.withResolvers<string>()
+    held.set(actionId, async () => {
+      asking.resolve()
+      return answer.promise
+    })
+    await write('just in time', { actionId })
+    await asking.promise
+    held.delete(actionId)
+    await wake()
+    // The notice of this one comes later: by now, that one has been heard.
+    await write('right after')
+    await settled('right after', 'sent')
+    answer.resolve('El agente estaba parado.')
+    await settled('just in time', 'sent')
+  })
+
+  it('nor does it leave while nobody can tell', async () => {
+    const actionId = randomUUID()
+    held.set(actionId, () => Promise.reject(new TypeError('no se puede mirar')))
+    await write('who can tell', { actionId })
+    await expect.poll(() => saidIn(complaints)).toMatch(/No se ha podido .* envío .*: TypeError/)
+    expect(await rowOf('who can tell')).toMatchObject({ status: 'pending', attempts: 0 })
+    held.delete(actionId)
+    await wake()
+    await settled('who can tell', 'sent')
+    expect(inbox('who can tell')).toHaveLength(1)
+  })
+})
+
+describe('the mail of the accounts', () => {
+  const link = (key: string) => enqueueAccountMail(test.accounts.db, key, messageFor(key))
+  const EMPTY = { text: '', html: '' }
+
+  it('leaves by the same way, and what it said is forgotten', async () => {
+    expect(await link('link')).toBe(true)
+    await settled('link', 'sent', 'auth.outbox')
+    expect(inbox('link')).toMatchObject([{ text: messageFor('link').text }])
+    expect((await rowOf('link', 'auth.outbox')).message).toEqual({
+      ...messageFor('link'),
+      ...EMPTY,
+    })
+    // It is still known that it is the same one, and that another one is not.
+    expect(await link('link')).toBe(false)
+    const other = { ...messageFor('link'), to: 'otra@prueba.example' }
+    await expect(enqueueAccountMail(test.accounts.db, 'link', other)).rejects.toThrow(
+      'otro contenido',
+    )
+  })
+
+  it('is forgotten as well when it will never leave, but not while it may', async () => {
+    plan('no such account', { outcome: 'refused', reason: 'No existe.' })
+    await link('no such account')
+    await settled('no such account', 'failed', 'auth.outbox')
+    plan('lost link', UNKNOWN)
+    mail.remembers = false
+    await link('lost link')
+    await settled('lost link', 'doubtful', 'auth.outbox')
+    for (const key of ['no such account', 'lost link']) {
+      expect((await rowOf(key, 'auth.outbox')).message, key).toMatchObject(EMPTY)
+    }
+    plan('patient', POSTPONED)
+    await link('patient')
+    await expect
+      .poll(() => rowOf('patient', 'auth.outbox'))
+      .toMatchObject({ status: 'pending', attempts: 1, message: messageFor('patient') })
+  })
+
+  it('does not leave once its link is no good any more', async () => {
+    await admin.query(
+      `INSERT INTO auth.outbox (idempotency_key, message, created_at)
+       VALUES ('too late', $1, now() - interval '61 minutes'), ('in time', $2, now() - interval '59 minutes')`,
+      [messageFor('too late'), messageFor('in time')],
+    )
+    await settled('in time', 'sent', 'auth.outbox')
+    expect(await rowOf('too late', 'auth.outbox')).toMatchObject({ status: 'pending', attempts: 0 })
+    expect(inbox('too late')).toEqual([])
+  })
+})
+
+describe('when the worker is over', () => {
+  it('finishes what it was sending, and begins nothing else', async () => {
+    const slow = slowly()
+    plan('almost there', slow.send)
+    await write('almost there')
+    await slow.begun
+    const stopped = rest()
+    await write('for the next one')
+    slow.end()
+    await stopped
+    expect(await rowOf('almost there')).toMatchObject({ status: 'sent' })
+    expect(await rowOf('for the next one')).toMatchObject({ status: 'pending', attempts: 0 })
+    await work()
+    await settled('for the next one', 'sent')
+    for (const key of ['almost there', 'for the next one']) expect(inbox(key), key).toHaveLength(1)
+  })
+
+  it('leaves to the next one whatever takes too long, and that one finds out how it went', async () => {
+    await rest()
+    await work({ graceMs: 0 })
+    const slow = slowly()
+    plan('half way', slow.send)
+    await write('half way')
+    await slow.begun
+    await rest()
+    // However it ends, by now it neither sends anything nor writes it down.
+    slow.end()
+    expect(await rowOf('half way')).toMatchObject({ status: 'sending', attempts: 1 })
+    const { rows } = await admin.query(
+      `INSERT INTO outbox (org_id, idempotency_key, message, status, attempts, attempted_at)
+       VALUES ($1, 'got there', $2, 'sending', 1, now()) RETURNING id`,
+      [ours, messageFor('got there')],
+    )
+    mail.inbox.push({ ...messageFor('got there'), messageId: messageIdOf(rows[0].id) })
+
+    await work()
+    await settled('half way', 'sent')
+    await settled('got there', 'sent')
+    expect(await rowOf('half way')).toMatchObject({ attempts: 2 })
+    expect(await rowOf('got there')).toMatchObject({ attempts: 1 })
+    for (const key of ['half way', 'got there']) expect(inbox(key), key).toHaveLength(1)
+  })
+
+  it('sends nothing from when it loses its turn, although it does not know yet', async () => {
+    const proxy = await openProxy(test.config)
+    await rest()
+    await work({ config: { ...test.config, port: proxy.port }, checkEveryMs: 3000 })
+    const slow = slowly()
+    plan('about to leave', slow.send)
+    await write('about to leave')
+    await slow.begun
+    expect(proxy.kill(ASKS_FOR_THE_TURN)).toBe(1)
+    const next = await test.connect('dbos')
+    await next.query("SELECT pg_advisory_lock(hashtext('parlix-office:worker'))")
+    slow.end()
+    await expect.poll(() => saidIn(warnings)).toContain('ha perdido su turno')
+    expect(inbox('about to leave')).toEqual([])
+    expect(await rowOf('about to leave')).toMatchObject({ status: 'sending', attempts: 1 })
+
+    await next.end()
+    await settled('about to leave', 'sent')
+    expect(inbox('about to leave')).toHaveLength(1)
+    await rest()
+    await proxy.close()
+  })
+})
+
+describe('two that are sure that it is their turn', () => {
+  const surely = { mail, over: new AbortController().signal, check: async () => {} }
+  const tryIt = (id: string) => tryToSend(companyBox(test.database, ours), id, surely)
+  beforeAll(rest)
+
+  it('do not write over each other, so it does not leave again', async () => {
+    const [first, second] = [slowly(POSTPONED), slowly()]
+    plan('in two hands', first.send)
+    plan('in two hands', second.send)
+    await write('in two hands')
+    const { id } = await rowOf('in two hands')
+    const late = tryIt(id)
+    await first.begun
+    // The second one finds it half way, sees that it did not get there and tries again.
+    expect(await tryIt(id)).toBe(0)
+    const next = tryIt(id)
+    await second.begun
+    first.end()
+    await late
+    expect(await rowOf('in two hands')).toMatchObject({ status: 'sending', attempts: 2 })
+    second.end()
+    expect(await next).toBe(null)
+    expect(await rowOf('in two hands')).toMatchObject({ status: 'sent', attempts: 2 })
+    expect(inbox('in two hands')).toHaveLength(1)
+  })
+
+  it('leave for a person what one of them could not settle', async () => {
+    const slow = slowly(POSTPONED)
+    plan('too late to tell', slow.send)
+    await write('too late to tell')
+    const { id } = await rowOf('too late to tell')
+    const late = tryIt(id)
+    await slow.begun
+    mail.remembers = false
+    await tryIt(id)
+    slow.end()
+    await late
+    expect(await rowOf('too late to tell')).toMatchObject({ status: 'doubtful', attempts: 1 })
+  })
+
+  it('do not try before it is time, whenever they look', async () => {
+    await admin.query(
+      `INSERT INTO outbox (org_id, idempotency_key, message, attempts, not_before)
+       VALUES ($1, 'not yet', $2, 3, now() + interval '1 minute')`,
+      [ours, messageFor('not yet')],
+    )
+    expect(await tryIt((await rowOf('not yet')).id)).toBeGreaterThan(50)
+    expect(await rowOf('not yet')).toMatchObject({ status: 'pending', attempts: 3 })
+    expect(inbox('not yet')).toEqual([])
+  })
+})
+
+it('looks everywhere from time to time, in case a notice got lost, and also at a new company', async () => {
+  await rest()
+  const newOne = randomUUID()
+  await work({ lookEveryMs: 100 })
+  await admin.query('ALTER TABLE outbox DISABLE TRIGGER announce')
+  await admin.query('ALTER TABLE auth.outbox DISABLE TRIGGER announce')
+  try {
+    await ensureOrganization(test.config, { id: newOne, name: newOne, slug: newOne })
+    await write('without a notice', { orgId: newOne })
+    await enqueueAccountMail(test.accounts.db, 'nor this one', messageFor('nor this one'))
+    await settled('without a notice', 'sent')
+    await settled('nor this one', 'sent', 'auth.outbox')
+  } finally {
+    await admin.query('ALTER TABLE outbox ENABLE TRIGGER announce')
+    await admin.query('ALTER TABLE auth.outbox ENABLE TRIGGER announce')
+  }
+})

@@ -80,4 +80,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Los formatos siguen en `/1` hasta que alguien guarde algo de verdad.** La ADR 007 pide un `/2` ante un cambio incompatible. `action` y `office-event` han cambiado antes de salir de este ordenador, y lo único guardado con la forma anterior son bases de datos de prueba, que se rehacen con `pnpm db:reset --si`. Desde la primera oficina real, la regla se cumple a la letra.
 
+**Recuperar la contraseña, más adelante.** Hoy la cambia quien ha entrado. Se añade antes de la demo, en la fase 7.
+
+**Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

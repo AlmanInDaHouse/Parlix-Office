@@ -22,10 +22,10 @@ async function rest(page: Page) {
   }
 }
 
-/** `about` is what has to be in the picture when the page is longer than the screen. */
-const shoot = (page: Page, name: string, about?: Locator) =>
+/** `about` is what has to be in the picture when the page is longer than the screen, and where. */
+const shoot = (page: Page, name: string, about?: Locator, block: 'start' | 'nearest' = 'nearest') =>
   captureEverywhere(page, `interfaz-${name}`, async () => {
-    await about?.scrollIntoViewIfNeeded()
+    await about?.evaluate((node, at) => node.scrollIntoView({ block: at }), block)
     await rest(page)
   })
 const live = (page: Page) => expect(page.getByRole('status')).toHaveText('En directo')
@@ -153,14 +153,15 @@ test('con el contraste alto de Windows', async ({ page }) => {
   await model(page)
   await shoot(page, 'alto-contraste')
   await page.goto('/componentes')
-  for (const [name, colorScheme] of [
-    ['claro', 'light'],
-    ['oscuro', 'dark'],
+  // Screen by screen: in a picture of the whole page, Chrome only does half of it.
+  for (const [name, section] of [
+    ['botones', 'Botón'],
+    ['elegir', 'Elegir'],
+    ['tabla', 'Tabla'],
+    ['avisos', 'Aviso'],
   ] as const) {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.emulateMedia({ colorScheme })
-    const path = `.capturas/interfaz-alto-contraste-componentes-${name}.png`
-    await page.screenshot({ path, fullPage: true })
+    const heading = page.getByRole('heading', { name: section, exact: true })
+    await shoot(page, `alto-contraste-${name}`, heading, 'start')
   }
   await page.getByRole('button', { name: 'Borrar una sala' }).click()
   await shoot(page, 'alto-contraste-pregunta')

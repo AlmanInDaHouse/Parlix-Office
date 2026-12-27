@@ -33,6 +33,11 @@ def test_frames_close_in_time_are_not_lookalikes_and_a_bare_wall_does_not_break_
     assert all(b - a > 3 for a, b in pairs)
 
 
+def test_a_video_in_the_dark_does_not_break_it_either() -> None:
+    dark = [np.zeros((0, 128), np.uint8) for _ in range(12)]
+    assert all(b - a > 3 for a, b in lookalikes(summaries(lambda: dark), count=2, apart=3))
+
+
 def test_the_biggest_group_is_the_one_with_most_frames_tied_to_each_other() -> None:
     ties = [(8, 9), (9, 10), (0, 3), (3, 1), (1, 2), (5, 6)]
     assert biggest_group(12, ties) == {0, 1, 2, 3}

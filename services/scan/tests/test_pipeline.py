@@ -132,20 +132,17 @@ def test_whoever_waits_is_told_which_step_it_is_on(
     assert lines[0].startswith("2 de 5 · ") and lines[-1].startswith("5 de 5 · ")
 
 
-@pytest.mark.parametrize("noise", [0, 60])
-def test_a_video_that_cannot_be_followed_is_said(tmp_path: Path, noise: int) -> None:
+def test_a_video_that_cannot_be_followed_is_said(tmp_path: Path) -> None:
     """With the real processes: if COLMAP shared its own with OpenVINO, it would just close."""
     video, out = tmp_path / "oficina.mp4", tmp_path / "escaneo"
     video.write_bytes(b"un video")
     note = {"names": [f"{number:06}.jpg" for number in range(3)], "times": [0, 1, 2]}
     rng = np.random.default_rng(1)
     for name in note["names"]:
-        picture = redact.redact(
-            rng.normal(128, noise, (180, 320, 3)).clip(0, 255).astype(np.uint8), ()
-        )
         for kind in (gather.FRAMES, gather.MASKS):
             (out / kind).mkdir(parents=True, exist_ok=True)
-        redact.save(picture, out / gather.FRAMES / name)
+        noise = rng.integers(0, 255, (180, 320, 3), np.uint8)
+        redact.save(redact.redact(noise, ()), out / gather.FRAMES / name)
         redact.save_mask([], (320, 180), out / gather.MASKS / f"{name}.png")
     (out / f"{gather.FRAMES}.json").write_text(json.dumps(note), "utf-8")
     Job(out, pipeline.STAGES).run("fotogramas", lambda _: None)

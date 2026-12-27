@@ -4,6 +4,7 @@ import type { PlanVersion } from '@office/contracts/api'
 import { brisaNorte } from '@office/testkit'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient, read } from '../../src/api/queries.ts'
 import { Cartela } from '../../src/frame/Cartela.tsx'
@@ -89,6 +90,16 @@ describe('the title block', () => {
     cleanup()
     const real = show(saved(brisaNorte.plan), { ...session, models: 'live' }).textContent
     expect(real).not.toMatch(/simulado|de prueba/)
+  })
+
+  it('on a phone is folded, and its button says whether it is open', async () => {
+    show(saved(brisaNorte.plan))
+    const button = screen.getByRole('button', { name: 'Planta' })
+    const facts = document.getElementById(button.getAttribute('aria-controls') ?? '')
+    const state = () => [button.ariaExpanded, facts?.classList.contains('max-lg:hidden')]
+    expect(state()).toEqual(['false', true])
+    await userEvent.click(button)
+    expect(state()).toEqual(['true', false])
   })
 
   it('does not make up a version for a company without a plan', () => {

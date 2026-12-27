@@ -112,6 +112,42 @@ describe('what is around every page', () => {
     expect(panel.queryByRole('list')).toBeNull()
   })
 
+  it('in the office of a company without a plan, says so, and who can draw it is taken there', async () => {
+    open('/')
+    expect(await screen.findByText('Todavía no hay planta')).toBeTruthy()
+    const draw = screen.getByRole('link', { name: 'Dibujar la planta' })
+    expect(draw.getAttribute('href')).toBe('/editor')
+    cleanup()
+    open('/', { role: 'employee', grants: [allows('agents.chat')] })
+    expect(await screen.findByText('Todavía no hay planta')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Dibujar la planta' })).toBeNull()
+  })
+
+  it('in the office, does not take a plan that has not come for one that does not exist', async () => {
+    let isBroken = true
+    vi.stubGlobal('fetch', (url: string) =>
+      isBroken && url === '/api/office/plan' ? refusal(409, 'conflict')() : server(url),
+    )
+    open('/')
+    expect(await screen.findByText('No se ha podido cargar')).toBeTruthy()
+    expect(screen.queryByText('Todavía no hay planta')).toBeNull()
+    isBroken = false
+    screen.getByRole('button', { name: 'Volver a intentar' }).click()
+    expect(await screen.findByText('Todavía no hay planta')).toBeTruthy()
+    expect(screen.queryByText('No se ha podido cargar')).toBeNull()
+  })
+
+  it.each([
+    ['/', 'Los agentes todavía no trabajan.', 3],
+    ['/', 'Salir y cambiar de empresa.', 2],
+    ['/lista', 'Los agentes, las personas y las salas, sin tener que usar el 3D.', 1],
+    ['/organigrama', 'Cada departamento, con quien lo lleva, su gente y sus agentes.', 1],
+  ])('in %s, says that it is not done yet: %s', async (path, what, phase) => {
+    open(path)
+    const text = await screen.findByText(what)
+    expect(text.previousSibling?.textContent).toBe(`Pendiente: llega en la fase ${phase}`)
+  })
+
   it('offers the editor to whoever leads at least one department', async () => {
     open('/lista', { grants: [allows('office.edit', [departments[0]?.id ?? ''])] })
     expect(await places()).toContain('Editar planta')

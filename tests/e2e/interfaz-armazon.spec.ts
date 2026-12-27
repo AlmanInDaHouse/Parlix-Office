@@ -113,6 +113,17 @@ test.describe('el armazón', () => {
     await expect(block).toContainText(current.info.savedBy.label)
     await expect(block).toContainText('22 × 15 m')
     await expect(block).toContainText('Modelo simulado')
+
+    // On a phone there is only room for what changes. The rest is one press away.
+    await page.setViewportSize({ width: 390, height: 844 })
+    const facts = [
+      block.getByText(`Versión ${current.info.version}`),
+      block.getByText(/no de una IA/),
+    ]
+    for (const fact of facts) await expect(fact).toBeHidden()
+    await block.getByRole('button', { name: 'Planta', expanded: false }).click()
+    await expect(block.getByRole('button', { name: 'Planta', expanded: true })).toBeVisible()
+    for (const fact of facts) await expect(fact).toBeVisible()
   })
 
   test('sin conexión se dice, y lo que se ve queda marcado', async ({ page }) => {
@@ -141,6 +152,59 @@ test.describe('el armazón', () => {
     await expect(page.getByRole('status')).toHaveText('En directo')
     await expect(page.getByText('Lo que ves puede haber cambiado')).toBeHidden()
     await expect(page.locator('main[data-stale]')).toHaveCount(0)
+  })
+
+  test('sin conexión se puede ir a una página que no se había abierto', async ({
+    page,
+    context,
+  }) => {
+    const files = ['ListPage', 'ChartPage', 'EditPage'].map((name) =>
+      page.waitForResponse(`**/pages/${name}.tsx*`).then((response) => response.finished()),
+    )
+    await page.goto('/')
+    await expect(page.getByRole('status')).toHaveText('En directo')
+    await Promise.all(files)
+    await context.setOffline(true)
+    const title = page.getByRole('heading', { level: 1 })
+    for (const name of ['Lista', 'Organigrama']) {
+      await page.getByRole('link', { name }).click()
+      await expect(title).toHaveText(name)
+      await expect(title).toBeFocused()
+    }
+    // What is inside of the editor does weigh, and nobody brings it before it is needed.
+    await page.getByRole('link', { name: 'Editar planta' }).click()
+    await expect(title).toHaveText('Editar planta')
+    await expect(page.getByRole('alert')).toContainText('Esta página no ha llegado')
+    await expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible()
+  })
+
+  test('si no llega el fichero de una página lo dice, y al volver a intentarlo se abre', async ({
+    page,
+    context,
+  }) => {
+    await page.route('**/pages/ListPage.tsx*', (route) => route.abort())
+    await page.goto('/')
+    await expect(page.getByRole('status')).toHaveText('En directo')
+    const title = page.getByRole('heading', { level: 1 })
+    await page.getByRole('link', { name: 'Lista' }).click()
+    const notice = page.getByRole('alert')
+    const again = notice.getByRole('button', { name: 'Volver a intentar' })
+    await expect(notice).toContainText('Esta página no ha llegado')
+    await page.getByRole('link', { name: 'Organigrama' }).click()
+    await expect(title).toHaveText('Organigrama')
+    await page.getByRole('link', { name: 'Lista' }).click()
+
+    // Trying it without a connection takes nothing away.
+    await context.setOffline(true)
+    await again.click()
+    await expect(again).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible()
+
+    await context.setOffline(false)
+    await page.unroute('**/pages/ListPage.tsx*')
+    await again.click()
+    await expect(title).toHaveText('Lista')
+    await expect(notice).toBeHidden()
   })
 
   test('no espera al 3D para abrirse, ni para seguir', async ({ page }) => {

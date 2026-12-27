@@ -10,10 +10,11 @@ const Email = z.email().max(254).toLowerCase()
  * A page of this web, to go on to afterwards. `//other.site` and `/\other.site` are not one: a browser
  * takes them somewhere else.
  */
-const Page = z
+export const PagePath = z
   .string()
   .max(200)
   .regex(/^\/(?![/\\])[^\s\\\p{Cc}]*$/u)
+export type PagePath = z.infer<typeof PagePath>
 
 /**
  * What proves that somebody has opened a mail. It reaches our page after a `#`, which browsers keep
@@ -32,7 +33,7 @@ export const accountEndpoints = {
     method: 'post',
     path: '/api/account/link',
     summary: 'Escribe un correo con un enlace para crear la cuenta o elegir otra contraseña',
-    body: z.strictObject({ email: Email, next: Page.optional() }),
+    body: z.strictObject({ email: Email, next: PagePath.optional() }),
     /** The same whether or not the address has an account. Only whoever opens the mail finds out. */
     response: Done,
   }),
@@ -67,7 +68,7 @@ export const accountEndpoints = {
       password: z.string().min(PASSWORD_LENGTH.min).max(PASSWORD_LENGTH.max),
     }),
     /** What was asked for with the link, which may have been opened in another browser. */
-    response: z.strictObject({ next: Page.nullable() }),
+    response: z.strictObject({ next: PagePath.nullable() }),
   }),
   signIn: endpoint({
     access: 'anyone',

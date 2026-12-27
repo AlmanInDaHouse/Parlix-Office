@@ -117,6 +117,64 @@ describe('a crowd', () => {
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.5)
   })
 
+  describe('never leaves two in the same spot', () => {
+    const stands = (type: 'agent' | 'person', id: string, x: number, z: number) =>
+      object(id, `avatar.${type}`, [x, z], { ref: { type, id } })
+    /** Where people and agents stand, without a chair that would keep the others away. */
+    const standing = floorOf({
+      rooms: [room('sala', [0, 0, 16, 16]), room('otra', [16, 0, 8, 16])],
+      objects: [
+        stands('person', 'ana', 8, 8),
+        // At a metre and a bit from Ana, just where whoever visits her would stand.
+        stands('person', 'leo', 5.75, 8),
+        stands('agent', 'uno', 2, 2),
+        stands('agent', 'dos', 20, 8),
+      ],
+    })
+    const names = ['uno', 'dos']
+    const closest = (crowd: Crowd) => {
+      const all = [...crowd.actors.values()]
+      const pairs = all.flatMap((a, i) =>
+        all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z)),
+      )
+      return Math.min(...pairs)
+    }
+    const send = (crowd: Crowd, places: Record<string, AgentLive['place']>) => {
+      crowd.setPeople(
+        [],
+        names.map((id) => agent(id, { place: places[id] ?? { kind: 'desk' } })),
+      )
+      settle(crowd)
+    }
+    const inside = (roomId: string) => ({ kind: 'room' as const, roomId })
+    const gathering = () => {
+      const crowd = new Crowd()
+      crowd.setFloor(standing)
+      send(crowd, {})
+      return crowd
+    }
+
+    it('when somebody is already standing in the middle of the room', () => {
+      const crowd = gathering()
+      send(crowd, { uno: inside('sala') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+
+    it('when whoever is visited has somebody beside them', () => {
+      const crowd = gathering()
+      send(crowd, { uno: visiting('ana') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+
+    it('when the place is of somebody who is out: it will be back', () => {
+      const crowd = gathering()
+      send(crowd, { dos: inside('sala') })
+      send(crowd, { dos: inside('sala'), uno: inside('otra') })
+      send(crowd, { uno: inside('otra') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+  })
+
   it('does not walk through the wall when there is no way: it is simply there', () => {
     const closed = floorOf({ ...floor, walls: [wall('medio', [10, 0], [10, 10])] })
     const crowd = new Crowd()

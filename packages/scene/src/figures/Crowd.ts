@@ -103,18 +103,21 @@ export class Crowd {
     const lives = new Map(agents.map((agent) => [agent.agentId, agent]))
     const present = new Set<string>()
 
-    // Whoever stays where they were keeps the place; the others find theirs around them.
+    // Nobody stands in the place of somebody else, also when they are out: they will be back. And
+    // whoever stays where they went keeps that spot; the others find theirs around them.
     const seated = floor.objects.filter((object) => object.ref && object.ref.type !== 'device')
     const isSame = (id: string) => {
       const known = this.actors.get(`agent:${id}`)
       return known?.live && samePlace(known.live, lives.get(id))
     }
-    const taken = seated.flatMap(({ ref }) => {
+    const taken: FloorPoint[] = seated.map(({ position }) => ({
+      x: toWorld(position.x),
+      z: toWorld(position.z),
+    }))
+    for (const { ref } of seated) {
       const known = ref?.type === 'agent' && isSame(ref.id) && this.actors.get(`agent:${ref.id}`)
-      return known && known.live?.place.kind !== 'desk'
-        ? [{ x: known.goal.x, z: known.goal.z }]
-        : []
-    })
+      if (known && known.live?.place.kind !== 'desk') taken.push(known.goal)
+    }
 
     for (const { ref } of [...seated].sort((a, b) => compare(a.ref?.id, b.ref?.id))) {
       if (!ref || ref.type === 'device') continue
@@ -135,7 +138,7 @@ export class Crowd {
         continue
       }
       const goal = this.#goalOf(floor, ref.id, live, taken)
-      if (live && live.place.kind !== 'desk') taken.push({ x: goal.x, z: goal.z })
+      if (live && live.place.kind !== 'desk') taken.push(goal)
       if (known) {
         this.#changeState(known, live, look)
         this.#send(known, goal)

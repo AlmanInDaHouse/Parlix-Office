@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flowsDatabase } from '../../src/db/index.ts'
 import { type Flow, wakeFlow } from '../../src/flows/index.ts'
 import { openBench, PATIENCE, THE_LISTENER, THE_TURN } from './bench.ts'
 import { note, notesOf } from './errand.ts'
@@ -102,9 +103,11 @@ describe('a flow does not break because', () => {
   })
 
   it('somebody else has taken it up, and it asks nobody for anything any more', async () => {
+    // Of this worker: other tests have theirs at the same time.
     const query = `SELECT query_start FROM pg_stat_activity
-      WHERE ${THE_TURN} AND pid <> pg_backend_pid()`
-    const lastTimeItAskedForItsTurn = async () => (await admin.query(query)).rows
+      WHERE ${THE_TURN} AND datname = $1 AND pid <> pg_backend_pid()`
+    const lastTimeItAskedForItsTurn = async () =>
+      (await admin.query(query, [flowsDatabase(test.config)])).rows
     const before = await lastTimeItAskedForItsTurn()
     expect(before).toHaveLength(1)
     await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN ACCESS EXCLUSIVE MODE')

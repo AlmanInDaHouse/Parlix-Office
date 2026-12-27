@@ -52,14 +52,14 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## En marcha
 
-| Carril   | Spec                      | En qué está                                                                                                                                                                   |
-| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Primera entrega en `main`. La segunda, el inspector, la lista y el organigrama, espera hueco                                                                                  |
-| nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
-| agentes  | 202 Documentos            | Terminada y en revisión: subir, buscar en español y que cada agente vea solo lo suyo                                                                                          |
-| agentes  | 201 Agentes y límites     | Empezada                                                                                                                                                                      |
-| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                            |
-| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                               |
+| Carril   | Spec                      | En qué está                                                                                                                                                                                  |
+| -------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Primera entrega en `main`. La segunda, el inspector, la lista y el organigrama, espera hueco                                                                                                 |
+| nucleo   | 102 Worker y correo       | Los flujos durables están hechos y sobreviven a matar el proceso y a que se caiga la base de datos. Arreglados los tres bloqueantes; se revisan por segunda vez. Ahora, la bandeja de salida |
+| agentes  | 202 Documentos            | Terminada. El revisor encontró formas corrientes de decir lo del IVA con las que una oferta lo cobraba dos veces sin avisar. Arreglado; falta la comprobación completa                       |
+| agentes  | 201 Agentes y límites     | Empezada                                                                                                                                                                                     |
+| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                           |
+| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                              |
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 

@@ -263,6 +263,10 @@ const record = {
   avatar: DEFAULT_AVATAR,
 }
 
+/** With an old date a change would be refused for being old, and not for being somebody else's. */
+const changedAt = async ({ owner, personId }: Company) =>
+  (await owner.browser.call('getPerson', { params: { personId } })).data.updatedAt
+
 const paper = (word: string, departmentId: string | null) => ({
   title: `${word} documento`,
   departmentId,
@@ -425,22 +429,27 @@ const aimed = {
   updatePerson: async (us, them) => {
     const { browser } = us.owner
     const [ours, theirs] = [{ personId: us.personId }, { personId: them.personId }]
+    const body = { ...record, basedOn: await changedAt(us) }
     return [
-      await browser.call('updatePerson', { params: theirs, body: record }),
       await browser.call('updatePerson', {
-        params: ours,
-        body: { ...record, departmentId: them.departmentId },
+        params: theirs,
+        body: { ...record, basedOn: await changedAt(them) },
       }),
       await browser.call('updatePerson', {
         params: ours,
-        body: { ...record, responsibilityIds: [them.responsibilityId] },
+        body: { ...body, departmentId: them.departmentId },
+      }),
+      await browser.call('updatePerson', {
+        params: ours,
+        body: { ...body, responsibilityIds: [them.responsibilityId] },
       }),
     ]
   },
-  updateMyRecord: async ({ member }, { responsibilityId }) => {
+  updateMyRecord: async ({ member: { browser } }, { responsibilityId }) => {
     const { departmentId: _, ...own } = record
-    const body = { ...own, responsibilityIds: [responsibilityId] }
-    return [await member.browser.call('updateMyRecord', { body })]
+    const { person } = (await browser.call('getMyRecord')).data
+    const body = { ...own, responsibilityIds: [responsibilityId], basedOn: person.updatedAt }
+    return [await browser.call('updateMyRecord', { body })]
   },
   deletePerson: async ({ owner }, { recordId }) => [
     await owner.browser.call('deletePerson', { params: { personId: recordId } }),

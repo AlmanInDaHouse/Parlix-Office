@@ -22,6 +22,7 @@
     "hono": "catalog:",
     "nodemailer": "catalog:",
     "pg": "catalog:",
+    "unpdf": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

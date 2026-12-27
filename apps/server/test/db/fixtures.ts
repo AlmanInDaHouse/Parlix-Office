@@ -5,8 +5,11 @@ import { invitation, member, organization, user } from '../../src/accounts/table
 import type { Accounts } from '../../src/db/accounts.ts'
 import type { Database, OrgTx } from '../../src/db/index.ts'
 import { recordEvent } from '../../src/events/index.ts'
+import { startFlow } from '../../src/flows/index.ts'
+import { flowStep } from '../../src/flows/tables.ts'
 import { agent, agentState } from '../../src/modules/agents/tables.ts'
 import { writeAudit } from '../../src/modules/audit/index.ts'
+import { document, documentPassage } from '../../src/modules/knowledge/tables.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
 import { department, departmentManager, invitationScope } from '../../src/modules/org/tables.ts'
 import { person, personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
@@ -88,6 +91,28 @@ export async function fillEveryTable(tx: OrgTx) {
     floorId: 'f',
     objectId: 'o',
   })
+  const documentId = randomUUID()
+  await tx.insert(document).values({
+    id: documentId,
+    departmentId,
+    kind: 'reference',
+    title: 'Prueba',
+    format: 'text/plain',
+    sensitivity: 'internal',
+    trusted: true,
+    fileId: randomUUID(),
+    characters: 6,
+    titleSearch: "'prueb':1A",
+    createdBy: system,
+  })
+  await tx.insert(documentPassage).values({
+    documentId,
+    position: 0,
+    part: 1,
+    context: '',
+    text: 'Prueba',
+    search: "'prueb':1",
+  })
   await recordEvent(tx, {
     type: 'budget.stopped',
     actor: system,
@@ -107,5 +132,9 @@ export async function fillEveryTable(tx: OrgTx) {
     text: 'Prueba',
     html: '<p>Prueba</p>',
   })
+  await startFlow(tx, { name: 'test.filled' }, 'prueba')
+  await tx
+    .insert(flowStep)
+    .values({ flow: 'test.filled', flowId: 'prueba', number: 1, name: 'Prueba', result: 'dado' })
   return { departmentId, personId, responsibilityId, agentId }
 }

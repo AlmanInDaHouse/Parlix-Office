@@ -105,8 +105,18 @@ export const PersonInput = z.strictObject({
 })
 export type PersonInput = z.input<typeof PersonInput>
 
+/**
+ * The `updatedAt` of the record as whoever changes it had it in front. If it has changed since then,
+ * `conflict`: one that somebody left open would bring back what its owner had put right, and neither
+ * of them would know.
+ */
+const basedOn = IsoDateTime
+
+export const PersonChange = z.strictObject({ ...PersonInput.shape, basedOn })
+export type PersonChange = z.input<typeof PersonChange>
+
 /** Each person corrects their own record; the department is the only thing others decide. */
-export const MyPersonInput = z.strictObject({ ...personFields, acknowledgedFindings })
+export const MyPersonInput = z.strictObject({ ...personFields, acknowledgedFindings, basedOn })
 export type MyPersonInput = z.input<typeof MyPersonInput>
 
 /** R19. Word for word what an agent gets when it looks this person up, and who has looked. */
@@ -263,9 +273,9 @@ export const peopleEndpoints = {
   updatePerson: endpoint({
     method: 'put',
     path: '/api/people/{personId}',
-    summary: 'Cambia una ficha',
+    summary: 'Cambia una ficha. Si alguien la ha cambiado entretanto, responde conflict',
     params: personParams,
-    body: PersonInput,
+    body: PersonChange,
     response: Person,
   }),
   deletePerson: endpoint({

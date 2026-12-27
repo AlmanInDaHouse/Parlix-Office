@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Database } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 
-type Handlers = Parameters<Database['listen']>[0]
+type Handlers = Parameters<Database['listen']>[1]
 
 async function hubWithFakeDatabase() {
   let handlers: Handlers | undefined
   const stop = vi.fn(async () => {})
   const hub = await createEventHub({
-    listen: async (given: Handlers) => {
+    listen: async (_channel: string, given: Handlers) => {
       handlers = given
       return stop
     },

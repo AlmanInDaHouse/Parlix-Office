@@ -20,6 +20,7 @@ import { createHttpApp } from '../../src/http/server.ts'
 import { department, departmentManager } from '../../src/modules/org/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
 import type { OutgoingMessage } from '../../src/outbox/index.ts'
+import { openMemoryStorage } from '../../src/ports/storage.ts'
 import type { TestDatabase } from './harness.ts'
 
 export const WEB = 'http://localhost:5173'
@@ -31,11 +32,13 @@ export async function openTestApp(test: TestDatabase) {
   const { database, accounts } = test
   const hub = await createEventHub(database)
   const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
+  const storage = openMemoryStorage()
   const app = createHttpApp({
     database,
     accounts,
     hub,
     auth,
+    storage,
     webOrigin: WEB,
     models: 'simulated',
   })
@@ -53,6 +56,7 @@ export async function openTestApp(test: TestDatabase) {
     app,
     hub,
     auth,
+    storage,
     browser,
     signedIn,
     /** A company created the way people do, with two departments, and a way to put people inside. */

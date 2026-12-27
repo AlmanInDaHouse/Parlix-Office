@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { Accounts } from '../db/accounts.ts'
+import { report } from '../report.ts'
 import { accountLink, attempt, session, verification } from './tables.ts'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -24,7 +25,7 @@ export function forgetOnTime(accounts: Parameters<typeof forgetExpired>[0], ever
     try {
       await forgetExpired(accounts)
     } catch (error) {
-      console.warn('No se han podido borrar las sesiones caducadas:', error)
+      report('No se ha podido borrar lo que ha caducado', error)
     }
   }
   void forget()

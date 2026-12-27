@@ -5,6 +5,7 @@ import { betterAuth } from 'better-auth/minimal'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { organization } from 'better-auth/plugins/organization'
 import type { Accounts } from '../db/accounts.ts'
+import { report } from '../report.ts'
 import { createLimits } from './limits.ts'
 import { accountsSchema } from './tables.ts'
 
@@ -85,7 +86,17 @@ export function createAuth({ accounts, webOrigin, secret }: AuthOptions) {
       }),
     ],
     telemetry: { enabled: false },
-    logger: { level: 'error' },
+    // By itself it would write down all it had in its hands, such as the token of a session. What fails
+    // comes out of here, and whoever asked reports it; the rest gets to the console through ours.
+    onAPIError: { throw: true },
+    logger: {
+      level: 'error',
+      log(_level, ...said: unknown[]) {
+        const error = said.find((one) => one instanceof Error)
+        if (error) report('Better Auth', error)
+        else console.error('Better Auth:', said[0])
+      },
+    },
   } satisfies Parameters<typeof betterAuth>[0]
   const server = betterAuth(options)
 

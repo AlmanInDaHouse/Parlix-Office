@@ -47,6 +47,12 @@ correo o petición
 
 Un agente que necesita algo de otro departamento lo pide con `work.request` y sale una tarea hija. Gasta del presupuesto de la madre y no puede tener hijas: así nadie se pide cosas sin fin. El agente no se queda esperando: termina su parte y dice qué falta. La madre no se cierra con una hija abierta; cuando acaba la última, lo que dejaron entra como trabajo anterior en otro plan. Cancelar la madre cancela a sus hijas.
 
+### Cómo sobrevive un flujo a un reinicio
+
+Que un flujo tiene que empezar se escribe en nuestra tabla `flow`, en la misma transacción que el cambio que lo causa. El worker lo recoge y se lo da a DBOS. Lo que da cada paso se guarda en `flow_step`, también en nuestra base y en la transacción de lo que cambia. DBOS solo apunta en la suya qué flujos hay y qué pasos están hechos, con identificadores y nombres: ni un dato de ninguna empresa. Si su base se pierde, los flujos abiertos vuelven a empezar y se saltan lo que ya estaba hecho.
+
+Trabaja un solo worker a la vez. Lo decide un cerrojo de Postgres, que se suelta solo cuando el proceso muere.
+
 ### Decisiones de personas
 
 La API guarda la decisión y su evento en una transacción y avisa con `pg_notify`. El worker despierta al flujo que esperaba. El aviso solo significa «mira otra vez»: el flujo lee la decisión de la base de datos. Si el aviso se pierde, la relee al arrancar y cada pocos minutos. La API no necesita DBOS.
@@ -99,12 +105,14 @@ Una conversación con un agente es de quien la tiene: ni su responsable la lee.
 
 ## Quién entra a la base de datos
 
-| Papel          | Para qué                                                                                                               | Qué puede                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `parlix_owner` | Migraciones                                                                                                            | Dueño de las tablas. También sometido a RLS                                        |
-| `parlix_app`   | El servidor y el worker                                                                                                | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada                 |
-| `parlix_auth`  | Cuentas (Better Auth), y lo que cambia cuentas y empresa a la vez: crear una, aceptar una invitación, quitar a alguien | El esquema `auth` y, bajo RLS, las columnas justas de seis tablas (migración 0002) |
-| `postgres`     | Crear papeles y bases en local                                                                                         | Solo lo usa `ensureDatabase`                                                       |
+| Papel           | Para qué                                                                                                               | Qué puede                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `parlix_owner`  | Migraciones                                                                                                            | Dueño de las tablas. También sometido a RLS                                        |
+| `parlix_app`    | El servidor y los flujos                                                                                               | Solo filas de la empresa fijada con `withOrg`. No es dueño de nada                 |
+| `parlix_auth`   | Cuentas (Better Auth), y lo que cambia cuentas y empresa a la vez: crear una, aceptar una invitación, quitar a alguien | El esquema `auth` y, bajo RLS, las columnas justas de seis tablas (migración 0002) |
+| `parlix_worker` | El worker, para saber de qué empresas ocuparse                                                                         | Los identificadores de las empresas, y nada más                                    |
+| `parlix_dbos`   | DBOS, dentro del worker                                                                                                | Su propia base de datos, `<nombre>_dbos`. En la nuestra no entra                   |
+| `postgres`      | Crear papeles y bases en local                                                                                         | Solo lo usa `ensureDatabase`                                                       |
 
 Las claves foráneas entre tablas de negocio incluyen `org_id`. Es necesario: Postgres comprueba las claves foráneas saltándose RLS, y sin eso una empresa podría apuntar a filas de otra con solo saber su identificador.
 

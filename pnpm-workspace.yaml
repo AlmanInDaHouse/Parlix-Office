@@ -61,6 +61,8 @@ catalog:
   hono: 5.0.6
   nodemailer: 11.4.0
   pg: 8.23.1
+  # Lee el texto de los PDF. Lleva PDF.js dentro y no trae nada más
+  unpdf: 3.1.0
   # Postgres nativo para máquinas sin Docker
   embedded-postgres: 17.12.0-beta.19
 

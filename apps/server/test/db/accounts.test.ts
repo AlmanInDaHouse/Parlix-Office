@@ -1,6 +1,6 @@
 import { ApiError, endpoints, Session } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createAuth, forgetExpired } from '../../src/accounts/index.ts'
 import {
   account,
@@ -405,6 +405,69 @@ describe('a link', () => {
     expect(JSON.stringify(kept)).toContain(email)
     expect(JSON.stringify(kept)).not.toContain(token)
   })
+})
+
+describe('a failure of the database', () => {
+  const failing = (step: string): [string, string] => [
+    `CREATE FUNCTION auth.fail() RETURNS trigger LANGUAGE plpgsql AS
+       $$ BEGIN RAISE EXCEPTION 'falla con %', NEW; END $$;
+     CREATE TRIGGER fail BEFORE ${step} FOR EACH ROW EXECUTE FUNCTION auth.fail()`,
+    'DROP FUNCTION auth.fail() CASCADE',
+  ]
+  const rename = (from: string, to: string) =>
+    `ALTER TABLE auth.session RENAME COLUMN ${from} TO ${to}`
+  type Someone = { browser: Browser; email: string; token: string }
+
+  it.each<[string, [string, string], (who: Someone) => Promise<{ status: number }>]>([
+    [
+      'the mail with the link is written',
+      failing('INSERT ON auth.outbox'),
+      ({ browser, email }) => browser.call('requestAccountLink', { body: { email } }),
+    ],
+    [
+      'the password is chosen',
+      failing('UPDATE ON auth.account'),
+      ({ browser, token }) => choose(browser, token, { password: 'otra-clave-distinta' }),
+    ],
+    [
+      'a session opens',
+      failing('INSERT ON auth.session'),
+      ({ browser, email }) => browser.signIn(email),
+    ],
+    [
+      'a session is looked up',
+      [rename('token', 'other'), rename('other', 'token')],
+      ({ browser }) => browser.call('getSession'),
+    ],
+  ])(
+    'is told in the console, and not what it was about, when %s',
+    async (_when, [breaks, mends], act) => {
+      const { email, userId, browser } = await app.signedIn()
+      const token = await linkTo(email)
+      const admin = await test.connect('admin')
+      const written = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')]
+      for (const one of written) one.mockImplementation(() => {})
+      await admin.query(breaks)
+      const { status } = await act({ browser, email, token }).finally(() => admin.query(mends))
+      const said = written.flatMap((one) => one.mock.calls.flat().map(String)).join('\n')
+      for (const one of written) one.mockRestore()
+      expect(status).toBe(500)
+      // What failed, with $1 where the data goes, its code and where it was.
+      expect(said).toMatch(/^ {4}(insert into|update|select) .*\$1/im)
+      expect(said).toMatch(/code (P0001|42703)/)
+      expect(said).toMatch(/^ {4}at .*:\d+:\d+\)?$/m)
+
+      const kept = await admin.query<{ secret: string }>(`
+      SELECT password AS secret FROM auth.account UNION SELECT token FROM auth.session
+      UNION SELECT token_hash FROM auth.account_link`)
+      for (const secret of [email, userId, token, ...kept.rows.map((row) => row.secret)]) {
+        expect(said).not.toContain(secret)
+      }
+      // Nor what never got to be saved: tokens and hashes are longer than any word of a query.
+      const words = said.split('\n').filter((line) => !/^\s+at /.test(line))
+      expect(words.join('\n')).not.toMatch(/[\w-]{32}/)
+    },
+  )
 })
 
 describe('without having signed in', () => {

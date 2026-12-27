@@ -20,7 +20,8 @@ export type { OutgoingMessage } from './message.ts'
  *   })
  *
  * The key says what is being sent. Repeating one adds nothing: that is what lets an action be done again
- * without writing twice to anyone. Returns whether it has been added.
+ * without writing twice to anyone. Returns whether it has been added. From then on nobody can change what it
+ * says, which may be exactly what a person has approved.
  *
  * What cannot leave now is tried again, each time later, until it is `sent` or `failed`. One that was cut half
  * way is never sent again unless it is certain that it did not get there: if nobody can tell, it is

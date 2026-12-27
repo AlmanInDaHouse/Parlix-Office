@@ -28,6 +28,11 @@ ALTER TABLE auth.outbox
   ADD CONSTRAINT outbox_trouble_says_why
     CHECK (status NOT IN ('failed', 'doubtful') OR detail IS NOT NULL);
 
+-- What leaves is what was written, and a person may have approved exactly that. So from then on nobody changes
+-- what it says, whom it is for or which action it comes from: only how it is going.
+REVOKE UPDATE ON outbox FROM parlix_app;
+GRANT UPDATE (status, attempts, detail, not_before, attempted_at, sent_at) ON outbox TO parlix_app;
+
 -- Only what is still to do, which is next to nothing: the rest never comes back.
 CREATE INDEX outbox_to_do ON outbox (org_id, created_at) WHERE status IN ('pending', 'sending');
 CREATE INDEX outbox_to_do ON auth.outbox (created_at) WHERE status IN ('pending', 'sending');

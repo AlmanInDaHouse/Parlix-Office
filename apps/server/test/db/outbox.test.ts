@@ -75,6 +75,25 @@ describe('enqueueOutgoing', () => {
     expect(await waiting()).toMatchObject([{ message: { subject: 'Tu oferta' } }])
   })
 
+  it('stays as it was written: a person may have approved exactly that', async () => {
+    const { run, send, waiting } = await newCompany()
+    const actionId = randomUUID()
+    await send('respuesta', mail(), actionId)
+    const changes: Partial<typeof outbox.$inferInsert>[] = [
+      { message: mail('Otra cosa') },
+      { actionId: randomUUID() },
+      { actionId: null },
+      { idempotencyKey: 'otra' },
+    ]
+    const denied = { cause: { code: '42501' } }
+    for (const change of changes) {
+      const changing = run((tx) => tx.update(outbox).set(change))
+      await expect(changing, JSON.stringify(change)).rejects.toMatchObject(denied)
+    }
+    await expect(run((tx) => tx.delete(outbox))).rejects.toMatchObject(denied)
+    expect(await waiting()).toMatchObject([{ message: mail(), actionId }])
+  })
+
   it('keeps the keys of each company apart', async () => {
     const [a, b] = [await newCompany(), await newCompany()]
     expect([await a.send('misma'), await b.send('misma')]).toEqual([true, true])

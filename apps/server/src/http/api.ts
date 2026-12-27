@@ -14,6 +14,7 @@ import type { Context } from 'hono'
 import * as z from 'zod'
 import type { Identity } from '../accounts/index.ts'
 import type { Database } from '../db/index.ts'
+import { report } from '../report.ts'
 import { BODY_LIMIT, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
@@ -87,7 +88,7 @@ export class Api {
     this.app = new OpenAPIHono<ApiEnv>()
     this.app.onError((error, c) => {
       if (error instanceof ApiFailure) return failureResponse(c, error)
-      console.error(`${c.req.method} ${c.req.path}`, error)
+      report(`${c.req.method} ${c.req.path}`, error)
       return failureResponse(c, new ApiFailure('internal', 'Algo ha fallado en el servidor.'))
     })
     this.app.notFound((c) => failureResponse(c, new ApiFailure('not_found', 'Esa ruta no existe.')))
@@ -172,7 +173,8 @@ export class Api {
 
   /**
    * What does not answer in JSON: the channels and the downloads. It belongs to a company too, which
-   * goes in the address because there a browser cannot add a header.
+   * goes in the address because there a browser cannot add a header. What fails once it has begun to
+   * answer does not get here: whoever streams has to `report` it.
    */
   stream<Body extends z.ZodType | undefined = undefined>(
     { method, path }: (typeof streamRoutes)[number],

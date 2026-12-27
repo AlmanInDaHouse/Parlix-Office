@@ -2,7 +2,7 @@
 import { brisaNorte } from '@office/testkit'
 import { loadConfig, loadEnvFile } from '../src/config.ts'
 import { openAccounts } from '../src/db/accounts.ts'
-import { ensureDatabase, migrate, openDatabase } from '../src/db/index.ts'
+import { ensureDatabase, flowsDatabase, migrate, openDatabase } from '../src/db/index.ts'
 import { dropLocalDatabase } from '../src/db/reset.ts'
 import { seedCompany } from '../src/seed/demo.ts'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, seedDemoAccounts } from '../src/seed/demo-accounts.ts'
@@ -40,7 +40,7 @@ else if (command === 'seed') await seed()
 else if (command === 'reset') {
   if (!flags.includes('--si')) {
     console.error(
-      `Esto borra todo lo que hay en ${config.name}. Si es lo que quieres: pnpm db:reset --si`,
+      `Esto borra todo lo que hay en ${config.name} y en ${flowsDatabase(config)}. Si es lo que quieres: pnpm db:reset --si`,
     )
     process.exit(1)
   }

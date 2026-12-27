@@ -8,9 +8,10 @@ const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
 const Variables = z.object({
   NODE_ENV: z.string().default(''),
   PARLIX_ROLE: z.enum(['api', 'worker', 'all']).default('all'),
+  /** Up to 58 characters: with `_dbos` behind it, a name in Postgres does not fit any more. */
   PARLIX_DB_NAME: z
     .string()
-    .regex(/^[a-z_][a-z0-9_]{0,62}$/)
+    .regex(/^[a-z_][a-z0-9_]{0,57}$/)
     .default('parlix_office'),
   PARLIX_PG_HOST: z.string().default('127.0.0.1'),
   PARLIX_PG_PORT: Port.default(5433),
@@ -42,7 +43,7 @@ const Environment = Variables.refine(
   },
 )
 
-export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth'
+export type DatabaseRole = 'admin' | 'owner' | 'app' | 'auth' | 'worker' | 'dbos'
 
 export interface Config {
   role: 'api' | 'worker' | 'all'

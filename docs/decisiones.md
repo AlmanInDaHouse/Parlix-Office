@@ -90,4 +90,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.
 
+**DBOS, solo dentro de `src/worker`.** Quien escribe un flujo usa `src/flows`, que es nuestro. Así nadie guarda por descuido datos de una empresa en la base de DBOS, que no las separa, y cambiar de motor sería cambiar una carpeta. Por lo mismo no se usa `@dbos-inc/vercel-ai`, que la ADR 004 nombra: guarda ahí cada respuesta del modelo. La llamada al modelo es un paso nuestro, bajo RLS.
+
+**La consola dice qué falla, y nunca con qué datos.** El mensaje de un error de la base de datos lleva dentro lo que se iba a guardar: un correo entero, un documento, un enlace para entrar. `src/report.ts` escribe el tipo de error, su código, la tabla y el sitio del código, y nada más. Todo lo que el servidor escribe en la consola pasa por ahí.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

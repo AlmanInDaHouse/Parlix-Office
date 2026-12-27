@@ -21,7 +21,7 @@ export async function createEventHub(database: Database): Promise<EventHub> {
     for (const waker of wakers.get(orgId) ?? []) waker()
   }
 
-  const stop = await database.listen({
+  const stop = await database.listen('office_event', {
     onNotice: ({ orgId }) => wake(orgId),
     onReconnect: () => {
       for (const orgId of wakers.keys()) wake(orgId)

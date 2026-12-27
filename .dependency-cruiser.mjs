@@ -85,6 +85,13 @@ export default {
       to: { path: ['node_modules/pg/', 'node_modules/drizzle-orm/node-postgres/'] },
     },
     {
+      name: 'dbos-solo-en-el-worker',
+      comment: 'Los flujos se escriben con src/flows, que no sabe quién los hace (ADR 003).',
+      severity: 'error',
+      from: { path: '^apps/server/src/', pathNot: '^apps/server/src/worker/' },
+      to: { path: 'node_modules/@dbos-inc/' },
+    },
+    {
       name: 'cuentas-solo-para-las-cuentas',
       comment:
         'Sin empresa fijada, ese acceso lee los miembros y las invitaciones de todas. Los módulos usan withOrg.',
@@ -119,7 +126,8 @@ export default {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(dist|\\.turbo|\\.vitest|test-results)/' },
+    // Solo lo nuestro: casi todos los paquetes viven en su `dist`, y sin verlos no hay regla que valga.
+    exclude: { path: '^(apps|packages)/[^/]+/(dist|\\.turbo|\\.vitest|test-results)/' },
     tsPreCompilationDeps: 'specify',
     tsConfig: { fileName: 'tsconfig.base.json' },
     enhancedResolveOptions: {

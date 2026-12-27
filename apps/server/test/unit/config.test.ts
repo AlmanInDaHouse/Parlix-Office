@@ -20,6 +20,8 @@ describe('loadConfig', () => {
 
   it.each([
     { PARLIX_DB_NAME: 'x"; DROP DATABASE postgres; --' },
+    // With `_dbos` behind it, Postgres would cut it, and two could end up being the same.
+    { PARLIX_DB_NAME: 'x'.repeat(59) },
     { PARLIX_API_PORT: '99999' },
     { PARLIX_ROLE: 'boss' },
     { PARLIX_AUTH_SECRET: 'corta' },

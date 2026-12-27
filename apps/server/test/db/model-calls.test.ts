@@ -165,6 +165,13 @@ describe('the money of a call', () => {
       { usd: 0.2, settled: false },
     ],
     ['comes back when they said no', () => refusal(429), { usd: 0, settled: true }],
+    ...[408, 500, 502, 504].map(
+      (status): [string, () => unknown, { usd: number; settled: boolean }] => [
+        `stays set aside when it broke or took too long on their side: ${status}`,
+        () => refusal(status),
+        { usd: 0.2, settled: false },
+      ],
+    ),
   ])('%s', async (_, failure, kept) => {
     const intercept = () => {
       throw failure()

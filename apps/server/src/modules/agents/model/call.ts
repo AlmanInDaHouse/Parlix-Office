@@ -203,9 +203,7 @@ function metered(
           })
           return result
         } catch (error) {
-          // With one of these it was told no, so nothing has been charged. In the rest nobody knows.
-          const wasRefused = APICallError.isInstance(error) && (error.statusCode ?? 0) >= 400
-          if (wasRefused) await putRight({ usd: 0, inputTokens: 0, outputTokens: 0 })
+          if (wasRefused(error)) await putRight({ usd: 0, inputTokens: 0, outputTokens: 0 })
           throw new Unanswered({
             status: 'failed',
             problem: explain(error),
@@ -218,6 +216,15 @@ function metered(
       },
     },
   })
+}
+
+/**
+ * Whether it was told no before starting, so that nothing has been charged. When it broke or took too
+ * long on their side nobody knows, and then it counts as spent.
+ */
+function wasRefused(error: unknown): boolean {
+  const status = APICallError.isInstance(error) ? (error.statusCode ?? 0) : 0
+  return status >= 400 && status < 500 && status !== 408
 }
 
 /** Not a poll: a notice wakes it, and a lost connection wakes everybody when it is back. */

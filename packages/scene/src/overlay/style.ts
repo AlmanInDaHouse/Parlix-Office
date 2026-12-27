@@ -72,6 +72,8 @@ export const STYLE = /* css */ `
   cursor: pointer;
   pointer-events: auto;
   opacity: 0;
+  /* Its own layer: moving it does not make the browser paint the others again. */
+  will-change: transform;
 }
 .office-tag:focus-visible {
   outline: 2px solid var(--office-mat);

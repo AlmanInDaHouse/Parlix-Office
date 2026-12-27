@@ -54,7 +54,6 @@ export function Signals({
   footprints,
   signals,
   theme,
-  speed = 1,
 }: {
   stage: Stage
   crowd: Crowd
@@ -62,7 +61,6 @@ export function Signals({
   footprints: readonly Footprint[]
   signals: readonly SceneSignal[]
   theme: 'light' | 'dark'
-  speed?: number
 }) {
   const [flights, setFlights] = useState<readonly Flight[]>([])
 
@@ -94,7 +92,6 @@ export function Signals({
       stage={stage}
       flight={flight}
       paper={PAPER[theme]}
-      speed={speed}
       onEnd={() => setFlights((now) => now.filter(({ id }) => id !== flight.id))}
     />
   ))
@@ -104,13 +101,11 @@ function Arc({
   stage,
   flight: { curve, color },
   paper,
-  speed,
   onEnd,
 }: {
   stage: Stage
   flight: Flight
   paper: string
-  speed: number
   onEnd: () => void
 }) {
   const [isStill] = useState(stage.still)
@@ -156,7 +151,7 @@ function Arc({
       progress.at.value = 1
       return
     }
-    elapsed.current += stage.step * speed
+    elapsed.current += stage.life
     const t = Math.min(1, elapsed.current / TRAVEL_SECONDS)
     const eased = t * t * (3 - 2 * t)
     progress.at.value = eased
@@ -166,7 +161,7 @@ function Arc({
       head.current.scale.setScalar(Math.max(0.001, progress.fade.value) * pixel)
     }
     if (progress.fade.value <= 0) end.current()
-    else stage.keepGoing()
+    else if (!stage.isPaused) stage.keepGoing()
   })
 
   return (

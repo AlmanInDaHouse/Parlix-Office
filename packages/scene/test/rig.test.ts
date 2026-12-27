@@ -15,10 +15,25 @@ import {
   VIEW_SECONDS,
   zoomAt,
 } from '../src/camera/rig.ts'
+import type { WorldBounds } from '../src/geometry/world.ts'
 
-const office = { center: [11, 7.5] as [number, number], width: 22, depth: 15 }
+const office = boundsOf([[0, 0, 22, 15]])
 const desktop = { width: 1120, height: 847 }
 const phone = { width: 390, height: 420 }
+/** From rectangles of floor: x, z, width and depth, in metres. */
+function boundsOf(rects: readonly [number, number, number, number][]): WorldBounds {
+  const areas = rects.map(([x, z, w, d]) => ({ minX: x, maxX: x + w, minZ: z, maxZ: z + d }))
+  const [minX, minZ] = [
+    Math.min(...areas.map((area) => area.minX)),
+    Math.min(...areas.map((area) => area.minZ)),
+  ]
+  const [maxX, maxZ] = [
+    Math.max(...areas.map((area) => area.maxX)),
+    Math.max(...areas.map((area) => area.maxZ)),
+  ]
+  const center: [number, number] = [(minX + maxX) / 2, (minZ + maxZ) / 2]
+  return { center, width: maxX - minX, depth: maxZ - minZ, areas }
+}
 const degrees = (radians: number) => (radians * 180) / Math.PI
 const corners = [0, 22].flatMap((x) => [0, 15].map((z) => ({ x, z })))
 
@@ -102,6 +117,78 @@ describe('moving by hand', () => {
     const zoom = (factor: number) => zoomAt(pose, desktop, { x: 500, y: 400 }, factor, limits).zoom
     expect(zoom(1e-6)).toBeGreaterThan(pose.zoom * 0.4)
     expect(zoom(1e6)).toBeLessThan(400)
+  })
+})
+
+describe('an office with a corner missing', () => {
+  const shapes = {
+    'an L': boundsOf([
+      [0, 0, 30, 8],
+      [0, 8, 8, 20],
+    ]),
+    'a U': boundsOf([
+      [0, 0, 8, 26],
+      [8, 0, 18, 7],
+      [26, 0, 8, 26],
+    ]),
+    'a square with a yard': boundsOf([
+      [0, 0, 36, 6],
+      [0, 30, 36, 6],
+      [0, 6, 6, 24],
+      [30, 6, 6, 24],
+    ]),
+    'two buildings': boundsOf([
+      [0, 0, 10, 8],
+      [30, 22, 10, 8],
+    ]),
+  }
+  const cases = Object.entries(shapes).flatMap(([name, bounds]) =>
+    (['isometric', 'top'] as const).flatMap((view) =>
+      [desktop, phone].map((size) => ({ name, bounds, view, size })),
+    ),
+  )
+  /** How much of the screen is the floor of some room, from 0 to 1. */
+  const share = (pose: CameraPose, { bounds, size }: (typeof cases)[number]) => {
+    const steps = Array.from({ length: 32 }, (_, i) => (i + 0.5) / 32)
+    const seen = steps.flatMap((x) =>
+      steps.filter((y) => {
+        const point = floorAt(pose, size, x * size.width, y * size.height)
+        return bounds.areas.some(
+          ({ minX, maxX, minZ, maxZ }) =>
+            point.x > minX && point.x < maxX && point.z > minZ && point.z < maxZ,
+        )
+      }),
+    )
+    return seen.length / steps.length ** 2
+  }
+
+  it.each(cases)('is never lost from view: $name, $view, $size.width', (one) => {
+    const { bounds, size, view } = one
+    const limits = limitsFor(bounds, size)
+    const middle = { x: size.width / 2, y: size.height / 2 }
+    for (const closer of [0.5, 1, 1.5, 2, 4, 100]) {
+      const start = framePose(bounds, size, VIEW_ANGLES[view])
+      const near = clampPose(zoomAt(start, size, middle, closer, limits), limits)
+      for (let turn = 0; turn < 16; turn++) {
+        const [dx, dy] = [Math.cos((turn * Math.PI) / 8), Math.sin((turn * Math.PI) / 8)]
+        let pose = near
+        // As far as a hand gets without lifting, over and over.
+        for (let drag = 0; drag < 12; drag++) {
+          pose = clampPose(panBy(pose, dx * size.width * 0.6, dy * size.height * 0.6), limits)
+          // From afar the rooms are small, but they are there.
+          const least = closer < 2 ? 0.008 : 0.03
+          expect(share(pose, one), `${closer}×, hacia ${dx}, ${dy}`).toBeGreaterThan(least)
+        }
+      }
+    }
+  })
+
+  it.each(cases)('is seen whole without a jump at the first touch: $name, $view', (one) => {
+    const whole = framePose(one.bounds, one.size, VIEW_ANGLES[one.view])
+    const touched = clampPose(whole, limitsFor(one.bounds, one.size))
+    expect(touched.x).toBeCloseTo(whole.x, 6)
+    expect(touched.z).toBeCloseTo(whole.z, 6)
+    expect(touched.zoom).toBeCloseTo(whole.zoom, 6)
   })
 })
 

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { framePose, VIEW_ANGLES } from '../src/camera/rig.ts'
 import { Stage } from '../src/stage.ts'
 
-const bounds = { center: [11, 7.5] as [number, number], width: 22, depth: 15 }
+const bounds = {
+  center: [11, 7.5] as [number, number],
+  width: 22,
+  depth: 15,
+  areas: [{ minX: 0, maxX: 22, minZ: 0, maxZ: 15 }],
+}
 
 function stageOf(size: { width: number; height: number }) {
   const stage = new Stage()
@@ -34,5 +40,118 @@ describe('llevar la cámara a algo', () => {
     const { zoom } = stage.rig.pose
     stage.goTo({ x: 5, z: 4 }, 12)
     expect(stage.rig.pose.zoom).toBe(zoom)
+  })
+})
+
+describe('el reloj de la oficina', () => {
+  it('va más deprisa o más despacio que el de la cámara', () => {
+    const stage = stageOf({ width: 1440, height: 900 })
+    stage.setPace({ still: false, speed: 4 })
+    stage.keepGoing()
+    stage.tick(0.02)
+    expect(stage.step).toBeCloseTo(0.02, 9)
+    expect(stage.life).toBeCloseTo(0.08, 9)
+  })
+
+  it('en pausa no avanza, y la cámara sí', () => {
+    const stage = stageOf({ width: 1440, height: 900 })
+    stage.setPace({ still: false, speed: 0 })
+    expect(stage.isPaused).toBe(true)
+    stage.goTo({ x: 5, z: 4 }, 6)
+    for (let frame = 0; frame < 60; frame++) {
+      stage.tick(1 / 60)
+      expect(stage.life).toBe(0)
+    }
+    expect(stage.rig.pose.x).toBeCloseTo(5, 6)
+  })
+
+  it('avisa al cambiar, para que siga lo que se había quedado a medias', () => {
+    const stage = stageOf({ width: 1440, height: 900 })
+    let frames = 0
+    stage.wake = () => {
+      frames++
+    }
+    stage.setPace({ still: false, speed: 0 })
+    stage.setPace({ still: false, speed: 1 })
+    stage.setPace({ still: true, speed: 1 })
+    expect(frames).toBe(3)
+    expect(stage.still).toBe(true)
+  })
+})
+
+describe('cambiar de tamaño con la cámara en marcha', () => {
+  const wide = { width: 1440, height: 900 }
+  /** An inspector has opened beside the model. */
+  const narrow = { width: 1120, height: 900 }
+  const open = () => {
+    const stage = new Stage()
+    stage.resize(wide, bounds)
+    return stage
+  }
+  const run = (stage: Stage, seconds: number) => {
+    const seen = [stage.rig.pose]
+    for (let frame = 0; frame < seconds * 60; frame++) {
+      stage.tick(1 / 60)
+      seen.push(stage.rig.pose)
+    }
+    return seen
+  }
+
+  it('no deja a medias el paso a la vista desde arriba', () => {
+    const stage = open()
+    stage.drag(120, 60)
+    stage.look('top')
+    run(stage, 0.2)
+    stage.resize(narrow, bounds)
+    run(stage, 1)
+    expect(stage.rig.pose).toMatchObject(VIEW_ANGLES.top)
+  })
+
+  it('llega a lo que se le ha pedido', () => {
+    const stage = open()
+    stage.goTo({ x: 19, z: 12.5 }, 8)
+    run(stage, 0.12)
+    stage.resize(narrow, bounds)
+    run(stage, 1)
+    expect(stage.rig.pose.x).toBeCloseTo(19, 6)
+    expect(stage.rig.pose.z).toBeCloseTo(12.5, 6)
+  })
+
+  it('no da un salto', () => {
+    const stage = open()
+    stage.goTo({ x: 19, z: 12.5 }, 8)
+    const seen = run(stage, 0.2)
+    stage.resize(narrow, bounds)
+    seen.push(...run(stage, 1).slice(1))
+    const steps = seen.slice(1).map((pose, i) => pose.x - (seen[i]?.x ?? 0))
+    const jolts = steps.slice(1).map((step, i) => Math.abs(step - (steps[i] ?? 0)))
+    expect(Math.max(...steps)).toBeLessThan(0.4)
+    expect(Math.max(...jolts)).toBeLessThan(0.08)
+  })
+
+  it('si se veía entera, acaba viéndose entera en el tamaño nuevo', () => {
+    const stage = open()
+    stage.look('top')
+    run(stage, 0.2)
+    stage.resize(narrow, bounds)
+    run(stage, 1)
+    expect(stage.rig.pose).toEqual(framePose(bounds, narrow, VIEW_ANGLES.top))
+  })
+
+  it('al abrirse ya está en su sitio, sin llegar hasta él', () => {
+    const stage = new Stage()
+    stage.look('top')
+    stage.resize(wide, bounds)
+    expect(stage.rig).toEqual({ pose: framePose(bounds, wide, VIEW_ANGLES.top), move: null })
+  })
+
+  it('con movimiento reducido, lo que estaba en marcha acaba al momento', () => {
+    const stage = open()
+    stage.goTo({ x: 19, z: 12.5 }, 8)
+    run(stage, 0.1)
+    stage.still = true
+    stage.tick(1 / 60)
+    expect(stage.rig.move).toBeNull()
+    expect(stage.rig.pose.x).toBeCloseTo(19, 6)
   })
 })

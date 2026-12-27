@@ -1,7 +1,7 @@
 import type { Floor } from '@office/contracts'
 import type { DepartmentCard } from '@office/contracts/api'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NeutralToneMapping } from 'three'
 import { CameraRig } from './camera/CameraRig.tsx'
 import { pieceSpec } from './catalog/index.ts'
@@ -43,12 +43,16 @@ const isSame = (a: SceneSelection | null, b: SceneSelection | null) =>
 
 /** Draws the office from data. It knows nothing about the network, and it never writes anything. */
 export function OfficeScene(props: OfficeSceneProps) {
-  const { plan, floorId, view = 'isometric', reducedMotion = false, theme = 'light' } = props
+  const { plan, floorId, view = 'isometric', theme = 'light' } = props
+  const { reducedMotion = false, speed = 1 } = props
   const { agents, people = NONE, devices = NONE, selected = null, onSelect } = props
   const floor = plan.floors.find((candidate) => candidate.id === floorId) ?? plan.floors[0]
   const [stage] = useState(() => new Stage())
   const [crowd] = useState(() => new Crowd())
-  stage.still = reducedMotion
+  useLayoutEffect(
+    () => stage.setPace({ still: reducedMotion, speed }),
+    [stage, reducedMotion, speed],
+  )
   useEffect(() => stage.look(view), [stage, view])
 
   const wrapper = useRef<HTMLDivElement>(null)
@@ -187,7 +191,6 @@ function Model({
   focus = null,
   hour = NOON,
   theme = 'light',
-  speed,
 }: ModelProps) {
   const { photos, textures } = useTextures()
   const light = useMemo(createOfficeLight, [])
@@ -230,11 +233,10 @@ function Model({
         agents={agents}
         people={people}
         light={light}
-        speed={speed}
       />
       {selected && <Highlight {...marked} about={selected} />}
       {hovered && !isSame(hovered, selected) && <Highlight {...marked} about={hovered} isSoft />}
-      <Signals {...marked} signals={signals} speed={speed} />
+      <Signals {...marked} signals={signals} />
       <Occlusion light={light} bounds={bounds} tableY={-SLAB} version={floor} />
       <Focus {...marked} focus={focus} />
       <Overlay stage={stage} />

@@ -135,6 +135,17 @@ describe('a crowd', () => {
     expect(positionOf(crowd, 'uno').x).toBeGreaterThan(5)
   })
 
+  it('when motion is reduced halfway, whoever was walking is already there', () => {
+    const crowd = office(agent('uno'))
+    crowd.setPeople([], [agent('uno', { place: visiting('eva') })])
+    for (let i = 0; i < 60; i++) crowd.step(FRAME)
+    expect(positionOf(crowd, 'uno').x).toBeLessThan(5)
+    crowd.still = true
+    expect(crowd.step(FRAME)).toBe(false)
+    const there = positionOf(crowd, 'uno')
+    expect(Math.hypot(there.x - 7.5, there.z - 2)).toBeLessThan(1.7)
+  })
+
   it('types for a while when it starts to work, and then it is still', () => {
     const crowd = office(agent('uno'))
     crowd.setPeople([], [agent('uno', { state: 'working', since: '2026-12-27T09:01:00.000Z' })])

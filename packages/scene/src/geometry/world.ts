@@ -9,10 +9,20 @@ export interface FloorPoint {
   z: number
 }
 
+export interface Area {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+}
+
+/** The rectangle around the building, in metres. */
 export interface WorldBounds {
   center: [number, number]
   width: number
   depth: number
+  /** Where there is floor: an L leaves a corner of that rectangle empty. */
+  areas: readonly Area[]
 }
 
 export function worldBounds(floor: Floor): WorldBounds {
@@ -21,5 +31,13 @@ export function worldBounds(floor: Floor): WorldBounds {
     center: [toWorld((bounds.minX + bounds.maxX) / 2), toWorld((bounds.minZ + bounds.maxZ) / 2)],
     width: toWorld(bounds.maxX - bounds.minX),
     depth: toWorld(bounds.maxZ - bounds.minZ),
+    areas: floor.rooms.flatMap(({ rects }) =>
+      rects.map(({ x, z, w, d }) => ({
+        minX: toWorld(x),
+        maxX: toWorld(x + w),
+        minZ: toWorld(z),
+        maxZ: toWorld(z + d),
+      })),
+    ),
   }
 }

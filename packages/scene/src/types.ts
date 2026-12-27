@@ -35,6 +35,6 @@ export interface OfficeSceneProps {
   theme?: 'light' | 'dark'
   /** Skips every movement: figures and camera appear where they have to be. */
   reducedMotion?: boolean
-  /** Below 1 or above 1 while replaying (R8). */
+  /** Below 1 or above 1 while replaying (R8), and 0 in a pause. The camera does not depend on it. */
   speed?: number
 }

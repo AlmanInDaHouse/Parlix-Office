@@ -21,7 +21,6 @@ export function Figures({
   agents,
   people = NOBODY,
   light,
-  speed = 1,
 }: {
   stage: Stage
   crowd: Crowd
@@ -29,7 +28,6 @@ export function Figures({
   agents: readonly AgentLive[]
   people?: readonly PersonCard[]
   light: OfficeLight
-  speed?: number
 }) {
   const materials = useMemo(() => createFigureMaterials(light), [light])
   const cast = useMemo(() => new Cast(materials), [materials])
@@ -57,7 +55,10 @@ export function Figures({
   )
 
   useFrame(() => {
-    const isMoving = crowd.step(stage.step * speed)
+    // Asking for less movement ends the one that was going on, and that has to be drawn too.
+    if (crowd.still !== stage.still) isStale.current = true
+    crowd.still = stage.still
+    const isMoving = crowd.step(stage.life) && !stage.isPaused
     if (isMoving) stage.keepGoing()
     if (!isMoving && !isStale.current) return
     // One more after the last movement: that is where everything ends up in its place.

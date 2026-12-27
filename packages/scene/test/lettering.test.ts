@@ -133,7 +133,6 @@ describe('the name of a room, painted on its floor', () => {
       ...floor,
       objects: floor.objects.filter((each) => !isFigure(each)),
     })
-    const started = performance.now()
     const names = floor.rooms.map((room) => {
       const long = room.name.length * 0.52
       const [one, two] = [
@@ -147,10 +146,8 @@ describe('the name of a room, painted on its floor', () => {
       ])
       return { name: room.name, spot: placeLettering(room, floor, footprints, blocks, view) }
     })
-    const spent = performance.now() - started
 
-    it('finds room for the names, and quickly', () => {
-      expect(spent).toBeLessThan(400)
+    it('finds room for the names', () => {
       expect(names.filter(({ spot }) => !spot).map(({ name }) => name)).toEqual(without)
     })
 

@@ -150,7 +150,8 @@ export class Crowd {
     let isMoving = false
     for (const actor of this.actors.values()) {
       if (!actor.isMoving) continue
-      this.#advance(actor, seconds)
+      if (this.still) this.#finish(actor)
+      else this.#advance(actor, seconds)
       isMoving ||= actor.isMoving
     }
     return isMoving

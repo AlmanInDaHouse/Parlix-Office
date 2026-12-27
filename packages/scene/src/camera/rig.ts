@@ -1,4 +1,4 @@
-import type { FloorPoint, WorldBounds } from '../geometry/world.ts'
+import type { Area, FloorPoint, WorldBounds } from '../geometry/world.ts'
 
 /**
  * The camera as plain numbers: where it looks, from which side and how close. Everything that moves
@@ -82,16 +82,21 @@ export function framePose(bounds: WorldBounds, size: Size, angles: CameraAngles)
   }
 }
 
-export interface CameraLimits {
+export interface CameraLimits extends Area {
   minZoom: number
   maxZoom: number
-  minX: number
-  maxX: number
-  minZ: number
-  maxZ: number
+  areas: readonly Area[]
+  /** Divided by the zoom twice, the metres that the middle of the screen can be away from a room. */
+  reach: number
 }
 
-/** The middle of the screen never leaves the building: that is what keeps it from getting lost. */
+/** Of half of the short side of the screen, how far a room can be from the middle with all in view. */
+const ASTRAY = 0.9
+
+/**
+ * The middle of the screen never leaves the building: that is what keeps it from getting lost. An
+ * empty corner counts as inside only from afar, where the rooms around it are still in the picture.
+ */
 export function limitsFor(bounds: WorldBounds, size: Size): CameraLimits {
   const fit = framePose(bounds, size, VIEW_ANGLES.isometric).zoom
   const [x, z] = bounds.center
@@ -102,17 +107,37 @@ export function limitsFor(bounds: WorldBounds, size: Size): CameraLimits {
     maxX: x + bounds.width / 2,
     minZ: z - bounds.depth / 2,
     maxZ: z + bounds.depth / 2,
+    areas: bounds.areas,
+    reach: (ASTRAY * Math.min(size.width, size.height) * fit) / 2,
   }
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
+const inside = ({ x, z }: FloorPoint, area: Area): FloorPoint => ({
+  x: clamp(x, area.minX, area.maxX),
+  z: clamp(z, area.minZ, area.maxZ),
+})
+
 export function clampPose(pose: CameraPose, limits: CameraLimits): CameraPose {
+  const zoom = clamp(pose.zoom, limits.minZoom, limits.maxZoom)
+  const place = inside(pose, limits)
+  return { ...pose, ...nearRooms(place, limits.areas, limits.reach / zoom ** 2), zoom }
+}
+
+function nearRooms(point: FloorPoint, areas: readonly Area[], meters: number): FloorPoint {
+  let [nearest, distance] = [point, Number.POSITIVE_INFINITY]
+  for (const area of areas) {
+    const candidate = inside(point, area)
+    const away = Math.hypot(point.x - candidate.x, point.z - candidate.z)
+    if (away < distance) [nearest, distance] = [candidate, away]
+  }
+  // Without any room there is nothing to stay close to.
+  if (distance <= meters || areas.length === 0) return point
+  const share = meters / distance
   return {
-    ...pose,
-    x: clamp(pose.x, limits.minX, limits.maxX),
-    z: clamp(pose.z, limits.minZ, limits.maxZ),
-    zoom: clamp(pose.zoom, limits.minZoom, limits.maxZoom),
+    x: nearest.x + (point.x - nearest.x) * share,
+    z: nearest.z + (point.z - nearest.z) * share,
   }
 }
 
@@ -187,6 +212,24 @@ export function moveTo(rig: Rig, target: Partial<CameraPose>, seconds: number): 
     }
   }
   return { pose: rig.pose, move }
+}
+
+/** Where it will be when it stops. */
+export function destinationOf({ pose, move }: Rig): CameraPose {
+  const end = { ...pose }
+  for (const axis of AXES) {
+    const track = move?.[axis]
+    if (track) end[axis] = fromTrack(axis, track.to)
+  }
+  return end
+}
+
+/** It ends somewhere else: what was moving goes on, without a jump and in the time that it had left. */
+export function redirect(rig: Rig, end: CameraPose): Rig {
+  return AXES.reduce((now, axis) => {
+    const track = rig.move?.[axis]
+    return moveTo(now, { [axis]: end[axis] }, track ? track.seconds - track.elapsed : 0)
+  }, rig)
 }
 
 /** The hand is in charge: the place and the zoom are its own, and the turn goes on by itself. */

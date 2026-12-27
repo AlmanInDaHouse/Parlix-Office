@@ -3,12 +3,14 @@ import {
   type CameraLimits,
   type CameraPose,
   clampPose,
+  destinationOf,
   framePose,
   grab,
   limitsFor,
   moveTo,
   panBy,
   type Rig,
+  redirect,
   VIEW_ANGLES,
   VIEW_SECONDS,
   zoomAt,
@@ -29,6 +31,8 @@ export class Stage {
   size = { width: 1, height: 1 }
   view: 'isometric' | 'top' = 'isometric'
   still = false
+  /** How fast the office lives, next to a clock on the wall. */
+  speed = 1
   /** Seconds since the last frame, already safe to use: a long rest does not make things jump. */
   step = 0
   /** Asks Fiber for one more frame. */
@@ -39,12 +43,30 @@ export class Stage {
   /** Called at the end of every frame, with everything in its place: what floats over the canvas. */
   readonly onDraw = new Set<() => void>()
 
-  #bounds: WorldBounds = { center: [0, 0], width: 10, depth: 10 }
+  #bounds: WorldBounds = { center: [0, 0], width: 10, depth: 10, areas: [] }
   #limits: CameraLimits = limitsFor(this.#bounds, this.size)
   /** Showing the whole office, untouched: then it follows the size of the window. */
   #isFramed = true
+  /** It has a size already. Whatever it was asked for before that is just how it opens. */
+  #isOpen = false
   #isRunning = false
   #fit = 40
+
+  /** What was halfway stays there, and nobody has to ask for another frame because of it. */
+  get isPaused() {
+    return this.speed === 0
+  }
+
+  /** Seconds that have gone by in the office. The camera is of whoever is looking: it uses `step`. */
+  get life() {
+    return this.step * this.speed
+  }
+
+  setPace({ still, speed }: { still: boolean; speed: number }) {
+    this.still = still
+    this.speed = speed
+    this.wake()
+  }
 
   /** Called by whoever is still moving during a frame, so that there is another one. */
   keepGoing() {
@@ -55,7 +77,7 @@ export class Stage {
   tick(delta: number) {
     this.step = this.#isRunning ? Math.min(delta, LONGEST_STEP) : 1 / 60
     this.#isRunning = false
-    this.rig = advance(this.rig, this.step)
+    this.rig = advance(this.rig, this.still ? VIEW_SECONDS : this.step)
     if (this.rig.move) this.keepGoing()
   }
 
@@ -64,10 +86,11 @@ export class Stage {
     this.#bounds = bounds
     this.#limits = limitsFor(bounds, size)
     this.#fit = framePose(bounds, size, VIEW_ANGLES.isometric).zoom
-    const pose = this.#isFramed
+    const end = this.#isFramed
       ? framePose(bounds, size, VIEW_ANGLES[this.view])
-      : clampPose(this.rig.pose, this.#limits)
-    this.rig = { pose, move: null }
+      : clampPose(destinationOf(this.rig), this.#limits)
+    this.rig = this.#isOpen ? redirect(this.rig, end) : { pose: end, move: null }
+    this.#isOpen = true
     this.wake()
   }
 
@@ -112,25 +135,14 @@ export class Stage {
   nudge(change: { dx?: number; dy?: number; factor?: number }) {
     const { dx = 0, dy = 0, factor = 1 } = change
     const middle = { x: this.size.width / 2, y: this.size.height / 2 }
-    const panned = panBy(this.#destination(), -dx, -dy)
+    // From where it will stop: pressing a key twice moves twice as far.
+    const panned = panBy(destinationOf(this.rig), -dx, -dy)
     const { x, z, zoom } = clampPose(
       zoomAt(panned, this.size, middle, factor, this.#limits),
       this.#limits,
     )
     this.#leave()
     this.#go({ x, z, zoom }, 0.18)
-  }
-
-  /** Where the camera will be when it stops: pressing a key twice moves twice as far. */
-  #destination(): CameraPose {
-    const { pose, move } = this.rig
-    const end = (axis: 'x' | 'z') => move?.[axis]?.to ?? pose[axis]
-    return {
-      ...pose,
-      x: end('x'),
-      z: end('z'),
-      zoom: move?.zoom ? Math.exp(move.zoom.to) : pose.zoom,
-    }
   }
 
   #go(target: Partial<CameraPose>, seconds: number) {

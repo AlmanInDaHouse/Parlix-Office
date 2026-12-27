@@ -164,8 +164,9 @@ it(
     const ids = ['dreams on', 'left behind', 'still saving']
     await answerAll(ids)
     await expectAllOnce(ids)
-    await expect.poll(before.said, PATIENCE).toContain('ha perdido su turno')
     expect(before.said()).not.toContain('Se ha roto')
+    proxy.bury()
+    await expect.poll(before.said, PATIENCE).toContain('ha perdido su turno')
 
     // It is as good as new for when its turn comes.
     await next.kill()

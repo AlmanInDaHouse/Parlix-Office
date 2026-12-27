@@ -11,5 +11,6 @@ await startWorker({
   listCompanies: () => listCompanies(config),
   flows: [errand(process.env.OUTSIDE ?? '')],
   askEveryMs: 200,
-  checkEveryMs: 9000,
+  // Nobody finds out here that they have lost their turn until the test lets them.
+  checkEveryMs: 600_000,
 })

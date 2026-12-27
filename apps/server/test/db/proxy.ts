@@ -100,6 +100,10 @@ export async function openProxy(to: Pick<Config['database'], 'host' | 'port'>) {
       }
       return chosen.length
     },
+    /** By now this side gets to know as well that those are dead. */
+    bury() {
+      for (const { isDead, client } of lines) if (isDead) client.destroy()
+    },
     async close() {
       for (const { client } of lines) client.destroy()
       proxy.close()

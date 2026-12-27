@@ -56,29 +56,15 @@ const cookieOf = ({ headers }: Response) =>
     .map((line) => line.split(';')[0])
     .join('; ')
 
+/** A session of somebody who was here a while ago and never signed out. It gives how many are left. */
+async function leaveOneBehind() {
+  const { userId } = await app.signedIn()
+  const over = { expiresAt: new Date(Date.now() - 1000) }
+  await test.accounts.db.update(session).set(over).where(eq(session.userId, userId))
+  return () => test.accounts.db.$count(session, eq(session.userId, userId))
+}
+
 describe('the server, started for real', SLOW, () => {
-  it('asks for a session and has no other way in', async () => {
-    const server = await start({ PARLIX_DEV_ENTRY: '' })
-    expect((await server.get('/api/session')).status).toBe(401)
-    expect((await server.get(DEV_ENTRY_PATH)).status).toBe(404)
-    expect(server.said()).not.toContain(DEV_ENTRY_PATH)
-  })
-
-  it('opens the door for development only when told to, and says so', async () => {
-    const server = await start({ PARLIX_DEV_ENTRY: '1' })
-    await expect.poll(server.said).toContain(DEV_ENTRY_PATH)
-    const entered = await server.get(DEV_ENTRY_PATH)
-    expect([entered.status, entered.headers.get('location')]).toEqual([302, '/'])
-    const session = await (await server.get('/api/session', cookieOf(entered))).json()
-    expect(session).toMatchObject({
-      user: { name: 'Marta Quiroga' },
-      organization: { id: brisaNorte.id },
-      role: 'owner',
-    })
-  })
-})
-
-describe('its two roles', SLOW, () => {
   const WORKING = 'Worker en marcha'
   const isTurnFree = async () => {
     const turn = await takeTurn(test.config)
@@ -87,74 +73,67 @@ describe('its two roles', SLOW, () => {
   }
 
   it('in two processes, one listens and the other one works', async () => {
-    const api = await start({ PARLIX_ROLE: 'api' })
-    expect((await api.get('/api/session')).status).toBe(401)
-    expect(await isTurnFree()).toBe(true)
-    const worker = await start({ PARLIX_ROLE: 'worker' }, WORKING)
+    const left = await leaveOneBehind()
+    const starting = start({ PARLIX_ROLE: 'worker' }, WORKING)
+    const api = await start({ PARLIX_ROLE: 'api', PARLIX_DEV_ENTRY: '' })
+    const worker = await starting
     expect(await isTurnFree()).toBe(false)
     await expect(worker.get('/api/session')).rejects.toThrow('fetch failed')
-    expect(api.said()).not.toContain(WORKING)
+
+    // It asks for a session and has no other way in.
+    expect((await api.get('/api/session')).status).toBe(401)
+    expect((await api.get(DEV_ENTRY_PATH)).status).toBe(404)
+    expect(api.said()).not.toContain(DEV_ENTRY_PATH)
+    expect(api.said()).not.toMatch(/Worker/)
+    await expect.poll(left).toBe(0)
   })
 
-  it('in one, it does both, and when it is told to stop it leaves nothing half way', async () => {
-    const server = await start({ PARLIX_ROLE: 'all' }, WORKING, 'test/db/main-process.ts')
-    expect((await server.get('/api/session')).status).toBe(401)
+  it('in one, as when developing, it does both and opens the door that it was told to', async () => {
+    const env = { PARLIX_ROLE: 'all', PARLIX_DEV_ENTRY: '1' }
+    const server = await start(env, WORKING, 'test/db/main-process.ts')
+    expect(server.said()).toContain(DEV_ENTRY_PATH)
+    const entered = await server.get(DEV_ENTRY_PATH)
+    expect([entered.status, entered.headers.get('location')]).toEqual([302, '/'])
+    const session = await (await server.get('/api/session', cookieOf(entered))).json()
+    expect(session).toMatchObject({
+      user: { name: 'Marta Quiroga' },
+      organization: { id: brisaNorte.id },
+      role: 'owner',
+    })
+
+    // When it is told to stop it leaves nothing half way.
     expect(await isTurnFree()).toBe(false)
     expect(await server.stop()).toBe(0)
     expect(server.said()).toContain('Worker parado')
     expect(await isTurnFree()).toBe(true)
   })
-})
 
-it(
-  'ends if something fails that nobody expected, and does not say with what data',
-  SLOW,
-  async () => {
-    const server = await start(
-      { PARLIX_ROLE: 'all' },
-      'Worker en marcha',
-      'test/db/main-process.ts',
-    )
+  it('ends if something fails that nobody expected, and does not say with what data', async () => {
+    const server = await start({ PARLIX_ROLE: 'all' }, WORKING, 'test/db/main-process.ts')
     expect(await server.stop('lo-que-solo-sabe-la-empresa')).toBe(1)
     expect(server.said()).toMatch(/nadie esperaba: Error\n {4}at .*main-process\.ts/)
     expect(server.said()).not.toContain('lo-que-solo-sabe-la-empresa')
-  },
-)
+  })
+})
 
-describe('the sessions that are over', SLOW, () => {
-  /** One of somebody who was here a while ago and never signed out. */
-  async function leaveOneBehind() {
-    const { userId } = await app.signedIn()
-    const over = { expiresAt: new Date(Date.now() - 1000) }
-    await test.accounts.db.update(session).set(over).where(eq(session.userId, userId))
-    return () => test.accounts.db.$count(session, eq(session.userId, userId))
+it('forgets the sessions that are over from time to time, also after a failure, until it stops', async () => {
+  const { db } = test.accounts
+  let failures = 1
+  const flaky = {
+    execute: (query: Parameters<typeof db.execute>[0]) => {
+      if (failures-- > 0) throw new Error('la base de datos no contesta')
+      return db.execute(query)
+    },
   }
-
-  it('are deleted as soon as the server starts', async () => {
-    const left = await leaveOneBehind()
-    await start({ PARLIX_DEV_ENTRY: '' })
-    await expect.poll(left).toBe(0)
-  })
-
-  it('and from time to time while it is running, also after a failure, until it stops', async () => {
-    const { db } = test.accounts
-    let failures = 1
-    const flaky = {
-      execute: (query: Parameters<typeof db.execute>[0]) => {
-        if (failures-- > 0) throw new Error('la base de datos no contesta')
-        return db.execute(query)
-      },
-    }
-    const stop = forgetOnTime({ db: flaky as typeof db }, 20)
-    try {
-      for (let i = 0; i < 2; i++) await expect.poll(await leaveOneBehind()).toBe(0)
-    } finally {
-      stop()
-    }
-    const left = await leaveOneBehind()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(await left()).toBe(1)
-  })
+  const stop = forgetOnTime({ db: flaky as typeof db }, 20)
+  try {
+    for (let i = 0; i < 2; i++) await expect.poll(await leaveOneBehind()).toBe(0)
+  } finally {
+    stop()
+  }
+  const left = await leaveOneBehind()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(await left()).toBe(1)
 })
 
 describe('the door for development', () => {

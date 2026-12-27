@@ -11,6 +11,7 @@ Lee, por este orden, antes de tocar nada: `CLAUDE.md`, `docs/ENCARGO.md` (el enc
 Después:
 
 1. Comprueba dónde estás: `git status`, `git branch -a` y `git worktree list`. Si `pnpm` no se encuentra, en Git Bash: `export PATH="$HOME/.local/bin:$PATH"`. Luego `pnpm install`. **Pregúntame antes de `pnpm db:reset --si`**: borra mi base de datos local, y hace falta porque han cambiado las tablas.
+   Las ramas a medias siguen abiertas en copias dentro de `.claude/worktrees`, y git no deja abrir la misma rama en dos sitios. Trabaja en su copia o quítala antes. Están limpias y subidas; la de `spec/005-escaneo` guarda además los modelos descargados, que no están en git. Borrar una copia con `git worktree remove` puede dejar enlaces al almacén de pnpm: quita antes sus `node_modules`.
 2. Pasa `pnpm verify` en `main` y dime el resultado.
 3. Cierra lo que está a medias, sección 1 del roadmap: primero la 102, luego la 002 y la 004. Cada rama, con su revisor y en verde antes de entrar en `main`.
 4. Sigue con el caso guía, sección 2 del roadmap, empezando por la 203. No lo pares por el editor, el vídeo ni los equipos.

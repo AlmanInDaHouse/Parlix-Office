@@ -1,13 +1,30 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { type ApiCallError, isRefusal } from '../api/client.ts'
 import { Button } from './Button.tsx'
 import { cx } from './cx.ts'
 import { Notice } from './Notice.tsx'
 
-/** Says what is on its way. It waits a moment before showing up: most of the time nobody sees it. */
+/** It waits this long before showing up: most of the time nobody sees it. */
+const GRACE_MS = 300
+/** What is on its way right now, and since when. */
+const waits = new Set<{ since: number }>()
+
+/**
+ * Says what is on its way. When it comes and something else is needed (the plan, and then what draws
+ * it), that is another message, but for a person it is still the same wait: it does not start again.
+ */
 export function Loading({ children, className }: { children: string; className?: string }) {
+  const [wait] = useState(() => {
+    const now = Date.now()
+    const since = Math.min(now, ...[...waits].map((other) => other.since))
+    return { since, delay: `${since + GRACE_MS - now}ms` }
+  })
+  useEffect(() => {
+    waits.add(wait)
+    return () => void waits.delete(wait)
+  }, [wait])
   return (
-    <div className={cx('appear-late', className)}>
+    <div className={cx('appear', className)} style={{ animationDelay: wait.delay }}>
       <p className="text-soft">{children}</p>
       <div aria-hidden="true" className="scale-running mt-2 h-1.5 w-32 border border-soft" />
     </div>

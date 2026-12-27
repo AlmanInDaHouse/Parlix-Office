@@ -16,7 +16,10 @@ import {
   Tabs,
 } from '../../src/ui/index.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('AgentStatus', () => {
   const calm = { slow: false, halted: false }
@@ -149,6 +152,22 @@ describe('what a screen shows when it has nothing to show', () => {
   it('says what it is waiting for', () => {
     render(<Loading>Montando la oficina…</Loading>)
     expect(screen.getByText('Montando la oficina…')).toBeTruthy()
+  })
+
+  it('is a single wait while one thing comes after another, and not one that blinks', () => {
+    vi.useFakeTimers()
+    const { container, rerender } = render(<Loading key="plan">Buscando la planta…</Loading>)
+    const showsUpIn = () => (container.firstElementChild as HTMLElement).style.animationDelay
+    expect(showsUpIn()).toBe('300ms')
+    vi.advanceTimersByTime(200)
+    rerender(<Loading key="office">Montando la oficina…</Loading>)
+    expect(showsUpIn()).toBe('100ms')
+    vi.advanceTimersByTime(500)
+    rerender(<Loading key="pictures">Montando la oficina…</Loading>)
+    expect(showsUpIn()).toBe('-400ms')
+    rerender(<p>La oficina</p>)
+    rerender(<Loading key="plan">Buscando la planta…</Loading>)
+    expect(showsUpIn()).toBe('300ms')
   })
 
   it('says the error as the server wrote it, and tries again', async () => {

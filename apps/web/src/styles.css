@@ -227,9 +227,9 @@ body {
   }
 }
 
-/* For what almost never gets to be seen. */
-@utility appear-late {
-  animation: appear 150ms 300ms both;
+/* For what almost never gets to be seen: when it starts is up to each one. */
+@utility appear {
+  animation: appear 150ms both;
 }
 @keyframes appear {
   from {

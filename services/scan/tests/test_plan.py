@@ -8,8 +8,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from invented import PLAN, boxes
-from test_walls import FURNITURE, scan
+from invented import PLAN, seen_furnished
 
 from office_scan.accuracy import compare, true_lines
 from office_scan.contracts import CONTRACTS_DIR, problems
@@ -19,7 +18,7 @@ from office_scan.walls import Wall, find
 
 @pytest.fixture(scope="module")
 def drawn() -> dict[str, Any]:
-    evidence, path = scan(boxes(PLAN) + FURNITURE)
+    evidence, path = seen_furnished()
     plan, _, _ = draft(find(evidence, path), evidence, path, "Oficina inventada")
     return plan
 
@@ -98,7 +97,6 @@ def test_what_only_touches_by_a_corner_is_left_out() -> None:
 
 
 def test_with_no_walls_there_is_still_a_valid_plan_that_says_so() -> None:
-    evidence, path = scan(boxes(PLAN)[-2:])  # only floor and ceiling
-    plan, notes, _ = draft([], evidence, path, "Nada")
+    plan, notes, _ = draft([], *seen_furnished(), "Nada")
     assert problems("office-plan", plan) == []
     assert "no-rooms" in {note["code"] for note in notes}

@@ -8,9 +8,8 @@ from typing import Any
 import cv2
 import numpy as np
 import pytest
-from invented import PLAN
+from invented import DOORWAY, LEFT, PLAN, RIGHT, walk
 from test_survey import SIZE, folder  # noqa: F401
-from test_walls import DOORWAY, LEFT, RIGHT, walk
 
 from office_scan import pipeline, redact, views
 from office_scan.accuracy import true_lines

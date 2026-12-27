@@ -2,12 +2,14 @@
 
 import itertools
 from collections.abc import Iterable, Sequence
+from functools import cache
 from typing import Any
 
 import numpy as np
 
-from office_scan.accuracy import TILE, true_lines
-from office_scan.evidence import unproject
+from office_scan.accuracy import TILE, Line, true_lines
+from office_scan.evidence import Evidence, unproject
+from office_scan.walls import Wall
 
 HEIGHT, DOOR = 2.7, 2.1
 WIDTH_PX, HEIGHT_PX, FOCAL = 126, 70, 101.0
@@ -108,3 +110,49 @@ def walk(rooms: Iterable[tuple[float, float, float, float]], step: float = 0.8):
                     x, z = ax + (bx - ax) * part, az + (bz - az) * part
                     inwards = np.array([-(bz - az), bx - ax]) / length  # clockwise from above
                     yield np.array([x, height, z]), np.arctan2(-inwards[0], -inwards[1]), pitch
+
+
+LEFT, RIGHT = (0.6, 0.6, 3.9, 4.4), (5.1, 0.6, 7.4, 4.4)
+DOORWAY = [(np.array([x, 1.4, 3.45]), -np.pi / 2, 0.0) for x in np.arange(3.4, 5.6, 0.4)]
+FURNITURE: list[Box] = [
+    ((1.0, 0.0, 0.06), (2.0, 2.0, 0.5)),  # a cupboard against the north wall
+    ((5.5, 0.0, 1.8), (6.9, 0.74, 2.6)),  # a desk in the middle of the right room
+    ((0.06, 0.0, 2.0), (0.4, 1.9, 2.9)),  # shelves against the west wall
+]
+
+
+def scan(solids: list[Box], noise: float = 0.0, seed: int = 0) -> tuple[Evidence, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    evidence = Evidence.empty(np.array([-1.0, -1.0]), np.array([9.0, 6.0]))
+    path = []
+    for eye, yaw, pitch in [*walk([LEFT]), *DOORWAY, *walk([RIGHT])]:
+        depth, points = look(solids, eye, yaw, pitch)
+        # What a network gets wrong is not each pixel on its own: it is the size of the whole map.
+        error = 1 + rng.normal(0, noise)
+        evidence.add(eye, eye + (points - eye) * error, depth * error)
+        path.append(eye[[0, 2]])
+    return evidence, np.array(path)
+
+
+# Adding up the frames takes a second or two, and several tests look at the same office.
+@cache
+def seen_empty() -> tuple[Evidence, np.ndarray]:
+    return scan(boxes(PLAN))
+
+
+@cache
+def seen_furnished() -> tuple[Evidence, np.ndarray]:
+    return scan(boxes(PLAN) + FURNITURE)
+
+
+def lines(walls: list[Wall]) -> list[Line]:
+    result = []
+    for wall in walls:
+        cuts = [
+            0.0,
+            *(side for hole in wall.holes for side in (hole.start, hole.start + hole.width)),
+        ]
+        cuts.append(wall.length)
+        for start, end in zip(cuts[::2], cuts[1::2], strict=True):
+            result.append(Line(wall.along, wall.at, wall.start + start, wall.start + end))
+    return result

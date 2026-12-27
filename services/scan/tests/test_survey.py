@@ -4,8 +4,20 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from invented import FOCAL, HEIGHT_PX, PLAN, WIDTH_PX, boxes, look, walk
-from test_walls import DOORWAY, FURNITURE, LEFT, RIGHT, lines
+from invented import (
+    DOORWAY,
+    FOCAL,
+    FURNITURE,
+    HEIGHT_PX,
+    LEFT,
+    PLAN,
+    RIGHT,
+    WIDTH_PX,
+    boxes,
+    lines,
+    look,
+    walk,
+)
 
 from office_scan import depth, views
 from office_scan.accuracy import compare

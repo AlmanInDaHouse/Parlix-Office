@@ -2,19 +2,14 @@
 
 import numpy as np
 import pytest
-from invented import PLAN, boxes, look, walk
+from invented import PLAN, boxes, look, seen_empty
 
 from office_scan.evidence import CELL, Evidence
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def seen() -> Evidence:
-    solids = boxes(PLAN)
-    evidence = Evidence.empty(np.array([-1.0, -1.0]), np.array([9.0, 6.0]))
-    for eye, yaw, pitch in walk([(0.6, 0.6, 3.9, 4.4), (5.1, 0.6, 7.4, 4.4)]):
-        depth, points = look(solids, eye, yaw, pitch)
-        evidence.add(eye, points, depth)
-    return evidence
+    return seen_empty()[0]
 
 
 def at(evidence: Evidence, x: float, z: float) -> tuple[int, int]:

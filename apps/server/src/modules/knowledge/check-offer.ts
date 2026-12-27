@@ -35,6 +35,8 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
   const problems: Issue[] = []
   /** Prices that look like the ones of another row, documents that do not say if theirs have the VAT. */
   const [lookalikes, doubts] = [new Set<string>(), new Set<string>()]
+  /** Whether something has no price to go by, which trying again does not put right. */
+  let isWithoutPrice = false
 
   if (!offer.title) problems.push({ path: ['title'], message: 'Falta el título.' })
   const lines = offer.lines.flatMap(
@@ -55,6 +57,7 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
       const price = toUnits(line.unitPriceEur, 2)
       if (price === null) return wrong('unitPriceEur', 'el precio tiene más de dos decimales.')
       const { own, other } = matches[index] ?? {}
+      isWithoutPrice ||= !own || Boolean(own.price.unfit)
       if (!own) {
         return wrong(
           'unitPriceEur',
@@ -86,13 +89,15 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
   for (const { where, path, text } of texts) {
     for (const { cents, written } of amountsIn(text)) {
       if (cents !== null && known.has(cents)) continue
+      isWithoutPrice = true
       const message = `${where}: ${written} no es un precio de los documentos citados, o no está claro. Las sumas se hacen solas.`
       problems.push({ path, message })
     }
   }
   if (problems.length > 0) {
-    const all = problems.map(({ message }) => message).join(' ')
-    throw new ApiFailure('invalid', `La oferta no se ha guardado. ${all}`, problems)
+    const all = problems.map(({ message }) => message)
+    if (isWithoutPrice) all.push(WITHOUT_PRICE)
+    throw new ApiFailure('invalid', `La oferta no se ha guardado. ${all.join(' ')}`, problems)
   }
   const promises = texts
     .filter(({ text }) => MONEY.test(text))
@@ -105,6 +110,10 @@ export async function checkOffer(tx: OrgTx, agent: ToolAgent, offer: OfferDraft)
 }
 
 /** Why the prices of a document cannot be used. Null when they can. */
+/** The agent reads it. What it says at the end goes to a person, who can decide it, and not to the client. */
+const WITHOUT_PRICE =
+  'Lo que no tenga un precio claro, quítalo o escríbelo sin el importe. Dilo al terminar, en lo que falta: lo revisará una persona.'
+
 function whyNot(row: DocumentRow | undefined): string | null {
   if (!row) return 'ese documento no existe, o no puedes leerlo.'
   if (row.kind !== 'reference') return `«${row.title}» es otra oferta, y de ahí no salen precios.`

@@ -427,6 +427,29 @@ describe('where prices come from', () => {
     },
   )
 
+  it('an amount without a price is refused saying how to go on, and going on that way works', async () => {
+    const [documentId = ''] = await add({
+      text: 'Split: 620 €. Mano de obra: 40 € de coste. Los portes son gratis desde 500 €.',
+    })
+    const HOW = /quítalo o escríbelo sin el importe\. Dilo al terminar, en lo que falta/
+    const lines = [line({ documentId })]
+    for (const change of [
+      { conditions: ['Portes gratis desde 500 €.'], lines },
+      { lines: [line({ documentId, unitPriceEur: 40 })] },
+      { lines: [line({ documentId, unitPriceEur: 1 })] },
+    ]) {
+      const message = await refusal(draft(change))
+      expect(message).toMatch(HOW)
+      expect(message.match(/lo que falta/g)).toHaveLength(1)
+    }
+    const without = { conditions: ['Portes gratis a partir de un mínimo.'], lines }
+    expect(await noticesOf(draft(without))).toContain(
+      'La condición 1 habla de dinero: «Portes gratis a partir de un mínimo.»',
+    )
+    // What another try does put right is not something to leave for anybody.
+    expect(await refusal(draft({ lines: [line({ quantity: 0.12345 })] }))).not.toMatch(HOW)
+  })
+
   it('has a limit, and it is not left half done', async () => {
     const [list = ''] = await add({ text: 'Obra completa: 9.000.000 €' })
     const lines = [line({ unitPriceEur: 9_000_000, documentId: list })]

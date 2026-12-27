@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from office_scan import cli, models, pipeline
+from office_scan.frames import probe
 from office_scan.job import Job, OutOfTime
 
 
@@ -50,6 +51,27 @@ def test_a_video_that_is_not_there_is_said_in_plain_words(
 ) -> None:
     assert cli.main([str(tmp_path / "nada.mp4"), "--salida", str(tmp_path)]) == 1
     assert "No encuentro el vídeo" in capsys.readouterr().err
+
+
+def test_without_the_models_it_says_how_to_get_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def scan(*_: object) -> None:
+        models.model_file("depth-anything/DA3-SMALL", "model.safetensors")
+
+    monkeypatch.setattr(models, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(pipeline, "scan", scan)
+    assert cli.main(["oficina.mp4"]) == 1
+    assert "uv run office-scan modelos" in capsys.readouterr().err
+
+
+def test_without_ffmpeg_it_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(pipeline, "scan", lambda video, *_: probe(video))
+    assert cli.main(["oficina.mp4"]) == 1
+    assert "Falta ffmpeg" in capsys.readouterr().err
 
 
 def test_out_of_time_it_asks_to_be_repeated(

@@ -1,14 +1,16 @@
 """The first step, from end to end, with a two second video made on the spot."""
 
 import subprocess
+from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-from office_scan import gather
-from office_scan.job import Job
+from office_scan import frames, gather
+from office_scan.job import Job, OutOfTime
 from office_scan.redact import Region, load
 
 SIZE = (320, 180)
@@ -27,10 +29,50 @@ def clip(tmp_path: Path) -> Path:
     path = tmp_path / "video.mp4"
     order = ["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "320x180"]
     order += ["-r", "30", "-i", "-", "-pix_fmt", "yuv444p", "-crf", "12", str(path)]
-    frames = [wall[:180, SPEED * number :][:, :320] for number in range(50)]
-    data = b"".join(frame.tobytes() for frame in frames)
+    views = [wall[:180, SPEED * number :][:, :320] for number in range(50)]
+    data = b"".join(view.tobytes() for view in views)
     subprocess.run(order, input=data, check=True)  # noqa: S603
     return path
+
+
+def test_a_video_trimmed_on_the_phone_only_has_what_is_left(clip: Path, tmp_path: Path) -> None:
+    """The phone hides the beginning, but it stays in the file."""
+    trimmed = tmp_path / "recortado.mp4"
+    order = ["ffmpeg", "-v", "error", "-ss", "0.6", "-i", str(clip), "-c", "copy", str(trimmed)]
+    subprocess.run(order, check=True)  # noqa: S603
+    video = frames.probe(trimmed)
+    assert len(video.times) == 32 and video.times[0] >= 0
+    sharpness, steps = frames.glance(video)
+    assert len(sharpness) == len(steps) == len(video.times)
+    assert [index for index, _ in frames.pictures(video, [0, 9, 31])] == [0, 9, 31]
+
+
+def test_the_first_look_can_be_cut_and_nothing_changes(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gather, "STRETCH", 15)
+    video = frames.probe(clip)
+    whole = gather.look_over(Job(tmp_path / "entero", ("fotogramas",)), video)
+    for cut in (True, True, True, False):
+        job = Job(tmp_path / "a-trozos", ("fotogramas",))
+        monkeypatch.setattr(job, "breathe", time_for_one())
+        with pytest.raises(OutOfTime) if cut else nullcontext():
+            pieces = gather.look_over(job, video)
+    assert np.array_equal(whole[0], pieces[0])
+    assert np.array_equal(whole[1], pieces[1], equal_nan=True)
+    assert np.nanmedian(whole[1][1:, 0, 2]) == pytest.approx(-SPEED, abs=0.1)
+    assert not np.isnan(whole[1][1:]).any()
+
+
+def time_for_one() -> Callable[[], None]:
+    """Enough for one piece of work, and no more."""
+    over = iter([False, True])
+
+    def breathe() -> None:
+        if next(over):
+            raise OutOfTime
+
+    return breathe
 
 
 def forgetful(image: np.ndarray) -> list[Region]:

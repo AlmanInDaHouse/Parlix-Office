@@ -107,7 +107,7 @@ def test_refuses_a_file_the_lock_does_not_name(use_lock) -> None:
 def test_says_how_to_download_what_is_missing(use_lock, tmp_path: Path) -> None:
     use_lock()
     next((tmp_path / ".models").rglob("tiny.onnx")).unlink()
-    with pytest.raises(FileNotFoundError, match="office-scan modelos"):
+    with pytest.raises(ValueError, match="office-scan modelos"):
         model_file("acme/tiny", "tiny.onnx")
 
 

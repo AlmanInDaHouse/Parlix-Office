@@ -1,5 +1,6 @@
 """First step: from the video to redacted frames. Nothing after this ever opens the video."""
 
+import io
 import itertools
 import json
 from collections.abc import Sequence
@@ -13,7 +14,10 @@ from office_scan.job import Job, write_whole
 from office_scan.redact import Detector, Region
 
 FRAMES, MASKS, REGIONS = "fotogramas", "mascaras", "regiones.json"
-CHUNK = 40
+FIRST_LOOK = "vistazo.npz"
+# Frames of the video in the first look, a minute of it, and chosen ones after that, between
+# one moment to give way and the next.
+STRETCH, CHUNK = 1800, 40
 # What a frame shows is covered too in this many frames before and after it.
 AROUND = 2
 
@@ -26,8 +30,7 @@ def gather(job: Job, detectors: Sequence[Detector]) -> None:
     video = frames.probe(Path(job.inputs["video"]))
     chosen, listing = job.folder / f"{FRAMES}.json", job.folder / REGIONS
     if not chosen.exists():
-        job.breathe()
-        write_whole(chosen, json.dumps(select(video)))
+        write_whole(chosen, json.dumps(select(job, video)))
     note = read(job.folder)
     found: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
     for first in range(len(found), len(note["kept"]), CHUNK):
@@ -50,10 +53,28 @@ def regions(found: Sequence[Sequence[Sequence]]) -> list[list[Region]]:
     ]
 
 
-def select(video: frames.Video) -> dict:
+def look_over(job: Job, video: frames.Video) -> tuple[np.ndarray, np.ndarray]:
+    """How sharp each frame of the video is, and how the view moves from the one before."""
+    saved = job.folder / FIRST_LOOK
+    sharpness, steps = np.zeros(0), np.zeros((0, 2, 3))
+    if saved.exists():
+        with np.load(saved) as found:
+            sharpness, steps = found["sharpness"], found["steps"]
+    for first in range(len(sharpness), len(video.times), STRETCH):
+        job.breathe()
+        more = frames.glance(video, first, min(first + STRETCH, len(video.times)))
+        sharpness = np.concatenate([sharpness, more[0]])
+        steps = np.concatenate([steps, more[1]])
+        content = io.BytesIO()
+        np.savez(content, sharpness=sharpness, steps=steps)
+        write_whole(saved, content.getvalue())
+    return sharpness, steps
+
+
+def select(job: Job, video: frames.Video) -> dict:
     thumb = video.size_at(frames.THUMBNAIL)
     size = video.size_at(frames.WORKING_WIDTH)
-    sharpness, steps = frames.glance(video)
+    sharpness, steps = look_over(job, video)
     choice = frames.choose(sharpness, steps, thumb)
     return {
         "kept": choice.kept,

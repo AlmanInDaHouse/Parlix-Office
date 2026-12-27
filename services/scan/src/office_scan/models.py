@@ -29,7 +29,7 @@ VETOED = tuple(
 )
 
 
-class ModelNotAllowed(Exception):
+class ModelNotAllowed(ValueError):
     """The message is shown to a person, hence in Spanish."""
 
 
@@ -89,7 +89,7 @@ def model_file(model_id: str, name: str) -> Path:
         raise ModelNotAllowed(f"«{name}» de «{model_id}» no está en {LOCK_FILE.name}")
     path = model.folder / name
     if not path.exists():
-        raise FileNotFoundError(f"Falta {path}. Descárgalo con «uv run office-scan modelos»")
+        raise ValueError(f"Falta {path}. Descárgalo con «uv run office-scan modelos»")
     if sha256_of(path) != file.sha256:
         raise ModelNotAllowed(f"La huella de {path} no es la que se fijó en {LOCK_FILE.name}")
     return path

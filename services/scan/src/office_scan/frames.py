@@ -3,7 +3,8 @@
 import json
 import shutil
 import subprocess
-from collections.abc import Iterator, Sequence
+from collections import deque
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,13 +15,16 @@ import numpy as np
 THUMBNAIL = 480
 SEARCHING_WIDTH = 1920
 WORKING_WIDTH = 1280
-# How much of the view must be new to keep another frame, and frames to choose from around a cut.
-NEW = 0.24
-AROUND = 6
+# What has to be left of the last kept frame: below the first, another one can be kept; below the
+# second, it must be. Of its view, and of its points, counting the ones that still move as one. With
+# half as many points as the second, one of each four pairs of frames is not matched later.
+VIEW, POINTS = (0.86, 0.66), (0.4, 0.25)
+# With fewer points than these there is nothing to follow: then, one frame each so many seconds.
+FEW, BLIND = 12, 0.5
+# To choose the sharpest from: frames before losing the track, and seconds of taking it easy.
+AROUND, PATIENCE = 6, 2
 # Above this width a graphics card reads the video twice as fast as the processor. Below, slower.
 FULL_HD = 1920
-# Frames looked at before the first one that counts, to know how the hand was moving.
-RUN_UP = 15
 
 
 @dataclass(frozen=True)
@@ -45,10 +49,12 @@ class Video:
 
 
 @dataclass(frozen=True)
-class Choice:
-    kept: list[int]
+class Kept:
+    index: int
+    move: np.ndarray | None
+    """How the view has moved since the one before, 2×3. None if there is no telling."""
     blurry: int
-    repeated: int
+    """How many were left out because this one was sharper."""
 
 
 def probe(path: Path) -> Video:
@@ -81,47 +87,93 @@ def overlap(moved: np.ndarray, size: tuple[int, int]) -> float:
     return float(area) / max(width * height, abs(cv2.contourArea(there)), 1.0)
 
 
-def choose(
-    sharpness: np.ndarray, steps: np.ndarray, size: tuple[int, int], new: float = NEW
-) -> Choice:
-    """The sharpest frame each time that enough of the view is new.
+class Follower:
+    """What is left of a kept frame in the ones that come after it."""
 
-    `steps[i]` is the affine movement, 2×3, from frame i-1 to frame i; NaN if the track was lost.
+    def __init__(self, image: np.ndarray, gap: float) -> None:
+        points = cv2.goodFeaturesToTrack(image, 200, 0.01, 8)
+        self.there = np.zeros((0, 2), np.float32) if points is None else points.reshape(-1, 2)
+        self.here, self.count, self.image = self.there, len(self.there), image
+        self.gap, self.age = gap, 0
+
+    def look(self, image: np.ndarray) -> tuple[float, float, np.ndarray | None]:
+        """Of the view and of the points, how much is left; and how the view has moved."""
+        self.age += 1
+        if self.count < FEW:
+            left = float(self.age * self.gap < BLIND)
+            return left, left, None
+        size = image.shape[1], image.shape[0]
+        if len(self.here):
+            found, status, _ = cv2.calcOpticalFlowPyrLK(
+                self.image, image, self.here[:, None], None, winSize=(15, 15)
+            )
+            found = found[:, 0]
+            good = (status[:, 0] == 1) & np.all((found >= 0) & (found < size), axis=1)
+            self.there, self.here = self.there[good], found[good]
+        self.image = image
+        if len(self.here) < FEW - 2:
+            return 0.0, 0.0, None
+        move, fits = cv2.estimateAffinePartial2D(self.there, self.here, ransacReprojThreshold=4)
+        if move is None or fits.sum() < FEW - 2:
+            return 0.0, 0.0, None
+        return overlap(move, size), float(fits.sum()) / self.count, move
+
+
+def choose(images: Iterable[np.ndarray], gap: float, last: int | None = None) -> Iterator[Kept]:
+    """The sharpest frame each time that little is left of the last one that was kept.
+
+    With `last`, the one kept before, `images` starts at it. Going round a table the view stays in
+    place, but its points no longer move as one: from another side it is not recognised later.
     """
-    count, kept, blurry = len(sharpness), [], 0
-    lost = np.isnan(steps).any(axis=(1, 2))
+    source = enumerate(images, last or 0)
+    ahead: deque[tuple[int, np.ndarray, float]] = deque()
 
-    def pick(first: int, last: int) -> int:
-        nonlocal blurry
-        kept.append(first + int(np.argmax(sharpness[first:last])))
-        blurry += int(np.sum(sharpness[first:last] < 0.85 * sharpness[kept[-1]]))
-        return kept[-1]
+    def coming() -> Iterator[tuple[int, np.ndarray, float]]:
+        while True:
+            if ahead:
+                yield ahead.popleft()
+            elif (following := next(source, None)) is None:
+                return
+            else:
+                index, image = following
+                yield index, image, float(cv2.Laplacian(image, cv2.CV_32F).var())
 
-    start = 0
-    while start < count:
-        cuts = np.flatnonzero(lost[start + 1 : start + AROUND])
-        here = pick(start, min(start + 1 + int(cuts[0]) if len(cuts) else start + AROUND, count))
-        start = count
-        moved, near, index = np.eye(3), None, here + 1
-        while index < count:
-            if lost[index]:
-                first = near or max(here + 1, index - AROUND + 1)
-                if first < index:
-                    pick(first, index)
-                start = index
-                break
-            moved = np.vstack([steps[index], [0, 0, 1]]) @ moved
-            shared = overlap(moved[:2], size)
-            if near is None and shared < 1 - 0.6 * new:
-                near = index
-            if near is not None and shared < 1 - 1.4 * new:
-                here = pick(near, index) if index > near else pick(near, near + 1)
-                moved, near, index = np.eye(3), None, here
-            index += 1
-        else:
-            if near is not None:
-                pick(near, count)
-    return Choice(kept, blurry, count - len(kept) - blurry)
+    def pick(some: Sequence[tuple[int, np.ndarray, float]]) -> tuple[int, int]:
+        """The sharpest one's place, and how many before it were clearly worse."""
+        best = max(range(len(some)), key=lambda place: some[place][2])
+        return best, sum(sharp < 0.85 * some[best][2] for _, _, sharp in some[:best])
+
+    stream = coming()
+    first = [one for _, one in zip(range(AROUND if last is None else 1), stream, strict=False)]
+    if not first:
+        return
+    best, blurry = pick(first)
+    if last is None:
+        yield Kept(first[best][0], None, blurry)
+    ahead.extend(first[best + 1 :])
+    follower = Follower(first[best][1], gap)
+    recent: list = []
+    waiting: list = []
+    moves: dict[int, np.ndarray | None] = {}
+    for one in stream:
+        index, image, _ = one
+        view, points, moves[index] = follower.look(image)
+        must = view < VIEW[1] or points < POINTS[1] or len(waiting) * gap > PATIENCE
+        if not must:
+            if waiting or view < VIEW[0] or points < POINTS[0]:
+                waiting.append(one)
+            else:
+                recent = [*recent[1 - AROUND :], one]
+            continue
+        some = waiting or recent or [one]
+        best, blurry = pick(some)
+        yield Kept(some[best][0], moves[some[best][0]], blurry)
+        ahead.extendleft(reversed(some[best + 1 :] + ([one] if some[-1] is not one else [])))
+        follower = Follower(some[best][1], gap)
+        recent, waiting, moves = [], [], {}
+    if waiting:
+        best, blurry = pick(waiting)
+        yield Kept(waiting[best][0], moves[waiting[best][0]], blurry)
 
 
 def thumbnails(video: Video, first: int, last: int) -> Iterator[np.ndarray]:
@@ -130,7 +182,12 @@ def thumbnails(video: Video, first: int, last: int) -> Iterator[np.ndarray]:
     start, end = video.times[first] - video.gap / 3, video.times[last - 1] + video.gap / 3
     order = reading(video, start, end)
     order += ["-vf", f"select='between(t,{start:.5f},{end:.5f})',scale={width}:{height}:flags=area"]
-    yield from raw_pictures([*order, "-pix_fmt", "gray", "-"], (height, width))
+    count = 0
+    for image in raw_pictures([*order, "-pix_fmt", "gray", "-"], (height, width)):
+        count += 1
+        yield image
+    if count != last - first:
+        raise ValueError(f"El vídeo {video.path} no devuelve todos sus fotogramas")
 
 
 def reading(video: Video, start: float, end: float) -> list[str]:
@@ -147,40 +204,6 @@ def raw_pictures(order: Sequence[str], shape: tuple[int, ...]) -> Iterator[np.nd
         assert process.stdout  # noqa: S101
         while len(data := process.stdout.read(int(np.prod(shape)))) == np.prod(shape):
             yield np.frombuffer(data, np.uint8).reshape(shape)
-
-
-def glance(video: Video, first: int = 0, last: int | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Sharpness of each frame, and how the view moves from the one before."""
-    last = len(video.times) if last is None else last
-    run_up = min(first, RUN_UP)
-    sharpness, steps = [], []
-    before, unknown = None, np.full((2, 3), np.nan)
-    guesses = 0
-    for image in thumbnails(video, first - run_up, last):
-        sharpness.append(float(cv2.Laplacian(image, cv2.CV_32F).var()))
-        step = movement(before, image) if before is not None else None
-        if step is None and steps and guesses < 15:
-            # A bare wall has nothing to follow: suppose that the hand goes on as it was.
-            step, guesses = steps[-1], guesses + 1
-        elif step is not None:
-            guesses = 0
-        steps.append(unknown if step is None else step)
-        before = image
-    if len(sharpness) != run_up + last - first:
-        raise ValueError(f"El vídeo {video.path} no devuelve todos sus fotogramas")
-    return np.array(sharpness)[run_up:], np.array(steps).reshape(-1, 2, 3)[run_up:]
-
-
-def movement(before: np.ndarray, after: np.ndarray) -> np.ndarray | None:
-    points = cv2.goodFeaturesToTrack(before, 200, 0.01, 8)
-    if points is None or len(points) < 12:
-        return None
-    found, status, _ = cv2.calcOpticalFlowPyrLK(before, after, points, None, winSize=(15, 15))
-    good = status[:, 0] == 1
-    if good.sum() < 12:
-        return None
-    step, inliers = cv2.estimateAffinePartial2D(points[good], found[good], ransacReprojThreshold=2)
-    return step if step is not None and inliers.sum() >= 10 else None
 
 
 def pictures(

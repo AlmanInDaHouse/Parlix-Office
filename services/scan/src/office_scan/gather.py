@@ -1,7 +1,5 @@
 """First step: from the video to redacted frames. Nothing after this ever opens the video."""
 
-import io
-import itertools
 import json
 from collections.abc import Sequence
 from dataclasses import astuple
@@ -15,10 +13,10 @@ from office_scan.job import Job, write_whole
 from office_scan.redact import Detector, Region
 
 FRAMES, MASKS, REGIONS = "fotogramas", "mascaras", "regiones.json"
-FIRST_LOOK = "vistazo.npz"
-# Frames of the video in the first look, a minute of it, and chosen ones after that, between
-# one moment to give way and the next.
-STRETCH, CHUNK = 1800, 40
+FIRST_LOOK = "vistazo.json"
+# Seconds of the video in the first look, and chosen frames after that, between one moment to give
+# way and the next.
+STRETCH, CHUNK = 60, 40
 # What a frame shows is covered too in this many frames before and after it.
 AROUND = 2
 
@@ -99,51 +97,42 @@ def regions(found: Sequence[Sequence[Sequence]]) -> list[list[Region]]:
     ]
 
 
-def look_over(job: Job, video: frames.Video) -> tuple[np.ndarray, np.ndarray]:
-    """How sharp each frame of the video is, and how the view moves from the one before."""
+def look_over(job: Job, video: frames.Video) -> dict:
+    """Which frames to keep, how the view moves between them and how many were less sharp."""
     saved = job.folder / FIRST_LOOK
-    sharpness, steps = np.zeros(0), np.zeros((0, 2, 3))
+    look = {"kept": [], "moves": [], "blurry": 0}
     if saved.exists():
-        with np.load(saved) as found:
-            sharpness, steps = found["sharpness"], found["steps"]
-    for first in range(len(sharpness), len(video.times), STRETCH):
-        job.breathe()
-        more = frames.glance(video, first, min(first + STRETCH, len(video.times)))
-        sharpness = np.concatenate([sharpness, more[0]])
-        steps = np.concatenate([steps, more[1]])
-        content = io.BytesIO()
-        np.savez(content, sharpness=sharpness, steps=steps)
-        write_whole(saved, content.getvalue())
-    return sharpness, steps
+        look = json.loads(saved.read_text("utf-8"))
+    job.breathe()
+    last = look["kept"][-1] if look["kept"] else None
+    images = frames.thumbnails(video, last or 0, len(video.times))
+    pause = video.times[last or 0] + STRETCH
+    for one in frames.choose(images, video.gap, last):
+        if look["kept"]:
+            look["moves"].append(None if one.move is None else one.move.tolist())
+        look["kept"].append(one.index)
+        look["blurry"] += one.blurry
+        if video.times[one.index] > pause:
+            write_whole(saved, json.dumps(look))
+            job.breathe()
+            pause = video.times[one.index] + STRETCH
+    return look
 
 
 def select(job: Job, video: frames.Video) -> dict:
-    thumb = video.size_at(frames.THUMBNAIL)
-    size = video.size_at(frames.WORKING_WIDTH)
-    sharpness, steps = look_over(job, video)
-    choice = frames.choose(sharpness, steps, thumb)
+    look = look_over(job, video)
+    kept, size = look["kept"], video.size_at(frames.WORKING_WIDTH)
+    larger = np.array([1, 1, size[0] / video.size_at(frames.THUMBNAIL)[0]])
     return {
-        "kept": choice.kept,
-        "times": video.times[choice.kept].tolist(),
-        "names": [f"{index:06}.jpg" for index in choice.kept],
-        "moves": moves(steps, choice.kept, size[0] / thumb[0]),
+        "kept": kept,
+        "times": video.times[kept].tolist(),
+        "names": [f"{index:06}.jpg" for index in kept],
+        "moves": [None if move is None else (move * larger).tolist() for move in look["moves"]],
         "size": size,
         "seconds": video.seconds,
-        "blurry": choice.blurry,
-        "repeated": choice.repeated,
+        "blurry": look["blurry"],
+        "repeated": len(video.times) - len(kept) - look["blurry"],
     }
-
-
-def moves(steps: np.ndarray, kept: Sequence[int], scale: float) -> list[list | None]:
-    """How the view moves between each kept frame and the next, in pixels of the working size."""
-    result: list[list | None] = []
-    for before, after in itertools.pairwise(kept):
-        moved = np.eye(3)
-        for step in steps[before + 1 : after + 1]:
-            moved = np.vstack([step, [0, 0, 1]]) @ moved
-        moved[:2, 2] *= scale
-        result.append(moved[:2].tolist() if np.isfinite(moved).all() else None)
-    return result
 
 
 def between(moves: Sequence[list | None], start: int, end: int) -> np.ndarray | None:

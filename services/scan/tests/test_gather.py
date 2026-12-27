@@ -42,26 +42,26 @@ def test_a_video_trimmed_on_the_phone_only_has_what_is_left(clip: Path, tmp_path
     subprocess.run(order, check=True)  # noqa: S603
     video = frames.probe(trimmed)
     assert len(video.times) == 32 and video.times[0] >= 0
-    sharpness, steps = frames.glance(video)
-    assert len(sharpness) == len(steps) == len(video.times)
+    assert len(list(frames.thumbnails(video, 0, 32))) == 32
+    assert len(list(frames.thumbnails(video, 20, 32))) == 12
     assert [index for index, _ in frames.pictures(video, [0, 9, 31])] == [0, 9, 31]
 
 
 def test_the_first_look_can_be_cut_and_nothing_changes(
     clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(gather, "STRETCH", 15)
+    monkeypatch.setattr(gather, "STRETCH", 0.4)
     video = frames.probe(clip)
-    whole = gather.look_over(Job(tmp_path / "entero", ("fotogramas",)), video)
-    for cut in (True, True, True, False):
+    whole = gather.select(Job(tmp_path / "entero", ("fotogramas",)), video)
+    for cut in (True, True, False):
         job = Job(tmp_path / "a-trozos", ("fotogramas",))
         monkeypatch.setattr(job, "breathe", time_for_one())
         with pytest.raises(OutOfTime) if cut else nullcontext():
-            pieces = gather.look_over(job, video)
-    assert np.array_equal(whole[0], pieces[0])
-    assert np.array_equal(whole[1], pieces[1], equal_nan=True)
-    assert np.nanmedian(whole[1][1:, 0, 2]) == pytest.approx(-SPEED, abs=0.1)
-    assert not np.isnan(whole[1][1:]).any()
+            pieces = gather.select(job, video)
+    assert whole == pieces
+    assert len(whole["kept"]) == len(whole["moves"]) + 1 >= 3
+    for gap, move in zip(np.diff(whole["kept"]), whole["moves"], strict=True):
+        assert np.allclose(move, [[1, 0, -SPEED * gap], [0, 1, 0]], atol=0.5)
 
 
 def time_for_one() -> Callable[[], None]:

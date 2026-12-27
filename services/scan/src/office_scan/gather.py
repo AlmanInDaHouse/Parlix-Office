@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import astuple
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from office_scan import frames, redact
@@ -32,17 +33,62 @@ def gather(job: Job, detectors: Sequence[Detector]) -> None:
     if not chosen.exists():
         write_whole(chosen, json.dumps(select(job, video)))
     note = read(job.folder)
-    found: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
-    for first in range(len(found), len(note["kept"]), CHUNK):
+    for name in (FRAMES, MASKS):
+        (job.folder / name).mkdir(exist_ok=True)
+    seen: list[list] = json.loads(listing.read_text("utf-8")) if listing.exists() else []
+    found, count = regions(seen), len(note["kept"])
+    # The frames wait in memory for what the next ones will show.
+    waiting: dict[int, np.ndarray] = {}
+    for first in range(len(found), count, CHUNK):
         job.breathe()
-        some = note["kept"][first : first + CHUNK]
-        for _, image in frames.pictures(video, some, frames.SEARCHING_WIDTH):
-            scale = note["size"][0] / image.shape[1]
-            seen = [region for detect in detectors for region in detect(image)]
-            change = np.array([[scale, 0, 0], [0, scale, 0]])
-            found.append([astuple(one.moved(change, scale)) for one in seen])
-        write_whole(listing, json.dumps(found))
-    write(job, video, note, regions(found))
+        some = range(first, min(first + CHUNK, count))
+        kept = [note["kept"][number] for number in some]
+        for number, (_, image) in zip(
+            some, frames.pictures(video, kept, frames.SEARCHING_WIDTH), strict=True
+        ):
+            found.append(search(image, detectors, note["size"][0]))
+            waiting[number] = shrunk(image, note["size"])
+            if number - AROUND in waiting:
+                keep(job, note, found, number - AROUND, waiting.pop(number - AROUND))
+        write_whole(listing, json.dumps([[astuple(one) for one in each] for each in found]))
+    for number, image in waiting.items():
+        keep(job, note, found, number, image)
+    # The ones that were waiting when a turn was cut have to be read again.
+    names = [job.folder / FRAMES / name for name in note["names"]]
+    missing = [number for number, place in enumerate(names) if not place.exists()]
+    for first in range(0, len(missing), CHUNK):
+        job.breathe()
+        some = missing[first : first + CHUNK]
+        images = frames.pictures(video, [note["kept"][number] for number in some])
+        for number, (_, image) in zip(some, images, strict=True):
+            keep(job, note, found, number, image)
+
+
+def search(image: np.ndarray, detectors: Sequence[Detector], width: int) -> list[Region]:
+    """What is private in a frame, for when it is `width` pixels wide."""
+    scale = width / image.shape[1]
+    change = np.array([[scale, 0, 0], [0, scale, 0]])
+    return [one.moved(change, scale) for detect in detectors for one in detect(image)]
+
+
+def shrunk(image: np.ndarray, size: Sequence[int]) -> np.ndarray:
+    return cv2.resize(image, tuple(size), interpolation=cv2.INTER_AREA)
+
+
+def keep(
+    job: Job, note: dict, found: Sequence[Sequence[Region]], number: int, image: np.ndarray
+) -> None:
+    """Saves a frame, covering also what only the ones around it have seen."""
+    near = list(found[number])
+    for other in range(max(number - AROUND, 0), min(number + AROUND + 1, len(found))):
+        moved = between(note["moves"], other, number) if other != number else None
+        if moved is not None:
+            near += redact.carried(found[other], moved)
+    picture = redact.redact(image, (), also=near)
+    name = note["names"][number]
+    mask = job.folder / MASKS / f"{name}.png"
+    redact.save_mask(picture.regions, tuple(note["size"]), mask)
+    redact.save(picture, job.folder / FRAMES / name)
 
 
 def regions(found: Sequence[Sequence[Sequence]]) -> list[list[Region]]:
@@ -108,25 +154,3 @@ def between(moves: Sequence[list | None], start: int, end: int) -> np.ndarray | 
             return None
         total = np.vstack([step, [0, 0, 1]]) @ total
     return (total if start < end else np.linalg.inv(total))[:2]
-
-
-def write(job: Job, video: frames.Video, note: dict, found: list[list[Region]]) -> None:
-    """Saves the frames, covering also what only the ones around have seen."""
-    for name in (FRAMES, MASKS):
-        (job.folder / name).mkdir(exist_ok=True)
-    places = [job.folder / FRAMES / name for name in note["names"]]
-    missing = [number for number, place in enumerate(places) if not place.exists()]
-    for first in range(0, len(missing), CHUNK):
-        job.breathe()
-        group = missing[first : first + CHUNK]
-        images = frames.pictures(video, [note["kept"][number] for number in group])
-        for number, (_, image) in zip(group, images, strict=True):
-            near = list(found[number])
-            for other in range(max(number - AROUND, 0), min(number + AROUND + 1, len(places))):
-                moved = between(note["moves"], other, number) if other != number else None
-                if moved is not None:
-                    near += redact.carried(found[other], moved)
-            picture = redact.redact(image, (), also=near)
-            mask = job.folder / MASKS / f"{places[number].name}.png"
-            redact.save_mask(picture.regions, tuple(note["size"]), mask)
-            redact.save(picture, places[number])

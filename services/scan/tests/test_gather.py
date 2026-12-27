@@ -1,8 +1,8 @@
 """The first step, from end to end, with a two second video made on the spot."""
 
 import subprocess
-from collections.abc import Callable
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 import cv2
@@ -84,8 +84,18 @@ def forgetful(image: np.ndarray) -> list[Region]:
     return [Region.box("paper", cols.min(), rows.min(), cols.max() + 1, rows.max() + 1)]
 
 
-def test_no_frame_in_the_folder_shows_what_was_private(clip: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("cuts", [False, True])
+def test_no_frame_in_the_folder_shows_what_was_private(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cuts: bool
+) -> None:
     forgetful.calls = 0
+    monkeypatch.setattr(gather, "CHUNK", 2)
+    for _ in range(9 if cuts else 0):
+        job = Job(tmp_path / "escaneo", ("fotogramas",))
+        job.use(video=str(clip))
+        monkeypatch.setattr(job, "breathe", time_for_one())
+        with suppress(OutOfTime):
+            gather.gather(job, [forgetful])
     job = Job(tmp_path / "escaneo", ("fotogramas",))
     job.use(video=str(clip))
     job.run("fotogramas", lambda job: gather.gather(job, [forgetful]))
@@ -104,6 +114,24 @@ def test_no_frame_in_the_folder_shows_what_was_private(clip: Path, tmp_path: Pat
         there = image[top:bottom, max(left - SPEED * index, 0) : max(right - SPEED * index, 0)]
         if there.shape[1] > 10:
             assert there[..., 1].astype(float).std(axis=0).max() < 25, name
+
+
+def test_the_video_is_read_twice_and_no_more(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Once to choose the frames and once for the rest. In 4K it is what takes longest."""
+    asked = []
+    pictures = frames.pictures
+
+    def watched(video: frames.Video, some: Sequence[int], *more: int) -> Iterator:
+        asked.extend(some)
+        return pictures(video, some, *more)
+
+    monkeypatch.setattr(frames, "pictures", watched)
+    job = Job(tmp_path / "escaneo", ("fotogramas",))
+    job.use(video=str(clip))
+    gather.gather(job, [forgetful])
+    assert sorted(asked) == gather.read(job.folder)["kept"]
 
 
 def test_movements_are_chained_in_both_directions() -> None:

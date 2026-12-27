@@ -1,5 +1,5 @@
 import { LINE_UNDER_HEADER, ROW, titleLevel } from './passages.ts'
-import { mentionsVat, type Vat, vatOf } from './vat.ts'
+import { mentionsVat, together, type Vat, vatOf } from './vat.ts'
 
 // Agents copy the prices of an offer from a document, and code makes sure that they are there. Nobody
 // writes prices in just one way, so this only takes the ones that can be read in one. A price that is
@@ -59,11 +59,11 @@ export interface Price {
 }
 
 const NOT_FOR_SALE = 'no es un precio de venta, o no está claro que lo sea'
-const HAS_VAT = 'lleva el IVA, o no está claro que no lo lleve'
+const HAS_VAT = 'ya lleva el IVA'
 
 /** All the clear amounts of a document in their order, the ones that are of no use too. */
 export function* readPrices({ title, text }: { title: string; text: string }): Generator<Price> {
-  const lines = text.split('\n')
+  const lines = unwrap(text.split('\n'))
   const sections = readSections(title, lines)
   let next = 0
   let under = sections[next++]
@@ -74,8 +74,9 @@ export function* readPrices({ title, text }: { title: string; text: string }): G
     if (!ROW.test(line)) {
       columns = null
       for (const { text, from } of sentencesOf(line)) {
-        for (const { cents, at, isSale, isWithout } of saidOf(text, amountsIn(text))) {
-          yield toPrice(cents, around(line, from + at), isSale, isWithout, under)
+        for (const said of saidOf(text, amountsIn(text))) {
+          const source = around(line, from + said.at)
+          yield toPrice(said, source, toTold(said.vat, source), under)
         }
       }
       continue
@@ -90,10 +91,67 @@ export function* readPrices({ title, text }: { title: string; text: string }): G
   }
 }
 
+/**
+ * In a PDF a sentence always goes on in the next line, and «no hay que / sumar el IVA» says the opposite
+ * when only its second half is read. One line too many makes it less plain, which is only one notice
+ * more. The lines that do not speak of it stay as they are: each price is shown with its own words.
+ */
+function unwrap(lines: string[]): string[] {
+  const sentences: string[][] = []
+  for (const [index, line] of lines.entries()) {
+    const last = sentences.at(-1)
+    if (last && goesOn(lines[index - 1] ?? '', line)) last.push(line)
+    else sentences.push([line])
+  }
+  return sentences.flatMap((parts) => {
+    const whole = parts.length > 1 ? parts.map((part) => part.trim()).join(' ') : ''
+    return whole && mentionsVat(whole) ? [whole] : parts
+  })
+}
+
+const IS_OVER = /[.:;!?…][*_»")]{0,4}$/
+/** «Canarias y Ceuta:» and, under it, «sin IVA». */
+const IS_OPEN = /:[*_»")]{0,4}$/
+/** The number of a note, which a PDF may have in a line of its own because it is higher up. */
+const IS_MARK = /^\s*(?:[¹²³⁴⁵⁶⁷⁸⁹†‡]|\*{1,3}|[([]\d[)\]])\s*$/
+const IS_HALF =
+  /(?:[,+(]|(?<!\p{L})(?:de|del|el|la|los|las|un|una|no|ni|y|e|o|con|sin|m[aá]s|que|se|al?|en|por|para|su|est[aá]n?|va|van|hay|incluyen?|IVA))$/iu
+/** Small letters, «+ IVA» or «% de IVA». */
+const IS_REST = /^\s*(?:\p{Ll}|%|\+\s*[\d\p{L}])/u
+const TAX_FIRST = /^\s*(?:IVA\b|I\.\s?V|IMP|IGIC|IPSI|VAT\b)/i
+const AMOUNT_FIRST = /^\s*(?:(?:€|eur)\s?\d|\d[\d.,\s]{0,24}(?:€|eur))/i
+const isShouted = (line: string) => !/\p{Ll}|€$/u.test(line)
+
+function goesOn(line: string, next: string): boolean {
+  if ([line, next].some((one) => !one.trim() || ROW.test(one) || titleLevel(one) > 0)) return false
+  const end = line.slice(-AROUND).trimEnd()
+  // «Precio sin IVA» and, under it, «620 €». Or the other way round.
+  const hasAmount = amountsIn(end).length > 0
+  if (hasAmount ? TAX_FIRST.test(next) : AMOUNT_FIRST.test(next)) return true
+  if (IS_OPEN.test(end)) return /^\s*\p{Ll}/u.test(next) && amountsIn(next).length === 0
+  if (IS_OVER.test(end)) return false
+  return [
+    IS_MARK.test(line),
+    IS_HALF.test(end),
+    IS_REST.test(next),
+    // The name of the tax starts very few sentences.
+    TAX_FIRST.test(next),
+    isShouted(line) && isShouted(next),
+  ].some(Boolean)
+}
+
+/** What a document says of the VAT of a price, and with what words. */
+interface Told {
+  vat: Vat
+  quote: string
+}
+const toTold = (vat: Vat | null, text: string): Told | null =>
+  vat && { vat, quote: around(text, 0) }
+
 /** What a price inherits from the titles it is under, when it says nothing itself. */
 interface Context {
   isAboutCosts: boolean
-  isWithout: boolean
+  hasVat: boolean
   doubt: string | null
 }
 /** A title and all that it has under it, up to the next one like it. The first is the whole document. */
@@ -101,42 +159,79 @@ interface Section {
   level: number
   above: Section | null
   /** What it says of the VAT of all its prices, and not only of the one next to it. */
-  says: Set<Vat>
+  says: Told | null
+  /** There, or under its own titles. Without any, what it says is for the rest: «Notas». */
+  hasPrices: boolean
+  /** Its title says «sin IVA». Without prices under it, that is only what it is going to talk about. */
+  isTopic: boolean
+  /** Its title says that something has been added to them: «Particulares». */
+  hint: string | null
   isAboutCosts: boolean
 }
 
 function readSections(title: string, lines: string[]): Context[] {
   const sections: Section[] = []
-  /** The first sentence that says each thing. */
-  const quotes = new Map<Vat, string>()
-  const open = (level: number, name: string) => {
+  /** The first thing that is said only of one price. */
+  let ofOne: string | null = null
+  const open = (level: number, name: string): Section => {
     let above = sections.at(-1) ?? null
     while (above && above.level >= level) above = above.above
     const isAboutCosts = above?.isAboutCosts || COSTS.test(name)
-    const section = { level, above, says: new Set<Vat>(), isAboutCosts }
+    const hint = FOR_ANYBODY.test(name) ? around(name, 0) : null
+    const section = {
+      level,
+      above,
+      says: null,
+      hasPrices: false,
+      isTopic: false,
+      hint,
+      isAboutCosts,
+    }
     sections.push(section)
     return section
   }
   let section = open(0, title)
-  const listen = (line: string) => {
-    for (const { text } of sentencesOf(line)) {
-      for (const vat of ofAllPrices(text)) {
-        section.says.add(vat)
-        if (!quotes.has(vat)) quotes.set(vat, around(text, 0))
-      }
+  /** «* IVA no incluido» is only about «620 €*». With no mark, or with «Precio*», it is about all. */
+  const hasMarks = lines.some(
+    (line, index) => MARK.test(line) && !LINE_UNDER_HEADER.test(lines[index + 1] ?? ''),
+  )
+  const isFootnote = (text: string) =>
+    NUMBERED_NOTE.test(text) || (hasMarks && STARRED_NOTE.test(text))
+  const listen = (line: string, as: 'name' | 'sentence') => {
+    if (!mentionsVat(line)) return
+    for (const { text, hasAmount } of sentencesOf(line)) {
+      const said = vatOf(text, { as })
+      // A name alone, like the title of a clause, says nothing.
+      if (!said || said === 'tax') continue
+      const vat = isFootnote(text) ? 'unclear' : said
+      if (hasAmount) ofOne ??= around(text, 0)
+      else section.says = both(section.says, toTold(vat, text))
     }
   }
-  listen(title)
+  listen(title, 'name')
   for (const [index, line] of lines.entries()) {
     const level = titleLevel(line)
     if (level > 0) section = open(level, line)
-    if (mentionsVat(line)) listen(ROW.test(line) ? ofAllRows(line, lines[index + 1]) : line)
+    const isRow = ROW.test(line)
+    if (/\d/.test(line) && (isRow || CURRENCY.test(line))) {
+      for (let one: Section | null = section; one && !one.hasPrices; one = one.above) {
+        one.hasPrices = true
+      }
+    }
+    if (isRow) listen(ofAllRows(line, lines[index + 1]), 'sentence')
+    else listen(line, level > 0 ? 'name' : 'sentence')
+    if (level > 0) section.isTopic = section.says?.vat === 'without'
   }
-  return sections.map((section) => ({
-    isAboutCosts: section.isAboutCosts,
-    ...vatUnder(section, quotes),
-  }))
+  const judge = judgeOf(sections, ofOne)
+  return sections.map((section) => ({ isAboutCosts: section.isAboutCosts, ...judge(section) }))
 }
+
+const CURRENCY = /€|\beur(?:os?)?\b/i
+const MARK = /[\p{L}\d€)]\s?\(?\\?\*{1,3}\)?(?=\s|\||$)/u
+const STARRED_NOTE = /^\s*(?:[-•]\s)?\(?\\?\*/
+const NUMBERED_NOTE = /^\s*(?:[-•*]\s)?(?:[¹²³⁴⁵⁶⁷⁸⁹†‡]|[([]\d[)\]])/
+/** Whoever sells to somebody who is not a company gives the price with everything. */
+const FOR_ANYBODY = /\bparticulares\b|\bp[uú]blico\b|\bp\.?v\.?p\b|\bprecios? final|\bconsumidor/i
 
 /** What a row says of all the rest. A header speaks for its column, and a row with a number for itself. */
 function ofAllRows(row: string, next = ''): string {
@@ -148,38 +243,49 @@ function ofAllRows(row: string, next = ''): string {
   return cells.join(' · ')
 }
 
-/**
- * What a sentence says of all the prices around it. That one of them is without VAT says nothing of the
- * others. That it has it, on the contrary, casts a doubt on all of them.
- */
-function ofAllPrices(sentence: string): Vat[] {
-  const vat = vatOf(sentence)
-  if (!vat) return []
-  if (amountsIn(sentence).length > 0) return vat === 'with' || vat === 'both' ? ['with'] : []
-  return vat === 'both' ? ['without', 'with'] : [vat]
+/** Two things that are said of the same prices. When they are not the same, the one to look at. */
+function both(one: Told | null, other: Told | null): Told | null {
+  if (!one || !other) return one ?? other
+  const vat = together([one.vat, other.vat]) ?? 'unclear'
+  return { vat, quote: (one.vat === 'without' ? other : one).quote }
 }
 
-/** The closest section that says something is the one that knows. If none does, any other one. */
-function vatUnder(section: Section, quotes: Map<Vat, string>) {
-  const against = quotes.get('with')
-  const without = { isWithout: true, doubt: against ? `dice «${against}»` : null }
-  const inside = { isWithout: false, doubt: null }
-  for (let one: Section | null = section; one; one = one.above) {
-    if (one.says.has('without')) return without
-    if (one.says.has('with')) return inside
-  }
-  if (quotes.has('without')) return without
-  if (against) return inside
-  const unclear = quotes.get('unclear')
-  return {
-    isWithout: true,
-    doubt: unclear ? `dice «${unclear}»` : 'no dice si sus precios llevan IVA',
+/**
+ * What the prices of a section inherit. The closest title that says something is the one that knows.
+ * If there is none, the sections without prices, which speak for the rest. And it is only sure of it
+ * when these do not say otherwise.
+ */
+function judgeOf(sections: Section[], ofOne: string | null) {
+  const inNotes = sections
+    .filter(({ hasPrices, isTopic }) => !hasPrices && !isTopic)
+    .map(({ says }) => says)
+    .reduce(both, null)
+  const elsewhere = sections.find(({ says }) => says)?.says?.quote
+  const doubt = (what: string) => ({ hasVat: false, doubt: what })
+  const nobody = elsewhere
+    ? `dice «${elsewhere}», pero en otro apartado`
+    : ofOne
+      ? `solo dice «${ofOne}»`
+      : 'no dice si sus precios llevan IVA'
+
+  return (section: Section): Omit<Context, 'isAboutCosts'> => {
+    let from: Section | null = section
+    let hint = from.hint
+    while (from && !from.says) {
+      from = from.above
+      hint ??= from?.hint ?? null
+    }
+    const said = both(from?.says ?? null, inNotes)
+    if (!said) return doubt(nobody)
+    if (said.vat === 'unclear') return doubt(`dice «${said.quote}»`)
+    if (said.vat === 'without' && hint && from !== section) return doubt(`dice «${hint}»`)
+    return { hasVat: said.vat === 'with', doubt: null }
   }
 }
 
 /** What a thing costs the house. A whole section is about it when its title says so. */
 const COSTS =
-  /\bcost[eo]s?\b|\bnos (?:cuesta|sale|cobra|vale)|\bcompra(?:s|r|n|mos|d[oa]s?)?\b|\badquisici|\bproveedor|\bdistribuidor|\bpvd\b|\bm[aá]rg[ei]n/i
+  /\bcost[eo]s?\b|\bnos (?:cuesta|sale|cobra|vale)|\bcompra(?:s|r|n|mos|d[oa]s?)?\b|\badquisici|\bproveedor|\bfabricante|\bdistribuidor(?!\s+(?:de\s+(?:\d|aire|agua|gas)|hidr))|\bpvd\b|\bm[aá]rg[ei]n/i
 /** Where somebody speaks of costs, only this makes sure that an amount is not one of them. */
 const SOLD = /\bventas?\b|\bvend|\bpvp\b|\bclientes?\b/i
 /** More money that nobody is asked for a thing: what is taken off, what is kept, what it was before. */
@@ -187,7 +293,7 @@ const NOT_SALE =
   /\bdescuent|\bdescont(?!amin)|\bdto\b|\brebaj|\bbonific|(?<!contra )\breembols|\brappel|\bbeneficio|\bcomisi[oó]n|\bfianza|\banticipo|\bpenaliza|\bmulta|\bregala|\beran?\b|\bcostaba|\bprecios? anterior/i
 /** Right before an amount: something starts or ends there, or it is only more or less that much. */
 const LIMIT =
-  /\b(?:a partir de|desde|hasta|m[aá]s de|menos de|superior(?:es)? a|inferior(?:es)? a|por encima de|por debajo de|mayor(?:es)? (?:de|que|a)|menor(?:es)? (?:de|que|a)|super[ae]n?|unos|casi|sobre|cerca de|alrededor de|aprox\w*\.?|ahorr\w*(?: de| hasta)?|antes(?: a| por)?|(?:m[ií]nimo|m[aá]ximo|total)(?: de)?)[\s:]+(?:los\s+|solo\s+|s[oó]lo\s+)?$/i
+  /\b(?:a partir de|desde|hasta|m[aá]s de|menos de|superior(?:es)? a|inferior(?:es)? a|por encima de|por debajo de|mayor(?:es)? (?:de|que|a)|menor(?:es)? (?:de|que|a)|super[ae]n?|unos|casi|sobre|cerca de|alrededor de|aprox\w*\.?|ahorr\w*(?: de| hasta)?|antes(?: a| por)?|(?:se[nñ]al|dep[oó]sito)(?: de)?|(?:m[ií]nimo|m[aá]ximo|total)(?: de)?)[\s:]+(?:los\s+|solo\s+|s[oó]lo\s+)?$/i
 /** And right after it: «500 € como mínimo», «50 € de ahorro». */
 const LIMIT_AFTER =
   /^\s*(?:(?:como|de|en)\s)?\s*(?:m[ií]nim|m[aá]xim|total\b|menos\b|ahorro|regalo)/i
@@ -210,45 +316,69 @@ interface Said {
   at: number
   /** Whether it is what something is sold for. */
   isSale: boolean
-  /** Whether it is without VAT. Null when there it does not speak of it. */
-  isWithout: boolean | null
+  /** What is said there of its VAT. Null when nothing is. */
+  vat: Vat | null
 }
 
 /** What a sentence or a cell says of each of its clear amounts. One by one: there can be thousands. */
 function* saidOf(text: string, amounts: Amount[]): Generator<Said> {
   if (amounts.length === 0) return
-  const vat = vatOf(text)
   const hasCosts = COSTS.test(text)
-  const isAlone = amounts.length === 1
+  const speaksOfVat = mentionsVat(text)
   // With no words of its own, as in «fianza: 300 € o 400 €», an amount is what the last one was.
   let isNamedForSale = true
   let isSold = false
-  let isSum = false
+  let heading: Vat | null = null
   for (const [index, { cents, at, end }] of amounts.entries()) {
     const before = text.slice(amounts[index - 1]?.end ?? 0, at)
     const after = text.slice(end, amounts[index + 1]?.at)
     const beside = besideOf(after)
-    if (/\p{L}{3}/u.test(before)) {
+    const isLast = index === amounts.length - 1
+    if (WORD.test(before)) {
       isNamedForSale = isForSale(before)
       isSold = SOLD.test(before)
     }
-    const isLast = index === amounts.length - 1
     const isSale =
       isNamedForSale &&
       (!hasCosts || isSold || SOLD.test(beside)) &&
       ![COSTS, NOT_SALE, LIMIT_AFTER].some((words) => words.test(beside)) &&
       !FROM_SO_MANY.test(isLast ? after : beside)
 
-    const closest = [
-      vatOf(isAlone ? before : (before.split(/[,;()]/).at(-1) ?? ''), { above: true }),
-      vatOf(isAlone ? after : beside),
-    ].filter((one) => one !== null)
-    // What is said far from it is of all of them, unless it is the sum: «620 € + IVA (750,20 €)».
-    isSum ||= vatOf(before, { above: true }) === 'with'
-    const isWithout =
-      closest.length > 0 ? closest.every((one) => one === 'without') : vat === 'without' && !isSum
-    if (cents !== null) yield { cents, at, isSale, isWithout: vat && isWithout }
+    let vat: Vat | null = null
+    if (speaksOfVat) {
+      const name = nameOf(before)
+      const own = index === 0 ? vatOf(before, { as: 'name', plus: 'unclear' }) : vatOfNext(before)
+      // «Sin IVA: split 620 €, cassette 1.980 €» is of both. «Precio sin IVA: 620 €», only of that one.
+      if (index === 0 && !mentionsVat(name)) heading = own
+      const closest = together([own, vatAfter(isLast ? after : beside)])
+      vat = closest ?? (WORD.test(name) ? heading : null) ?? 'unclear'
+    }
+    if (cents !== null) yield { cents, at, isSale, vat }
   }
+}
+
+const WORD = /\p{L}{3}/u
+/** What touches an amount: «split» in «sin IVA: split 620 €». It is never as long as this. */
+const nameOf = (before: string) =>
+  before
+    .slice(-2 * AROUND)
+    .replace(/[\s:(]+$/, '')
+    .split(/[;:()]|,(?!\d)/)
+    .at(-1) ?? ''
+
+/** What goes between two amounts is of the next one when it is its name, or when it adds the VAT up. */
+function vatOfNext(before: string): Vat | null {
+  const name = nameOf(before)
+  if (WORD.test(name)) return vatOf(name, { as: 'name', plus: 'with' })
+  return vatOf(before, { as: 'name', plus: 'with' }) === 'with' ? 'with' : null
+}
+
+/** «620 € el split de pared, sin IVA»: the words that touch the amount only say what it is. */
+function vatAfter(after: string): Vat | null {
+  const [touching = ''] = /^[^,;:()]*/.exec(after) ?? []
+  const vat = vatOf(mentionsVat(touching) ? after : after.slice(touching.length))
+  // «130,20 € de IVA» is the VAT. «620 €, IVA 21 %» is not, and does not say if it is inside.
+  return vat === 'tax' && !/^\s*del?\s/i.test(after) ? 'unclear' : vat
 }
 
 /** Right after an amount: «de coste», «(IVA incluido)». In «620 € (coste: 410 €)» it is of the next one. */
@@ -258,19 +388,19 @@ function besideOf(after: string): string {
 }
 
 function toPrice(
-  cents: bigint,
+  { cents, isSale }: Said,
   source: string,
-  isSale: boolean,
-  isWithout: boolean | null,
+  told: Told | null,
   under: Context,
 ): Price {
-  const vat = isWithout === null ? under : { isWithout, doubt: null }
-  const isFit = isSale && !under.isAboutCosts
+  const isFit = isSale && told?.vat !== 'tax' && !under.isAboutCosts
+  const hasVat = told ? told.vat === 'with' : under.hasVat
+  const unclear = told?.vat === 'unclear' ? `dice «${told.quote}»` : null
   return {
     cents,
     source,
-    unfit: isFit ? (vat.isWithout ? null : HAS_VAT) : NOT_FOR_SALE,
-    doubt: vat.doubt,
+    unfit: isFit ? (hasVat ? HAS_VAT : null) : NOT_FOR_SALE,
+    doubt: told ? unclear : under.doubt,
   }
 }
 
@@ -280,29 +410,44 @@ interface Column {
   isPrice: boolean
   isSale: boolean
   vat: Vat | null
+  /** «Precio + IVA» is a price without it, unless there is another one: then it may be the sum. */
+  vatBesideOthers: Vat | null
 }
 
 /** What the header of a column has to say for a number to be a price without its currency. */
 const PRICE = /precio|\bpvp\b|importe|€|\beuros?\b/i
 /** Money that is not in euros, or that is not exact. */
 const NOT_A_PRICE =
-  /\bmil(?:es|lones)?\b|[$£]|\busd\b|\bdesde\b|\bhasta\b|\ba partir de\b|\bantes\b/i
+  /\bmil(?:es|lones)?\b|[$£]|\busd\b|\bdesde\b|\bhasta\b|\ba partir de\b|\bantes\b(?!\s+(?:del?\s+)?(?:iva|i\.|impuestos))/i
 const YEAR = /\b20\d\d\b/
 
 function toColumns(header: string[]): Column[] {
   const years = header.map((name) => Number(YEAR.exec(name)?.[0] ?? 0))
   const newest = years.reduce((last, year) => Math.max(last, year), 0)
   return header.map((name, at) => {
-    const vat = vatOf(name, { above: true })
-    const isRate = name.includes('%') && vat !== 'without'
+    const vat = vatOf(name, { as: 'name' })
+    const vatBesideOthers = vatOf(name, { as: 'name', plus: 'unclear' })
+    const isRate = name.includes('%') && !vat
     // Two price lists side by side are the old one and the new one.
     const isOld = (years[at] ?? 0) > 0 && (years[at] ?? 0) < newest
     const isSale = ![COSTS, NOT_SALE, NOT_A_PRICE, SUM_OR_LIMIT].some((words) => words.test(name))
-    return { name, isPrice: PRICE.test(name), isSale: isSale && !isRate && !isOld, vat }
+    return {
+      name,
+      isPrice: PRICE.test(name),
+      isSale: isSale && !isRate && !isOld,
+      vat,
+      vatBesideOthers,
+    }
   })
 }
 
-const NO_COLUMN: Column = { name: '', isPrice: false, isSale: true, vat: null }
+const NO_COLUMN: Column = {
+  name: '',
+  isPrice: false,
+  isSale: true,
+  vat: null,
+  vatBesideOthers: null,
+}
 
 function* inRow(cells: string[], columns: Column[], under: Context): Generator<Price> {
   const amounts = cells.map((cell, at) => amountsInCell(cell, columns[at] ?? NO_COLUMN))
@@ -317,9 +462,10 @@ function* inRow(cells: string[], columns: Column[], under: Context): Generator<P
     0,
     2 * AROUND,
   )
-  const rowVat = vatOfRow(words, columns)
+  const inWords = ofWords(words, columns).reduce<Told | null>(both, null)
+  const isOneOfMany = amounts.filter(({ length }) => length > 0).length > 1
   // What goes before a price says what it is. So does the name of the row, wherever it is.
-  let isNamedForSale = isForSale(words.find((cell) => /\p{L}{3}/u.test(cell)) ?? '')
+  let isNamedForSale = isForSale(words.find((cell) => WORD.test(cell)) ?? '')
   for (const [at, cell] of cells.entries()) {
     if (words[at]) isNamedForSale &&= isForSale(cell)
     const inCell = amounts[at] ?? []
@@ -327,27 +473,44 @@ function* inRow(cells: string[], columns: Column[], under: Context): Generator<P
     const column = columns[at] ?? NO_COLUMN
     const priced = around(column.name ? `${column.name}: ${cell}` : cell, 0)
     const source = [label, priced].filter(Boolean).join(' · ')
-    const columnVat = column.vat && column.vat === 'without'
-    for (const { cents, isSale, isWithout } of saidOf(cell, inCell)) {
-      const isSold = isSale && column.isSale && isNamedForSale
-      yield toPrice(cents, source, isSold, isWithout ?? columnVat ?? rowVat, under)
+    // «Precio» and «Precio final», side by side, say that one of them has something more.
+    const hint = isOneOfMany && HAS_MORE.test(column.name) ? 'unclear' : null
+    const inHeader = toTold(isOneOfMany ? column.vatBesideOthers : column.vat, column.name)
+    for (const said of saidOf(cell, inCell)) {
+      const isSale = said.isSale && column.isSale && isNamedForSale
+      const told = both(both(toTold(said.vat, cell), inHeader), inWords)
+      yield toPrice({ ...said, isSale }, source, told ?? toTold(hint, column.name), under)
     }
   }
 }
 
+const HAS_MORE =
+  /\bfinal|\bbrut|\bparticular|\bp[uú]blico|\bp\.?v\.?p\b|\btienda|\bclient|\bconsumidor/i
 const YES_OR_NO = /^(?:(s[ií]|x|✓|✔)|no)(?!\p{L})/iu
 
-/** Whether a row says in its words that it is without VAT. Null when it does not speak of it. */
-function vatOfRow(words: string[], columns: Column[]): boolean | null {
-  const said = words.flatMap((cell, at) => {
-    const vat = vatOf(cell)
-    if (vat) return [vat === 'without']
-    // A column to answer to: «IVA incluido».
-    const answer = columns[at]?.vat === 'with' && YES_OR_NO.exec(cell)
-    return answer ? [answer[1] === undefined] : []
+/** What a row says of its prices with words: its name, a note, or the answer to a header. */
+function ofWords(words: string[], columns: Column[]): Told[] {
+  const name = words.findIndex((cell) => WORD.test(cell))
+  return words.flatMap((cell, at): Told[] => {
+    if (!cell) return []
+    const { name: header, vat: asked } = columns[at] ?? NO_COLUMN
+    const own = vatOf(cell)
+    // «IVA» is what the row is when it is its name. In a note, or in a column with its rate, it says nothing.
+    const quote = around(own ? cell : `${header}: ${cell}`, 0)
+    if (own) return own === 'tax' && at !== name ? [] : [{ vat: own, quote }]
+    if (!asked) return []
+    if (asked === 'tax' && INSIDE_OR_NOT.test(cell))
+      return [{ vat: vatOf(quote) ?? 'unclear', quote }]
+    const [answer, yes] = YES_OR_NO.exec(cell) ?? []
+    if (!answer) return []
+    const no = OPPOSITE[asked] ?? 'unclear'
+    return [{ vat: yes && no !== 'unclear' ? asked : no, quote }]
   })
-  return said.length > 0 ? said.every(Boolean) : null
 }
+
+/** Under «IVA», a cell that is not only the rate. */
+const INSIDE_OR_NOT = /\b(?:inc|excl|aparte)/i
+const OPPOSITE: Partial<Record<Vat, Vat>> = { with: 'without', without: 'with' }
 
 /** A cell with a number and nothing else, except perhaps its currency. */
 const ONLY_NUMBER = /^(€|eur)?\s?(\d[\d.,\s]{0,24}?)\s?(€|eur(?:os?)?)?$/i
@@ -369,13 +532,22 @@ const cellsOf = (line: string) =>
 /** With the marks that close it, never many, and only if the next one starts like a sentence. */
 const END_OF_SENTENCE = /(?<=[.;!?][*_»")]{0,4})\s+(?=[*_«"(¿¡]{0,4}\p{Lu})/gu
 
-function sentencesOf(line: string): { text: string; from: number }[] {
-  let from = 0
-  return line.split(END_OF_SENTENCE).map((text) => {
-    const at = line.indexOf(text, from)
-    from = at + text.length
-    return { text, from: at }
-  })
+const OF_ALL_PRICES = /\b(?:precios|importes|tarifas)\b/i
+
+/** «Un split: 620 €. IVA no incluido.» is about that price, so it is only one sentence. */
+function sentencesOf(line: string) {
+  const sentences: { text: string; from: number; hasAmount: boolean }[] = []
+  let end = 0
+  for (const text of line.split(END_OF_SENTENCE)) {
+    const from = line.indexOf(text, end)
+    end = from + text.length
+    const last = sentences.at(-1)
+    const hasAmount = amountsIn(text).length > 0
+    if (last?.hasAmount && !hasAmount && mentionsVat(text) && !OF_ALL_PRICES.test(text)) {
+      last.text = line.slice(last.from, end)
+    } else sentences.push({ text, from, hasAmount })
+  }
+  return sentences
 }
 
 const AROUND = 100

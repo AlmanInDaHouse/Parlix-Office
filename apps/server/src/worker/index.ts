@@ -16,7 +16,7 @@ import {
 import type { Flow } from '../flows/index.ts'
 import type { Hold } from '../outbox/index.ts'
 import type { MailPort } from '../ports/mail.ts'
-import { describe, report } from '../report.ts'
+import { complainer, describe, report } from '../report.ts'
 import { openFlows } from './flows.ts'
 import { openOutgoing } from './outgoing.ts'
 import { openSession } from './session.ts'
@@ -80,6 +80,8 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
 
   async function live() {
     let failures = 0
+    const what = 'El worker sigue sin poder trabajar, y lo vuelve a intentar'
+    let complain = complainer(what)
     for (;;) {
       try {
         if (working) {
@@ -96,8 +98,12 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
         if (stopping.signal.aborted) return
         working = await begin()
         failures = 0
+        complain = complainer(what)
       } catch (error) {
-        if (isOutage(error)) continue
+        if (isOutage(error)) {
+          complain(error)
+          continue
+        }
         failures++
         report('El worker no puede seguir, y lo vuelve a intentar', error)
       }

@@ -150,6 +150,7 @@ export function openFlows({ database, session, flows, listCompanies }: FlowsOpti
     const isAsked = or(eq(flow.state, 'waiting'), isCalled)
     const rows = await during(() =>
       insist(
+        `la empresa ${orgId}`,
         () =>
           database.withOrg(orgId, (tx) =>
             tx
@@ -241,7 +242,7 @@ export function openFlows({ database, session, flows, listCompanies }: FlowsOpti
 
   const lookEverywhere = looker(async () => {
     await during(check)
-    const companies = await during(() => insist(listCompanies, over))
+    const companies = await during(() => insist('la lista de empresas', listCompanies, over))
     // Also the ones that only DBOS knows, when our database comes from an older copy.
     const theirs = await during(() => listInDbos({}))
     const others = theirs.map(({ workflowID }) => companyOf(workflowID)).filter(isUuid)

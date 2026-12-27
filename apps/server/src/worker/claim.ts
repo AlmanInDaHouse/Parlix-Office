@@ -54,6 +54,7 @@ export async function claimFlow(
   stop: AbortSignal,
 ): Promise<Claim | null> {
   const { orgId, name: flowName, id } = place
+  const what = `el flujo ${flowName} (${id})`
   const run = randomUUID()
   const isIt = and(eq(flow.name, flowName), eq(flow.id, id))
   const isOurs = and(isIt, OPEN, eq(flow.run, run))
@@ -61,6 +62,7 @@ export async function claimFlow(
 
   const inOrg = <T>(work: (tx: OrgTx) => Promise<T>) =>
     insist(
+      what,
       () => database.withOrg(orgId, work),
       stop,
       (error) => error instanceof NotOurs,
@@ -90,7 +92,7 @@ export async function claimFlow(
       const isTaken = await tx.update(flow).set({ state: 'running', run }).where(and(isIt, OPEN))
       return isTaken.rowCount ? read(tx) : null
     })
-  const done = await insist(takeUp, stop, isQueueBusy).catch((error) => {
+  const done = await insist(what, takeUp, stop, isQueueBusy).catch((error) => {
     if (isQueueBusy(error)) return null
     throw error
   })
@@ -129,6 +131,7 @@ export async function claimFlow(
     save(number, name, change) {
       let isItsFault = false
       return insist(
+        what,
         () => {
           isItsFault = false
           return database.withOrg(orgId, async (tx) => {

@@ -1,4 +1,5 @@
 import type { Config } from '../config.ts'
+import { complainer } from '../report.ts'
 import { type Client, openClient } from './client.ts'
 import { drizzleOn, openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
@@ -68,6 +69,8 @@ async function listenTo(
   let client: Client | null = null
   let stopped = false
   let retry: NodeJS.Timeout | undefined
+  const what = `No se oyen los avisos de «${channel}», y se vuelve a intentar`
+  let complain = complainer(what)
 
   const connect = async () => {
     const next = await openClient(config, 'app', {
@@ -95,8 +98,10 @@ async function listenTo(
       if (stopped) return
       try {
         await connect()
+        complain = complainer(what)
         onReconnect()
-      } catch {
+      } catch (error) {
+        complain(error)
         reconnectLater()
       }
     }, 500)

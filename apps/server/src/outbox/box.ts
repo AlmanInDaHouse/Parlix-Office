@@ -17,6 +17,8 @@ export type Hold = (
 
 /** Where messages wait: the outbox of a company or, for what comes before any, that of the accounts. */
 export interface OutgoingBox {
+  /** For the console. */
+  readonly name: string
   readonly table: SQL
   /** A transaction that reaches this outbox and no other. */
   within<T>(
@@ -29,6 +31,7 @@ export interface OutgoingBox {
 }
 
 export const companyBox = (database: Database, orgId: string, hold?: Hold): OutgoingBox => ({
+  name: `la bandeja de la empresa ${orgId}`,
   table: sql`${outbox}`,
   within: (fn) =>
     database.withOrg(orgId, (tx) =>
@@ -47,6 +50,7 @@ export const companyBox = (database: Database, orgId: string, hold?: Hold): Outg
 
 /** Nobody goes on trying for longer than its links are good for. */
 export const accountsBox = (outside: Outside): OutgoingBox => ({
+  name: 'la bandeja de las cuentas',
   table: sql`${accountOutbox}`,
   within: (fn) => outside.transaction((tx) => fn(tx, async () => null)),
   waits: [5, 30, 120, 600, 1800],

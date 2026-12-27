@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
 import type pg from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openAccounts } from '../../src/db/accounts.ts'
 import { openClient } from '../../src/db/client.ts'
 import {
@@ -102,6 +103,33 @@ describe('whoever listens', () => {
     await stop()
     proxy.letGo()
     await expect.poll(proxy.open, { timeout: 5000 }).toBe(0)
+    await database.close()
+  })
+
+  it('says why it hears nobody, every few minutes, and comes back as soon as it can', async () => {
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onReconnect = vi.fn()
+    const database = openDatabase(test.config)
+    await database.listen('work', { onNotice() {}, onReconnect })
+    const itsRoom = `ALTER DATABASE "${test.config.name}" CONNECTION LIMIT`
+    vi.useFakeTimers({ toFake: ['performance'] })
+    try {
+      await admin.query(`${itsRoom} 0`)
+      expect(await cut(THE_LISTENER)).toBe(1)
+      for (const times of [1, 2]) {
+        await wait(1100)
+        expect(complaints).toHaveBeenCalledTimes(times - 1)
+        vi.advanceTimersByTime(5 * 60_000)
+        await expect.poll(() => complaints.mock.calls.length).toBe(times)
+        expect(complaints.mock.lastCall?.[0]).toMatch(/avisos.*53300/s)
+      }
+      expect(onReconnect).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      complaints.mockRestore()
+      await admin.query(`${itsRoom} -1`)
+    }
+    await expect.poll(() => onReconnect.mock.calls.length).toBe(1)
     await database.close()
   })
 })

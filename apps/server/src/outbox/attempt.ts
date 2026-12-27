@@ -39,7 +39,8 @@ export async function tryToSend(
   id: string,
   { mail, over, check }: Sender,
 ): Promise<number | null> {
-  const taken = await insist(() => take(box, id), over)
+  const what = `el envío ${id}`
+  const taken = await insist(what, () => take(box, id), over)
   if ('delaySeconds' in taken) return taken.delaySeconds
   const { letter, attempt, triedAt, wasCut } = taken
 
@@ -56,7 +57,7 @@ export async function tryToSend(
   if (delivery.outcome === 'unknown') delivery = await findOut(mail, letter, triedAt)
 
   const { change, delaySeconds } = after(box, delivery, attempt, wasCut)
-  await insist(() => close(box, id, attempt, change), over)
+  await insist(what, () => close(box, id, attempt, change), over)
   return delaySeconds
 }
 

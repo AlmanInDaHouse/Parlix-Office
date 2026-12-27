@@ -10,7 +10,10 @@ test('cada pieza tiene su imagen para elegirla de una lista, y al acabar se suel
     const contexts: WebGL2RenderingContext[] = []
     ;(window as unknown as Debug).contexts = contexts
     const { getContext } = HTMLCanvasElement.prototype
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: never[]) {
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: Parameters<typeof getContext>
+    ) {
       const context = getContext.apply(this, args)
       if (context instanceof WebGL2RenderingContext && !contexts.includes(context)) {
         contexts.push(context)

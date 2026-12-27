@@ -80,6 +80,8 @@ test.describe('capturas de la escena', () => {
       await capture(page, `estados-${theme}`)
       await page.goto(`/lab?limpio=si&tema=${theme}&escena=piezas`)
       await capture(page, `piezas-${theme}`)
+      await page.goto(`/lab?limpio=si&tema=${theme}&escena=piezas&hora=22`)
+      await capture(page, `piezas-noche-${theme}`)
       await page.goto(`/lab?limpio=si&tema=${theme}`)
       await rest(page)
       await page.getByRole('button', { name: /^Agente de marketing:/ }).click()
@@ -100,6 +102,15 @@ test.describe('capturas de la escena', () => {
       await page.goto(`/lab?limpio=si&tema=${theme}&mueve=6&velocidad=0.5`)
       await page.waitForTimeout(9000)
       await page.screenshot({ path: `.capturas/escena-andando-${theme}.png` })
+    })
+
+    test(`la lista para elegir piezas, en ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 3000 })
+      await page.goto(`/lab?escena=piezas&tema=${theme}&quieto=si`)
+      const panel = page.getByRole('complementary', { name: 'Mandos del laboratorio' })
+      await expect(panel.locator('li').first()).toBeVisible()
+      await expect(panel.locator('li img')).toHaveCount(await panel.locator('li').count())
+      await panel.screenshot({ path: `.capturas/escena-lista-${theme}.png` })
     })
   }
 })

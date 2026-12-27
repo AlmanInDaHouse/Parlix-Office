@@ -64,7 +64,8 @@ export function Table<Row>({ caption, columns, rows, rowKey, current }: TablePro
                     <th
                       key={column.key}
                       scope="row"
-                      className={cx(look(column), 'pl-3 font-normal')}
+                      // What opens the row can take all of it: see `WHOLE_ROW`.
+                      className={cx(look(column), 'relative pl-3 font-normal [--row-width:100cqw]')}
                     >
                       {column.cell(row)}
                     </th>

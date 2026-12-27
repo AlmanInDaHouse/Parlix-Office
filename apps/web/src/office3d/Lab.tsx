@@ -97,9 +97,11 @@ export default function Lab() {
   const [agents, setAgents] = useState(scene.agents)
   const [signals, setSignals] = useState<readonly SceneSignal[]>([])
   const [gone, setGone] = useState<readonly SceneSelection[]>([])
+  const [visit, setVisit] = useState(1)
   const plan = useMemo(() => without(scene.plan, gone), [scene, gone])
   const selected = useMemo(() => selectionFrom(settings.elegido), [settings.elegido])
   const [focus, setFocus] = useState<SceneSelection | null>(null)
+  const [scale, setScale] = useState(0)
   const turn = useRef(0)
   const isDark = settings.tema === 'oscuro'
 
@@ -136,7 +138,7 @@ export default function Lab() {
 
   const model = (
     <OfficeScene
-      key={settings.escena}
+      key={`${settings.escena} ${visit}`}
       {...scene}
       plan={plan}
       agents={agents}
@@ -149,6 +151,7 @@ export default function Lab() {
       view={settings.vista === 'planta' ? 'top' : 'isometric'}
       reducedMotion={settings.quieto === 'si'}
       speed={Number(settings.velocidad)}
+      onScale={setScale}
     />
   )
   if (settings.limpio === 'si') return <div className="h-full">{model}</div>
@@ -161,7 +164,7 @@ export default function Lab() {
         className="space-y-4 overflow-y-auto border-line border-t bg-card p-4 md:border-t-0 md:border-r"
       >
         <h1 className="lettering-title text-lg">Laboratorio</h1>
-        <Stats />
+        <Stats scale={scale} />
         <Field label="Escena">
           {(id) => (
             <select
@@ -253,6 +256,7 @@ export default function Lab() {
           >
             Quitar de la planta lo elegido
           </Action>
+          <Action onClick={() => setVisit(visit + 1)}>Salir de la oficina y volver a entrar</Action>
         </div>
         <p className="text-soft text-sm" data-testid="elegido">
           {selected ? `${NAMES[selected.type]}: ${selected.id}` : 'Nada elegido'}
@@ -263,7 +267,7 @@ export default function Lab() {
 }
 
 /** Counted from what the scene really draws. Drawing nothing when nothing changes is the good news. */
-function Stats() {
+function Stats({ scale }: { scale: number }) {
   const [{ rate, calls, triangles }, setStats] = useState({
     rate: null as number | null,
     calls: 0,
@@ -282,15 +286,16 @@ function Stats() {
     return () => clearInterval(timer)
   }, [])
   return (
-    <dl className="lettering-label grid grid-cols-3 gap-2 border-line border-y py-2 text-sm tabular-nums">
+    <dl className="lettering-label grid grid-cols-2 gap-2 border-line border-y py-2 text-sm tabular-nums">
       {[
         ['Fotogramas/s', rate?.toLocaleString('es') ?? 'en reposo'],
         ['Dibujos', calls.toLocaleString('es')],
         ['Triángulos', triangles.toLocaleString('es')],
+        ['Un metro mide', `${scale.toLocaleString('es', { maximumFractionDigits: 1 })} px`],
       ].map(([name, value]) => (
         <div key={name}>
           <dt className="text-soft text-xs">{name}</dt>
-          <dd>{value}</dd>
+          <dd title={name}>{value}</dd>
         </div>
       ))}
     </dl>

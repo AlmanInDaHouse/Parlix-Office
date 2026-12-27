@@ -18,7 +18,13 @@ export function Account() {
   const theme = useChosenTheme()
   return (
     <div className="flex items-center justify-end border-line bg-card px-2 [grid-area:account] lg:border-b">
-      <Menu label={user.name} icon="person" hidesLabel="narrow" kind="quiet">
+      <Menu
+        label={user.name}
+        icon="person"
+        hidesLabel="narrow"
+        kind="quiet"
+        className="lg:max-w-72"
+      >
         <div className="border-line border-b px-4 pt-1 pb-3">
           <p className="font-[560]">{user.name}</p>
           <p className="break-words text-sm text-soft">{user.email}</p>

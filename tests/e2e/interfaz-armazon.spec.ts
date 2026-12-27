@@ -47,6 +47,32 @@ test.describe('el armazón', () => {
     await expect(page.locator('[aria-current="page"]')).toHaveText('Organigrama')
   })
 
+  test('con nombres largos, en un portátil pequeño la barra sigue entera', async ({ page }) => {
+    const company = 'Instalaciones y Climatización Hermanos Rodríguez de la Fuente'
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.route('**/api/session', async (route) => {
+      const response = await route.fetch()
+      const session = await response.json()
+      session.organization.name = company
+      session.user.name = 'María del Carmen Fernández de la Vega Sanz'
+      await route.fulfill({ response, json: session })
+    })
+    await page.goto('/')
+    const bar = page.getByRole('banner')
+    // From left to right, and none of them on top of the next one.
+    let end = 0
+    for (const piece of [
+      bar.getByText(company),
+      ...PAGES.map(([, name]) => bar.getByRole('link', { name, exact: true })),
+      bar.getByRole('button'),
+    ]) {
+      await expect(piece).toBeInViewport({ ratio: 1 })
+      const box = await piece.boundingBox()
+      expect(box?.x).toBeGreaterThanOrEqual(end)
+      end = (box?.x ?? 0) + (box?.width ?? 0)
+    }
+  })
+
   test('sigue al sistema en claro y oscuro hasta que se elige, y se acuerda', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto('/lista')

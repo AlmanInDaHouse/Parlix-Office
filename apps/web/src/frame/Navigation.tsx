@@ -24,7 +24,7 @@ export function Navigation() {
               <Link
                 to={to}
                 activeOptions={{ exact: to === '/' }}
-                className="-outline-offset-2 lettering-label flex h-full items-center justify-center text-center text-soft transition-colors duration-150 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_3px_0_var(--color-mat)] max-lg:text-sm lg:px-5 lg:aria-[current=page]:shadow-[inset_0_-3px_0_var(--color-mat)]"
+                className="-outline-offset-2 lettering-label flex h-full items-center justify-center text-center text-soft transition-colors duration-150 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_3px_0_var(--color-mat)] max-lg:text-sm lg:whitespace-nowrap lg:px-5 lg:aria-[current=page]:shadow-[inset_0_-3px_0_var(--color-mat)]"
               >
                 {name}
               </Link>

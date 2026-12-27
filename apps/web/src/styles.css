@@ -139,11 +139,12 @@ body {
     "places places" auto / minmax(0, 1fr) auto;
 
   @variant lg {
+    /* With little room and long names, they are what gives way: the places have to be whole. */
     grid-template:
       "company places account" auto
       "warning warning warning" auto
       "page page page" minmax(0, 1fr)
-      "block block block" auto / auto minmax(0, 1fr) auto;
+      "block block block" auto / auto minmax(min-content, 1fr) auto;
   }
 }
 

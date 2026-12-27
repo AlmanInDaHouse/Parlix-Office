@@ -214,6 +214,68 @@ describe('a crowd', () => {
     expect(positionOf(crowd, 'uno')).toEqual({ x: 1.5, z: 1 })
   })
 
+  describe('when many leave at once', () => {
+    const names = [...'abcdefghijkl']
+    const hall = floorOf({
+      rooms: [room('sala', [0, 0, 60, 16])],
+      objects: [
+        ...names.map((id, i) =>
+          object(id, 'avatar.agent', [3 + 4 * i, 3], { ref: { type: 'agent', id } }),
+        ),
+        object('e', 'avatar.person', [56, 12], { ref: { type: 'person', id: 'eva' } }),
+      ],
+    })
+    const everybodyAt = (place: AgentLive['place']) => names.map((id) => agent(id, { place }))
+    const crowdOf = () => {
+      const crowd = new Crowd()
+      crowd.setFloor(hall)
+      crowd.setPeople([], everybodyAt({ kind: 'desk' }))
+      return crowd
+    }
+    const walking = (crowd: Crowd) => [...crowd.actors.values()].filter(({ way }) => way).length
+
+    it('looks for one way in each frame, so that none of them takes long', () => {
+      const crowd = crowdOf()
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      const leaving = names.map(() => {
+        // Whoever has not left yet is still moving: there have to be more frames.
+        expect(crowd.step(FRAME)).toBe(true)
+        return walking(crowd)
+      })
+      expect(leaving).toEqual(names.map((_, i) => i + 1))
+    })
+
+    it('waits where it was, as it was', () => {
+      const crowd = crowdOf()
+      const last = crowd.actors.get('agent:l')
+      const before = { ...last }
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      for (let i = 0; i < 5; i++) crowd.step(FRAME)
+      expect(last).toMatchObject({ x: before.x, z: before.z, heading: before.heading })
+      expect(last?.pose).toEqual(before.pose)
+    })
+
+    it('stays if it is told to come back before leaving', () => {
+      const crowd = crowdOf()
+      const last = crowd.actors.get('agent:l')
+      const before = { x: last?.x, z: last?.z }
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      crowd.step(FRAME)
+      crowd.setPeople([], everybodyAt({ kind: 'desk' }))
+      settle(crowd)
+      expect(last).toMatchObject(before)
+      expect(last?.walked).toBe(0)
+    })
+
+    it('forgets whoever is taken away from the plan', () => {
+      const crowd = crowdOf()
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      crowd.setFloor(floor)
+      crowd.setPeople([], [agent('uno'), agent('dos')])
+      expect(crowd.step(FRAME)).toBe(false)
+    })
+  })
+
   it('goes faster or slower with the clock, and stops with it', () => {
     const crowd = office(agent('uno'))
     crowd.setPeople([], [agent('uno', { place: visiting('eva') })])

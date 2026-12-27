@@ -154,34 +154,34 @@ export function navGrid(floor: Floor): NavGrid {
 function markRegions({ clearance, region, columns, rows }: NavGrid) {
   let count = 0
   const edge: number[] = []
+  const enter = (index: number) => {
+    if (region[index] || (clearance[index] ?? 0) < FIGURE_RADIUS) return
+    region[index] = count
+    edge.push(index)
+  }
   for (let first = 0; first < region.length; first++) {
     if (region[first] || (clearance[first] ?? 0) < FIGURE_RADIUS) continue
-    region[first] = ++count
-    edge.push(first)
+    count++
+    enter(first)
     while (edge.length > 0) {
       const index = edge.pop() as number
       const column = index % columns
-      const row = (index - column) / columns
-      for (const [next, isInside] of [
-        [index - 1, column > 0],
-        [index + 1, column < columns - 1],
-        [index - columns, row > 0],
-        [index + columns, row < rows - 1],
-      ] as const) {
-        if (!isInside || region[next] || (clearance[next] ?? 0) < FIGURE_RADIUS) continue
-        region[next] = count
-        edge.push(next)
-      }
+      if (column > 0) enter(index - 1)
+      if (column < columns - 1) enter(index + 1)
+      if (index >= columns) enter(index - columns)
+      if (index < columns * (rows - 1)) enter(index + columns)
     }
   }
 }
 
 function stamp(grid: NavGrid, into: Float32Array, obstacle: Obstacle) {
-  const { x, z, halfW, halfD } = obstacle
-  const reach = Math.hypot(halfW, halfD) + COMFORT
+  const { x, z, halfW, halfD, cos, sin } = obstacle
+  // Only as far as it is noticed: a wall that crosses the whole office is still thin.
+  const across = Math.abs(cos) * halfW + Math.abs(sin) * halfD + COMFORT
+  const deep = Math.abs(sin) * halfW + Math.abs(cos) * halfD + COMFORT
   const [first, last] = [
-    cellAt(grid, { x: x - reach, z: z - reach }),
-    cellAt(grid, { x: x + reach, z: z + reach }),
+    cellAt(grid, { x: x - across, z: z - deep }),
+    cellAt(grid, { x: x + across, z: z + deep }),
   ]
   for (let row = Math.max(0, first.row); row <= Math.min(grid.rows - 1, last.row); row++) {
     const start = Math.max(0, first.column)

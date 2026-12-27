@@ -27,3 +27,12 @@ Imágenes, hojas de cálculo y búsqueda por significado.
 ## Riesgos
 
 - Buscar un precio en un texto se equivoca con formatos raros («1.120 €», «1120,00»). Ante la duda, se rechaza la línea.
+- Nadie dice de una sola manera si un precio lleva IVA, y la oferta lo suma. Solo se dan por buenas unas pocas formas corrientes de decir que no lo lleva, entendidas de la primera palabra a la última. Si dice claro que lo lleva, se rechaza la línea. Con cualquier otra cosa, o si no dice nada, la oferta se guarda con un aviso que copia la frase. Por eso hay avisos de más: con frases escritas por quien no conocía el código, avisa en algo menos de la mitad de las que dicen bien que va aparte.
+- Lo que se puede escapar es una excepción dicha con rodeos y sin nombrar el IVA: «Precios sin IVA» y, más abajo, «la llave, lo que lee es lo que abonará». De 75 así, escritas a propósito, se escapan tres. Las corrientes («ya lo lleva», «salvo la última», una llamada con su nota) sí avisan.
+- Un precio que parece un coste, un mínimo o un total no se puede usar, aunque a veces sea de venta («Coste de la instalación: 290 €»). La persona lo ve y lo escribe de otra manera en la tarifa.
+- Un precio puede estar en el documento y ser el de otra cosa. La oferta enseña de qué línea sale y avisa si otra se le parece más. Lo decide la persona.
+- Un documento admite un millón de letras, unas quinientas páginas. Si tiene más, hay que dividirlo.
+- Si el servidor se apaga a mitad de una subida o de un borrado, puede quedar en el disco un fichero sin documento. Nadie puede abrirlo desde Parlix, pero sigue ahí. Lo quitará una limpieza periódica, en la 203.
+- Si una oferta es de fiar o no, se decide al prepararla. Si después alguien marca como «de fuera» el documento del que salió un precio, la oferta no se entera.
+- Un PDF puede llevar texto que no se ve: blanco sobre blanco, diminuto o debajo de una imagen. Los agentes lo leen, y puede dar un precio. No se avisa a quien lo sube.
+- Un fichero de texto con una sola letra estropeada puede guardarse con las tildes rotas: «AÃ±o» en vez de «Año». No se avisa; se ve al abrirlo.

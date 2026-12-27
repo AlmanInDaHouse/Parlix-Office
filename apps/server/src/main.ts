@@ -24,12 +24,14 @@ if (config.role !== 'worker') {
   const { createAuth, forgetOnTime, readAuthSecret } = await import('./accounts/index.ts')
   const { createEventHub } = await import('./events/index.ts')
   const { createHttpApp } = await import('./http/server.ts')
+  const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   const hub = await createEventHub(database)
   const webOrigin = `http://localhost:${config.webPort}`
   const secret = readAuthSecret(config.authSecret, fromRoot('data/auth-secret'))
   const auth = createAuth({ accounts, webOrigin, secret })
   const models = config.openRouterKey ? 'live' : 'simulated'
-  const app = createHttpApp({ database, accounts, hub, auth, webOrigin, models })
+  const storage = openDiskStorage(filesOf(config.database))
+  const app = createHttpApp({ database, accounts, hub, auth, storage, webOrigin, models })
   if (config.devEntry) {
     const { DEV_ENTRY_PATH, openDevEntry } = await import('./seed/dev-entry.ts')
     openDevEntry(app, { auth, webOrigin })

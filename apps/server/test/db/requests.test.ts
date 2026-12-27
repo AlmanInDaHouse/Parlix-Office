@@ -42,7 +42,10 @@ afterAll(async () => {
 
 const MB = 1024 * 1024
 /** The only ones that admit more than the rest. */
-const LARGER: Record<string, number> = { [keyOf(endpoints.savePlan)]: 4 * MB }
+const LARGER: Record<string, number> = {
+  [keyOf(endpoints.savePlan)]: 4 * MB,
+  [keyOf(endpoints.uploadDocument)]: 7 * MB,
+}
 
 function keyOf({ method, path }: { method: string; path: string }) {
   return `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/g, ':$1')}`

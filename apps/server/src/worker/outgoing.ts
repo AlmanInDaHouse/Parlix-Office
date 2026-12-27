@@ -42,7 +42,8 @@ export function openOutgoing(options: OutgoingOptions): Outgoing {
     lookEverywhere: looker(async () => {
       lookerOf(null)()
       const { over, during } = session
-      for (const orgId of await during(() => insist(outside.listCompanies, over))) lookerOf(orgId)()
+      const companies = () => insist('la lista de empresas', outside.listCompanies, over)
+      for (const orgId of await during(companies)) lookerOf(orgId)()
     }, session.over),
   }
 }
@@ -81,7 +82,8 @@ function sender(box: OutgoingBox, { mail, session }: OutgoingOptions): () => voi
   }
 
   return looker(async () => {
-    for (const { id, delaySeconds } of await during(() => insist(() => toDo(box), over))) {
+    const ofBox = () => insist(box.name, () => toDo(box), over)
+    for (const { id, delaySeconds } of await during(ofBox)) {
       if (inHand.has(id)) inHand.set(id, true)
       else plan(id, delaySeconds)
     }

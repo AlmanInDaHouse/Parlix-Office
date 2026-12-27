@@ -185,6 +185,7 @@ describe('a flow does not break because', () => {
     try {
       await start(saves, 'refused')
       await isSaid('42501')
+      expect(said()).toContain('el flujo test.saves (refused)')
       expect(await stateOf(saves, 'refused')).toBe('running')
     } finally {
       await admin.query('GRANT INSERT ON flow_step TO parlix_app')

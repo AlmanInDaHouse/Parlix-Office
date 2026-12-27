@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { SafeError } from '../report.ts'
 
 const MIN_LENGTH = 32
 
@@ -18,7 +19,9 @@ export function readAuthSecret(configured: string | null, file: string): string 
   }
   const secret = readFileSync(file, 'utf8').trim()
   if (secret.length < MIN_LENGTH) {
-    throw new Error(`La clave de las sesiones está incompleta. Borra ${file} y vuelve a arrancar.`)
+    throw new SafeError(
+      `La clave de las sesiones está incompleta. Borra ${file} y vuelve a arrancar.`,
+    )
   }
   return secret
 }

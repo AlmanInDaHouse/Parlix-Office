@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { Accounts } from '../db/accounts.ts'
 import { type Api, type Call, DONE } from '../http/api.ts'
 import { ApiFailure } from '../http/failure.ts'
+import { SafeError } from '../report.ts'
 import type { Auth } from './auth.ts'
 import { choosePassword, openAccountLink, passwordHashOf, sendAccountLink } from './links.ts'
 import { session } from './tables.ts'
@@ -95,7 +96,7 @@ async function send(
   const { code = '' } = (await response.json().catch(() => ({}))) as { code?: string }
   const known = FAILURES[code]
   if (known) throw new ApiFailure(...known)
-  throw new Error(`Better Auth responde ${response.status} ${code} a ${path}`)
+  throw new SafeError(`Better Auth responde ${response.status} ${code} a ${path}`)
 }
 
 function passCookies(response: Response, call: Call) {

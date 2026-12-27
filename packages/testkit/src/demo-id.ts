@@ -5,6 +5,7 @@ const BLOCKS = {
   responsibility: '0a000004',
   agent: '0a000005',
   device: '0a000006',
+  document: '0a000008',
 } as const
 
 /** Fixed UUIDs for the example data, so that loading it twice gives the same company. */

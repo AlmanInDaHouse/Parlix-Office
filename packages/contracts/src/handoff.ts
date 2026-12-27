@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { Id, IsoDateTime } from './common.ts'
+import { Id, IsoDateTime, MailAddress } from './common.ts'
 
 export const HANDOFF_SCHEMA = 'handoff/1'
 
@@ -19,7 +19,7 @@ export const Handoff = z.strictObject({
     .strictObject({
       name: z.string().min(1).max(160),
       company: z.string().max(160).nullable(),
-      email: z.email().nullable(),
+      email: MailAddress.nullable(),
       phone: z.string().max(40).nullable(),
     })
     .nullable(),

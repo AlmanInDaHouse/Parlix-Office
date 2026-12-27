@@ -23,7 +23,7 @@ const THICKNESS = 0.1
 const CORNER = 0.35
 /** How far the shadow of the mat reaches on the desk. */
 const SPREAD = 1.6
-export const MAT_MARGIN = 3
+const MAT_MARGIN = 3
 
 export function Table({
   bounds,

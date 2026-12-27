@@ -79,7 +79,7 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
       aria-label={label}
       aria-pressed={isPressed}
       className={cx(
-        'named-drawing relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-rule disabled:hover:bg-transparent',
+        'named-drawing relative inline-flex size-control shrink-0 items-center justify-center rounded-sheet transition-colors duration-150 hover:bg-board aria-disabled:cursor-progress aria-pressed:bg-mat aria-pressed:text-on-mat disabled:text-rule disabled:hover:bg-transparent',
         className,
       )}
       onPointerEnter={(event) => setNamed(event.pointerType === 'mouse')}
@@ -105,6 +105,6 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
 }
 
 /** The one of dialogs and panels, so that all of them say the same. */
-export function CloseButton({ onClick, className }: { onClick: () => void; className?: string }) {
-  return <IconButton label="Cerrar" icon="close" onClick={onClick} className={className} />
+export function CloseButton(props: Omit<IconButtonProps, 'label' | 'icon'>) {
+  return <IconButton {...props} label="Cerrar" icon="close" />
 }

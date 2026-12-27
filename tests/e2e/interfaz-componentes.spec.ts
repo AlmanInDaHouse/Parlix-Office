@@ -2,6 +2,18 @@ import { expect, type Page, test } from '@playwright/test'
 
 const focused = (page: Page) => page.locator(':focus')
 
+/** How much of what has the keyboard is in sight, from 0 to 1: something may be on top of it. */
+const inSight = (page: Page) =>
+  page.evaluate(() => {
+    const node = document.activeElement
+    if (!node) return 0
+    const { left, top, width, height } = node.getBoundingClientRect()
+    const parts = [0.1, 0.5, 0.9]
+    const points = parts.flatMap((x) => parts.map((y) => [left + width * x, top + height * y]))
+    const seen = points.filter(([x = 0, y = 0]) => node.contains(document.elementFromPoint(x, y)))
+    return seen.length / points.length
+  })
+
 test.use({ viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }) => {
   await page.goto('/componentes')
@@ -78,7 +90,16 @@ test('una pregunta empieza por la respuesta que no rompe nada', async ({ page })
   await expect(page.getByTestId('respuesta')).toHaveText('Se queda')
   await opener.click()
   await question.getByRole('button', { name: 'Borrar la sala' }).click()
+  // It is being done: whoever says no now would believe that it has been stopped.
+  await expect(question.getByRole('button', { name: 'Borrando…' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await question.getByRole('button', { name: 'Dejarla como está' }).click()
+  await question.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(question).toBeVisible()
+  await expect(page.getByTestId('respuesta')).toHaveText('Se queda')
   await expect(page.getByTestId('respuesta')).toHaveText('Borrada')
+  await expect(question).toBeHidden()
   await expect(opener).toBeFocused()
 })
 
@@ -154,6 +175,67 @@ test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ 
   await expect(elsewhere).toBeFocused()
 })
 
+for (const [where, open, no, yes] of [
+  ['dentro de él', ['Juntarla con la cocina'], 'Dejarlas como están', 'Juntarlas'],
+  ['fuera de él', ['Más de esta sala', 'Borrar la sala…'], 'Dejarla', 'Borrar la sala'],
+] as const) {
+  test(`si un panel se va con su pregunta, puesta ${where}, el teclado vuelve`, async ({
+    page,
+  }) => {
+    const row = page.getByRole('button', { name: 'Abrir la sala de reuniones' })
+    await row.focus()
+    await page.keyboard.press('Enter')
+    const panel = page.getByRole('region', { name: 'Sala de reuniones' })
+    const question = page.getByRole('alertdialog')
+    const ask = async () => {
+      for (const name of open) {
+        await panel.getByRole('button', { name, exact: true }).focus()
+        await page.keyboard.press('Enter')
+      }
+    }
+    // Escape is also a no, and it is only for the question.
+    for (const key of ['Enter', 'Escape']) {
+      await ask()
+      await expect(question.getByRole('button', { name: no, exact: true })).toBeFocused()
+      await page.keyboard.press(key)
+      await expect(question).toBeHidden()
+      await expect(panel.getByRole('button', { name: open[0], exact: true })).toBeFocused()
+    }
+
+    await ask()
+    await question.getByRole('button', { name: yes, exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(panel).toBeHidden()
+    await expect(row).toBeFocused()
+  })
+}
+
+test('en un panel que no cabe, nada tapa lo que tiene el teclado', async ({ page }) => {
+  await page.getByRole('button', { name: 'Abrir la sala de reuniones' }).focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('region', { name: 'Sala de reuniones' })
+  await expect(panel.getByRole('heading')).toBeFocused()
+  for (const key of ['Tab', 'Shift+Tab']) {
+    const stops: (string | null)[] = []
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press(key)
+      const name = await focused(page).evaluate((node) => node.ariaLabel ?? node.textContent)
+      expect(await inSight(page), `${key}: ${name}`).toBe(1)
+      stops.push(name)
+    }
+    if (key === 'Tab') {
+      expect(stops).toEqual([
+        'Cerrar',
+        'Cambiar el suelo',
+        'Juntarla con la cocina',
+        'Ver en la oficina',
+        'Más de esta sala',
+      ])
+    }
+    await page.keyboard.press('Tab')
+  }
+})
+
 test('el nombre de un botón de dibujo se lee entero, también en una esquina', async ({ page }) => {
   // It is against the edge of a box that cuts whatever sticks out.
   const button = page.getByRole('button', { name: 'Ver la planta desde arriba' })
@@ -211,6 +293,7 @@ test('nada recibe el teclado sin que se vea', async ({ page }) => {
     })
     if (!stop) break
     expect(stop.isSeen, `se ve dónde está el teclado en ${stop.name}`).toBe(true)
+    expect(await inSight(page), `nada tapa ${stop.name}`).toBeGreaterThan(0)
     seen.add(stop.name)
   }
   expect(seen.size).toBeGreaterThan(30)

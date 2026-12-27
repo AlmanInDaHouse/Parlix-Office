@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef } from 'react'
 import { Button, CloseButton } from './Button.tsx'
 import { cx } from './cx.ts'
+import { giveKeyboard, placesFrom } from './keyboard.ts'
 
 export interface DialogProps {
   title: string
@@ -14,12 +15,14 @@ export interface DialogProps {
   isQuestion?: boolean
   /** Where the keyboard starts. If nothing is said, by the first field or the first button. */
   startAt?: RefObject<HTMLElement | null>
+  /** It is doing what it was asked to. Until it ends there is no way out: leaving would not stop it. */
+  isBusy?: boolean
 }
 
 /**
  * It stops everything else until it is answered, so it is for what cannot go on without an answer.
  * It is open while it is on the page: `{isAsking && <Dialog …>}`. The browser keeps the keyboard
- * inside and takes it back, on closing, to where it was.
+ * inside and takes it back, on closing, to where it was; if that is gone, to what was around it.
  */
 export function Dialog({
   title,
@@ -29,16 +32,24 @@ export function Dialog({
   isWide,
   isQuestion,
   startAt,
+  isBusy = false,
 }: DialogProps) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const node = dialog.current
+    const cameFrom = placesFrom(document.activeElement)
     node?.showModal()
     startAt?.current?.focus()
-    // Taking it off the page without closing it would leave the keyboard nowhere.
-    return () => node?.close()
+    return () => {
+      // Taking it off the page without closing it would leave the keyboard nowhere.
+      node?.close()
+      giveKeyboard(cameFrom)
+    }
   }, [startAt])
+  const leave = () => {
+    if (!isBusy) onClose()
+  }
 
   return (
     <dialog
@@ -46,15 +57,19 @@ export function Dialog({
       role={isQuestion ? 'alertdialog' : undefined}
       aria-labelledby={`${id}-title`}
       aria-describedby={isQuestion ? `${id}-body` : undefined}
+      onKeyDown={(event) => {
+        // The browser obeys the second one even if the first one has been turned down.
+        if (isBusy && event.key === 'Escape') event.preventDefault()
+      }}
       onCancel={(event) => {
         // A file chooser inside a form also says `cancel` when it is left without choosing.
         if (event.target !== event.currentTarget) return
         event.preventDefault()
-        onClose()
+        leave()
       }}
       // The browser may close it on its own. It says so a bit later, when it could be open again.
       onClose={(event) => {
-        if (event.target === event.currentTarget && !event.currentTarget.open) onClose()
+        if (event.target === event.currentTarget && !event.currentTarget.open) leave()
       }}
       className={cx(
         // The edge is only seen with the high contrast of Windows, where there are no shadows.
@@ -73,7 +88,7 @@ export function Dialog({
       )}
       {/* The last one for the keyboard: a form starts by its first field, not by leaving. */}
       <div className="absolute top-4 right-4">
-        <CloseButton onClick={onClose} />
+        <CloseButton onClick={leave} aria-disabled={isBusy || undefined} />
       </div>
     </dialog>
   )
@@ -90,6 +105,7 @@ export interface ConfirmProps {
   no: string
   onYes: () => void
   onNo: () => void
+  /** While it does it, «Borrando…»: then it is too late to say no. */
   busy?: string | false | null
 }
 
@@ -101,13 +117,14 @@ export function Confirm({ title, children, yes, no, onYes, onNo, busy }: Confirm
       title={title}
       onClose={onNo}
       isQuestion
+      isBusy={Boolean(busy)}
       startAt={safe}
       footer={
         <>
           <Button kind="primary" busy={busy} onClick={onYes}>
             {yes}
           </Button>
-          <Button ref={safe} onClick={onNo}>
+          <Button ref={safe} busy={busy && no} onClick={onNo}>
             {no}
           </Button>
         </>

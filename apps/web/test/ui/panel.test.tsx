@@ -84,11 +84,63 @@ describe.each([
 })
 
 describe('a panel opened with the mouse', () => {
-  it('moves nobody', async () => {
-    render(<Office keyed takesFocus={false} />)
+  const setup = async () => {
+    render(<Office keyed takesFocus={false} />, { wrapper: StrictMode })
     const opener = screen.getByRole('button', { name: 'Abrir la cocina' })
     await userEvent.click(opener)
     expect(screen.getByRole('region', { name: 'Cocina' })).toBeTruthy()
+    return opener
+  }
+
+  it('moves nobody', async () => {
+    const opener = await setup()
     expect(focused()).toBe(opener)
   })
+
+  it('gives the keyboard back to whoever has gone into it on their own', async () => {
+    await setup()
+    const last = screen.getByRole('button', { name: 'Otra cosa' })
+    last.focus()
+    await userEvent.tab()
+    expect(focused()).toBe(screen.getByRole('button', { name: 'Cerrar' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Cocina' })).toBeNull()
+    expect(focused()).toBe(last)
+  })
+})
+
+it('leaves the keyboard on the page when what opened the panel is gone too', async () => {
+  // Like the row of a room in a list, when the room is deleted from its own panel.
+  function Rooms() {
+    const [rooms, setRooms] = useState(['Cocina'])
+    const [open, setOpen] = useState(false)
+    return (
+      <main tabIndex={-1}>
+        {rooms.map((room) => (
+          <Button key={room} onClick={() => setOpen(true)}>
+            {room}
+          </Button>
+        ))}
+        {open && (
+          <SidePanel title="La cocina" takesFocus onClose={() => setOpen(false)}>
+            <Button
+              onClick={() => {
+                setRooms([])
+                setOpen(false)
+              }}
+            >
+              Borrar la sala
+            </Button>
+          </SidePanel>
+        )}
+      </main>
+    )
+  }
+  render(<Rooms />, { wrapper: StrictMode })
+  screen.getByRole('button', { name: 'Cocina' }).focus()
+  await userEvent.keyboard('{Enter}')
+  screen.getByRole('button', { name: 'Borrar la sala' }).focus()
+  await userEvent.keyboard('{Enter}')
+  expect(screen.queryByRole('region')).toBeNull()
+  expect(focused()).toBe(screen.getByRole('main'))
 })

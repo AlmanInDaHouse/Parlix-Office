@@ -450,6 +450,7 @@ function Menus() {
 
 function Dialogs() {
   const [open, setOpen] = useState<'form' | 'question' | null>(null)
+  const [isRemoving, setRemoving] = useState(false)
   const [answer, setAnswer] = useState('')
   const close = () => setOpen(null)
   return (
@@ -491,9 +492,14 @@ function Dialogs() {
           title="¿Borrar «Cocina y descanso»?"
           yes="Borrar la sala"
           no="Dejarla como está"
+          busy={isRemoving && 'Borrando…'}
           onYes={() => {
-            setAnswer('Borrada')
-            close()
+            setRemoving(true)
+            setTimeout(() => {
+              setRemoving(false)
+              setAnswer('Borrada')
+              close()
+            }, 1000)
           }}
           onNo={() => {
             setAnswer('Se queda')
@@ -523,6 +529,13 @@ const MEETING_ROOM = [
 
 function Panels() {
   const [isOpen, setOpen] = useState(false)
+  const [asking, setAsking] = useState<'join' | 'remove' | null>(null)
+  const stay = () => setAsking(null)
+  /** Whatever the answer does, the room is not there any more, and neither is its panel. */
+  const leave = () => {
+    setAsking(null)
+    setOpen(false)
+  }
   return (
     <div className="h-120 border border-line lg:h-80">
       <WithPanel
@@ -539,11 +552,13 @@ function Panels() {
                   <Button isSmall>Ver en la oficina</Button>
                   <Menu label="Más de esta sala" isSmall kind="quiet">
                     <MenuItem>Cambiar el nombre</MenuItem>
+                    <MenuItem onClick={() => setAsking('remove')}>Borrar la sala…</MenuItem>
                   </Menu>
                 </>
               }
             >
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
+              <Button isSmall>Cambiar el suelo</Button>
+              <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
                 {MEETING_ROOM.map(([name, value]) => (
                   <Fragment key={name}>
                     <dt className="text-soft">{name}</dt>
@@ -551,6 +566,20 @@ function Panels() {
                   </Fragment>
                 ))}
               </dl>
+              <Button isSmall onClick={() => setAsking('join')}>
+                Juntarla con la cocina
+              </Button>
+              {asking === 'join' && (
+                <Confirm
+                  title="¿Juntar las dos salas?"
+                  yes="Juntarlas"
+                  no="Dejarlas como están"
+                  onYes={leave}
+                  onNo={stay}
+                >
+                  La pared que las separa se quita, y todo pasa a ser cocina.
+                </Confirm>
+              )}
             </SidePanel>
           ) : (
             <SidePanel key="rooms" title="Salas">
@@ -563,6 +592,17 @@ function Panels() {
           <Button onClick={() => setOpen(true)}>Abrir la sala de reuniones</Button>
         </div>
       </WithPanel>
+      {asking === 'remove' && (
+        <Confirm
+          title="¿Borrar «Sala de reuniones»?"
+          yes="Borrar la sala"
+          no="Dejarla"
+          onYes={leave}
+          onNo={stay}
+        >
+          Lo que hay dentro se queda en su sitio, sin sala.
+        </Confirm>
+      )}
     </div>
   )
 }

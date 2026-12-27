@@ -81,6 +81,9 @@ body {
   }
 }
 
+/* With less than this, whatever stays in sight on top of the rest would leave no room for the rest. */
+@custom-variant tall (@media (height >= 30rem));
+
 @layer base {
   body {
     font-size: var(--text-base);

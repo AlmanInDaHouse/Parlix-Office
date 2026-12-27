@@ -6,7 +6,7 @@ brings its own C++ runtime, and then any error of either, even a missing file, k
 
 import json
 import shutil
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -77,8 +77,11 @@ def match(job: Job, folder: Path, names: Sequence[str]) -> None:
     if not listing.exists():
         with pycolmap.Database.open(folder / "base.db") as database:
             ids = {image.name: image.image_id for image in database.read_all_images()}
-            found = [database.read_descriptors(ids[name]).data for name in names]
-        pairs = neighbours(len(names)) + lookalikes(summaries(found))
+
+            def details() -> Iterator[np.ndarray]:
+                return (database.read_descriptors(ids[name]).data for name in names)
+
+            pairs = neighbours(len(names)) + lookalikes(summaries(details))
         write_whole(listing, json.dumps({"pairs": pairs, "done": 0}))
     note = json.loads(listing.read_text("utf-8"))
     options = pycolmap.ImportedPairingOptions()

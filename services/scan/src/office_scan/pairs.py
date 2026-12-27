@@ -1,6 +1,6 @@
 """Which frames are worth comparing: the next ones, and the ones that look alike later on."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable
 
 import cv2
 import numpy as np
@@ -13,20 +13,22 @@ def neighbours(count: int, following: int = FOLLOWING) -> list[tuple[int, int]]:
     return [(a, b) for a in range(count) for b in range(a + 1, min(a + 1 + following, count))]
 
 
-def summaries(descriptors: Sequence[np.ndarray], seed: int = 0) -> np.ndarray:
+def summaries(details: Callable[[], Iterable[np.ndarray]], seed: int = 0) -> np.ndarray:
     """One vector per frame that says what kind of details it has (VLAD).
 
     The vocabulary comes from the video itself, instead of downloading one learnt somewhere else.
+    `details` goes through the frames, and is called twice: all at once they take half a giga.
     """
     rng = np.random.default_rng(seed)
-    some = [one[rng.permutation(len(one))[:80]] for one in descriptors if len(one)]
+    some = [one[rng.permutation(len(one))[:80]] for one in details() if len(one)]
     sample = np.concatenate(some).astype(np.float32)
     words = min(WORDS, len(sample))
     stop = (cv2.TERM_CRITERIA_MAX_ITER, 12, 0)
     cv2.setRNGSeed(seed)
     _, _, centers = cv2.kmeans(sample, words, None, stop, 1, cv2.KMEANS_PP_CENTERS)
-    result = np.zeros((len(descriptors), words * sample.shape[1]), np.float32)
-    for row, one in zip(result, descriptors, strict=True):
+    result = []
+    for one in details():
+        result.append(np.zeros(words * sample.shape[1], np.float32))
         if not len(one):
             continue
         data = one.astype(np.float32)
@@ -34,8 +36,8 @@ def summaries(descriptors: Sequence[np.ndarray], seed: int = 0) -> np.ndarray:
         total = np.zeros_like(centers)
         np.add.at(total, near, data - centers[near])
         flat = np.sign(total) * np.sqrt(np.abs(total))
-        row[:] = (flat / max(np.linalg.norm(flat), 1e-9)).reshape(-1)
-    return result
+        result[-1] = (flat / max(np.linalg.norm(flat), 1e-9)).reshape(-1)
+    return np.array(result)
 
 
 def lookalikes(

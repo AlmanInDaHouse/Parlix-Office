@@ -22,13 +22,13 @@ def test_coming_back_to_a_place_is_noticed() -> None:
         np.clip(places[place] + RNG.normal(0, 6, (120, 128)), 0, 255).astype(np.uint8)
         for place in walk
     ]
-    assert (0, 10) in lookalikes(summaries(seen), count=1, apart=4)
+    assert (0, 10) in lookalikes(summaries(lambda: seen), count=1, apart=4)
 
 
 def test_frames_close_in_time_are_not_lookalikes_and_a_bare_wall_does_not_break_it() -> None:
     seen = [RNG.integers(0, 255, (90, 128), np.uint8) for _ in range(12)]
     seen[5] = np.zeros((0, 128), np.uint8)
-    pairs = lookalikes(summaries(seen), count=2, apart=3)
+    pairs = lookalikes(summaries(lambda: seen), count=2, apart=3)
     assert pairs
     assert all(b - a > 3 for a, b in pairs)
 

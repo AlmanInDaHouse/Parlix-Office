@@ -1,7 +1,7 @@
 """Which frames are worth comparing, and which comparisons to believe."""
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 
 import cv2
 import numpy as np
@@ -63,43 +63,49 @@ def lookalikes(
 
 
 def confirmed(turns: Mapping[tuple[int, int], np.ndarray]) -> set[tuple[int, int]]:
-    """The pairs whose turn is the same going through some other frame. `turns[a, b]`: from a to b.
+    """The pairs whose turn is the same going through some other frame.
 
-    A flat wall can be seen turned in two ways, and two desks that are alike, as the same one. The
-    pair itself does not show it. Far apart in time, those who agree have to be so as well once
-    the ones that nobody backs are gone.
+    `turns[a, b]` is from a to b, the earlier one first. A flat wall can be seen turned in two ways,
+    and two desks that are alike, as the same one. The pair itself does not show it.
     """
-    good = backed(turns)
-    again = backed({pair: turns[pair] for pair in good})
-    return {(a, b) for a, b in good if abs(a - b) <= FOLLOWING or (a, b) in again}
-
-
-def backed(turns: Mapping[tuple[int, int], np.ndarray]) -> set[tuple[int, int]]:
     near: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
     for (a, b), turn in turns.items():
         near[a][b], near[b][a] = turn, turn.T
-    result = set()
+    good, far = set(), {}
     for (a, b), turn in turns.items():
         thirds = np.array(list(near[a].keys() & near[b].keys()), int)
         around = np.array([near[c][b] @ near[a][c] for c in thirds]).reshape(-1, 3, 3)
         cosines = (np.einsum("nij,ij->n", around, turn) - 1) / 2
         agree = thirds[cosines > np.cos(np.radians(AGREES))]
-        far = abs(a - b) > FOLLOWING
-        if len(agree) < max(WAYS, (FAR_SHARE if far else SHARE) * len(thirds)):
-            continue
-        # Who comes back to a place sees it in several frames, both times. One frame alone that
-        # looks like another place agrees with all those of that place.
-        if far and any(np.abs(agree - end).min() > FOLLOWING for end in (a, b)):
-            continue
-        result.add((a, b))
-    return result
+        if b - a <= FOLLOWING and len(agree) >= max(WAYS, SHARE * len(thirds)):
+            good.add((a, b))
+        elif b - a > FOLLOWING and len(agree) >= max(WAYS, FAR_SHARE * len(thirds)):
+            far[a, b] = agree.tolist()
+    # Who comes back to a place sees it in several frames, both times. One frame alone that looks
+    # like another place agrees with all those of that place.
+    for visit in groups(_same_visit(far)):
+        if all(len(set(frames)) >= WAYS for frames in zip(*visit, strict=True)):
+            good |= visit
+    return good
 
 
-def biggest_group(count: int, ties: Iterable[tuple[int, int]]) -> set[int]:
-    """Of `count` frames, the ones of the biggest group that is tied together, even in a chain."""
-    head = list(range(count))
+def _same_visit(far: Mapping[tuple[int, int], Sequence[int]]) -> Iterator[tuple]:
+    """Two pairs that back each other and only change a frame for another one of the same moment."""
+    for (a, b), agree in far.items():
+        yield (a, b), (a, b)
+        for third in agree:
+            if abs(third - b) <= FOLLOWING and (a, third) in far:
+                yield (a, b), (a, third)
+            if abs(third - a) <= FOLLOWING and (third, b) in far:
+                yield (a, b), (third, b)
 
-    def find(one: int) -> int:
+
+def groups(ties: Iterable[tuple]) -> list[set]:
+    """What is tied together, even in a chain, the biggest first. Alone: tied to itself."""
+    head: dict = {}
+
+    def find(one: Hashable) -> Hashable:
+        head.setdefault(one, one)
         while head[one] != one:
             head[one] = head[head[one]]
             one = head[one]
@@ -107,6 +113,7 @@ def biggest_group(count: int, ties: Iterable[tuple[int, int]]) -> set[int]:
 
     for one, other in ties:
         head[find(one)] = find(other)
-    heads = [find(one) for one in range(count)]
-    best = max(heads, key=heads.count)
-    return {number for number, one in enumerate(heads) if one == best}
+    result = defaultdict(set)
+    for one in head:
+        result[find(one)].add(one)
+    return sorted(result.values(), key=len, reverse=True)

@@ -14,7 +14,7 @@ import pycolmap
 
 from office_scan import gather, views
 from office_scan.job import Job, write_whole
-from office_scan.pairs import biggest_group, confirmed, lookalikes, neighbours, summaries
+from office_scan.pairs import confirmed, groups, lookalikes, neighbours, summaries
 
 FOLDER, MODEL = "colmap", "modelo"
 PAIRS = "parejas.json"
@@ -184,10 +184,11 @@ def without_denied(base: Path) -> int:
         numbers, found = database.read_two_view_geometries()
         pairs, turns = {}, {}
         for number, geometry in zip(numbers, found, strict=True):
-            one, other = pycolmap.pair_id_to_image_pair(number)
-            pair = pairs[number] = order[one], order[other]
+            one, other = (order[image] for image in pycolmap.pair_id_to_image_pair(number))
+            pairs[number] = min(one, other), max(one, other)
             if geometry.cam2_from_cam1 is not None and len(geometry.inlier_matches) >= LEAST:
-                turns[pair] = geometry.cam2_from_cam1.rotation.matrix()
+                turn = geometry.cam2_from_cam1.rotation.matrix()
+                turns[pairs[number]] = turn if one < other else turn.T
         good = confirmed(turns)
         for number, pair in pairs.items():
             if pair not in good:
@@ -213,7 +214,7 @@ def without_loose(model: pycolmap.Reconstruction, folder: Path) -> list[str]:
             both = len(points[one] & points[other])
             if both >= max(TIED[0], TIED[1] * count):
                 ties.append((one, other))
-    main = biggest_group(len(placed), ties)
+    main, *_ = groups([*ties, *((number, number) for number in range(len(placed)))])
     loose = [image for number, image in enumerate(placed) if number not in main]
     names = [image.name for image in loose]
     for number in [image.frame_id for image in loose]:

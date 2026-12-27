@@ -3,7 +3,7 @@
 import numpy as np
 
 from office_scan.geometry import turn_about_up
-from office_scan.pairs import biggest_group, confirmed, lookalikes, neighbours, summaries
+from office_scan.pairs import confirmed, groups, lookalikes, neighbours, summaries
 
 RNG = np.random.default_rng(3)
 
@@ -61,16 +61,19 @@ def test_far_apart_in_time_most_of_the_ones_around_have_to_agree() -> None:
 def test_one_frame_alone_does_not_tie_two_moments_far_apart() -> None:
     """Who comes back to a place sees it in several frames, both the first time and the second."""
     steady = {(a, b): np.eye(3) for a, b in neighbours(40, following=4)}
-    back = {(a, b): np.eye(3) for a in (5, 6) for b in (30, 31, 32)}
+    back = {pair: np.eye(3) for pair in [(5, 30), (6, 30), (7, 30), (5, 31), (6, 31)]}
     assert confirmed(steady | back) == steady.keys() | back.keys()
     mistaken = {(5, b): turn_about_up(1.0) for b in (30, 31, 32)}
     assert confirmed(steady | mistaken) == steady.keys()
     # The one next to it says the same, but nothing else backs that one either.
     helped = mistaken | {(4, 30): turn_about_up(1.0)}
     assert confirmed(steady | helped) == steady.keys()
+    assert confirmed(steady | back | {(20, b): np.eye(3) for b in (36, 37, 38)}) == (
+        steady.keys() | back.keys()
+    )
 
 
-def test_the_biggest_group_is_the_one_with_most_frames_tied_to_each_other() -> None:
-    ties = [(8, 9), (9, 10), (0, 3), (3, 1), (1, 2), (5, 6)]
-    assert biggest_group(12, ties) == {0, 1, 2, 3}
-    assert biggest_group(12, []) == {0}
+def test_what_is_tied_together_makes_a_group_even_in_a_chain() -> None:
+    ties = [(8, 9), (9, 10), (0, 3), (3, 1), (1, 2), (5, 5)]
+    assert groups(ties) == [{0, 1, 2, 3}, {8, 9, 10}, {5}]
+    assert groups([]) == []

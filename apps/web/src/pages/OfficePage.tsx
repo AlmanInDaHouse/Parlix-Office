@@ -25,10 +25,11 @@ const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
 const NOBODY: AgentLive[] = []
 
 export function OfficePage() {
+  const { organization } = useSession()
   const agents = useLive((state) => state.snapshot?.agents) ?? NOBODY
   return (
     <>
-      <PageTitle isHidden>Oficina</PageTitle>
+      <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
       <WithPanel
         panel={
           <SidePanel title="Agentes">
@@ -79,17 +80,29 @@ function Model({ agents }: { agents: AgentLive[] }) {
   )
 }
 
-/** The file that draws it has not arrived, or this browser cannot draw it. The panel is still there. */
+/** Asked once it has failed, to say which of the two things has happened. */
+const canDraw = () => document.createElement('canvas').getContext('webgl2') !== null
+
+/**
+ * This browser cannot draw in 3D, or a part of the office has not arrived: the file that draws it, or a
+ * photograph of a material. It is only the office that is missing, and not the page.
+ */
 function NoModel() {
+  const [title, whatToDo] = canDraw()
+    ? ['La oficina no se ha podido dibujar', 'Puede que no haya llegado entera.']
+    : ['Este navegador no puede dibujar en 3D', 'Prueba con otro, o actualiza este.']
   return (
     <Notice
       tone="problem"
       isNews
-      title="La oficina no se ha podido dibujar"
+      title={title}
       className="m-6 max-w-md"
-      action={<Button onClick={() => window.location.reload()}>Volver a cargar</Button>}
+      action={
+        // All of the page: what has not arrived is remembered as failed for as long as the page lives.
+        <Button onClick={() => window.location.reload()}>Volver a cargar</Button>
+      }
     >
-      Si sigue igual después de volver a cargar, puede que este navegador no admita el 3D.
+      {whatToDo} Lo demás de la página sigue funcionando.
     </Notice>
   )
 }

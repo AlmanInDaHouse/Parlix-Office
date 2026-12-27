@@ -61,7 +61,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
   }
-  await page.getByRole('button', { name: 'Modo demo, sin cuentas' }).click()
+  await page.getByRole('banner').getByRole('button').click()
   for (const last of [
     page.getByRole('radio', { name: 'Oscuro' }),
     page.locator('[data-agent]').last(),

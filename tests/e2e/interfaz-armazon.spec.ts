@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { expect, type Page, test } from '@playwright/test'
 
 const PAGES = [
@@ -53,7 +54,7 @@ test.describe('el armazón', () => {
     expect(await background(page)).toBe(DARK)
 
     // By keyboard, from the account menu.
-    const account = page.getByRole('button', { name: 'Modo demo, sin cuentas' })
+    const account = page.getByRole('banner').getByRole('button')
     await account.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('group', { name: 'Aspecto' })).toBeVisible()
@@ -107,6 +108,7 @@ test.describe('el armazón', () => {
     await expect(page.getByRole('status')).toHaveText('Sin conexión, reintentando…')
     await expect(page.getByText('Lo que ves puede haber cambiado')).toBeVisible()
     await expect(page.locator('main[data-stale]')).toBeVisible()
+    await expect(page.locator('main[data-stale]')).toHaveCSS('filter', 'grayscale(1)')
 
     await page.unroute('**/api/events/stream*')
     await page.unroute('**/api/office/snapshot')
@@ -126,17 +128,49 @@ test.describe('el armazón', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
   })
 
-  test('si la oficina no se puede dibujar lo dice, y lo demás sigue en su sitio', async ({
-    page,
-  }) => {
-    // A browser without 3D.
+  /** Only the office is missing: the agents are there, and the menu takes you to another page and back. */
+  const restWorks = async (page: Page) => {
+    await expect(page.locator('[data-agent]').first()).toBeVisible()
+    await page.getByRole('link', { name: 'Lista' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
+    await page.getByRole('link', { name: 'Oficina' }).click()
+    await expect(page.locator('[data-agent]').first()).toBeVisible()
+  }
+
+  test('en un navegador sin 3D lo dice, y lo demás sigue funcionando', async ({ page }) => {
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = () => null
     })
     await page.goto('/')
-    await expect(page.getByText('La oficina no se ha podido dibujar')).toBeVisible()
-    await expect(page.locator('[data-agent]').first()).toBeVisible()
+    const notice = page.getByRole('alert')
+    await expect(notice).toContainText('Este navegador no puede dibujar en 3D')
+    await expect(notice.getByRole('button', { name: 'Volver a cargar' })).toBeVisible()
+    await restWorks(page)
+    await expect(notice).toBeVisible()
   })
+
+  for (const [what, files, isThere] of [
+    ['el fichero que la dibuja', '**/office3d/OfficeCanvas.tsx*', true],
+    // The boxes of the first phase have none. The real model brings them, and then this starts to run.
+    ['una textura', '**/*.webp', existsSync(new URL('../../assets/textures', import.meta.url))],
+  ] as const) {
+    test(`si no llega ${what} lo dice, lo demás sigue, y al volver a cargar sale entera`, async ({
+      page,
+    }) => {
+      test.skip(!isThere, 'La oficina todavía no tiene texturas: llegan con la spec 001')
+      await page.route(files, (route) => route.abort())
+      await page.goto('/')
+      const notice = page.getByRole('alert')
+      await expect(notice).toContainText('La oficina no se ha podido dibujar')
+      await restWorks(page)
+      await expect(notice).toBeVisible()
+
+      await page.unroute(files)
+      await notice.getByRole('button', { name: 'Volver a cargar' }).click()
+      await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
+      await expect(notice).toBeHidden()
+    })
+  }
 
   test('una dirección que no existe lo dice, y enseña cómo volver', async ({ page }) => {
     await page.goto('/no-existe')

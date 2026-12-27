@@ -88,6 +88,13 @@ describe('what is around every page', () => {
     expect(document.title).toBe('Lista · Brisa Norte')
   })
 
+  it('in the office, tells whose it is also to whoever cannot see the name above', async () => {
+    open('/')
+    const title = await screen.findByRole('heading', { level: 1 })
+    expect(title.textContent).toBe('Oficina de Brisa Norte')
+    expect(document.title).toBe('Oficina · Brisa Norte')
+  })
+
   it('offers the editor to whoever leads at least one department', async () => {
     open('/lista', { grants: [allows('office.edit', [departments[0]?.id ?? ''])] })
     expect(await places()).toContain('Editar planta')

@@ -35,7 +35,8 @@ export function SidePanel({
   /** Asked while it closes it would be late: the button that had the keyboard may be gone. */
   const hasKeyboard = useRef(false)
 
-  // In layout and not later: when it closes, this has to run while the panel is still on the page.
+  // In layout and not later: on closing, the panel is still on the page, and the keyboard goes
+  // straight from it to where it was. Going through nowhere, a screen reader would start to read all.
   useLayoutEffect(() => {
     if (!takesFocus) return
     const before = document.activeElement

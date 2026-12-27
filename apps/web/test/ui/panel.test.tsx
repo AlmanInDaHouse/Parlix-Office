@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, SidePanel, WithPanel } from '../../src/ui/index.ts'
 
 afterEach(cleanup)
@@ -58,6 +58,15 @@ describe.each([
     await userEvent.keyboard('{Enter}')
     expect(screen.queryByRole('region', { name: 'Cocina' })).toBeNull()
     expect(focused()).toBe(opener)
+  })
+
+  it('gives it back straight away: on the way it is never nowhere', async () => {
+    const opener = await setup()
+    const cameFrom = vi.fn()
+    opener.addEventListener('focusin', ({ relatedTarget }) => cameFrom(relatedTarget))
+    const title = screen.getByRole('heading', { name: 'Cocina' })
+    await userEvent.keyboard('{Escape}')
+    expect(cameFrom).toHaveBeenCalledExactlyOnceWith(title)
   })
 
   it('does not call back whoever has gone on to something else', async () => {

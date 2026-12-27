@@ -9,13 +9,22 @@ let last: string | null = null
  * The title of a page, one on each. On arriving from another one the keyboard goes to it, so that a
  * screen reader says where they are now, as it does when a page loads.
  */
-export function PageTitle({ children, isHidden }: { children: string; isHidden?: boolean }) {
+export function PageTitle({
+  children,
+  tab = children,
+  isHidden,
+}: {
+  children: string
+  /** What the window is called, before the name of the company, when it is not the same. */
+  tab?: string
+  isHidden?: boolean
+}) {
   const heading = useRef<HTMLHeadingElement>(null)
   const { organization } = useSession()
 
   useEffect(() => {
-    document.title = `${children} · ${organization.name}`
-  }, [children, organization.name])
+    document.title = `${tab} · ${organization.name}`
+  }, [tab, organization.name])
   useEffect(() => {
     if (last !== null && last !== children) heading.current?.focus()
     last = children

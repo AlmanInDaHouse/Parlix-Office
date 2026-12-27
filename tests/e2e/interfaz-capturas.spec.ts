@@ -56,7 +56,7 @@ test('con la cartela abierta y con el menú de la cuenta', async ({ page }) => {
   await model(page)
   await page.getByRole('button', { name: 'Planta', exact: true }).click()
   await shoot(page, 'cartela')
-  await page.getByRole('button', { name: 'Modo demo, sin cuentas' }).click()
+  await page.getByRole('banner').getByRole('button').click()
   await shoot(page, 'cuenta')
 })
 
@@ -102,6 +102,10 @@ test('sin planta, y sin poder dibujarla', async ({ page }) => {
   await expect(page.getByText('Todavía no hay planta')).toBeVisible()
   await shoot(page, 'sin-planta')
   await page.unroute('**/api/office/plan')
+  await page.route('**/office3d/OfficeCanvas.tsx*', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await shoot(page, 'sin-dibujo')
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null
   })

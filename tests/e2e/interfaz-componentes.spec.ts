@@ -175,11 +175,17 @@ test('el nombre de un botón de dibujo se lee entero, también en una esquina', 
   expect(tag.y + tag.height, 'no tapa el dibujo').toBeLessThanOrEqual(drawing.y)
 })
 
-test('las respuestas de una pregunta se eligen con las flechas', async ({ page }) => {
+test('las respuestas de una pregunta son una sola parada, y se eligen con las flechas', async ({
+  page,
+}) => {
   const group = page.getByRole('group', { name: 'Vista' })
   await group.getByRole('radio', { checked: true }).focus()
   await page.keyboard.press('ArrowRight')
   await expect(group.getByRole('radio', { name: 'Planta' })).toBeChecked()
+  await expect(group.getByRole('radio', { name: 'Planta' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(group.locator(':focus')).toHaveCount(0)
+  await page.keyboard.press('Shift+Tab')
   await expect(group.getByRole('radio', { name: 'Planta' })).toBeFocused()
 })
 

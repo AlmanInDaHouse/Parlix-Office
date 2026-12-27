@@ -208,6 +208,20 @@ describe('what somebody asks for is not lost because', () => {
     expect(await timesOnceOver(saves, 'at the second one')).toBe(1)
   })
 
+  it('DBOS could not go on at the first attempt with what the one before left half way', async () => {
+    await start(asks, 'left half way')
+    await expect.poll(() => timesAsked('left half way'), PATIENCE).toBe(1)
+    await bench.rest()
+    const mend = await refuse(dbos, 'BEFORE UPDATE ON dbos.workflow_status FOR EACH ROW')
+    await work()
+    await expect.poll(() => complaints.mock.calls.length, PATIENCE).toBeGreaterThan(0)
+    await mend()
+    await expect.poll(() => timesAsked('left half way'), PATIENCE).toBe(2)
+    doorOf('left half way').resolve('it')
+    await wake(asks, 'left half way')
+    expect(await timesOnceOver(asks, 'left half way', 'left half way got it')).toBe(1)
+  })
+
   it('DBOS lost its database, and the worker died before telling it again', async () => {
     await start(asks, 'told twice')
     await expect.poll(() => timesAsked('told twice'), PATIENCE).toBe(1)

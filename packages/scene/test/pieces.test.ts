@@ -136,6 +136,16 @@ describe('what a piece promises', () => {
     },
   )
 
+  it('leaves the sink of the counter open down to its bottom', () => {
+    const counter = furniture.find(({ id }) => id === 'kitchen.counter-240') as PieceSpec
+    const depths = spread(counter.size, 40).map(([x, z]) => {
+      return (counter.surface ?? 0) - (topAt(of(counter).faces, x, z) ?? 0)
+    })
+    const inside = depths.filter((depth) => depth > 0.01)
+    expect(inside.length).toBeGreaterThan(20)
+    expect(Math.min(...inside)).toBeGreaterThan(0.15)
+  })
+
   it.each(furniture.filter(({ seat }) => seat !== null))(
     '$id has its seat where it says, and its back behind',
     (spec) => {

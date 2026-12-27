@@ -51,16 +51,22 @@ export const backing = (
   ]
 }
 
-/** One front: a door or a drawer, given by its left, its bottom, its width and its height. */
+/**
+ * One front: a door or a drawer, given by its left, its bottom, its width and its height. The first and
+ * the last end where the sides do: there is no gap there, only the thread of shade behind them.
+ */
 export const front = (
   sketch: Sketch,
-  { d }: Size,
+  { w: all, d }: Size,
   { handle }: Pick<Body, 'handle'>,
   [x, y, w, h]: [number, number, number, number],
-) =>
-  sketch
+) => {
+  const isEnd = (side: number) => Math.abs(side) > all / 2 - 0.001
+  const [left, right] = [isEnd(x) ? x : x + GAP / 2, isEnd(x + w) ? x + w : x + w - GAP / 2]
+  return sketch
     .of('lacquer', PAINTED)
-    .box([x + w / 2, y + h / 2, d / 2 - handle - DOOR / 2], [w - GAP, h - GAP, DOOR])
+    .box([(left + right) / 2, y + h / 2, d / 2 - handle - DOOR / 2], [right - left, h - GAP, DOOR])
+}
 
 /** Three drawers on wheels, to go under a table. */
 export const mobileDrawers: Draw = ({ size }) => {
@@ -136,10 +142,11 @@ export const tallCabinet: Draw = ({ size }) => {
 /** Two rows of four, each with its vents, its number and its lock. */
 export const lockers: Draw = ({ size }) => {
   const { w, d, h } = size
-  const body = { base: 0.08, lid: 0, handle: 0.012 }
+  const body = { base: 0.08, lid: 0.018, handle: 0.012 }
   const sketch = carcass(new Sketch(), size, body)
+  sketch.box([0, h - body.lid / 2, -body.handle / 2], [w, body.lid, d - body.handle])
   const [columns, rows] = [4, 2]
-  const [wide, high] = [w / columns, (h - body.base) / rows]
+  const [wide, high] = [w / columns, (h - body.lid - body.base) / rows]
   const face = d / 2 - body.handle
   for (let i = 0; i < columns; i++) {
     for (let j = 0; j < rows; j++) {

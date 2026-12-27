@@ -19,10 +19,26 @@ export const kitchenCounter: Draw = ({ size }) => {
   const sketch = new Sketch()
     .of('dark')
     .box([0, base / 2, -0.03], [w - 0.02, base, d - 0.1])
-    .box(...backing([0, (base + under - groove) / 2], [w - 0.03, under - base - groove], face))
-    .box([0, under - groove / 2, face - 0.03], [w - 0.03, groove, 0.02])
+    .box(
+      ...backing([0, (base + under - groove) / 2], [w - 0.03, under - groove - base - 0.004], face),
+    )
+    .box([0, under - groove / 2 - 0.002, face - 0.03], [w - 0.03, groove, 0.02])
     .of('lacquer', { color: '#e4e2dc', tint: true })
-    .box([0, (base + under) / 2, -0.03], [w, under - base, d - 0.075])
+  const sink = { x: 0.29, z: 0, w: 0.46, d: 0.38, deep: 0.17 }
+  const [left, right] = [sink.x - sink.w / 2, sink.x + sink.w / 2]
+  const [back, near] = [sink.z - sink.d / 2, sink.z + sink.d / 2]
+  const floor = h - sink.deep
+  // The body is open under the sink: with a lid, that is what would be seen through it.
+  const behind = -d / 2 + 0.008
+  const inside = face - 0.026 - behind
+  for (const [x0, x1, top, deep] of [
+    [-w / 2, left, under, inside],
+    [right, w / 2, under, inside],
+    [left, right, floor - 0.006, inside],
+    [left, right, under, 0.02],
+  ] as const) {
+    sketch.box([(x0 + x1) / 2, (base + top) / 2, behind + deep / 2], [x1 - x0, top - base, deep])
+  }
   const units = 4
   const wide = w / units
   const tall = under - groove - base
@@ -40,9 +56,6 @@ export const kitchenCounter: Draw = ({ size }) => {
     }
   }
 
-  const sink = { x: 0.29, z: 0, w: 0.46, d: 0.38, deep: 0.17 }
-  const [left, right] = [sink.x - sink.w / 2, sink.x + sink.w / 2]
-  const [back, near] = [sink.z - sink.d / 2, sink.z + sink.d / 2]
   const slab = (x0: number, x1: number, z0: number, z1: number) =>
     sketch.box([(x0 + x1) / 2, h - thick / 2, (z0 + z1) / 2], [x1 - x0, thick, z1 - z0])
   sketch.of('stone')
@@ -50,7 +63,6 @@ export const kitchenCounter: Draw = ({ size }) => {
   slab(right, w / 2, -d / 2, d / 2)
   slab(left, right, -d / 2, back)
   slab(left, right, near, d / 2)
-  const floor = h - sink.deep
   sketch.of('metal').box([sink.x, floor, sink.z], [sink.w, 0.006, sink.d])
   for (const side of BOTH) {
     sketch

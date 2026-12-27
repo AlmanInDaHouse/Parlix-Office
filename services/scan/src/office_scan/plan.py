@@ -59,8 +59,8 @@ def draft(
         if item["confidence"] < 0.5:
             message = "Pared dudosa: se ha visto poco o a trozos. Compruébala"
             notes.append(warning("wall-unsure", message, item["id"]))
-    message = "El acabado del suelo no se mide todavía: sale el mismo en todas las salas"
-    notes.append(warning("floor-finish-not-measured", message, severity="info"))
+    message = "El acabado de suelos y paredes no se mide todavía: sale el mismo en todos"
+    notes.append(warning("finishes-not-measured", message, severity="info"))
     floor = {
         "id": "planta",
         "name": "Planta escaneada",

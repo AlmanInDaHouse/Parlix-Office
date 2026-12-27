@@ -157,12 +157,17 @@ def room_at(floor: Plan, x: float, z: float) -> str | None:
 
 
 def furnish(plan: Plan) -> Plan:
-    """The plan of the testkit without its people and with the furniture of a working office."""
+    """The plan of the testkit without its people and with the furniture of a working office.
+
+    If it only has desks and chairs. If it brings its own furniture, it stays as it is.
+    """
     plan = copy.deepcopy(plan)
     floor = plan["floors"][0]
     floor["objects"] = [
         thing for thing in floor["objects"] if not thing["piece"].startswith("avatar.")
     ]
+    if not all(thing["piece"].startswith(("desk.", "chair.")) for thing in floor["objects"]):
+        return plan
     desks = [thing for thing in floor["objects"] if thing["piece"].startswith("desk.")]
     sizes = catalog_sizes()
 

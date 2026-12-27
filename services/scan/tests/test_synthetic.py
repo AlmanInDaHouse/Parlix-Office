@@ -46,6 +46,12 @@ def test_the_furnished_plan_is_valid_and_has_nobody_in_it() -> None:
     assert sum(piece.startswith("desk.") for piece in pieces) == 16
 
 
+def test_an_office_that_already_has_its_furniture_gets_no_more() -> None:
+    """Otherwise there would be a cupboard inside another."""
+    plan, _, _ = office()
+    assert furnish(plan) == plan
+
+
 def test_there_are_bare_walls_and_walls_with_detail() -> None:
     plan, _, faces = office()
     assert len(faces) == 2 * len(plan["floors"][0]["walls"])

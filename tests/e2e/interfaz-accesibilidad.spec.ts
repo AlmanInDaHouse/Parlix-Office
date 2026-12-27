@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 
 const PHONE = { width: 390, height: 844 }
 const DESK = { width: 1440, height: 900 }
@@ -69,4 +69,30 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await last.evaluate((node) => node.scrollIntoView({ block: 'center' }))
     await expect(last).toBeInViewport({ ratio: 1 })
   }
+})
+
+test('con el contraste alto de Windows se sigue viendo qué está elegido', async ({ page }) => {
+  const background = (of: Locator) => of.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const differ = async (chosen: Locator, other: Locator) =>
+    expect(await background(chosen)).not.toBe(await background(other))
+  await page.emulateMedia({ forcedColors: 'active' })
+
+  await page.goto('/lista')
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  await expect(link('Lista')).toHaveAttribute('aria-current', 'page')
+  await differ(link('Lista'), link('Organigrama'))
+
+  await page.goto('/componentes')
+  await differ(
+    page.getByRole('tab', { name: 'Muebles' }),
+    page.getByRole('tab', { name: 'Versiones' }),
+  )
+  await differ(
+    page.locator('tr[aria-current]'),
+    page.locator('tbody tr:not([aria-current])').first(),
+  )
+  await differ(
+    page.getByRole('button', { pressed: true }).first(),
+    page.getByRole('button', { name: 'Deshacer' }),
+  )
 })

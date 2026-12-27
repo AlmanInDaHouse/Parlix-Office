@@ -107,6 +107,19 @@ body {
 }
 
 /*
+  With the high contrast of Windows there are no shadows, and all the backgrounds are the same one. They
+  are what says which one is open or pressed, so then its own colours for that say it.
+*/
+@media (forced-colors: active) {
+  [aria-current]:not([aria-current="false"]),
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    background: SelectedItem;
+    color: SelectedItemText;
+  }
+}
+
+/*
   What is around every page. On a phone, what is pressed most goes down, where the thumb is. If the
   window is very low, or has a lot of zoom, it is the whole page that scrolls.
 */
@@ -138,11 +151,17 @@ body {
   :where(& > *) {
     background: var(--color-card);
   }
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+  }
 }
 
 /* What is left for another phase, or is not real: hatched, as in a plan. */
 @utility hatch {
   background-image: repeating-linear-gradient(-45deg, var(--color-rule) 0 1px, transparent 1px 6px);
+  /* It means something, so the high contrast of Windows does not take it away. */
+  forced-color-adjust: none;
 }
 
 /*
@@ -176,6 +195,15 @@ body {
       0 0 / 8px 40px no-repeat round,
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='40' preserveAspectRatio='none' viewBox='0 0 8 40'%3E%3Cpath fill='none' stroke='red' stroke-width='1.4' d='M1 0a11 11 0 0 1 0 18a13 13 0 0 1 0 22'/%3E%3C/svg%3E")
       100% 0 / 8px 40px no-repeat round;
+  }
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+
+    &::before,
+    &::after {
+      background: CanvasText;
+    }
   }
 }
 

@@ -91,7 +91,7 @@ export function IconButton({ label, icon, isPressed, className, ...rest }: IconB
       {isNamed && (
         <span
           aria-hidden="true"
-          className="name-tag lettering-label pointer-events-none z-20 whitespace-nowrap rounded-sheet bg-ink px-2 py-1 text-card text-sm"
+          className="name-tag lettering-label pointer-events-none z-20 whitespace-nowrap rounded-sheet border border-transparent bg-ink px-2 py-0.75 text-card text-sm"
         >
           {label}
         </span>

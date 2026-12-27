@@ -80,12 +80,13 @@ describe('the title block', () => {
     expect(screen.getByRole('status').textContent).toBe(text)
   })
 
-  it('says that the answers are not real while the model is not', () => {
-    expect(show(saved(brisaNorte.plan)).textContent).toContain('Modelo simulado')
+  it('says that the answers are not real while the model is not, and what that means', () => {
+    const text = show(saved(brisaNorte.plan)).textContent
+    expect(text).toContain('Modelo simulado')
+    expect(text).toContain('respuestas de prueba')
     cleanup()
-    expect(show(saved(brisaNorte.plan), { ...session, models: 'live' }).textContent).not.toContain(
-      'Modelo simulado',
-    )
+    const real = show(saved(brisaNorte.plan), { ...session, models: 'live' }).textContent
+    expect(real).not.toMatch(/simulado|de prueba/)
   })
 
   it('does not make up a version for a company without a plan', () => {

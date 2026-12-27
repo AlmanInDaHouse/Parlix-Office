@@ -57,7 +57,8 @@ export function Dialog({
         if (event.target === event.currentTarget && !event.currentTarget.open) onClose()
       }}
       className={cx(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col rounded-sheet bg-card text-ink shadow-float backdrop:bg-veil open:flex max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none',
+        // The edge is only seen with the high contrast of Windows, where there are no shadows.
+        'm-auto border border-transparent max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col rounded-sheet bg-card text-ink shadow-float backdrop:bg-veil open:flex max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none',
         isWide ? 'md:max-w-3xl' : 'md:max-w-lg',
       )}
     >

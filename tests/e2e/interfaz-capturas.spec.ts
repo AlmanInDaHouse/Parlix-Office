@@ -7,13 +7,29 @@ import { captureEverywhere } from './helpers/captures.ts'
  */
 test.skip(!process.env.CAPTURAS, 'Las capturas se piden con CAPTURAS=1')
 
+/** Until nothing else moves. The model says how many times it has been drawn; the boxes before, no. */
+async function rest(page: Page) {
+  const drawn = () =>
+    page.evaluate(() => {
+      const { officeSceneStats } = window as { officeSceneStats?: { frames: number } }
+      return officeSceneStats?.frames ?? 1
+    })
+  let [before, now] = [-1, await drawn()]
+  while (now === 0 || now !== before) {
+    before = now
+    await page.waitForTimeout(600)
+    now = await drawn()
+  }
+}
+
 /** `about` is what has to be in the picture when the page is longer than the screen. */
 const shoot = (page: Page, name: string, about?: Locator) =>
   captureEverywhere(page, `interfaz-${name}`, async () => {
     await about?.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(500)
+    await rest(page)
   })
 const live = (page: Page) => expect(page.getByRole('status')).toHaveText('En directo')
+const model = (page: Page) => expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 })
 const refuse = (page: Page, status: number, code: string) =>
   page.route('**/api/session', (route) =>
     route.fulfill({ status, json: { error: { code, message: 'No.' } } }),
@@ -28,6 +44,7 @@ for (const [path, name] of [
   test(name, async ({ page }) => {
     await page.goto(path)
     await live(page)
+    if (path === '/') await model(page)
     await shoot(page, name)
   })
 }
@@ -36,6 +53,7 @@ test('con la cartela abierta y con el menú de la cuenta', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await live(page)
+  await model(page)
   await page.getByRole('button', { name: 'Planta', exact: true }).click()
   await shoot(page, 'cartela')
   await page.getByRole('button', { name: 'Modo demo, sin cuentas' }).click()
@@ -45,6 +63,7 @@ test('con la cartela abierta y con el menú de la cuenta', async ({ page }) => {
 test('sin conexión', async ({ page }) => {
   await page.goto('/')
   await live(page)
+  await model(page)
   await page.route('**/api/office/snapshot', (route) => route.abort())
   await page.route('**/api/events/stream*', (route) => route.abort())
   // Coming back to the window after a while, everything is asked for again.
@@ -127,8 +146,18 @@ test('con el contraste alto de Windows', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' })
   await page.goto('/')
   await live(page)
+  await model(page)
   await shoot(page, 'alto-contraste')
   await page.goto('/componentes')
-  await shoot(page, 'alto-contraste-avisos', page.getByRole('heading', { name: 'Aviso' }))
-  await shoot(page, 'alto-contraste-elegir', page.getByRole('group', { name: 'Vista' }))
+  for (const [name, colorScheme] of [
+    ['claro', 'light'],
+    ['oscuro', 'dark'],
+  ] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ colorScheme })
+    const path = `.capturas/interfaz-alto-contraste-componentes-${name}.png`
+    await page.screenshot({ path, fullPage: true })
+  }
+  await page.getByRole('button', { name: 'Borrar una sala' }).click()
+  await shoot(page, 'alto-contraste-pregunta')
 })

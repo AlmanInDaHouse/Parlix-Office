@@ -52,8 +52,7 @@ export function Cartela({ floats = false }: { floats?: boolean }) {
             <Swatch />
             <span>
               Modelo simulado
-              {/* What it means, wherever there is room to say it. */}
-              <span className={cx(!isOpen && 'max-lg:hidden', !floats && 'lg:max-xl:hidden')}>
+              <span className={floats ? 'max-lg:hidden' : 'max-xl:hidden'}>
                 : respuestas de prueba
               </span>
             </span>
@@ -85,6 +84,12 @@ export function Cartela({ floats = false }: { floats?: boolean }) {
         {current === null && (
           <Fact name="Planta" className="lettering-title col-span-full flex-1 text-base">
             Sin planta todavía
+          </Fact>
+        )}
+        {session.models === 'simulated' && (
+          // On a phone it does not fit above, next to the rest.
+          <Fact name="Modelo simulado" className="col-span-full lg:hidden">
+            Las respuestas son de prueba, no de una IA
           </Fact>
         )}
       </dl>
@@ -139,7 +144,7 @@ function Swatch({ isPlain = false }: { isPlain?: boolean }) {
     <span
       aria-hidden="true"
       className={cx(
-        'mr-2 size-3 shrink-0 border',
+        'mr-2 size-3 shrink-0 border forced-color-adjust-none',
         isPlain ? 'border-mat bg-mat' : 'hatch border-rule',
       )}
     />

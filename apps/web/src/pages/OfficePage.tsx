@@ -99,7 +99,7 @@ function AgentRow({ agent }: { agent: AgentLive }) {
     <li className="flex gap-3 py-3" data-agent={agent.agentId} data-state={agent.state}>
       <span
         aria-hidden="true"
-        className="mt-1.5 size-3 shrink-0"
+        className="mt-1.5 size-3 shrink-0 forced-color-adjust-none"
         style={{ background: agent.color }}
       />
       <div className="min-w-0">

@@ -8,7 +8,10 @@ Entrar, crear una empresa, invitar, y llevar departamentos, fichas y permisos.
 
 ## Criterios
 
-- [ ] Entrar, registrarse, verificar el correo, crear empresa, cambiar de empresa y salir.
+- [ ] Entrar, crear la cuenta, elegir otra contraseña, crear empresa, cambiar de empresa y salir. Crear la cuenta y elegir otra contraseña son el mismo camino: se escribe el correo y llega un enlace.
+- [ ] El enlace abre `/cuenta#<token>`. La página lo quita de la barra de direcciones al leerlo, dice de quién es y, si ya no vale, ofrece pedir otro.
+- [ ] Entrar sigue a donde se iba, por ejemplo una invitación. Ese destino viene en la dirección y se comprueba con `PagePath`: a otra web no se va nunca.
+- [ ] Quien pierde el acceso a la empresa que está mirando lo lee en la pantalla y puede ir a otra suya. Nunca se le cambia sin decírselo.
 - [ ] Aceptar una invitación desde el enlace del correo, con cuenta o creándola.
 - [ ] Cuentas: ver quién tiene acceso, invitar, cambiar papel y departamentos, y quitar. Explica qué puede hacer cada papel con palabras normales.
 - [ ] Departamentos y responsabilidades en la misma pantalla: quién lleva qué, y qué responsabilidades no lleva nadie.

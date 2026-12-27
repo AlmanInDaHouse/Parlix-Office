@@ -1,18 +1,58 @@
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_AVATAR } from '@office/contracts'
-import type { OrgTx } from '../../src/db/index.ts'
+import type { Role } from '@office/contracts/api'
+import { invitation, member, organization, user } from '../../src/accounts/tables.ts'
+import type { Accounts } from '../../src/db/accounts.ts'
+import type { Database, OrgTx } from '../../src/db/index.ts'
 import { recordEvent } from '../../src/events/index.ts'
 import { agent, agentState } from '../../src/modules/agents/tables.ts'
 import { writeAudit } from '../../src/modules/audit/index.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
-import { department } from '../../src/modules/org/tables.ts'
+import { department, departmentManager, invitationScope } from '../../src/modules/org/tables.ts'
 import { person, personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
+import { enqueueOutgoing } from '../../src/outbox/index.ts'
 
 const system = { type: 'system' as const, id: null, label: 'Prueba' }
+
+/** A company with an account inside, who runs a department and has invited someone. */
+export async function fillAccounts(
+  { accounts, database }: { accounts: Accounts; database: Database },
+  orgId: string,
+  role: Role = 'manager',
+) {
+  const [userId, departmentId, invitationId] = [randomUUID(), randomUUID(), randomUUID()]
+  await accounts.withOrg(orgId, async (tx) => {
+    await tx.insert(organization).values({ id: orgId, name: orgId, slug: orgId })
+    await tx.insert(user).values({
+      id: userId,
+      name: `Cuenta ${userId}`,
+      email: `${userId}@prueba.example`,
+      emailVerified: true,
+    })
+    await tx.insert(member).values({ organizationId: orgId, userId, role })
+  })
+  await database.withOrg(orgId, (tx) =>
+    tx.insert(department).values({ id: departmentId, name: 'Cuentas', color: '#335577' }),
+  )
+  await accounts.withOrg(orgId, async (tx) => {
+    await tx.insert(departmentManager).values({ departmentId, userId })
+    await tx.insert(invitation).values({
+      id: invitationId,
+      organizationId: orgId,
+      email: `${invitationId}@prueba.example`,
+      role: 'manager',
+      inviterId: userId,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    })
+    await tx.insert(invitationScope).values({ invitationId, departmentId })
+  })
+  return { userId, departmentId, invitationId }
+}
 
 /**
  * Leaves at least one row in every business table. The isolation test fails if a table is empty, so
  * whoever adds a table has to add its row here, and with it the table gets attacked like the rest.
+ * The two that only the accounts can write are filled by `fillAccounts`.
  */
 export async function fillEveryTable(tx: OrgTx) {
   const [departmentId, personId, responsibilityId, agentId] = [
@@ -59,6 +99,13 @@ export async function fillEveryTable(tx: OrgTx) {
     actor: system,
     action: 'test.filled',
     subject: { type: 'test', id: null, label: 'Prueba' },
+  })
+  await enqueueOutgoing(tx, 'prueba', {
+    kind: 'mail',
+    to: 'nadie@prueba.example',
+    subject: 'Prueba',
+    text: 'Prueba',
+    html: '<p>Prueba</p>',
   })
   return { departmentId, personId, responsibilityId, agentId }
 }

@@ -1,120 +1,25 @@
+import { type OfficePlan, type PlanSubject, TILE_METERS } from '@office/contracts'
 import {
-  type FloorFinish,
-  type GridRect,
-  type OfficePlan,
-  type Opening,
-  type PlacedObject,
-  type PlanSubject,
-  type Room,
-  type RoomKind,
-  TILE_METERS,
-  type Wall,
-  type WallMaterial,
-} from '@office/contracts'
+  door,
+  gap,
+  outerWall,
+  put,
+  room,
+  wall,
+  windowAt,
+  workplace,
+} from '@office/contracts/plan-parts'
 import { demoId } from './demo-id.ts'
 
 const HEIGHT = 2.8
 
-function room(
-  id: string,
-  name: string,
-  kind: RoomKind,
-  floor: FloorFinish,
-  rects: GridRect[],
-  departmentId: string | null = null,
-): Room {
-  return { id, name, kind, departmentId, rects, floor, source: 'template' }
-}
-
-const door = (id: string, offsetMeters: number, extra: { double?: boolean } = {}): Opening => ({
-  kind: 'door',
-  id,
-  offsetMeters,
-  widthMeters: extra.double ? 1.6 : 0.9,
-  heightMeters: 2.1,
-  leaf: extra.double ? 'double' : 'single',
-  hinge: 'start',
-  opensTo: 'right',
-  source: 'template',
-})
-const windowAt = (id: string, offsetMeters: number, widthMeters: number): Opening => ({
-  kind: 'window',
-  id,
-  offsetMeters,
-  widthMeters,
-  heightMeters: 1.6,
-  sillMeters: 0.8,
-  source: 'template',
-})
-const gap = (id: string, offsetMeters: number, widthMeters: number): Opening => ({
-  kind: 'gap',
-  id,
-  offsetMeters,
-  widthMeters,
-  source: 'template',
-})
-
-function wall(
-  id: string,
-  [ax, az]: [number, number],
-  [bx, bz]: [number, number],
-  openings: Opening[] = [],
-  material: WallMaterial = 'plaster',
-): Wall {
-  const outside = id.startsWith('w-ext')
-  return {
-    id,
-    a: { x: ax, z: az },
-    b: { x: bx, z: bz },
-    thicknessMeters: outside ? 0.24 : material === 'glass' ? 0.06 : 0.12,
-    material,
-    openings,
-    source: 'template',
-  }
-}
-
-/** A desk with its chair and whoever sits there. They look towards the desk. */
-function workplace(
-  id: string,
-  roomId: string,
-  x: number,
-  z: number,
-  facing: 0 | 90 | 180 | 270,
-  ref: PlanSubject,
-): PlacedObject[] {
-  const object = (
-    suffix: string,
-    piece: string,
-    dx: number,
-    dz: number,
-    rotation: number,
-    subject: PlanSubject | null = null,
-  ): PlacedObject => ({
-    id: `${id}-${suffix}`,
-    piece,
-    position: { x: x + dx, z: z + dz },
-    rotation,
-    elevationMeters: 0,
-    color: null,
-    roomId,
-    ref: subject,
-    source: 'template',
-  })
-  const behind = { 0: [0, -1.5], 90: [-1.5, 0], 180: [0, 1.5], 270: [1.5, 0] }[facing] as [
-    number,
-    number,
-  ]
-  return [
-    object('mesa', 'desk.straight-160', 0, 0, facing),
-    object('silla', 'chair.office', behind[0], behind[1], facing),
-    object('ocupante', `avatar.${ref.type}`, behind[0], behind[1], facing, ref),
-  ]
-}
-
 const person = (index: number): PlanSubject => ({ type: 'person', id: demoId('person', index) })
 const agent = (index: number): PlanSubject => ({ type: 'agent', id: demoId('agent', index) })
 
-/** 22 × 15 m. Furniture is the minimum to seat everyone; the scene lane completes it in phase 1. */
+/**
+ * 22 × 15 m. `packages/scene/test/furniture.test.ts` checks the furniture against the real size
+ * of each piece: inside its room, not on top of another one and out of the way of the doors.
+ */
 export const brisaNortePlan: OfficePlan = {
   schema: 'office-plan/1',
   tileMeters: TILE_METERS,
@@ -173,7 +78,7 @@ export const brisaNortePlan: OfficePlan = {
         ),
       ],
       walls: [
-        wall(
+        outerWall(
           'w-ext-norte',
           [0, 0],
           [44, 0],
@@ -185,17 +90,17 @@ export const brisaNortePlan: OfficePlan = {
             windowAt('v-n5', 19, 2.2),
           ],
         ),
-        wall(
+        outerWall(
           'w-ext-este',
           [44, 0],
           [44, 30],
           [windowAt('v-e1', 1.5, 3), windowAt('v-e2', 8, 3), windowAt('v-e3', 12, 2.4)],
         ),
-        wall('w-ext-sur-ventas', [32, 30], [44, 30], [windowAt('v-s1', 1.5, 3)]),
-        wall('w-ext-ventas-oeste', [32, 24], [32, 30]),
-        wall('w-ext-sur-ventas-2', [24, 24], [32, 24], [windowAt('v-s2', 0.8, 2.4)]),
-        wall('w-ext-cocina-este', [24, 24], [24, 30]),
-        wall(
+        outerWall('w-ext-sur-ventas', [32, 30], [44, 30], [windowAt('v-s1', 1.5, 3)]),
+        outerWall('w-ext-ventas-oeste', [32, 24], [32, 30]),
+        outerWall('w-ext-sur-ventas-2', [24, 24], [32, 24], [windowAt('v-s2', 0.8, 2.4)]),
+        outerWall('w-ext-cocina-este', [24, 24], [24, 30]),
+        outerWall(
           'w-ext-sur',
           [0, 30],
           [24, 30],
@@ -205,7 +110,7 @@ export const brisaNortePlan: OfficePlan = {
             door('p-entrada', 8.7, { double: true }),
           ],
         ),
-        wall('w-ext-oeste', [0, 0], [0, 30], [windowAt('v-o1', 1, 3), windowAt('v-o2', 9, 4)]),
+        outerWall('w-ext-oeste', [0, 0], [0, 30], [windowAt('v-o1', 1, 3), windowAt('v-o2', 9, 4)]),
         wall('w-jefe-este', [10, 0], [10, 10]),
         wall('w-jefe-sur', [0, 10], [10, 10], [door('p-jefe', 3.2)], 'wood'),
         wall('w-direccion-este', [20, 0], [20, 10]),
@@ -220,22 +125,235 @@ export const brisaNortePlan: OfficePlan = {
         wall('w-ventas-oeste', [24, 14], [24, 24], [gap('h-ventas', 1, 1.6)]),
       ],
       objects: [
-        ...workplace('jefe', 'sala-jefe', 5, 4.5, 0, agent(1)),
-        ...workplace('marta', 'sala-direccion', 13, 3, 0, person(1)),
-        ...workplace('ivan', 'sala-direccion', 17, 3, 0, person(2)),
-        ...workplace('ag-admin', 'sala-direccion', 17, 8, 180, agent(2)),
-        ...workplace('omar', 'sala-it', 34, 3.5, 0, person(6)),
-        ...workplace('elena', 'sala-it', 38, 3.5, 0, person(7)),
-        ...workplace('ag-it', 'sala-it', 34, 8, 180, agent(4)),
-        ...workplace('ag-seguridad', 'sala-it', 38, 8, 180, agent(5)),
-        ...workplace('nuria', 'sala-atencion', 4, 18, 0, person(8)),
-        ...workplace('pablo', 'sala-atencion', 9, 18, 0, person(9)),
-        ...workplace('sofia', 'sala-atencion', 4, 24, 0, person(10)),
-        ...workplace('ag-atencion', 'sala-atencion', 9, 24, 0, agent(6)),
-        ...workplace('laura', 'sala-ventas', 28, 18, 0, person(3)),
-        ...workplace('diego', 'sala-ventas', 33, 18, 0, person(4)),
-        ...workplace('carla', 'sala-ventas', 38, 18, 0, person(5)),
-        ...workplace('ag-marketing', 'sala-ventas', 38, 26, 0, agent(3)),
+        // Despacho del jefe
+        ...workplace({
+          id: 'jefe',
+          roomId: 'sala-jefe',
+          x: 5,
+          z: 4.5,
+          who: agent(1),
+          gear: ['dual', 'lamp'],
+          desk: 'desk.boss-200',
+          chair: 'chair.executive',
+        }),
+        put('jefe-alfombra', 'decor.rug-300', 'sala-jefe', 5, 5),
+        put('jefe-visita-1', 'chair.meeting', 'sala-jefe', 4, 6.5, 180),
+        put('jefe-visita-2', 'chair.meeting', 'sala-jefe', 6, 6.5, 180),
+        put('jefe-aparador', 'cabinet.low-160', 'sala-jefe', 0.75, 5, 90),
+        put('jefe-planta-2', 'plant.small', 'sala-jefe', 0.75, 4, 0, { elevation: 0.76 }),
+        put('jefe-estante-1', 'shelf.open-100', 'sala-jefe', 9.5, 2, 270),
+        put('jefe-estante-2', 'shelf.open-100', 'sala-jefe', 9.5, 4.25, 270),
+        put('jefe-planta', 'plant.large', 'sala-jefe', 1, 1),
+        put('jefe-butaca', 'armchair.lounge', 'sala-jefe', 1.25, 8.5, 90),
+        put('jefe-lampara', 'lamp.floor', 'sala-jefe', 3, 9.25),
+        put('jefe-cuadro', 'decor.picture-90', 'sala-jefe', 9.75, 7, 270, { elevation: 1.4 }),
+
+        // Dirección
+        ...workplace({
+          id: 'marta',
+          roomId: 'sala-direccion',
+          x: 13.5,
+          z: 3.25,
+          who: person(1),
+          gear: ['laptop', 'phone', 'plant'],
+        }),
+        ...workplace({
+          id: 'ivan',
+          roomId: 'sala-direccion',
+          x: 16.75,
+          z: 3.25,
+          who: person(2),
+          gear: ['screen', 'phone'],
+        }),
+        ...workplace({
+          id: 'ag-admin',
+          roomId: 'sala-direccion',
+          x: 16.75,
+          z: 7.25,
+          facing: 180,
+          who: agent(2),
+          gear: ['screen'],
+        }),
+        put('direccion-armario', 'cabinet.tall-100', 'sala-direccion', 10.75, 6.5, 90),
+        put('direccion-aparador', 'cabinet.low-160', 'sala-direccion', 19.25, 7, 270),
+        put('direccion-planta', 'plant.medium', 'sala-direccion', 19.25, 9.25),
+        put('direccion-cuadro', 'decor.picture-90', 'sala-direccion', 19.75, 8.5, 270, {
+          elevation: 1.4,
+        }),
+
+        // Sala de reuniones
+        put('reuniones-mesa', 'table.meeting-240', 'sala-reuniones', 25, 5),
+        ...[23.5, 25, 26.5].flatMap((x, index) => [
+          put(`reuniones-silla-n${index + 1}`, 'chair.meeting', 'sala-reuniones', x, 3.25),
+          put(`reuniones-silla-s${index + 1}`, 'chair.meeting', 'sala-reuniones', x, 6.75, 180),
+        ]),
+        put('reuniones-silla-o', 'chair.meeting', 'sala-reuniones', 22, 5, 90),
+        put('reuniones-silla-e', 'chair.meeting', 'sala-reuniones', 28, 5, 270),
+        put('reuniones-pantalla', 'device.screen-65', 'sala-reuniones', 20.25, 5, 90, {
+          elevation: 1,
+        }),
+        put('reuniones-pizarra', 'decor.whiteboard-180', 'sala-reuniones', 29.75, 5, 270, {
+          elevation: 0.9,
+        }),
+        put('reuniones-aparador', 'cabinet.low-160', 'sala-reuniones', 25, 0.75),
+        put('reuniones-planta', 'plant.large', 'sala-reuniones', 28.75, 1.25),
+
+        // Ciberseguridad e IT
+        ...workplace({
+          id: 'omar',
+          roomId: 'sala-it',
+          x: 34,
+          z: 3.25,
+          who: person(6),
+          gear: ['dual', 'phone'],
+        }),
+        ...workplace({
+          id: 'elena',
+          roomId: 'sala-it',
+          x: 38.5,
+          z: 3.25,
+          who: person(7),
+          gear: ['laptop', 'extra-screen'],
+        }),
+        ...workplace({
+          id: 'ag-it',
+          roomId: 'sala-it',
+          x: 34,
+          z: 8,
+          facing: 180,
+          who: agent(4),
+          gear: ['screen'],
+        }),
+        ...workplace({
+          id: 'ag-seguridad',
+          roomId: 'sala-it',
+          x: 38.5,
+          z: 8,
+          facing: 180,
+          who: agent(5),
+          gear: ['screen'],
+        }),
+        put('it-cajonera', 'drawers.mobile', 'sala-it', 36.25, 3.25),
+        put('it-armario-1', 'cabinet.tall-100', 'sala-it', 30.75, 2, 90),
+        put('it-armario-2', 'cabinet.tall-100', 'sala-it', 30.75, 4.25, 90),
+        put('it-servidor', 'device.rack-42u', 'sala-it', 42.75, 10.75, 270),
+        put('it-red', 'device.rack-42u', 'sala-it', 42.75, 9.5, 270),
+        put('it-wifi', 'device.access-point', 'sala-it', 37, 11.75, 180, { elevation: 2.3 }),
+        put('it-planta', 'plant.medium', 'sala-it', 43, 1),
+
+        // Pasillo
+        put('pasillo-planta-1', 'plant.large', 'pasillo', 1.25, 12),
+        put('pasillo-planta-2', 'plant.large', 'pasillo', 23, 15),
+        put('pasillo-taquillas', 'locker.four', 'pasillo', 14.75, 17, 90),
+        put('pasillo-perchero', 'decor.coat-stand', 'pasillo', 14.75, 19.25),
+        put('pasillo-agua', 'kitchen.water-cooler', 'pasillo', 18.5, 10.5),
+        put('pasillo-cuadro-1', 'decor.picture-90', 'pasillo', 3, 10.25, 0, { elevation: 1.4 }),
+        put('pasillo-cuadro-2', 'decor.picture-90', 'pasillo', 16, 10.25, 0, { elevation: 1.4 }),
+
+        // Atención al cliente
+        ...workplace({
+          id: 'nuria',
+          roomId: 'sala-atencion',
+          x: 4,
+          z: 18.25,
+          who: person(8),
+          gear: ['screen', 'phone', 'plant'],
+        }),
+        ...workplace({
+          id: 'pablo',
+          roomId: 'sala-atencion',
+          x: 9,
+          z: 18.25,
+          who: person(9),
+          gear: ['laptop', 'phone'],
+        }),
+        ...workplace({
+          id: 'sofia',
+          roomId: 'sala-atencion',
+          x: 4,
+          z: 24.25,
+          who: person(10),
+          gear: ['screen', 'phone'],
+        }),
+        ...workplace({
+          id: 'ag-atencion',
+          roomId: 'sala-atencion',
+          x: 9,
+          z: 24.25,
+          who: agent(6),
+          gear: ['screen'],
+        }),
+        put('atencion-panel', 'decor.screen-160', 'sala-atencion', 6.5, 18.25, 90),
+        put('atencion-cabina', 'decor.booth', 'sala-atencion', 1.5, 15.25, 90),
+        put('atencion-aparador', 'cabinet.low-160', 'sala-atencion', 0.75, 21.25, 90),
+        put('atencion-impresora', 'device.printer', 'sala-atencion', 13.25, 20.5, 270),
+        put('atencion-estante-1', 'shelf.open-100', 'sala-atencion', 13.5, 23, 270),
+        put('atencion-estante-2', 'shelf.open-100', 'sala-atencion', 13.5, 25.25, 270),
+        put('atencion-mesa', 'table.round-120', 'sala-atencion', 10.5, 28),
+        put('atencion-silla-1', 'chair.meeting', 'sala-atencion', 8.75, 28, 90),
+        put('atencion-silla-2', 'chair.meeting', 'sala-atencion', 12.25, 28, 270),
+        put('atencion-planta', 'plant.large', 'sala-atencion', 1.25, 28.75),
+
+        // Cocina y descanso
+        put('cocina-nevera', 'kitchen.fridge', 'cocina', 15, 21.75, 90),
+        put('cocina-encimera', 'kitchen.counter-240', 'cocina', 15, 25, 90),
+        put('cocina-cafetera', 'kitchen.coffee-machine', 'cocina', 15, 23.5, 90, {
+          elevation: 0.9,
+        }),
+        put('cocina-planta-2', 'plant.small', 'cocina', 15, 26.75, 0, { elevation: 0.9 }),
+        put('cocina-papelera', 'decor.bin', 'cocina', 14.75, 28.25),
+        put('cocina-sofa', 'sofa.two', 'cocina', 22.75, 24, 270),
+        put('cocina-mesa', 'table.coffee-100', 'cocina', 20, 24, 90),
+        put('cocina-butaca', 'armchair.lounge', 'cocina', 22.75, 27, 270),
+        put('cocina-lampara', 'lamp.floor', 'cocina', 23, 21.25),
+        put('cocina-planta', 'plant.large', 'cocina', 22.75, 28.75),
+
+        // Marketing y ventas
+        ...workplace({
+          id: 'laura',
+          roomId: 'sala-ventas',
+          x: 28,
+          z: 18.25,
+          who: person(3),
+          gear: ['laptop', 'phone', 'lamp', 'plant'],
+        }),
+        ...workplace({
+          id: 'diego',
+          roomId: 'sala-ventas',
+          x: 33,
+          z: 18.25,
+          who: person(4),
+          gear: ['dual'],
+        }),
+        ...workplace({
+          id: 'carla',
+          roomId: 'sala-ventas',
+          x: 38,
+          z: 18.25,
+          who: person(5),
+          gear: ['laptop', 'phone'],
+        }),
+        ...workplace({
+          id: 'ag-marketing',
+          roomId: 'sala-ventas',
+          x: 38,
+          z: 26.5,
+          who: agent(3),
+          gear: ['screen'],
+        }),
+        put('ventas-panel-1', 'decor.screen-160', 'sala-ventas', 30.5, 18.25, 90),
+        put('ventas-panel-2', 'decor.screen-160', 'sala-ventas', 35.5, 18.25, 90),
+        put('ventas-aparador', 'cabinet.low-160', 'sala-ventas', 28, 23.25, 180),
+        put('ventas-armario', 'cabinet.tall-100', 'sala-ventas', 43.25, 23, 270),
+        put('ventas-pizarra', 'decor.whiteboard-180', 'sala-ventas', 32.5, 27.25, 90, {
+          elevation: 0.9,
+        }),
+        put('ventas-mesa', 'table.round-120', 'sala-ventas', 34.75, 27.25),
+        put('ventas-silla-1', 'chair.meeting', 'sala-ventas', 34.75, 25.5),
+        put('ventas-silla-2', 'chair.meeting', 'sala-ventas', 34.75, 29, 180),
+        put('ventas-planta-1', 'plant.large', 'sala-ventas', 42.75, 15),
+        put('ventas-planta-2', 'plant.medium', 'sala-ventas', 25, 22.75),
+        put('ventas-planta-3', 'plant.large', 'sala-ventas', 42.75, 28.75),
       ],
     },
   ],

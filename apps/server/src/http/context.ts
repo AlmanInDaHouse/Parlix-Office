@@ -11,12 +11,7 @@ export interface OrgContext {
   run<T>(fn: (tx: OrgTx) => Promise<T>, options?: Parameters<Database['withOrg']>[2]): Promise<T>
 }
 
-/** Says who is behind a request, or null when nobody has signed in. */
-export type SessionResolver = (request: Request) => Promise<Session | null>
-
-export function toOrgContext(database: Database, session: Session): OrgContext | null {
-  const orgId = session.organization?.id
-  if (!orgId) return null
+export function toOrgContext(database: Database, orgId: string, session: Session): OrgContext {
   return {
     orgId,
     session,

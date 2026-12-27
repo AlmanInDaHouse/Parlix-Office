@@ -13,6 +13,10 @@ export const Permission = z.enum([
   'agents.edit',
   'agents.halt',
   'agents.chat',
+  /** Ask the orchestrator for something, outside the chat of a department agent. */
+  'tasks.request',
+  /** Read tasks, documents and mails: the words, not just the movement in the office. */
+  'work.read',
   'approvals.decide',
   'budget.edit',
   'devices.edit',
@@ -34,7 +38,10 @@ export type OrganizationRef = z.infer<typeof OrganizationRef>
 
 export const Session = z.strictObject({
   user: z.strictObject({ id: Id, name: z.string(), email: z.email() }),
-  /** The company this session works in. Null right after signing up, until one is created or joined. */
+  /**
+   * The company the request is for or, when it does not say, the one chosen last: that is how a page
+   * finds out where to start. Null until one is created or joined.
+   */
   organization: OrganizationRef.nullable(),
   /** Every company this account belongs to, to switch between them. */
   organizations: z.array(OrganizationRef),
@@ -63,12 +70,14 @@ export function can(
 
 export const sessionEndpoints = {
   getSession: endpoint({
+    access: 'account',
     method: 'get',
     path: '/api/session',
     summary: 'Quién ha entrado, en qué empresa y qué puede hacer',
     response: Session,
   }),
   createOrganization: endpoint({
+    access: 'account',
     method: 'post',
     path: '/api/organizations',
     summary: 'Crea una empresa con su orquestador. Quien la crea queda como propietario',
@@ -76,9 +85,10 @@ export const sessionEndpoints = {
     response: Session,
   }),
   switchOrganization: endpoint({
+    access: 'account',
     method: 'put',
     path: '/api/session/organization',
-    summary: 'Cambia de empresa, para quien pertenece a varias',
+    summary: 'Elige con qué empresa se empieza, para quien pertenece a varias',
     body: z.strictObject({ organizationId: Id }),
     response: Session,
   }),

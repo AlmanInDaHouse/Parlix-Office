@@ -5,49 +5,79 @@ Al día a 27/12/2026. Lo lee Manuel y lo lee la siguiente sesión.
 ## Para probarlo
 
 ```
-pnpm install && pnpm dev        abre http://localhost:5173
+pnpm install && pnpm dev        abre http://localhost:5173/api/dev/entrar: entras como Marta
 pnpm demo:pulse                 en otra terminal: cambia la base de datos y la oficina se mueve
+pnpm demo:mail                  cuatro clientes escriben a Brisa Norte: se ven en http://localhost:8025
 ```
 
+Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada (spec 104). Brisa Norte tiene cuatro cuentas, todas con la contraseña `brisa-norte`:
+
+| Cuenta                             | Papel                              |
+| ---------------------------------- | ---------------------------------- |
+| `marta.quiroga@brisanorte.example` | Propietaria                        |
+| `laura.benitez@brisanorte.example` | Empleada, en Marketing y ventas    |
+| `nuria.campos@brisanorte.example`  | Responsable de Atención al cliente |
+| `irene.vidal@brisanorte.example`   | Auditora. No tiene ficha           |
+
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
+
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas y la planta. Una planta guardada nunca se pisa sola.
+
+**El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
 ## Hecho
 
 **Fase 0 · Esqueleto.** Un cambio en la base de datos mueve una caja en la escena por SSE, y `pnpm verify` está verde.
 
-- Monorepo, infraestructura local con Docker o sin él, y la puerta `pnpm verify`: 17 tareas, menos de 20 segundos.
-- Los cinco contratos, con ejemplos que comprueban TypeScript y Python, y la API de las fases 1 y 2.
-- Base de datos con aislamiento por empresa. Las pruebas atacan tabla por tabla.
-- Eventos numerados y canal en directo que se reanuda sin perder nada.
-- Brisa Norte: departamentos, responsabilidades, diez personas, cinco agentes, el orquestador y su planta.
-- Las 14 ADRs, las specs de las fases 1 y 2, la guía de grabación y los agentes de Claude Code.
+**De la fase 1 · La oficina en 3D (001).** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos, se maneja con el teclado y pasa a la vista desde arriba. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. Faltan el editor (003) y la lista (004).
+
+**De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
+
+**Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
+
+- Contratos y API de agentes, tareas, chat, aprobaciones, traspasos, correo, documentos y equipos. Revisados en dos rondas: ocho bloqueantes en la primera, tres en la segunda, y ninguno pendiente.
+- El diseño, en `docs/arquitectura.md`, y catorce specs: de la 201 a la 306, 601 y 602.
+- Brisa Norte, completa: planta amueblada, doce equipos con su inventario en CycloneDX 1.6, once documentos y cuatro correos de clientes.
+- El modelo simulado. Lee el mismo contexto que uno de verdad y hace el caso guía entero: lee el correo, pregunta lo que falta, reparte, prepara la oferta con la tarifa y escribe la tarjeta para Laura.
+- La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer, y cada petición dice para qué empresa es. Revisada en dos rondas; ningún bloqueante pendiente.
+- Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada en la que se puede llegar andando a cada asiento. La usarán el editor y el alta guiada.
 
 ## En marcha
 
-Fases 1 y 2, y el carril de vídeo. Quién hace qué, en `docs/specs/000-plan.md`.
+| Carril   | Spec                      | En qué está                                                                                                                                                                   |
+| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Cerrando la primera entrega: componentes propios, navegación y cartela                                                                                                        |
+| nucleo   | 102 Worker y correo       | Los flujos sobreviven a matar el proceso, pero el revisor encontró tres fallos pasajeros que los dejan rotos para siempre. Los está arreglando; después, la bandeja de salida |
+| agentes  | 202 Documentos            | Subir, buscar en español y que cada agente vea solo lo suyo. Probándolo                                                                                                       |
+| escaneo  | 005 Planta desde un vídeo | Vídeo sintético con respuesta exacta. Ajustando la cámara y los puntos, y midiéndolos                                                                                         |
 
 ## Siguiente
 
-Contratos de las fases 3 y 4, y lo que falta de Brisa Norte: doce equipos con inventario, documentos con tarifas, hilos de correo y el modelo simulado.
+201 y 203 (agentes, tareas y orquestador), en cuanto entre la 202: ese carril es el que manda en la fecha del caso guía. A la vez, 002 y 003 (catálogo y editor) y la segunda entrega de la 004 (inspector, lista y organigrama). Luego, 103 (empresa). El orden completo, en `docs/specs/000-plan.md`.
 
 ## Comprobado y no comprobado
 
-|               |                                                                                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Comprobado    | `pnpm verify`, `pnpm e2e` y `pnpm dev` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras y el aislamiento, además, saboteándolos a propósito                              |
-| No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado. Que Ctrl+C pare `pnpm dev` sin dejar procesos: solo se ha probado matándolo desde fuera |
+|               |                                                                                                                                                                                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
+| No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
+| Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 
 ## Este equipo
 
-Windows 11, 4 núcleos, 8 GB de RAM con unos 2,5 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos, seguramente, para los modelos grandes de visión. El carril de vídeo mide qué cabe y propone opciones.
+Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos, seguramente, para los modelos grandes de visión. El carril de vídeo mide qué cabe y propone opciones.
 
 ## Lo que hace falta de Manuel
 
 1. **Decidir sobre el repo, que es público.** El 26/12 por la tarde era privado y desde las 23:15 lo ve cualquiera. No se ha subido nada: todo está en local. Lo recomendable es ponerlo en privado antes del primer push, porque `docs/ENCARGO.md` cuenta el producto entero.
-2. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para la fase 3. Hasta entonces, modelo simulado, y se ve en la pantalla.
+2. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para cerrar la fase 3. Hasta entonces, modelo simulado, y se ve en la pantalla.
 3. **El vídeo de la oficina**, cuando pueda, siguiendo `docs/guia-grabacion.md`.
 4. Opcional: `gh auth login`, si quiere que las revisiones salgan como PR en GitHub.
 
 ## Dudas
 
-Solo la del repo, y no bloquea el trabajo. Lo decidido sin preguntar está en `docs/decisiones.md`.
+- **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
+- **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
+- **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
+- **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
+- Lo decidido sin preguntar está en `docs/decisiones.md`.

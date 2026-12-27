@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import * as z from 'zod'
+import {
+  ApprovalDecision,
+  DepartmentInput,
+  type Endpoint,
+  endpoints,
+  inOrganization,
+  MailParty,
+  QuestionAnswer,
+  StepContextPart,
+  streamRoutes,
+  TaskStep,
+  Usage,
+  withheldPart,
+} from '../src/api/index.ts'
+import { type ContextPart, Room } from '../src/index.ts'
+
+const all = Object.entries(endpoints) as [string, Endpoint][]
+
+describe('the API described in the contracts', () => {
+  it('has no two entries with the same method and path', () => {
+    const routes = [...all.map(([, route]) => route), ...streamRoutes].map(
+      ({ method, path }) => `${method} ${path.replace(/\{\w+\}/g, '{}')}`,
+    )
+    expect(routes.filter((route, index) => routes.indexOf(route) !== index)).toEqual([])
+  })
+
+  it.each(all)('%s declares exactly the parameters of its path', (_name, { path, params }) => {
+    const inPath = [...path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
+    const declared = params instanceof z.ZodObject ? Object.keys(params.shape) : []
+    expect(declared.sort()).toEqual(inPath.sort())
+  })
+
+  it('only opens without a company what has to do with getting into one', () => {
+    const whatOpensTo = (who: string) =>
+      all.filter(([, { access }]) => access === who).map(([name]) => name)
+    expect(whatOpensTo('anyone')).toEqual([
+      'requestAccountLink',
+      'openAccountLink',
+      'choosePassword',
+      'signIn',
+      'previewInvitation',
+    ])
+    expect(whatOpensTo('account')).toEqual([
+      'signOut',
+      'getSession',
+      'createOrganization',
+      'switchOrganization',
+      'acceptInvitation',
+    ])
+  })
+
+  it.each(all)('%s can be described in OpenAPI', (_name, { params, query, body, response }) => {
+    for (const input of [params, query, body]) {
+      if (input) expect(() => z.toJSONSchema(input, { io: 'input' })).not.toThrow()
+    }
+    expect(() => z.toJSONSchema(response)).not.toThrow()
+  })
+
+  it('has nowhere to put what a person costs or how much they use the agents (section 12)', () => {
+    expect(JSON.stringify(z.toJSONSchema(Usage))).not.toMatch(/person|user|member|employee/i)
+  })
+
+  it('has no list to go through what one particular person has done (section 12)', () => {
+    const asked = all.flatMap(([name, { query }]) =>
+      query instanceof z.ZodObject
+        ? Object.keys(query.shape)
+            .filter((key) => /person|user|actor|member/i.test(key))
+            .map((key) => `${name}?${key}`)
+        : [],
+    )
+    expect(asked).toEqual([])
+  })
+
+  it('does not say how long a person took over a step (section 12)', () => {
+    const step = {
+      id: 's-1',
+      index: 3,
+      kind: 'handoff',
+      status: 'done',
+      title: 'x',
+      summary: null,
+      by: { type: 'person', id: 'p-3', label: 'Laura' },
+      costUsd: 0,
+      startedAt: null,
+      finishedAt: '2026-12-22T16:40:00Z',
+      hasContext: false,
+    }
+    const startedAt = '2026-12-21T09:00:00Z'
+    const agent = { type: 'agent', id: 'a-1', label: 'Agente de marketing' }
+    expect(TaskStep.safeParse(step).success).toBe(true)
+    expect(TaskStep.safeParse({ ...step, startedAt }).success).toBe(false)
+    expect(TaskStep.safeParse({ ...step, startedAt, by: agent }).success).toBe(true)
+  })
+})
+
+describe('what a browser opens on its own', () => {
+  it.each([
+    ['/api/events/stream', '/api/events/stream?organization=o-1'],
+    ['/api/events/stream?after=7', '/api/events/stream?after=7&organization=o-1'],
+    ['/api/events/stream?organization=o-2', '/api/events/stream?organization=o-1'],
+  ])('says in the address which company it is for: %s', (path, address) => {
+    expect(inOrganization(path, 'o-1')).toBe(address)
+  })
+})
+
+describe('what an agent knew, for whoever could not open it by themselves', () => {
+  const margins: ContextPart = {
+    kind: 'document',
+    title: 'Márgenes y descuentos autorizados',
+    text: 'Hasta un 12 % sin preguntar.',
+    trusted: true,
+    sourceId: 'd-7',
+  }
+
+  it('says that there was something, and nothing of what it was', () => {
+    const seen = withheldPart(margins)
+    expect(StepContextPart.safeParse(seen).success).toBe(true)
+    expect(seen).toMatchObject({ withheld: true, part: { kind: 'document' } })
+    expect(JSON.stringify(seen)).not.toMatch(/Márgenes|12 %|d-7/)
+  })
+
+  it('cannot leave the text in by mistake', () => {
+    expect(StepContextPart.safeParse({ part: margins, withheld: true }).success).toBe(false)
+    expect(StepContextPart.safeParse({ part: margins, withheld: false }).success).toBe(true)
+  })
+})
+
+describe('what a person decides', () => {
+  const contentHash = 'a'.repeat(64)
+  const accepts = (decision: object) => ApprovalDecision.safeParse(decision).success
+
+  it('always says exactly what they had in front', () => {
+    expect(accepts({ decision: 'approved', contentHash, note: null })).toBe(true)
+    expect(accepts({ decision: 'approved', note: null })).toBe(false)
+  })
+
+  it('comes with a reason when it is a no, so that the agent can do better', () => {
+    expect(accepts({ decision: 'rejected', contentHash, note: 'El tono es muy seco' })).toBe(true)
+    for (const note of [null, '', '  '])
+      expect(accepts({ decision: 'rejected', contentHash, note })).toBe(false)
+  })
+
+  it('is never an empty answer', () => {
+    const answers = (answer: object) => QuestionAnswer.safeParse(answer).success
+    expect(answers({ optionId: 'r-2', text: null })).toBe(true)
+    expect(answers({ optionId: null, text: 'Son 140 m²' })).toBe(true)
+    expect(answers({ optionId: null, text: null })).toBe(false)
+    expect(answers({ optionId: null, text: ' ' })).toBe(false)
+  })
+})
+
+describe('the name of a department', () => {
+  it('is never longer than what fits in the name of its room', () => {
+    const takes = (length: number) => {
+      const name = 'x'.repeat(length)
+      const department = { name, color: '#112233', description: null }
+      return [DepartmentInput.safeParse(department), Room.shape.name.safeParse(name)].map(
+        ({ success }) => success,
+      )
+    }
+    expect([takes(80), takes(81)]).toEqual([
+      [true, true],
+      [false, false],
+    ])
+  })
+})
+
+describe('who writes from outside', () => {
+  it.each(['ane@talleres.example', 'MAILER-DAEMON', 'ramon@localhost', 'josé@empresa.example'])(
+    '%s fits, however odd the address is',
+    (email) => {
+      expect(MailParty.safeParse({ name: null, email }).success).toBe(true)
+    },
+  )
+})

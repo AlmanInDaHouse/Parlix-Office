@@ -14,11 +14,12 @@ La pantalla `/editor`, donde una persona sin experiencia monta su oficina. Traba
 - [ ] **Muebles, equipos, personas y agentes**: paleta con buscador por categorías; colocar, mover, girar (15°; 90° con la tecla R), duplicar, cambiar color y borrar. Lo que va sobre una mesa se apoya en ella.
 - [ ] Personas y agentes salen de los que existen, y la paleta marca quién no tiene sitio todavía.
 - [ ] Deshacer y rehacer sin límite práctico, con botón y teclado. Arrastrar es un solo paso.
+- [ ] Todo encaja en la rejilla de un cuarto de tesela (12,5 cm), que es lo que admite `office-plan/1`. Lo que va en la pared se pega a ella solo.
 - [ ] Los problemas de `checkOfficePlan` se señalan en el sitio, con su mensaje. No se puede guardar con errores.
 - [ ] Guardar versión con nota; ver la lista, abrir una antigua y recuperarla. Si otra persona ha guardado antes (`conflict`), se explica y no se pierde lo hecho.
 - [ ] Cerrar sin guardar avisa, y el borrador sobrevive a una recarga.
 - [ ] Exportar e importar `office-plan/1` en un fichero. Un fichero malo dice qué le pasa.
-- [ ] Plantillas para empezar: vacía, y una de cuatro salas.
+- [ ] Para empezar: vacía, o una planta hecha por `arrangeOffice` con los departamentos, las personas y los agentes que haya, cada uno ya en su mesa. Si todavía no hay ninguno, con cuatro salas de ejemplo. Es la misma función que usará el alta guiada (R10).
 - [ ] Los elementos con `confidence` baja se ven dudosos y se confirman o corrigen de uno en uno.
 - [ ] Se puede hacer lo mismo con el teclado y con un formulario de medidas, sin arrastrar.
 - [ ] Prueba en el navegador: montar cuatro salas con puerta y puesto, guardar, recargar y encontrarlo igual. Se apunta cuánto se tarda a mano.

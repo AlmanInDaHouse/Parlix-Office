@@ -20,6 +20,10 @@ export interface EventFilter {
   to?: string | undefined
 }
 
+/** By its seconds, because an ISO date can be in the year 0 and Postgres refuses to read it. */
+const moment = (iso: string | undefined) =>
+  sql`to_timestamp(${iso === undefined ? null : Date.parse(iso) / 1000}::float8)`
+
 export async function lastSequence(tx: OrgTx): Promise<number> {
   const { rows } = await tx.execute<{ last_seq: string }>(sql`SELECT last_seq FROM event_counter`)
   return Number(rows[0]?.last_seq ?? 0)
@@ -30,8 +34,8 @@ export async function readEvents(tx: OrgTx, filter: EventFilter): Promise<Office
     SELECT seq, at, type, actor, target, task_id, data
     FROM event
     WHERE seq > ${filter.after}
-      AND (${filter.from ?? null}::timestamptz IS NULL OR at >= ${filter.from ?? null}::timestamptz)
-      AND (${filter.to ?? null}::timestamptz IS NULL OR at <= ${filter.to ?? null}::timestamptz)
+      AND (${moment(filter.from)} IS NULL OR at >= ${moment(filter.from)})
+      AND (${moment(filter.to)} IS NULL OR at <= ${moment(filter.to)})
     ORDER BY seq
     LIMIT ${filter.limit}
   `)

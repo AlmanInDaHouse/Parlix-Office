@@ -1,46 +1,58 @@
-import type { AgentLive } from '@office/contracts/api'
+import type { AgentLive, Session } from '@office/contracts/api'
 import { STATUS, statusOf } from '@office/scene/status'
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect } from 'react'
-import { call } from '../api/client.ts'
-import { connectLive } from '../live/connect.ts'
+import { lazy, Suspense } from 'react'
+import { read, sessionQuery } from '../api/queries.ts'
 import { useLive } from '../live/store.ts'
+import { useLiveOffice } from '../live/useLiveOffice.ts'
+import { SignedOut } from './SignedOut.tsx'
+import { whyOut } from './why-out.ts'
 
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
 const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
+
+const LOADING = <p className="p-6 text-soft">Montando la oficina…</p>
 
 const CONNECTION_LABEL = {
   connecting: 'Conectando…',
   live: 'En directo',
   reconnecting: 'Sin conexión, reintentando…',
+  closed: 'Sin acceso',
 }
 
 export function OfficePage() {
-  useEffect(connectLive, [])
+  const { data: session, error, failureReason } = useQuery(sessionQuery())
+  const why = whyOut(session, error)
+  if (why) return <SignedOut why={why} />
+  if (!session?.organization)
+    return <p className="p-6 text-soft">{failureReason?.message ?? 'Cargando…'}</p>
+  return <Office session={session} name={session.organization.name} />
+}
+
+function Office({ session, name }: { session: Session; name: string }) {
+  useLiveOffice()
   const { connection, snapshot, recent } = useLive()
-  const session = useQuery({ queryKey: ['session'], queryFn: () => call('getSession') })
-  const plan = useQuery({ queryKey: ['plan'], queryFn: () => call('getPlan') })
+  const plan = useQuery(read('getPlan'))
   const agents = snapshot?.agents ?? []
+  if (connection === 'closed') return <SignedOut why="no-access" />
 
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(20rem,1fr)_auto] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[auto_minmax(0,1fr)]">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-line border-b px-5 py-3 md:col-span-2">
-        <h1 className="lettering-title text-lg">
-          {session.data?.organization?.name ?? 'Parlix Office'}
-        </h1>
+        <h1 className="lettering-title text-lg">{name}</h1>
         <p role="status" data-connection={connection} className="text-soft text-sm">
           {CONNECTION_LABEL[connection]}
         </p>
         <p className="ml-auto text-soft text-sm">
-          Fase 0: esqueleto. Sin cuentas, y los agentes todavía no trabajan.
-          {session.data?.models === 'simulated' && ' Modelo simulado: falta la clave.'}
+          Los agentes todavía no trabajan: llega en la fase 3.
+          {session.models === 'simulated' && ' Modelo simulado: falta la clave.'}
         </p>
       </header>
 
       <main className="relative min-w-0 overflow-hidden">
         {plan.data?.current ? (
-          <Suspense fallback={<p className="p-6 text-soft">Montando la oficina…</p>}>
-            <OfficeCanvas plan={plan.data.current.plan} agents={agents} />
+          <Suspense fallback={LOADING}>
+            <OfficeCanvas plan={plan.data.current.plan} agents={agents} loading={LOADING} />
           </Suspense>
         ) : (
           <p className="p-6 text-soft">

@@ -35,3 +35,57 @@ Lo que decide el orquestador sin preguntar, porque se puede deshacer. Lo caro de
 **Autor de los commits.** `AlmanInDaHouse` con la dirección anónima de GitHub, solo en este repositorio.
 
 **Una sola tipografía, Archivo.** Variable y con licencia abierta, alojada con la web. Se usa la 5.3.1: la 6.0.0 salió un día antes de elegirla.
+
+## Fases 3 y 4 · 27/12/2026
+
+El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». Aquí, lo que admite discusión.
+
+**El orquestador nombra una responsabilidad, no a una persona.** Quién la tiene lo mira el código. Así no hay forma de que un modelo elija a alguien por otro motivo.
+
+**Nadie con herramientas lee las palabras de un cliente.** Ni el orquestador, ni el chat. Reciben una lectura en datos. Se pierde matiz; a cambio, un correo tramposo no tiene a quién convencer. La persona sí lee el original.
+
+**La regla de 2 es más estricta de lo mínimo.** «Datos sensibles» se entiende como todo lo que no sea público, así que un agente autónomo que ha leído la tarifa también pide permiso para escribir fuera. Lo que escribió un cliente no cuenta como secreto para ese mismo cliente; para otro, sí.
+
+**Una respuesta pendiente de aprobar no para el resto.** Mientras alguien mira el correo de atención, marketing ya prepara la oferta.
+
+**Revisa el orquestador, con otro modelo.** Es otro agente y otro modelo distinto de quien lo hizo. No hace falta un séptimo agente en la oficina.
+
+**Quien corrige un envío puede aprobarlo.** El autor de la acción sigue siendo el agente. En una empresa de una sola persona, lo contrario impediría corregir nada. Queda en la auditoría.
+
+**Aceptar un traspaso cierra la tarea para los agentes.** Desde ahí la lleva la persona. Si el cliente vuelve a escribir, empieza otra tarea en el mismo hilo.
+
+**Una parada general no borra las individuales.** Al reanudar la empresa, quien estaba parado a propósito sigue parado.
+
+**El chat es privado.** Ni responsables ni administradores lo leen.
+
+**Permisos nuevos.** `tasks.request` (pedir algo al orquestador): propietario, administrador y responsable. `work.read` (leer tareas, documentos y correos): propietario, administrador y auditor en toda la empresa; responsable y empleado, en sus departamentos.
+
+**Una persona sin cuenta también recibe traspasos.** Los resuelve por ella su responsable, y consta.
+
+**Elegir a alguien para una responsabilidad que no tenía la apunta en su ficha.** Lo hace una persona con permiso para cambiar fichas, se le avisa antes, y quien la recibe la ve en «mi ficha». La alternativa era admitir traspasos «porque lo dijo alguien», y ADR 014 solo admite lo declarado.
+
+**El orquestador no espera en la mesa de nadie.** Deja la tarjeta y vuelve. Si se quedara, toda la oficina vería cuánto tarda cada persona en contestar.
+
+**La auditoría no se filtra por persona.** Dice quién hizo cada cosa y se lee entera, con filtros por agente, tarea, departamento y asunto. Un filtro por persona sería un registro de actividad de cada empleado. Si un día hace falta para investigar un incidente, se añade con permiso propio.
+
+**Un correo de clientes por empresa.** Con el agente que lo lee. Más direcciones, cuando haga falta.
+
+**Un documento largo se lee por partes** de 12.000 caracteres. Entero podría gastar el presupuesto de la tarea en una sola lectura.
+
+**El día del presupuesto se cuenta en hora de Madrid.** Para todas las empresas, de momento.
+
+**Poder leer una tarea no abre los documentos que usaron sus agentes.** Alguien de Atención sigue una venta de principio a fin, pero no ve los márgenes que solo puede abrir Ventas. Ve que había una pieza reservada.
+
+**Lo instalado en un ordenador no lo ve toda la empresa.** Los programas de alguien pueden decir cosas suyas: un lector de pantalla, por ejemplo. Lo ven esa persona y quien lleva los equipos de su departamento. Qué equipo es, de quién y con qué sistema, todos.
+
+**Los formatos siguen en `/1` hasta que alguien guarde algo de verdad.** La ADR 007 pide un `/2` ante un cambio incompatible. `action` y `office-event` han cambiado antes de salir de este ordenador, y lo único guardado con la forma anterior son bases de datos de prueba, que se rehacen con `pnpm db:reset --si`. Desde la primera oficina real, la regla se cumple a la letra.
+
+**La contraseña se elige después de abrir el correo, no antes.** Al registrarse se pide solo la dirección. Si se pidiera también la contraseña, quien escribiera el correo de otra persona dejaría puesta la suya, y ella la confirmaría sin saberlo. El revisor lo hizo. El mismo enlace sirve para quien la ha olvidado.
+
+**Cada petición dice para qué empresa es.** Antes valía «la última que abriste»: con dos ventanas, o al perder una empresa mientras se miraba, lo que se pedía en una acababa en la otra. El revisor invitó así a una administradora a la empresa equivocada.
+
+**Mover una pared no es un evento.** Los cambios de planta, fichas y departamentos no viajan por el canal en directo. La ventana que los hace se pone al día sola; las demás, al volver a ellas. Así el canal solo cuenta lo que hacen los agentes, que es lo que se repite después.
+
+**Los ficheros, en disco y no en la base de datos.** Documentos y vídeos van a `data/`, detrás de un puerto. Quién puede abrir cada uno lo dice su fila, que sí está en Postgres y bajo RLS.
+
+**El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

@@ -31,6 +31,7 @@
     "db:reset": "node apps/server/scripts/db.ts reset",
     "demo:seed": "node apps/server/scripts/db.ts seed",
     "demo:pulse": "node apps/server/scripts/pulse.ts",
+    "demo:mail": "node apps/server/scripts/demo-mail.ts",
     "worktree:env": "node scripts/worktree-env.ts"
   },
   "devDependencies": {

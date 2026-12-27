@@ -92,6 +92,31 @@ describe('the event log', () => {
     expect((await all(orgId)).map((e) => e.actor.label)).toEqual(['lenta', 'rápida'])
   })
 
+  it('can be asked for between two dates, also the oddest ones that a date admits', async () => {
+    const orgId = await newCompany()
+    await test.database.withOrg(orgId, (tx) => recordEvent(tx, draft()))
+    // The date of an event is always that of its clock, and it cannot be changed: these are copies.
+    const admin = await test.connect('admin')
+    for (const day of [2, 3, 4]) {
+      await admin.query(
+        `INSERT INTO event (org_id, seq, at, type, actor, target, task_id, data)
+         SELECT org_id, $2, $3, type, actor, target, task_id, data FROM event WHERE org_id = $1 AND seq = 1`,
+        [orgId, day, `2026-12-0${day}T10:00:00.250Z`],
+      )
+    }
+    const between = async (from?: string, to?: string) => {
+      const filter = { after: 1, limit: 500, from, to }
+      const events = await test.database.withOrg(orgId, (tx) => readEvents(tx, filter))
+      return events.map(({ seq }) => seq)
+    }
+    expect(await between('2026-12-03T10:00:00.250Z')).toEqual([3, 4])
+    expect(await between(undefined, '2026-12-03T11:00:00.250+01:00')).toEqual([2, 3])
+    expect(await between('2026-12-02T10:00:00.251Z', '2026-12-04T10:00:00.249Z')).toEqual([3])
+    // There is no year 0 for Postgres. For the format of the API there is.
+    expect(await between('0000-01-01T00:00:00Z', '9999-12-31T23:59:59Z')).toEqual([2, 3, 4])
+    expect(await between(undefined, '0000-01-01T00:00:00Z')).toEqual([])
+  })
+
   it('undoes the change when the event breaks the contract', async () => {
     const orgId = await newCompany()
     const broken = { ...draft(), data: { scope: 'moon' } } as unknown as OfficeEventDraft
@@ -138,6 +163,7 @@ describe('replaying the events', () => {
     // Every state with every place, with repetitions and partial changes in between.
     for (let i = 0; i < 24; i++) {
       const state = AgentState.options[(i * 5) % AgentState.options.length] ?? 'idle'
+      const moves = i % 2 === 0 && { place: places[i % places.length] as AgentPlace }
       await test.database.withOrg(orgId, (tx) =>
         setAgentState(tx, {
           agentId,
@@ -147,7 +173,8 @@ describe('replaying the events', () => {
           halted: i % 6 === 2,
           detail: i % 3 === 0 ? `paso ${i}` : null,
           deadlineAt: i % 5 === 0 ? new Date(Date.UTC(2027, 0, i + 1)) : null,
-          ...(i % 2 === 0 && { place: places[i % places.length] as AgentPlace }),
+          // Nobody waits standing at a person's desk.
+          ...(state === 'waiting_person' ? { place: { kind: 'desk' as const } } : moves),
         }),
       )
     }

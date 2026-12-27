@@ -66,16 +66,20 @@ describe.each([
     opener.addEventListener('focusin', ({ relatedTarget }) => cameFrom(relatedTarget))
     const title = screen.getByRole('heading', { name: 'Cocina' })
     await userEvent.keyboard('{Escape}')
-    expect(cameFrom).toHaveBeenCalledExactlyOnceWith(title)
+    expect(cameFrom.mock.lastCall).toEqual([title])
+    expect(focused()).toBe(opener)
   })
 
   it('does not call back whoever has gone on to something else', async () => {
-    await setup()
+    const opener = await setup()
+    const calledBack = vi.fn()
+    opener.addEventListener('focusin', calledBack)
     const elsewhere = screen.getByRole('button', { name: 'Otra cosa' })
     elsewhere.focus()
     screen.getByRole('button', { name: 'Cerrar' }).click()
     await screen.findByRole('region', { name: 'Agentes' })
     expect(focused()).toBe(elsewhere)
+    expect(calledBack).not.toHaveBeenCalled()
   })
 })
 

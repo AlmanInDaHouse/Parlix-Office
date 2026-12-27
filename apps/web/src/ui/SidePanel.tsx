@@ -34,17 +34,21 @@ export function SidePanel({
   const heading = useRef<HTMLHeadingElement>(null)
   /** Asked while it closes it would be late: the button that had the keyboard may be gone. */
   const hasKeyboard = useRef(false)
+  const cameFrom = useRef<Element | null>(null)
 
   // In layout and not later: on closing, the panel is still on the page, and the keyboard goes
   // straight from it to where it was. Going through nowhere, a screen reader would start to read all.
   useLayoutEffect(() => {
-    if (!takesFocus) return
-    const before = document.activeElement
-    heading.current?.focus()
-    return () => {
+    const giveBack = () => {
       // If the person has gone somewhere else meanwhile, they stay there.
-      if (hasKeyboard.current && before instanceof HTMLElement) before.focus()
+      if (hasKeyboard.current && cameFrom.current instanceof HTMLElement) cameFrom.current.focus()
     }
+    // Another panel goes on in the same place. Giving it back on leaving is not enough then: when what
+    // had the keyboard is still on the page, React takes it there again after drawing.
+    if (!takesFocus) return giveBack()
+    cameFrom.current = document.activeElement
+    heading.current?.focus()
+    return giveBack
   }, [takesFocus])
 
   return (

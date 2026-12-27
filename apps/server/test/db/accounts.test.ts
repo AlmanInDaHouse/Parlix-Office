@@ -1,4 +1,4 @@
-import { ApiError, Session } from '@office/contracts/api'
+import { ApiError, endpoints, Session } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createAuth } from '../../src/accounts/index.ts'
@@ -25,8 +25,8 @@ afterAll(async () => {
   await test?.destroy()
 })
 
-const SIGN_UP = '/api/auth/sign-up/email'
-const SIGN_IN = '/api/auth/sign-in/email'
+const SIGN_UP = endpoints.signUp.path
+const SIGN_IN = endpoints.signIn.path
 let count = 0
 const newcomer = () => ({
   name: 'Ana Prueba',
@@ -35,6 +35,9 @@ const newcomer = () => ({
 })
 const findUser = async (email: string) =>
   (await test.accounts.db.select().from(user).where(eq(user.email, email)))[0]
+
+/** Two links to the same address in the same second are the same link, and so the same mail. */
+const untilTheNextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100))
 
 /** Follows the link of a mail the way a browser does: through the web, which passes it to the API. */
 const follow = (link: string) => {
@@ -50,7 +53,7 @@ describe('signing up', () => {
     expect(browser.cookies.size, 'registrarse no es entrar').toBe(0)
 
     const early = await browser.signIn(ana.email)
-    expect(early).toMatchObject({ status: 403, error: { code: 'forbidden' } })
+    expect(early).toMatchObject({ status: 403, error: { code: 'unconfirmed' } })
     expect(early.error?.message).toContain('confirm')
     expect((await browser.call('getSession')).status).toBe(401)
 
@@ -77,27 +80,27 @@ describe('signing up', () => {
 
   it('comes back after confirming to the page it was asked to, if it is one of ours', async () => {
     const [ana, browser] = [newcomer(), app.browser()]
-    await browser.request('POST', SIGN_UP, { ...ana, callbackURL: '/invitacion/7' })
+    await browser.call('signUp', { body: { ...ana, next: '/invitacion/7' } })
     const [mail] = await accountMails(test, ana.email)
     expect((await follow(linkIn(mail))).headers.get('location')).toBe('/invitacion/7')
 
-    for (const callbackURL of [
+    for (const next of [
       'https://malo.example',
       '//malo.example',
       '/\\malo.example',
       'javascript:alert(1)',
     ]) {
-      const { status, error } = await browser.request('POST', SIGN_UP, {
-        ...newcomer(),
-        callbackURL,
-      })
-      expect([status, error?.code], callbackURL).toEqual([400, 'invalid'])
+      const { status, error } = await browser.call('signUp', { body: { ...newcomer(), next } })
+      expect([status, error?.code], next).toEqual([400, 'invalid'])
     }
-    const tampered = linkIn(mail).replace(
-      /callbackURL=.*$/,
-      'callbackURL=https%3A%2F%2Fmalo.example',
-    )
-    expect((await follow(tampered)).headers.get('location') ?? '').not.toContain('malo.example')
+    // Whoever gets hold of a link can write in it. What is not a page of ours goes nowhere.
+    for (const place of ['https://malo.example', '//malo.example', '/\\malo.example']) {
+      const tampered = new URL(linkIn(mail))
+      expect(tampered.searchParams.has('callbackURL')).toBe(true)
+      tampered.searchParams.set('callbackURL', place)
+      const { headers } = await follow(tampered.href)
+      expect(headers.get('location'), place).toBe('/entrar?correo=confirmado')
+    }
   })
 
   it('answers the same when the address already has an account, and only its owner finds out', async () => {
@@ -128,12 +131,14 @@ describe('signing up', () => {
   it('sends the link again when asked, and says the same for an address nobody has', async () => {
     const [ana, browser] = [newcomer(), app.browser()]
     await browser.request('POST', SIGN_UP, ana)
-    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await untilTheNextSecond()
     const ask = (email: string) =>
-      browser.request('POST', '/api/auth/send-verification-email', { email })
+      browser.call('sendConfirmation', { body: { email, next: '/invitacion/8' } })
     expect(await ask(ana.email)).toMatchObject({ status: 200, data: { ok: true } })
     expect(await ask('nadie@prueba.example')).toMatchObject({ status: 200, data: { ok: true } })
-    expect(await accountMails(test, ana.email)).toHaveLength(2)
+    const [, again, ...rest] = await accountMails(test, ana.email)
+    expect(rest).toEqual([])
+    expect((await follow(linkIn(again))).headers.get('location')).toBe('/invitacion/8')
     expect(await accountMails(test, 'nadie@prueba.example')).toEqual([])
   })
 

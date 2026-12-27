@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { Role } from '@office/contracts/api'
+import { PASSWORD_LENGTH, Role } from '@office/contracts/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { getCookies } from 'better-auth/cookies'
 import { betterAuth } from 'better-auth/minimal'
@@ -14,7 +14,6 @@ import { accountsSchema, user } from './tables.ts'
 
 const BASE_PATH = '/api/auth'
 const DAY = 86_400
-export const PASSWORD_LENGTH = { min: 10, max: 128 }
 
 export interface AuthOptions {
   accounts: Accounts

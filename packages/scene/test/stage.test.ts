@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { framePose, VIEW_ANGLES } from '../src/camera/rig.ts'
+import { framePose, VIEW_ANGLES, VIEW_SECONDS } from '../src/camera/rig.ts'
 import { Stage } from '../src/stage.ts'
 
 const bounds = {
@@ -40,6 +40,25 @@ describe('llevar la cámara a algo', () => {
     const { zoom } = stage.rig.pose
     stage.goTo({ x: 5, z: 4 }, 12)
     expect(stage.rig.pose.zoom).toBe(zoom)
+  })
+})
+
+describe('mover la cámara con el teclado', () => {
+  it('pulsar dos veces seguidas la lleva el doble de lejos', () => {
+    const stage = stageOf({ width: 1440, height: 900 })
+    stage.still = false
+    stage.goTo({ x: 11, z: 7.5 }, 6)
+    for (let frame = 0; frame < 60; frame++) stage.tick(1 / 60)
+    const start = stage.rig.pose
+    const after = (presses: number) => {
+      stage.rig = { pose: start, move: null }
+      for (let i = 0; i < presses; i++) stage.nudge({ dx: 40 })
+      for (let frame = 0; frame < 60; frame++) stage.tick(1 / 60)
+      return Math.hypot(stage.rig.pose.x - start.x, stage.rig.pose.z - start.z)
+    }
+    const once = after(1)
+    expect(once).toBeGreaterThan(0.1)
+    expect(after(2)).toBeCloseTo(2 * once, 6)
   })
 })
 
@@ -115,6 +134,16 @@ describe('cambiar de tamaño con la cámara en marcha', () => {
     run(stage, 1)
     expect(stage.rig.pose.x).toBeCloseTo(19, 6)
     expect(stage.rig.pose.z).toBeCloseTo(12.5, 6)
+  })
+
+  it('no tarda más por eso', () => {
+    const stage = open()
+    stage.goTo({ x: 19, z: 12.5 }, 8)
+    run(stage, VIEW_SECONDS / 2)
+    // Dragging the edge of the window is a change of size in every frame.
+    for (let width = 1430; width > 1420; width--) stage.resize({ width, height: 900 }, bounds)
+    run(stage, VIEW_SECONDS / 2 + 0.05)
+    expect(stage.rig.move).toBeNull()
   })
 
   it('no da un salto', () => {

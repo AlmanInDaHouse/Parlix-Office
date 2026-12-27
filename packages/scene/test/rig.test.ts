@@ -15,7 +15,8 @@ import {
   VIEW_SECONDS,
   zoomAt,
 } from '../src/camera/rig.ts'
-import type { WorldBounds } from '../src/geometry/world.ts'
+import { type WorldBounds, worldBounds } from '../src/geometry/world.ts'
+import { floorOf, room } from './floors.ts'
 
 const office = boundsOf([[0, 0, 22, 15]])
 const desktop = { width: 1120, height: 847 }
@@ -181,6 +182,34 @@ describe('an office with a corner missing', () => {
         }
       }
     }
+  })
+
+  it.each(cases)('goes back to the room that is closest: $name, $view, $size.width', (one) => {
+    const { bounds, size, view } = one
+    const limits = limitsFor(bounds, size)
+    const near = { ...framePose(bounds, size, VIEW_ANGLES[view]), zoom: limits.maxZoom }
+    const [x0, z0] = [limits.minX, limits.minZ]
+    for (let x = x0; x <= limits.maxX; x += bounds.width / 12) {
+      for (let z = z0; z <= limits.maxZ; z += bounds.depth / 12) {
+        const to = clampPose({ ...near, x, z }, limits)
+        const moved = Math.hypot(to.x - x, to.z - z)
+        const needed = bounds.areas.map(({ minX, maxX, minZ, maxZ }) =>
+          Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ)),
+        )
+        expect(moved, `desde ${x}, ${z}`).toBeLessThanOrEqual(Math.min(...needed) + 1e-9)
+      }
+    }
+  })
+
+  it('knows every part of every room, in metres', () => {
+    const { areas } = worldBounds(
+      floorOf({ rooms: [room('ele', [0, 0, 20, 8], [0, 8, 6, 10]), room('otra', [20, 0, 4, 8])] }),
+    )
+    expect(areas).toEqual([
+      { minX: 0, maxX: 10, minZ: 0, maxZ: 4 },
+      { minX: 0, maxX: 3, minZ: 4, maxZ: 9 },
+      { minX: 10, maxX: 12, minZ: 0, maxZ: 4 },
+    ])
   })
 
   it.each(cases)('is seen whole without a jump at the first touch: $name, $view', (one) => {

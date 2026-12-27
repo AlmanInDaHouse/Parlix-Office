@@ -19,7 +19,13 @@ from office_scan.models import locked
 from office_scan.plan import draft, warning
 from office_scan.survey import MEASURES, Scale, survey
 
-STAGES = ("fotogramas", "camara", "profundidad", "repaso", "planta")
+STAGES = {
+    "fotogramas": "elegir los fotogramas y difuminarlos",
+    "camara": "averiguar dónde estaba la cámara",
+    "profundidad": "medir a qué distancia está todo",
+    "repaso": "repasar el difuminado",
+    "planta": "encontrar las paredes y dibujar la planta",
+}
 PLAN, RESULT, DRAWING, GRADE = "planta.json", "resultado.json", "planta.png", "comparacion.json"
 
 
@@ -31,7 +37,9 @@ def scan(video: Path, out: Path, measures: Mapping[str, float], turn: float = 0)
     since = {"measures": "planta"}
     job.use(str(video.resolve()), since, size=video.stat().st_size, measures=dict(measures))
     works = (_frames, _cameras, _depths, _cover_again, _plan)
-    for name, work in zip(STAGES, works, strict=True):
+    for number, (name, work) in enumerate(zip(STAGES, works, strict=True), 1):
+        if not job.done(name):
+            print(f"{number} de {len(STAGES)} · {STAGES[name]}", flush=True)
         job.run(name, lambda job, work=work: apart(work, job))
     return job
 

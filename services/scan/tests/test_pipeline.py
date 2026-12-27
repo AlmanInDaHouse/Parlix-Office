@@ -118,6 +118,20 @@ def test_without_an_answer_there_is_no_mark_and_without_a_good_measure_it_warns(
     assert not (place / pipeline.GRADE).exists()
 
 
+def test_whoever_waits_is_told_which_step_it_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A long video takes an hour. What was done in another turn is not told again."""
+    video, out = tmp_path / "oficina.mp4", tmp_path / "escaneo"
+    video.write_bytes(b"un video")
+    monkeypatch.setattr(pipeline, "apart", lambda *_: None)
+    Job(out, pipeline.STAGES).run("fotogramas", lambda _: None)
+    pipeline.scan(video, out, {})
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 4
+    assert lines[0].startswith("2 de 5 · ") and lines[-1].startswith("5 de 5 · ")
+
+
 def test_a_room_counts_only_if_the_camera_went_in() -> None:
     inside = np.tile([2.0, 2.0], (200, 1))
     peek = np.tile([4.7, 2.0], (20, 1))

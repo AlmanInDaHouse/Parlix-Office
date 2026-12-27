@@ -56,13 +56,13 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## En marcha
 
-| Carril   | Spec                      | En qué está                                                                                                                                                 |
-| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Primera entrega en `main`. En marcha la segunda: el inspector, la lista y el organigrama                                                                    |
-| nucleo   | 102 Worker y correo       | Primera parte en `main`. La segunda, la fila de cada agente y la bandeja que envía los correos, está escrita y se está comprobando                          |
-| agentes  | 201 Agentes y límites     | Terminada: agentes, topes de gasto, paradas, qué sabía el modelo en cada turno y la conexión con OpenRouter, sin usarla todavía. La está mirando un revisor |
-| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                          |
-| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles             |
+| Carril   | Spec                      | En qué está                                                                                                                                                                                                               |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| interfaz | 004 Interfaz              | Primera entrega en `main`. En marcha la segunda: el inspector, la lista y el organigrama                                                                                                                                  |
+| nucleo   | 102 Worker y correo       | Primera parte en `main`. La segunda, la fila de cada agente y la bandeja que envía los correos, está escrita y se está comprobando                                                                                        |
+| agentes  | 201 Agentes y límites     | Revisada: todavía no entra. Aguantan los topes de gasto, las paradas y los permisos. Falta que una clave mal pegada no salga entera en los errores, y que lo que para quien lleva la empresa no lo reanude un responsable |
+| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                                                        |
+| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                                                           |
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 

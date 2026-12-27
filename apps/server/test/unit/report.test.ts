@@ -2,7 +2,7 @@ import { DrizzleQueryError } from 'drizzle-orm'
 import pg from 'pg'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as z from 'zod'
-import { report, SafeError } from '../../src/report.ts'
+import { describe, report, SafeError } from '../../src/report.ts'
 
 const written = vi.spyOn(console, 'error').mockImplementation(() => {})
 afterEach(() => written.mockClear())
@@ -53,13 +53,43 @@ it('says the messages that are ours, because they are written to be read', () =>
   expect(said()).not.toContain('arriba')
 })
 
-it('says which part of an answer is not as it should, and not what there is in it', () => {
-  const Answer = z.object({ rooms: z.array(z.string()), by: z.record(z.string(), z.number()) })
-  const { error } = Answer.safeParse({ rooms: ['a', 7], by: { [SECRET]: SECRET } })
-  report('GET /api/office/plan', error)
-  expect(said()).toContain('invalid_type en rooms › 1')
-  expect(said()).toContain('invalid_type en by › …')
-  expect(said()).not.toContain(SECRET)
+it('says how an answer is not as it should, and not where: somebody may have put a name there', () => {
+  const Contacts = z.object({ by: z.record(z.string(), z.object({ phone: z.string() })) })
+  const answer = (value: unknown) => {
+    try {
+      Contacts.parse(value)
+    } catch (error) {
+      report('GET /api/contacts', error)
+    }
+  }
+  const keys = ['Marta', '600123456', '12345678Z', 'ES9121000418450200051332', SECRET]
+  for (const key of keys) answer({ by: { [key]: { phone: 7 } } })
+  for (const key of keys) expect(said()).not.toContain(key)
+  // Only how deep it is, and which code of ours was looking at it.
+  expect(said()).toContain('invalid_type en … › … › …')
+  expect(said()).toContain('report.test.ts:')
+  answer(7)
+  expect(said()).toContain('invalid_type en el conjunto')
+})
+
+it('says what others say only if it cannot be of anybody', () => {
+  const said = (facts: object) => describe(Object.assign(new Error('x'), facts)).split('\n')[0]
+  // What for Postgres is a column of ours, for whoever reads a file is what somebody wrote on top.
+  expect(said({ code: 'CSV_WRONG_COLUMNS', column: 'ELENA' })).toBe(
+    'Error (code CSV_WRONG_COLUMNS)',
+  )
+  for (const code of ['ENOTFOUND', 'EAI_AGAIN', 'ERR_HTTP2_STREAM_CANCEL', 'ERR_INVALID_URL']) {
+    expect(said({ code })).toBe(`Error (code ${code})`)
+  }
+  for (const code of ['marta.quiroga', 'Marta', '600123456', 'ES9121000418450200051332', 7]) {
+    expect(said({ code })).toBe('Error')
+  }
+})
+
+it('leaves out what somebody has written in a query instead of giving it apart', () => {
+  const query = "select 'O''Hara' from \"flow\" where phone = 600123456 and id = $1 limit 10"
+  report('Algo', new DrizzleQueryError(query, [SECRET]))
+  expect(said()).toContain('select … from "flow" where phone = … and id = $1 limit …')
 })
 
 it('gets to the reason, and stops when there is no end to it', () => {
@@ -78,4 +108,20 @@ it('admits whatever somebody throws', () => {
   for (const thrown of things) report('Algo', thrown)
   expect(written).toHaveBeenCalledTimes(things.length)
   expect(said()).not.toContain(SECRET)
+})
+
+it('never fails, because whoever tells that something failed would not get to do what comes next', () => {
+  const odd = (own: PropertyDescriptorMap) => Object.defineProperties(new RangeError(SECRET), own)
+  // Some libraries take away the stack of theirs. That is no reason not to say what they are.
+  expect(describe(odd({ stack: { value: null } }))).toBe('RangeError')
+  expect(describe(odd({ stack: { value: undefined }, message: { value: undefined } }))).toBe(
+    'RangeError',
+  )
+  expect(describe(odd({ constructor: { value: undefined } }))).toContain('Error\n')
+  const explode = () => {
+    throw new Error(SECRET)
+  }
+  for (const name of ['stack', 'message', 'cause', 'code', 'constructor']) {
+    expect(describe(odd({ [name]: { get: explode, enumerable: true } }))).not.toContain(SECRET)
+  }
 })

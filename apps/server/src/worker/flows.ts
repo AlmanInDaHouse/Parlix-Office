@@ -136,15 +136,16 @@ export function openFlows({ database, turn, flows, listCompanies }: FlowsOptions
   const outside = AsyncLocalStorage.snapshot()
 
   /**
-   * What DBOS keeps of a flow does not let it go on, or belongs to a future that our database knows nothing
-   * about, because it comes from an older copy. It is told to forget it, and it goes on from what we have.
+   * Something that is not its fault does not let a flow go on: Postgres, what DBOS keeps of it, or that this
+   * is of a future that our database knows nothing about, because it comes from an older copy. DBOS is told
+   * to forget it, and it goes on from what we have.
    */
   async function startOver(place: Place, letGo: () => void, error?: unknown) {
     const workflowID = idOf(place)
     const tries = restarts.get(workflowID) ?? 0
     restarts.set(workflowID, tries + 1)
-    const what = `DBOS no puede seguir con el flujo ${place.name} (${place.id}) y se le pide otra vez`
-    if (error === undefined) console.warn(`${what}: va por delante de nuestra base de datos`)
+    const what = `El flujo ${place.name} (${place.id}) no puede seguir, y se le pide otra vez a DBOS`
+    if (error === undefined) console.warn(`${what}, que va por delante de nuestra base de datos`)
     else report(what, error)
     if (tries > 0) {
       const ms = Math.min(1000 * 2 ** (tries - 1), 300_000)

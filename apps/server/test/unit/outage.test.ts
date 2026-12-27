@@ -3,8 +3,16 @@ import pg from 'pg'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { askPostgres, insist, isOutage, PostgresFailed } from '../../src/db/outage.ts'
 
+/** How long it was asked to wait, each time. Nobody waits here. */
+const waited = vi.hoisted((): number[] => [])
+vi.mock('node:timers/promises', () => ({ setTimeout: async (ms: number) => waited.push(ms) }))
 const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
-afterEach(() => complaints.mockClear())
+const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+afterEach(() => {
+  waited.length = 0
+  complaints.mockClear()
+  warnings.mockClear()
+})
 
 /** What Postgres answers, as it comes out of `pg`. */
 const answer = (code: string) =>
@@ -83,6 +91,19 @@ describe('insist', () => {
     await expect(insist(work, open, isForGood)).rejects.toThrow('para siempre')
     expect(work).toHaveBeenCalledTimes(2)
     expect(complaints).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['5 seconds if it passes by itself', cut, 5000],
+    ['5 minutes if nobody knows what it is', new Error('nadie lo ha visto nunca'), 300_000],
+  ])('waits longer each time, up to %s', async (_top, failure, top) => {
+    const work = vi.fn().mockResolvedValue('hecho')
+    for (let times = 0; times < 15; times++) work.mockRejectedValueOnce(failure)
+    await insist(work, open, () => false)
+    expect(waited).toHaveLength(15)
+    expect(waited.slice(0, 5)).toEqual([100, 200, 400, 800, 1600])
+    expect(waited).toEqual(waited.toSorted((one, other) => one - other))
+    expect(waited.at(-1)).toBe(top)
   })
 
   it('does not do it again, nor for the first time, once it is told to stop', async () => {

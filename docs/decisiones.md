@@ -26,7 +26,7 @@ Lo que decide el orquestador sin preguntar, porque se puede deshacer. Lo caro de
 
 **Turnos para lo pesado.** `pnpm verify` y `pnpm e2e` hacen cola entre todos los worktrees. Con 8 GB, dos navegadores a la vez tiran el equipo. Lo que dura dos o tres minutos pasa delante de lo largo, porque `verify` llegó a esperar 45 minutos para trabajar dos. Nadie se queda esperando sin fin: una orden que ya lleva una hora no deja pasar a nadie.
 
-**Tres carriles escribiendo, como dice el encargo.** El máximo de 15 agentes se entiende como techo contando revisores. Con esta memoria, más de tres irían más lentos, no más rápidos.
+**Tres carriles escribiendo, como dice el encargo.** El máximo de 15 agentes se entiende como techo contando revisores. Con esta memoria, más de tres irían más lentos, no más rápidos. Medido el 27/12 durante una hora, con tres carriles y sus revisores: la cola de lo pesado, ocupada el 100 % del tiempo, casi cinco órdenes esperando de media, y la memoria libre bajó a 0,1 GB.
 
 **Los carriles no tienen acceso a los conectores de la cuenta.** Solo a ficheros, terminal y web. No necesitan ni correo ni otros servicios.
 

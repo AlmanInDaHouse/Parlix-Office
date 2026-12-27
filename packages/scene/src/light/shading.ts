@@ -148,7 +148,9 @@ float officeSunRay( sampler2DShadow shadowMap, vec3 at, vec2 spread ) {
   return min( lit, min(
     officeSunStep( shadowMap, at, spread, 0.7 ), officeSunStep( shadowMap, at, spread, 1.8 ) ) );
 }
-float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+float officeShadow( float facing, sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+  // What looks away from the sun gets nothing from it: whatever is in between does not matter.
+  if ( facing <= 0.0 ) return 1.0;
   vec3 at = shadowCoord.xyz / shadowCoord.w;
   at.z += shadowBias;
   if ( any( lessThan( at, vec3( 0.0 ) ) ) || any( greaterThan( at, vec3( 1.0 ) ) ) ) return 1.0;
@@ -189,6 +191,15 @@ function shadowChunk(rays: number) {
   ].join('\n')
 }
 
+/** Three's chunk that adds up the lights, telling the filter above which way the surface looks. */
+function lightsChunk() {
+  const call = 'getShadow( directionalShadowMap[ i ],'
+  const chunk = ShaderChunk.lights_fragment_begin
+  if (!chunk.includes(call)) throw new Error('Three ha cambiado sus luces: revisa shading.ts')
+  const facing = 'dot( geometryNormal, directLight.direction )'
+  return chunk.replace(call, `officeShadow( ${facing}, directionalShadowMap[ i ],`)
+}
+
 export interface ShadingOptions {
   /** Rays per pixel in the edge of a shadow. */
   shadowRays?: number
@@ -219,6 +230,7 @@ export function litBy<M extends MeshStandardMaterial>(
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${paint?.color ?? ''}`)
       .replace('#include <shadowmap_pars_fragment>', shadowChunk(shadowRays))
+      .replace('#include <lights_fragment_begin>', lightsChunk())
       .replace('#include <aomap_fragment>', FRAGMENT_LIGHT)
   }
   // Three fills the shadow map with the far side of each object, which lets a thread of light through

@@ -41,6 +41,24 @@ describe('text and Markdown', () => {
     )
     expect(text).toBe('Folleto Ventora')
   })
+
+  it('keep the marks of any language, also when a letter has several', async () => {
+    const text = 'Thiết kế · בְּרֵאשִׁ֖ית · الرَّحْمَٰنِ · ཧཱུྃ · हिन्दी'
+    expect(await readFile(utf8(text.normalize('NFD')), 'text/plain')).toBe(text.normalize('NFC'))
+  })
+
+  it.each([
+    ['accents', '\u0301\u0316'],
+    ['accents with something invisible between them', '\u0301\u0316\u200c'],
+    ['marks that are only so when they are looked for', '\uff9e\u0334'],
+  ])(
+    'do not keep a heap of marks on a letter, which is work without end: %s',
+    async (_what, some) => {
+      const text = await readFile(utf8(`a${some.repeat(2000)}b`), 'text/plain')
+      expect(text).toMatch(/^[aá].*b$/)
+      expect(text.length).toBeLessThan(40)
+    },
+  )
 })
 
 describe('a CSV', () => {
@@ -87,6 +105,7 @@ describe('a CSV', () => {
 describe('a file made to take forever', () => {
   // The server attends to everybody in turns: while it is on this, nobody else gets an answer.
   it.each<[string, string, 'text/plain' | 'text/csv']>([
+    ['accents piled up on a letter', `a${'\u0301\u0316'.repeat(50_000)}`, 'text/plain'],
     ['spaces that end nowhere', `a${' '.repeat(2_000_000)}b`, 'text/plain'],
     ['quotes in the middle of a cell', `${'a"'.repeat(1_000_000)}`, 'text/csv'],
     ['quotes that are never closed', `${'"a'.repeat(1_000_001)}`, 'text/csv'],

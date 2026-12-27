@@ -183,9 +183,10 @@ test('las respuestas de una pregunta son una sola parada, y se eligen con las fl
   await page.keyboard.press('ArrowRight')
   await expect(group.getByRole('radio', { name: 'Planta' })).toBeChecked()
   await expect(group.getByRole('radio', { name: 'Planta' })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(group.locator(':focus')).toHaveCount(0)
+  // Backwards, because it is on the last one: forwards it would also leave if each were on its own.
   await page.keyboard.press('Shift+Tab')
+  await expect(group.locator(':focus')).toHaveCount(0)
+  await page.keyboard.press('Tab')
   await expect(group.getByRole('radio', { name: 'Planta' })).toBeFocused()
 })
 

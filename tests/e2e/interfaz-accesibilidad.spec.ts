@@ -62,12 +62,14 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await expect(link).toBeInViewport({ ratio: 1 })
   }
   await page.getByRole('banner').getByRole('button').click()
-  for (const last of [
+  // The menu does not fit either: both ends of it, because what sticks out could be either of them.
+  for (const end of [
+    page.locator(':popover-open p').first(),
     page.getByRole('radio', { name: 'Oscuro' }),
     page.locator('[data-agent]').last(),
   ]) {
-    await last.evaluate((node) => node.scrollIntoView({ block: 'center' }))
-    await expect(last).toBeInViewport({ ratio: 1 })
+    await end.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+    await expect(end).toBeInViewport({ ratio: 1 })
   }
 })
 

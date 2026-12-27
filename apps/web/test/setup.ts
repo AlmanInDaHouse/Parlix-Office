@@ -7,6 +7,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 if (typeof document !== 'undefined') {
+  Element.prototype.scrollIntoView ??= () => {}
   Element.prototype.checkVisibility ??= function (this: Element) {
     return this.closest('[hidden]') === null
   }

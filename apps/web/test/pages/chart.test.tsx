@@ -2,7 +2,7 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { happens, open, serve, snapshot, who, withAgents } from '../company.tsx'
+import { happens, open, serve, snapshot, who, withAgents } from '../brisa-norte.tsx'
 
 vi.mock('../../src/office3d/OfficeCanvas.tsx', () => ({ default: () => null }))
 
@@ -43,7 +43,9 @@ it('goes from the company to each department, and from there to its people and i
 it('has the one that hands out the work over all the departments, and in none of them', async () => {
   open('/organigrama')
   const orchestrator = await screen.findByRole('link', { name: 'Orquestador' })
-  expect(orchestrator.closest('li')).toBe(await branch('Brisa Norte'))
+  const above = screen.getByRole('heading', { name: 'Brisa Norte' }).nextElementSibling
+  expect(above?.contains(orchestrator)).toBe(true)
+  expect(above?.textContent).toBe('OrquestadorLibre')
   expect(screen.queryByRole('heading', { name: 'Sin departamento' })).toBeNull()
 })
 
@@ -75,6 +77,8 @@ it('is live, and everybody in it can be opened', async () => {
   const sheet = await screen.findByRole('region', { name: 'Laura Benítez' })
   const see = within(sheet).getByRole('link', { name: 'Ver en la oficina' })
   expect(see.getAttribute('href')).toBe(`/?ver=person:${who('Laura')}`)
+  const marked = [...document.querySelectorAll('[aria-current="true"]')]
+  expect(marked.map((entry) => entry.textContent)).toEqual(['Laura BenítezResponsable comercial'])
 })
 
 it('of a company with nothing yet, is only the company', async () => {

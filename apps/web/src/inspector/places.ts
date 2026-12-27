@@ -26,6 +26,9 @@ export interface Place {
   object: PlacedObject | null
 }
 
+const collator = new Intl.Collator('es', { numeric: true })
+export const byName = (a: { name: string }, b: { name: string }) => collator.compare(a.name, b.name)
+
 export function findRoom(plan: Plan, id: string) {
   for (const floor of plan?.floors ?? []) {
     const room = floor.rooms.find((candidate) => candidate.id === id)

@@ -5,16 +5,8 @@ import { area, meters, since, size } from '../format.ts'
 import { AgentStatus, Fact, Facts, Pending } from '../ui/index.ts'
 import type { Found } from './find.ts'
 import { KeyPlan } from './KeyPlan.tsx'
-import {
-  AgentName,
-  byName,
-  DepartmentName,
-  Part,
-  PlaceText,
-  ROOM_KINDS,
-  ThingLink,
-} from './parts.tsx'
-import { agentsIn, nameOf, type Office, seatsIn, usersOf } from './places.ts'
+import { AgentName, DepartmentName, Part, PlaceText, ROOM_KINDS, ThingLink } from './parts.tsx'
+import { agentsIn, byName, nameOf, type Office, seatsIn, usersOf } from './places.ts'
 
 interface SheetProps<Type extends Found['type'] = Found['type']> {
   found: Extract<Found, { type: Type }>
@@ -109,7 +101,7 @@ function RoomSheet({ found: { room, floor, place }, office }: SheetProps<'room'>
   const seats = seatsIn(floor, room)
     .map((who) => ({ who, name: nameOf(who, office.snapshot) }))
     .filter((seat): seat is { who: PlanSubject; name: string } => seat.name !== undefined)
-    .sort((a, b) => byName(a.name, b.name))
+    .sort(byName)
   return (
     <>
       <Facts>

@@ -39,7 +39,7 @@ export function Loading({ children, className }: { children: string; className?:
       if (wait.said !== children) announce(children)
       wait.said = children
     }
-    const timer = setTimeout(say, wait.since + QUIET_MS - Date.now())
+    const timer = setTimeout(say, Math.max(0, wait.since + QUIET_MS - Date.now()))
     return () => clearTimeout(timer)
   }, [wait, children])
   return (

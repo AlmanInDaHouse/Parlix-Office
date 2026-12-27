@@ -10,7 +10,6 @@ import type { Found } from '../inspector/find.ts'
 import { AgentName } from '../inspector/parts.tsx'
 import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
-import { useLive } from '../live/store.ts'
 import {
   AgentStatus,
   Blank,
@@ -69,7 +68,7 @@ function Model({
   onSelect: (thing: Thing | null) => void
 }) {
   const canEdit = canSomewhere(useSession(), 'office.edit')
-  const { plan, version, failure } = useOffice()
+  const { snapshot, plan, version, failure } = useOffice()
   if (failure) {
     return (
       <Middle>
@@ -97,7 +96,12 @@ function Model({
   return (
     <CatchBoundary getResetKey={() => version ?? 0} errorComponent={NoModel}>
       <Suspense fallback={MOUNTING}>
-        <Drawing plan={plan} found={found} onSelect={onSelect} />
+        <Drawing
+          plan={plan}
+          agents={snapshot?.agents ?? NOBODY}
+          found={found}
+          onSelect={onSelect}
+        />
       </Suspense>
     </CatchBoundary>
   )
@@ -105,14 +109,15 @@ function Model({
 
 function Drawing({
   plan,
+  agents,
   found,
   onSelect,
 }: {
   plan: OfficePlan
+  agents: AgentLive[]
   found: Found | null
   onSelect: (thing: Thing | null) => void
 }) {
-  const agents = useLive((state) => state.snapshot?.agents) ?? NOBODY
   const { ver, vista } = useSearch({ strict: false })
   const navigate = useNavigate()
   const open = found && writeThing(found.thing)
@@ -153,7 +158,8 @@ function Drawing({
             replace: true,
           })
         }
-        className="absolute top-3 left-3 z-10 rounded-sheet bg-card shadow-float lg:top-6 lg:left-6"
+        // On a phone, under what is chosen: its bubble goes over it, and there is little room.
+        className="absolute bottom-3 left-3 z-10 rounded-sheet bg-card shadow-float lg:top-6 lg:bottom-auto lg:left-6"
       />
       <OfficeCanvas
         plan={plan}
@@ -207,7 +213,7 @@ function NoModel() {
 }
 
 function Agents() {
-  const agents = useLive((state) => state.snapshot?.agents)
+  const agents = useOffice().snapshot?.agents
   if (!agents) return <Loading className="mt-6">Buscando a los agentes…</Loading>
   if (agents.length === 0) return <p className="mt-6">Todavía no hay ningún agente.</p>
   return (

@@ -3,7 +3,7 @@ import type { OfficeSnapshot } from '@office/contracts/api'
 import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { happens, open, serve, session, snapshot, who, withAgents } from '../company.tsx'
+import { happens, open, serve, session, snapshot, who, withAgents } from '../brisa-norte.tsx'
 
 vi.mock('../../src/office3d/OfficeCanvas.tsx', () => ({ default: () => null }))
 
@@ -62,8 +62,21 @@ describe('the list', () => {
   })
 
   it('has the people in alphabetical order and in no other', async () => {
-    serve({ ...snapshot, people: [...snapshot.people].reverse() })
+    serve({
+      ...snapshot,
+      people: [...snapshot.people].reverse(),
+      agents: [...snapshot.agents].reverse(),
+    })
     open('/lista')
+    // The one that hands out the work goes before those who do it.
+    expect(await names('Agentes')).toEqual([
+      'Orquestador',
+      'Agente de administración',
+      'Agente de atención',
+      'Agente de IT',
+      'Agente de marketing',
+      'Agente de seguridad',
+    ])
     expect(await names('Personas')).toEqual([
       'Carla Ferrer',
       'Diego Sanz',
@@ -152,6 +165,18 @@ describe('its filters', () => {
 })
 
 describe('what is opened from it', () => {
+  it('is in sight in the list too, although it comes from an address and is far down', async () => {
+    const go = vi.spyOn(Element.prototype, 'scrollIntoView')
+    open('/lista?ver=room:cocina')
+    await screen.findByRole('region', { name: 'Cocina y descanso' })
+    expect(go.mock.contexts).toEqual([
+      screen.getAllByRole('row').find((row) => row.ariaCurrent === 'true'),
+    ])
+    // Without moving what is in sight already.
+    expect(go).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    go.mockRestore()
+  })
+
   it('goes next to it with its row marked, and from there to the office', async () => {
     const history = open(`/lista?departamento=${department('Ciberseguridad e IT')}`)
     await userEvent.click(await screen.findByRole('link', { name: 'Agente de IT' }))

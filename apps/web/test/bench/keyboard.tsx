@@ -7,6 +7,7 @@ import { type ReactNode, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Announcer,
+  announce,
   Button,
   Confirm,
   Dialog,
@@ -261,6 +262,25 @@ function Picker() {
   )
 }
 
+/** The office goes on while a dialog is open. */
+function Hearing() {
+  const [isOpen, setOpen] = useState(false)
+  const happen = (who: string) => (
+    <Button onClick={() => announce(`${who} ha terminado.`)}>{who}</Button>
+  )
+  return (
+    <div className="space-y-3 p-5">
+      {happen('Antes')}
+      <Button onClick={() => setOpen(true)}>Abrir un diálogo</Button>
+      {isOpen && (
+        <Dialog title="Sala nueva" onClose={() => setOpen(false)}>
+          {happen('Mientras')}
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
 const [name = '', at = ''] = window.location.hash.slice(1).split(':')
 const CASES: Record<string, ReactNode> = {
   lista: <Rooms />,
@@ -268,6 +288,7 @@ const CASES: Record<string, ReactNode> = {
   filas: <Rows />,
   escribir: <Writing />,
   elegir: <Picker />,
+  oir: <Hearing />,
 }
 
 keepKeyboard()

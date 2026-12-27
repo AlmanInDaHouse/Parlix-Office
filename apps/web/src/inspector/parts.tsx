@@ -7,10 +7,6 @@ import { useLive } from '../live/store.ts'
 import { buttonLook, cx, WHOLE_ROW } from '../ui/index.ts'
 import type { Place } from './places.ts'
 
-const collator = new Intl.Collator('es', { numeric: true })
-/** The only order there is for people: any other one would be saying something about them. */
-export const byName = (a: string, b: string) => collator.compare(a, b)
-
 export const ROOM_KINDS: Record<RoomKind, string> = {
   department: 'Departamento',
   boss: 'Despacho del jefe',

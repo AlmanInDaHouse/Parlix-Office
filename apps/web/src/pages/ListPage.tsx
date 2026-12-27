@@ -8,14 +8,13 @@ import { area } from '../format.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
 import {
   AgentName,
-  byName,
   DepartmentName,
   PlaceText,
   ROOM_KINDS,
   SeeInOffice,
   ThingLink,
 } from '../inspector/parts.tsx'
-import { type Office, seatOf, whereIs } from '../inspector/places.ts'
+import { byName, type Office, seatOf, whereIs } from '../inspector/places.ts'
 import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
 import {
@@ -36,7 +35,7 @@ export default function ListPage() {
   const isReady = snapshot && (plan !== undefined || failure)
   return (
     <WithPanel panel={panel} covers>
-      <div className="h-full space-y-6 overflow-y-auto p-6 lg:p-10">
+      <div className="h-full space-y-6 overflow-y-auto bg-card p-6 lg:p-10">
         <PageTitle>Lista</PageTitle>
         {gone}
         {isReady ? (
@@ -86,10 +85,8 @@ function Lists({
   const agents = snapshot.agents.filter(
     (agent) => isIn(agent) && (!estado || statusOf(agent).key === estado),
   )
-  const people = snapshot.people.filter(isIn).sort((a, b) => byName(a.name, b.name))
-  const rooms = (plan?.floors.flatMap((floor) => floor.rooms) ?? [])
-    .filter(isIn)
-    .sort((a, b) => byName(a.name, b.name))
+  const people = snapshot.people.filter(isIn)
+  const rooms = (plan?.floors.flatMap((floor) => floor.rooms) ?? []).filter(isIn).sort(byName)
   const isAlone = [...snapshot.agents, ...snapshot.people].some((who) => !who.departmentId)
   /** Without the plan nobody knows where anything is. */
   const known = <Row,>(columns: Column<Row>[]) =>
@@ -104,13 +101,11 @@ function Lists({
           onChange={({ target }) => filter({ departamento: target.value })}
         >
           <option value="">Todos</option>
-          {[...departments]
-            .sort((a, b) => byName(a.name, b.name))
-            .map(({ departmentId, name }) => (
-              <option key={departmentId} value={departmentId}>
-                {name}
-              </option>
-            ))}
+          {departments.map(({ departmentId, name }) => (
+            <option key={departmentId} value={departmentId}>
+              {name}
+            </option>
+          ))}
           {isAlone && <option value={NO_DEPARTMENT}>Sin departamento</option>}
         </SelectField>
         <SelectField
@@ -215,11 +210,15 @@ function Section<Row>({
   )
 }
 
+/** The same ones in the three tables: what is under what can be compared. */
+const [FIRST, SECOND, THIRD, FOURTH] = ['28%', '30%', '21%', '21%']
+
 const agentColumns = (office: Office): Column<AgentLive>[] => [
-  { key: 'name', title: 'Agente', cell: (agent) => <AgentName agent={agent} /> },
+  { key: 'name', title: 'Agente', width: FIRST, cell: (agent) => <AgentName agent={agent} /> },
   {
     key: 'state',
     title: 'Estado',
+    width: SECOND,
     cell: (agent) => (
       <>
         <AgentStatus agent={agent} />
@@ -230,12 +229,14 @@ const agentColumns = (office: Office): Column<AgentLive>[] => [
   {
     key: 'place',
     title: 'Dónde está',
+    width: THIRD,
     cell: (agent) => <PlaceText {...whereIs(agent, office)} />,
     isExtra: true,
   },
   {
     key: 'department',
     title: 'Departamento',
+    width: FOURTH,
     cell: ({ departmentId }) => <DepartmentName id={departmentId} />,
     isExtra: true,
   },
@@ -245,22 +246,25 @@ const personColumns = ({ plan }: Office): Column<PersonCard>[] => [
   {
     key: 'name',
     title: 'Persona',
+    width: FIRST,
     cell: ({ personId, name }) => (
       <ThingLink thing={{ type: 'person', id: personId }} fills>
         {name}
       </ThingLink>
     ),
   },
-  { key: 'job', title: 'Puesto', cell: ({ jobTitle }) => jobTitle },
+  { key: 'job', title: 'Puesto', width: SECOND, cell: ({ jobTitle }) => jobTitle },
   {
     key: 'place',
     title: 'Su mesa',
+    width: THIRD,
     cell: ({ personId }) => <PlaceText place={seatOf(plan, 'person', personId)} />,
     isExtra: true,
   },
   {
     key: 'department',
     title: 'Departamento',
+    width: FOURTH,
     cell: ({ departmentId }) => <DepartmentName id={departmentId} />,
     isExtra: true,
   },
@@ -270,22 +274,25 @@ const roomColumns: Column<Room>[] = [
   {
     key: 'name',
     title: 'Sala',
+    width: FIRST,
     cell: ({ id, name }) => (
       <ThingLink thing={{ type: 'room', id }} fills>
         {name}
       </ThingLink>
     ),
   },
-  { key: 'kind', title: 'Para qué es', cell: ({ kind }) => ROOM_KINDS[kind] },
+  { key: 'kind', title: 'Para qué es', width: SECOND, cell: ({ kind }) => ROOM_KINDS[kind] },
   {
     key: 'department',
     title: 'Departamento',
+    width: THIRD,
     cell: ({ kind, departmentId }) => kind === 'department' && <DepartmentName id={departmentId} />,
     isExtra: true,
   },
   {
     key: 'area',
     title: 'Superficie',
+    width: FOURTH,
     cell: (room) => area(roomAreaSquareMeters(room)),
     isNumber: true,
   },

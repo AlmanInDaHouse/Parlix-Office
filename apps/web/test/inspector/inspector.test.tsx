@@ -4,7 +4,7 @@ import { act, cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type OfficeCanvas from '../../src/office3d/OfficeCanvas.tsx'
-import { happens, open, plan, serve, snapshot, who, withAgents } from '../company.tsx'
+import { happens, open, plan, serve, snapshot, who, withAgents } from '../brisa-norte.tsx'
 
 /** What the page asks the scene for. It draws nothing here: jsdom has no 3D. */
 const scene = vi.hoisted(() => ({ asked: [] as Parameters<typeof OfficeCanvas>[0][] }))
@@ -219,6 +219,21 @@ describe('the address', () => {
     expect(await panel('Agentes')).toBeTruthy()
   })
 
+  it.each([
+    ['/', 'Oficina'],
+    ['/lista', 'Lista'],
+    ['/organigrama', 'Organigrama'],
+  ])('is still the page of the menu that it was: %s', async (path, name) => {
+    open(`${path}?ver=agent:${who('de IT')}`)
+    await panel('Agente de IT')
+    const link = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', {
+      name,
+    })
+    expect(link.getAttribute('aria-current')).toBe('page')
+    // And pressing it goes to the page as it is, with nothing open.
+    expect(link.getAttribute('href')).toBe(path)
+  })
+
   it('goes from one thing to another, and the keyboard comes back to the first one', async () => {
     open('/')
     const row = await within(await panel('Agentes')).findByRole('link', { name: 'Agente de IT' })
@@ -314,6 +329,7 @@ describe('in the office', () => {
     await panel('Agente de IT')
     expect(drawn().selected).toEqual(agent)
     expect(drawn().focus).toBeNull()
+    act(() => drawn().onSelect?.(agent))
     // Outside of the building there is nothing: it closes.
     act(() => drawn().onSelect?.(null))
     await panel('Agentes')

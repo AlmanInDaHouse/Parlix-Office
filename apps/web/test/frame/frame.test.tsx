@@ -105,6 +105,13 @@ describe('what is around every page', () => {
     expect(panel.queryByRole('list')).toBeNull()
   })
 
+  it('in the office of a company without agents, says that there are none', async () => {
+    open('/')
+    const panel = within(await screen.findByRole('region', { name: 'Agentes' }))
+    expect(await panel.findByText('Todavía no hay ningún agente.')).toBeTruthy()
+    expect(panel.queryByRole('list')).toBeNull()
+  })
+
   it('offers the editor to whoever leads at least one department', async () => {
     open('/lista', { grants: [allows('office.edit', [departments[0]?.id ?? ''])] })
     expect(await places()).toContain('Editar planta')

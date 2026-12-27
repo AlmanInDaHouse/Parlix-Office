@@ -58,7 +58,11 @@ export function Button({
   )
 }
 
-export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'type' | 'children'> {
+/** With these it knows when to show its name. */
+type NameEvent = 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur'
+
+export interface IconButtonProps
+  extends Omit<ComponentProps<'button'>, 'type' | 'children' | NameEvent> {
   /** Its name. It is read aloud, and it shows up on reaching it with the mouse or the keyboard. */
   label: string
   icon: IconName

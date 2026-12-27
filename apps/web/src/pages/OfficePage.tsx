@@ -26,7 +26,6 @@ const NOBODY: AgentLive[] = []
 
 export function OfficePage() {
   const { organization } = useSession()
-  const agents = useLive((state) => state.snapshot?.agents)
   return (
     <>
       <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
@@ -34,25 +33,18 @@ export function OfficePage() {
         panel={
           <SidePanel title="Agentes">
             <Pending phase={3}>Los agentes todavía no trabajan.</Pending>
-            {agents ? (
-              <ul className="mt-6 divide-y divide-line border-line border-y">
-                {agents.map((agent) => (
-                  <AgentRow key={agent.agentId} agent={agent} />
-                ))}
-              </ul>
-            ) : (
-              <Loading className="mt-6">Buscando a los agentes…</Loading>
-            )}
+            <Agents />
           </SidePanel>
         }
       >
-        <Model agents={agents ?? NOBODY} />
+        <Model />
       </WithPanel>
     </>
   )
 }
 
-function Model({ agents }: { agents: AgentLive[] }) {
+function Model() {
+  const agents = useLive((state) => state.snapshot?.agents) ?? NOBODY
   const canEdit = canSomewhere(useSession(), 'office.edit')
   const { data, error, isPending, refetch } = useQuery(read('getPlan'))
   if (isPending) return <Loading className="p-6">Buscando la planta…</Loading>
@@ -108,6 +100,19 @@ function NoModel() {
     >
       {whatToDo} Lo demás de la página sigue funcionando.
     </Notice>
+  )
+}
+
+function Agents() {
+  const agents = useLive((state) => state.snapshot?.agents)
+  if (!agents) return <Loading className="mt-6">Buscando a los agentes…</Loading>
+  if (agents.length === 0) return <p className="mt-6">Todavía no hay ningún agente.</p>
+  return (
+    <ul className="mt-6 divide-y divide-line border-line border-y">
+      {agents.map((agent) => (
+        <AgentRow key={agent.agentId} agent={agent} />
+      ))}
+    </ul>
   )
 }
 

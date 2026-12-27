@@ -52,7 +52,6 @@ export async function tryToSend(
         over.throwIfAborted()
       },
     })
-    over.throwIfAborted()
   }
   if (delivery.outcome === 'unknown') delivery = await findOut(mail, letter, triedAt)
 

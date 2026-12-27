@@ -1,0 +1,70 @@
+"""Which frames are worth comparing: the next ones, and the ones that look alike later on."""
+
+from collections.abc import Iterable, Sequence
+
+import cv2
+import numpy as np
+
+FOLLOWING, LOOKALIKES = 8, 6
+WORDS = 64
+
+
+def neighbours(count: int, following: int = FOLLOWING) -> list[tuple[int, int]]:
+    return [(a, b) for a in range(count) for b in range(a + 1, min(a + 1 + following, count))]
+
+
+def summaries(descriptors: Sequence[np.ndarray], seed: int = 0) -> np.ndarray:
+    """One vector per frame that says what kind of details it has (VLAD).
+
+    The vocabulary comes from the video itself, instead of downloading one learnt somewhere else.
+    """
+    rng = np.random.default_rng(seed)
+    some = [one[rng.permutation(len(one))[:80]] for one in descriptors if len(one)]
+    sample = np.concatenate(some).astype(np.float32)
+    words = min(WORDS, len(sample))
+    stop = (cv2.TERM_CRITERIA_MAX_ITER, 12, 0)
+    cv2.setRNGSeed(seed)
+    _, _, centers = cv2.kmeans(sample, words, None, stop, 1, cv2.KMEANS_PP_CENTERS)
+    result = np.zeros((len(descriptors), words * sample.shape[1]), np.float32)
+    for row, one in zip(result, descriptors, strict=True):
+        if not len(one):
+            continue
+        data = one.astype(np.float32)
+        near = np.argmax(data @ centers.T - (centers**2).sum(axis=1) / 2, axis=1)
+        total = np.zeros_like(centers)
+        np.add.at(total, near, data - centers[near])
+        flat = np.sign(total) * np.sqrt(np.abs(total))
+        row[:] = (flat / max(np.linalg.norm(flat), 1e-9)).reshape(-1)
+    return result
+
+
+def lookalikes(
+    vectors: np.ndarray, count: int = LOOKALIKES, apart: int = FOLLOWING
+) -> list[tuple[int, int]]:
+    """Pairs far apart in time that look the same: they close the laps."""
+    alike = vectors @ vectors.T
+    rows, cols = np.indices(alike.shape)
+    alike[np.abs(rows - cols) <= apart] = -np.inf
+    pairs = set()
+    for here, scores in enumerate(alike):
+        for there in np.argsort(-scores)[:count]:
+            if np.isfinite(scores[there]):
+                pairs.add((min(here, int(there)), max(here, int(there))))
+    return sorted(pairs)
+
+
+def biggest_group(count: int, ties: Iterable[tuple[int, int]]) -> set[int]:
+    """Of `count` frames, the ones of the biggest group that is tied together, even in a chain."""
+    head = list(range(count))
+
+    def find(one: int) -> int:
+        while head[one] != one:
+            head[one] = head[head[one]]
+            one = head[one]
+        return one
+
+    for one, other in ties:
+        head[find(one)] = find(other)
+    heads = [find(one) for one in range(count)]
+    best = max(heads, key=heads.count)
+    return {number for number, one in enumerate(heads) if one == best}

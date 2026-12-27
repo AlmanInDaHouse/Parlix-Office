@@ -76,11 +76,12 @@ def lowest_layer(points: np.ndarray, eyes: float, thickness: float) -> float:
     if not len(below):
         raise ValueError("No se ve el suelo: no hay puntos por debajo de la cámara")
     layers = np.floor((below[:, 1] - below[:, 1].min()) / thickness).astype(int)
-    cells = np.floor(below[:, [0, 2]] / (4 * thickness)).astype(int)
+    cols, rows = np.floor(below[:, [0, 2]] / (4 * thickness)).astype(int).T
+    cells = (cols - cols.min()) * (np.ptp(rows) + 1) + rows - rows.min()
     covered = np.zeros(layers.max() + 2)
     for layer in range(len(covered) - 1):
         both = cells[(layers == layer) | (layers == layer + 1)]
-        covered[layer] = len(np.unique(both, axis=0))
+        covered[layer] = len(np.unique(both))
     first = int(np.argmax(covered > 0.3 * covered.max()))
     best = first + int(np.argmax(covered[first : first + 3]))
     return float(below[:, 1].min() + (best + 1) * thickness)

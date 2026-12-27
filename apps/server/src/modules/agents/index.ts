@@ -1,4 +1,21 @@
 export type { BudgetStop, TurnRef } from './budget.ts'
+export {
+  addToContext,
+  answerPieces,
+  type ContextPiece,
+  compileContext,
+  dataOf,
+  documentPiece,
+  mailPiece,
+  notePiece,
+  previousPiece,
+  readContext,
+  readingPiece,
+  type TurnContext,
+  type TurnToCompile,
+  taskPiece,
+  toolResultPiece,
+} from './context.ts'
 export { isHalted } from './halts.ts'
 export { type AgentStateChange, listAgentsLive, setAgentState } from './live.ts'
 export {

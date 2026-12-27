@@ -292,12 +292,13 @@ const toMessage = (results: readonly ToolResult[]): ToolModelMessage => ({
     type: 'tool-result',
     toolCallId: result.callId,
     toolName: toModelToolName(result.tool),
-    output:
-      'output' in result
-        ? { type: 'text', value: renderToolOutput(result.output) }
-        : { type: 'error-text', value: renderChatText(result.refused) },
+    output: { type: 'output' in result ? 'text' : 'error-text', value: readByModel(result) },
   })),
 })
+
+/** What a tool has answered, word for word as it is read. It is also what is left on record. */
+export const readByModel = (result: ToolResult) =>
+  'output' in result ? renderToolOutput(result.output) : renderChatText(result.refused)
 
 /** Without `execute`: the model asks for them, and what happens next is up to the gate. */
 const toToolSet = (names: readonly CallableTool[]): ToolSet =>

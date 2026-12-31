@@ -7,8 +7,9 @@ import {
 } from '@office/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ensureOrganization } from '../../src/db/index.ts'
-import { createEventHub, lastSequence, readEvents, recordEvent } from '../../src/events/index.ts'
+import { createEventHub, lastSequence, recordEvent } from '../../src/events/index.ts'
 import { listAgentsLive, setAgentState } from '../../src/modules/agents/index.ts'
+import { readUncut } from './events.ts'
 import { fillEveryTable } from './fixtures.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
@@ -32,8 +33,7 @@ async function newCompany() {
   await ensureOrganization(test.config, { id, name: id, slug: id })
   return id
 }
-const all = (orgId: string) =>
-  test.database.withOrg(orgId, (tx) => readEvents(tx, { after: 0, limit: 500 }))
+const all = (orgId: string) => test.database.withOrg(orgId, (tx) => readUncut(tx))
 
 describe('the event log', () => {
   it('numbers each company from 1, without gaps, even with many writers at once', async () => {
@@ -106,7 +106,7 @@ describe('the event log', () => {
     }
     const between = async (from?: string, to?: string) => {
       const filter = { after: 1, limit: 500, from, to }
-      const events = await test.database.withOrg(orgId, (tx) => readEvents(tx, filter))
+      const events = await test.database.withOrg(orgId, (tx) => readUncut(tx, filter))
       return events.map(({ seq }) => seq)
     }
     expect(await between('2026-12-03T10:00:00.250Z')).toEqual([3, 4])
@@ -178,9 +178,7 @@ describe('replaying the events', () => {
         }),
       )
     }
-    const events = await test.database.withOrg(orgId, (tx) =>
-      readEvents(tx, { after: start.seq, limit: 500 }),
-    )
+    const events = await test.database.withOrg(orgId, (tx) => readUncut(tx, { after: start.seq }))
     const replayed = events.reduce(applyOfficeEvent, start.agents)
     const real = await test.database.withOrg(orgId, listAgentsLive)
     // The clock of the change and the one of its event are a moment apart.

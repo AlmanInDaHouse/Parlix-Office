@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
-import type { AuditEntry } from '@office/contracts/api'
+import type { AuditEntry, Person } from '@office/contracts/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { prepareOffer } from '../../src/modules/knowledge/index.ts'
 import { createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { createPerson, updateMine, updatePerson } from './people.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -177,6 +178,48 @@ async function doEverything(company: TestCompany) {
   )
   await done(browser.call('deleteDocument', { params: { documentId: uploaded.id } }))
 
+  // Departments, responsibilities and records.
+  const department = { name: 'Taller', color: '#112233', description: null }
+  const { id: departmentId } = (await done(
+    browser.call('createDepartment', { body: department }),
+  )) as { id: string }
+  await done(
+    browser.call('updateDepartment', {
+      params: { departmentId },
+      body: { name: 'Taller central', color: '#332211', description: 'Montajes.' },
+    }),
+  )
+  const duty = { name: 'Cierre de ventas', description: null, departmentId: sales }
+  const { id: responsibilityId } = (await done(
+    browser.call('createResponsibility', { body: duty }),
+  )) as { id: string }
+  await done(
+    browser.call('updateResponsibility', {
+      params: { responsibilityId },
+      body: {
+        ...duty,
+        name: 'Cierre',
+        description: 'Mientras Rosa está de baja.',
+        acknowledgedFindings: true,
+      },
+    }),
+  )
+  const rosa = (await createPerson(browser, 'Rosa Gil', { departmentId: sales })).data
+  const changes = {
+    name: 'Rosa Gil, de baja',
+    jobTitle: 'Comercial',
+    departmentId: support,
+    responsibilityIds: [responsibilityId],
+    schedule: { timezone: 'Europe/Madrid', days: [{ day: 1, from: '09:00', to: '14:00' }] },
+    acknowledgedFindings: true,
+  }
+  await done(updatePerson(browser, rosa, changes))
+  const { person: own } = (await done(guest.browser.call('getMyRecord'))) as { person: Person }
+  await done(updateMine(guest.browser, own, { channel: { kind: 'office', value: 'Mesa 4' } }))
+  await done(browser.call('deletePerson', { params: { personId: rosa.id } }))
+  await done(browser.call('deleteResponsibility', { params: { responsibilityId } }))
+  await done(browser.call('deleteDepartment', { params: { departmentId } }))
+
   return test.database.withOrg(orgId, (tx) => tx.select().from(auditLog).orderBy(auditLog.at))
 }
 
@@ -236,6 +279,16 @@ it('says what each person has done as somebody would tell it, with the names of 
       "documents: ha preparado la oferta «Oferta para la panadería» · Total sin IVA: 290,00 € · Precios sacados de: «Tarifa 2026»",
       "documents: ha cambiado los datos del documento «Tarifa» · Título: de «Tarifa 2026» a «Tarifa» · Departamento: de todos a Ventas · Contenido: de interno a delicado · Escrito por: de gente de la empresa a gente de fuera",
       "documents: ha borrado el documento «Tarifa» · Departamento: Ventas · Contenido: delicado · Escrito por: gente de fuera",
+      "people: ha creado el departamento «Taller»",
+      "people: ha cambiado el departamento «Taller central» · Nombre: de «Taller» a «Taller central» · Color: otro · Descripción: otra",
+      "people: ha creado la responsabilidad «Cierre de ventas» · Departamento: Ventas",
+      "people: ha cambiado la responsabilidad «Cierre» · Qué ha cambiado: nombre y descripción · Avisos que se han leído y aceptado: descripción",
+      "people: ha creado la ficha de Rosa Gil · Departamento: Ventas",
+      "people: ha cambiado la ficha de Rosa Gil · Qué ha cambiado: nombre, puesto, departamento, responsabilidades y horario · Avisos que se han leído y aceptado: nombre",
+      "people: ha corregido su ficha · Qué ha cambiado: canal",
+      "people: ha borrado la ficha de Rosa Gil · Departamento: Soporte",
+      "people: ha borrado la responsabilidad «Cierre»",
+      "people: ha borrado el departamento «Taller central»",
     ]
   `)
 

@@ -6,7 +6,13 @@ import type { EventHub } from '../events/index.ts'
 import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { listSeats, officeRoutes, releaseRooms, removeFromPlan } from '../modules/office/index.ts'
+import {
+  departmentsOfEvents,
+  listSeats,
+  officeRoutes,
+  releaseRooms,
+  removeFromPlan,
+} from '../modules/office/index.ts'
 import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { peopleRoutes } from '../modules/people/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
@@ -46,8 +52,10 @@ export async function createHttpApp(
     taskTitles: async () => new Map(),
     leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
   })
-  eventStream(api, hub)
-  officeRoutes(api)
+  // There are no tasks yet. Spec 203 says which departments each of them has gone through.
+  const departmentsOf = departmentsOfEvents(async () => new Map())
+  eventStream(api, hub, departmentsOf)
+  officeRoutes(api, departmentsOf)
   agentRoutes(api, {
     accountNames: async (context) =>
       (await listMembers(dependencies.accounts, context)).map(({ name }) => name),

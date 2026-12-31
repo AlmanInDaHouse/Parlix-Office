@@ -43,7 +43,12 @@ Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama 
 
 ### Lo que viene
 
-1. **Punto 6.** Lo básico está: las pruebas comparan los eventos con la base de datos. Falta quién puede leer cada evento, con la función de la 103.
+1. **Punto 6.** Lo básico está: las pruebas comparan los eventos con la base de datos. Falta quién puede leer cada evento, con la función de la 103. **En los eventos de una tarea manda la tarea, no dónde esté hoy el agente**, así que hay que cambiar `departmentsOfEvents`, que hoy suma el departamento actual del agente:
+   - Con `taskId`: los departamentos por los que ha pasado la tarea y aquel al que se manda. El del agente, no.
+   - Sin tarea: el departamento del agente.
+   - `agent.state`: solo el departamento del agente, aunque lleve `taskId`. Si no, la foto y los eventos no coincidirían.
+   - La prueba: un agente de Ventas hace una tarea y se muda a IT. Quien lleva IT no lee sus eventos enteros, y quien lleva Ventas los sigue leyendo.
+   - Al juntar `main`, dejarlo escrito en la spec 203 y en `docs/arquitectura.md`.
 2. **Punto 7.** `beat` y `readHeartbeats` existen y no los llama nadie. El latido va dentro de `flow.step`. El vigilante mira también lo que nadie ha cogido en un minuto y los flujos rotos: hoy, un fallo que nadie espera en un paso rompe el flujo y la tarea se queda ahí.
 3. **Punto 8.** `cancelTask`, `resumeTask`, `getStepContext` y las rutas. En `two-companies.test.ts` siguen pendientes las siete de la 203.
 4. **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más.

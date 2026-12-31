@@ -13,13 +13,13 @@ import { type OrgTx, openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import type { OrgContext } from '../../src/http/context.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
-import { createTask, openWorkFlows, readTask } from '../../src/modules/work/index.ts'
+import { createTask, openWatcher, openWorkFlows, readTask } from '../../src/modules/work/index.ts'
 import type { ModelPort } from '../../src/ports/model.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { seedDemoDocuments } from '../../src/seed/demo-documents.ts'
-import { startWorker } from '../../src/worker/index.ts'
+import { startWorker, type Worker } from '../../src/worker/index.ts'
 import { createTestDatabase } from './harness.ts'
 import { personIn, statusOf, stepsOf } from './work.ts'
 
@@ -85,15 +85,36 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
   const database = openDatabase(test.config)
   const outside = openOutside(test.config)
   const hub = await createEventHub(test.database)
-  const worker = await startWorker({
-    config: test.config,
-    database,
-    outside,
-    mail: createSimulatedMail(),
-    flows: openWorkFlows({ database, hub, models, storage, ...(waitsMs && { waitsMs }) }),
-    askEveryMs: 50,
-    checkEveryMs: 600_000,
-  })
+  /** How far ahead of the real one the clock of everybody goes. */
+  let ahead = 0
+  const now = () => new Date(Date.now() + ahead)
+  let worker: Worker | null = null
+  const startWorking = async () => {
+    worker = await startWorker({
+      config: test.config,
+      database,
+      outside,
+      mail: createSimulatedMail(),
+      flows: openWorkFlows({
+        database,
+        hub,
+        models,
+        storage,
+        now,
+        beatMs: 25,
+        ...(waitsMs && { waitsMs }),
+      }),
+      askEveryMs: 50,
+      checkEveryMs: 600_000,
+      // Whatever a test holds back does not end by itself.
+      graceMs: 100,
+    })
+  }
+  const stopWorking = async () => {
+    await worker?.close()
+    worker = null
+  }
+  await startWorking()
   const marta = personIn(test.database, 'Marta Quiroga', 'owner')
 
   return {
@@ -118,11 +139,22 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
       await expect.poll(() => statusOf(test.database, orgId, taskId)).toBe(status)
       return readTask(marta, taskId)
     },
+    /** Time goes by, for whoever works and for whoever looks after them. */
+    pass(ms: number) {
+      ahead += ms
+    },
+    now,
+    /** Somebody who looks after what everybody is doing, with what they have seen so far. */
+    watcher: () =>
+      openWatcher({ database: test.database, listCompanies: outside.listCompanies, now }),
+    /** As when its process dies: what it was doing is left half way. */
+    stopWorking,
+    startWorking,
     kindsOf: async (taskId: string) =>
       (await stepsOf(test.database, orgId, taskId)).map(({ kind, status }) => `${kind} ${status}`),
     read: (taskId: string, by: OrgContext = marta) => readTask(by, taskId),
     async close() {
-      await worker.close()
+      await stopWorking()
       await hub.close()
       await Promise.all([database.close(), outside.close()])
       await test.destroy()

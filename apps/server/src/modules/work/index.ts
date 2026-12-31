@@ -12,6 +12,7 @@ export { answerQuestion, createTask } from './ask.ts'
 export { readTask } from './read.ts'
 export { workRoutes } from './routes.ts'
 export { resumeWork, workOfAgent } from './stops.ts'
+export { openWatcher } from './watcher.ts'
 
 export interface WorkDependencies {
   database: Database
@@ -23,6 +24,8 @@ export interface WorkDependencies {
   visitMs?: number
   /** How long is waited before asking a model that did not answer again, each time. As many as tries. */
   waitsMs?: readonly number[]
+  /** How often whoever is thinking gives a sign of life. */
+  beatMs?: number
 }
 
 /** How many agents can be thinking at once. The rest wait: it is one small computer, and money goes fast. */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { department } from '../../src/modules/org/tables.ts'
+import { responsibility } from '../../src/modules/people/tables.ts'
 import { addAgent } from './agents.ts'
 import { createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { addDocuments } from './documents.ts'
@@ -24,6 +25,7 @@ beforeAll(async () => {
     await createRecord(test, orgId, name)
     await test.database.withOrg(orgId, async (tx) => {
       await tx.insert(department).values({ id: randomUUID(), name, color: '#112233' })
+      await tx.insert(responsibility).values({ name })
       await addAgent(tx, { name, departmentId: sales })
       await addDocuments(tx, [{ title: name, text: 'Instalar un split.' }])
     })
@@ -37,6 +39,12 @@ afterAll(async () => {
 const ours = (names: string[]) => names.filter((name) => NAMES.includes(name))
 
 it.each([
+  ['departments, whole', async () => (await call('listDepartments')).data.departments.map(called)],
+  [
+    'responsibilities',
+    async () => (await call('listResponsibilities')).data.responsibilities.map(called),
+  ],
+  ['records, whole', async () => (await call('listPeople')).data.people.map(called)],
   ['departments', async () => (await snapshot()).departments.map(({ name }) => name)],
   ['records', async () => (await snapshot()).people.map(({ name }) => name)],
   ['accounts', async () => (await call('listMembers')).data.members.map(({ name }) => name)],
@@ -47,8 +55,15 @@ it.each([
   expect(ours(await list())).toEqual(NAMES)
 })
 
-const call = <E extends 'listMembers' | 'listAgents' | 'getSnapshot'>(name: E) =>
-  company.owner.browser.call(name)
+type Listed =
+  | 'listDepartments'
+  | 'listResponsibilities'
+  | 'listPeople'
+  | 'listMembers'
+  | 'listAgents'
+  | 'getSnapshot'
+const call = <E extends Listed>(name: E) => company.owner.browser.call(name)
+const called = ({ name }: { name: string }) => name
 const snapshot = async () => (await call('getSnapshot')).data
 const documents = async (q?: string) =>
   (await company.owner.browser.call('listDocuments', { query: { ...(q && { q }) } })).data.documents

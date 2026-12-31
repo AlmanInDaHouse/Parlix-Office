@@ -6,8 +6,9 @@ import type { EventHub } from '../events/index.ts'
 import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { officeRoutes, releaseRooms, removeFromPlan } from '../modules/office/index.ts'
-import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { listSeats, officeRoutes, releaseRooms, removeFromPlan } from '../modules/office/index.ts'
+import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { peopleRoutes } from '../modules/people/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -37,6 +38,12 @@ export async function createHttpApp(
 
   accountRoutes(api, dependencies)
   orgRoutes(api, { ...dependencies, agents: listAgentsLive, releaseRooms })
+  peopleRoutes(api, {
+    departments: listDepartmentCards,
+    accounts: (context) => listMembers(dependencies.accounts, context),
+    seats: listSeats,
+    leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
+  })
   eventStream(api, hub)
   officeRoutes(api)
   agentRoutes(api, {

@@ -1,11 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { EventActor } from '@office/contracts'
-import {
-  type Department,
-  type DepartmentCard,
-  DepartmentInput,
-  type Member,
-} from '@office/contracts/api'
+import { type Department, DepartmentInput, type Member } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import type { Accounts } from '../../db/accounts.ts'
 import { isUuid, type OrgTx, stillUsedBy } from '../../db/index.ts'
@@ -33,14 +28,6 @@ export interface DepartmentDependencies {
 type DepartmentRow = typeof department.$inferSelect
 
 const READ = { isolationLevel: 'repeatable read', readOnly: true } as const
-const inSpanish = sql`${department.name} COLLATE "es-x-icu"`
-
-export async function listDepartmentCards(tx: OrgTx): Promise<DepartmentCard[]> {
-  return tx
-    .select({ departmentId: department.id, name: department.name, color: department.color })
-    .from(department)
-    .orderBy(inSpanish)
-}
 
 export async function listDepartments(
   context: OrgContext,
@@ -48,7 +35,10 @@ export async function listDepartments(
 ): Promise<Department[]> {
   const members = await listMembers(dependencies.accounts, context)
   return context.run(async (tx) => {
-    const rows = await tx.select().from(department).orderBy(inSpanish)
+    const rows = await tx
+      .select()
+      .from(department)
+      .orderBy(sql`${department.name} COLLATE "es-x-icu"`)
     return withEverybody(tx, rows, members, dependencies)
   }, READ)
 }

@@ -5,6 +5,7 @@ import { person } from './tables.ts'
 import { labelOf } from './texts.ts'
 
 export { type Duty, listDuties } from './duties.ts'
+export { peopleRoutes } from './routes.ts'
 export { labelOf, orNull, tidied } from './texts.ts'
 export { changingPeople, lockPeople } from './turn.ts'
 

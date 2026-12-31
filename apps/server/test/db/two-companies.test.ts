@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member as membership } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
+import { person } from '../../src/modules/people/tables.ts'
 import { addSpending } from './agents.ts'
 import {
   accountMails,
@@ -53,6 +54,13 @@ beforeAll(async () => {
       role: 'owner' as const,
     })),
   )
+  // With a record in each: hers is the one of the company that she says she is in.
+  for (const { orgId, word, departmentId } of [mine, theirs]) {
+    const record = { name: `${word} de las dos`, departmentId, avatar: DEFAULT_AVATAR }
+    await test.database.withOrg(orgId, (tx) =>
+      tx.insert(person).values({ ...record, userId: both.userId }),
+    )
+  }
   mineForBoth = through(both.browser, mine)
 })
 afterAll(async () => {
@@ -94,6 +102,9 @@ async function fullCompany(word: string, version: number) {
     body: assistant(word, departmentId),
   })
   await owner.browser.call('haltAgents', { body: stopOf('agent', idle.id, word) })
+  await owner.browser.call('createResponsibility', {
+    body: { name: `${word} tarea`, description: null, departmentId },
+  })
   // The others have people inside, and one like that is not deleted.
   const { data: empty } = await owner.browser.call('createDepartment', {
     body: { name: `${word} vacío`, color: '#112233', description: null },
@@ -190,19 +201,7 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  * attack it. The attacks on the routes of 103 are already written.
  */
 const PENDING = {
-  '103': [
-    'listResponsibilities',
-    'createResponsibility',
-    'updateResponsibility',
-    'deleteResponsibility',
-    'listPeople',
-    'getPerson',
-    'createPerson',
-    'updatePerson',
-    'deletePerson',
-    'getMyRecord',
-    'updateMyRecord',
-  ],
+  '103': ['getMyRecord', 'updateMyRecord'],
   '203': [
     'listTasks',
     'getTask',
@@ -263,8 +262,10 @@ const record = {
 }
 
 /** With an old date a change would be refused for being old, and not for being somebody else's. */
-const changedAt = async ({ owner, personId }: Company) =>
-  (await owner.browser.call('getPerson', { params: { personId } })).data.updatedAt
+const changedAt = async ({ owner, personId }: Company) => {
+  const { data } = await owner.browser.call('getPerson', { params: { personId } })
+  return data.updatedAt ?? new Date().toISOString()
+}
 
 const paper = (word: string, departmentId: string | null) => ({
   title: `${word} documento`,
@@ -497,22 +498,15 @@ const aimed = {
     }),
   ],
   updatePerson: async (us, them) => {
-    const { browser } = us.owner
-    const [ours, theirs] = [{ personId: us.personId }, { personId: them.personId }]
-    const body = { ...record, basedOn: await changedAt(us) }
+    const change = async (company: Company, fields = {}) =>
+      us.owner.browser.call('updatePerson', {
+        params: { personId: company.personId },
+        body: { ...record, ...fields, basedOn: await changedAt(company) },
+      })
     return [
-      await browser.call('updatePerson', {
-        params: theirs,
-        body: { ...record, basedOn: await changedAt(them) },
-      }),
-      await browser.call('updatePerson', {
-        params: ours,
-        body: { ...body, departmentId: them.departmentId },
-      }),
-      await browser.call('updatePerson', {
-        params: ours,
-        body: { ...body, responsibilityIds: [them.responsibilityId] },
-      }),
+      await change(them),
+      await change(us, { departmentId: them.departmentId }),
+      await change(us, { responsibilityIds: [them.responsibilityId] }),
     ]
   },
   updateMyRecord: async ({ member: { browser } }, { responsibilityId }) => {

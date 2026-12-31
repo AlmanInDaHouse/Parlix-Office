@@ -2,7 +2,7 @@ import type { AuditEntry, DepartmentInput, Role } from '@office/contracts/api'
 import type { OrgTx } from '../../db/index.ts'
 import { enumerated, fromTo, quoted } from '../audit/index.ts'
 import { nameOfRecord } from '../people/index.ts'
-import { listDepartmentCards } from './departments.ts'
+import { listDepartmentCards } from './cards.ts'
 import type { Given } from './membership.ts'
 
 type Details = AuditEntry['details']

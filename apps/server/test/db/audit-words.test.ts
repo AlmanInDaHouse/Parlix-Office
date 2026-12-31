@@ -207,37 +207,42 @@ it('says what each person has done as somebody would tell it, with the names of 
   expect([...new Set(rows.map(({ action }) => action))].toSorted()).toEqual(actionsInSource())
 
   const lines = rows.map((row) =>
-    said(row).replace(/^ha invitado a [0-9a-f]{8}@/, 'ha invitado a laura@'),
+    `${row.topic}: ${said(row)}`.replace(/ha invitado a [0-9a-f]{8}@/, 'ha invitado a laura@'),
   )
   expect(lines).toMatchInlineSnapshot(`
     [
-      "ha creado la empresa «Taller Sur»",
-      "ha invitado a nadie@prueba.example · Tipo de cuenta: responsable · Departamentos que lleva: Soporte y Ventas · Ficha: ninguna",
-      "ha anulado la invitación a nadie@prueba.example · Tipo de cuenta: responsable",
-      "ha invitado a laura@prueba.example · Tipo de cuenta: empleada · Departamentos que lleva: ninguno · Ficha: Laura Benítez",
-      "ha aceptado la invitación y ya tiene acceso · Tipo de cuenta: empleada · Departamentos que lleva: ninguno · Ficha: Laura Benítez",
-      "ha invitado a amiga@prueba.example · Tipo de cuenta: auditora · Departamentos que lleva: ninguno · Ficha: ninguna",
-      "ha cambiado el acceso de Nuria Campos · Tipo de cuenta: de administradora a responsable · Departamentos que lleva: de ninguno a Soporte · Invitaciones suyas que se anulan: amiga@prueba.example",
-      "ha quitado el acceso a Nuria Campos · Tipo de cuenta: responsable · Departamentos que lleva: Soporte · Ficha: ninguna",
-      "ha guardado la planta «Planta baja» · Versión: 1 · Nota: La primera",
-      "ha guardado la planta «Planta baja» · Versión: 2 · Nota: Recuperada la versión 1",
-      "ha creado el agente «Agente de ventas» · Departamento: Ventas · Autonomía: sin fijar · Gasto por tarea: sin fijar · Gasto al día: 1,00 $ · Herramientas: «Buscar en documentos» y «Leer un documento»",
-      "ha cambiado el agente «Agente de soporte» · Nombre: de «Agente de ventas» a «Agente de soporte» · Departamento: de Ventas a Soporte · Autonomía: de sin fijar a supervisado · Gasto por tarea: de sin fijar a 0,10 $ · Color: otro · Instrucciones: otras · Herramientas que se añaden: «Consultar el directorio» · Herramientas que se quitan: «Leer un documento»",
-      "ha parado a todos los agentes · Motivo: Hay que mirarlo",
-      "ha vuelto a poner en marcha a todos los agentes · Lo había parado: Olga Dueña",
-      "ha parado a los agentes de Soporte · Motivo: Hay que mirarlo",
-      "ha vuelto a poner en marcha a los agentes de Soporte · Lo había parado: Olga Dueña",
-      "ha parado al agente «Agente de soporte» · Motivo: Hay que mirarlo",
-      "ha vuelto a poner en marcha al agente «Agente de soporte» · Lo había parado: Olga Dueña",
-      "ha cambiado los límites de Soporte · Autonomía: de sin fijar a bloqueado · Techo de autonomía: de sin fijar a supervisado · Gasto por tarea: de sin fijar a 0,05 $ · Herramientas prohibidas que se añaden: «Consultar el directorio»",
-      "ha cambiado los límites de toda la empresa · Techo de autonomía: de autónomo a semiautónomo · Gasto por tarea: de 0,25 $ a 0,20 $",
-      "ha borrado el agente «Agente de soporte» · Departamento: Soporte · Autonomía: supervisado · Gasto por tarea: 0,10 $ · Gasto al día: 1,00 $ · Herramientas: «Buscar en documentos» y «Consultar el directorio»",
-      "ha subido el documento «Tarifa 2026» · Departamento: todos · Contenido: interno · Escrito por: gente de la empresa · Fichero: tarifa.txt",
-      "ha preparado la oferta «Oferta para la panadería» · Total sin IVA: 290,00 € · Precios sacados de: «Tarifa 2026»",
-      "ha cambiado los datos del documento «Tarifa» · Título: de «Tarifa 2026» a «Tarifa» · Departamento: de todos a Ventas · Contenido: de interno a delicado · Escrito por: de gente de la empresa a gente de fuera",
-      "ha borrado el documento «Tarifa» · Departamento: Ventas · Contenido: delicado · Escrito por: gente de fuera",
+      "access: ha creado la empresa «Taller Sur»",
+      "access: ha invitado a nadie@prueba.example · Tipo de cuenta: responsable · Departamentos que lleva: Soporte y Ventas · Ficha: ninguna",
+      "access: ha anulado la invitación a nadie@prueba.example · Tipo de cuenta: responsable",
+      "access: ha invitado a laura@prueba.example · Tipo de cuenta: empleada · Departamentos que lleva: ninguno · Ficha: Laura Benítez",
+      "access: ha aceptado la invitación y ya tiene acceso · Tipo de cuenta: empleada · Departamentos que lleva: ninguno · Ficha: Laura Benítez",
+      "access: ha invitado a amiga@prueba.example · Tipo de cuenta: auditora · Departamentos que lleva: ninguno · Ficha: ninguna",
+      "access: ha cambiado el acceso de Nuria Campos · Tipo de cuenta: de administradora a responsable · Departamentos que lleva: de ninguno a Soporte · Invitaciones suyas que se anulan: amiga@prueba.example",
+      "access: ha quitado el acceso a Nuria Campos · Tipo de cuenta: responsable · Departamentos que lleva: Soporte · Ficha: ninguna",
+      "office: ha guardado la planta «Planta baja» · Versión: 1 · Nota: La primera",
+      "office: ha guardado la planta «Planta baja» · Versión: 2 · Nota: Recuperada la versión 1",
+      "agents: ha creado el agente «Agente de ventas» · Departamento: Ventas · Autonomía: sin fijar · Gasto por tarea: sin fijar · Gasto al día: 1,00 $ · Herramientas: «Buscar en documentos» y «Leer un documento»",
+      "agents: ha cambiado el agente «Agente de soporte» · Nombre: de «Agente de ventas» a «Agente de soporte» · Departamento: de Ventas a Soporte · Autonomía: de sin fijar a supervisado · Gasto por tarea: de sin fijar a 0,10 $ · Color: otro · Instrucciones: otras · Herramientas que se añaden: «Consultar el directorio» · Herramientas que se quitan: «Leer un documento»",
+      "agents: ha parado a todos los agentes · Motivo: Hay que mirarlo",
+      "agents: ha vuelto a poner en marcha a todos los agentes · Lo había parado: Olga Dueña",
+      "agents: ha parado a los agentes de Soporte · Motivo: Hay que mirarlo",
+      "agents: ha vuelto a poner en marcha a los agentes de Soporte · Lo había parado: Olga Dueña",
+      "agents: ha parado al agente «Agente de soporte» · Motivo: Hay que mirarlo",
+      "agents: ha vuelto a poner en marcha al agente «Agente de soporte» · Lo había parado: Olga Dueña",
+      "agents: ha cambiado los límites de Soporte · Autonomía: de sin fijar a bloqueado · Techo de autonomía: de sin fijar a supervisado · Gasto por tarea: de sin fijar a 0,05 $ · Herramientas prohibidas que se añaden: «Consultar el directorio»",
+      "agents: ha cambiado los límites de toda la empresa · Techo de autonomía: de autónomo a semiautónomo · Gasto por tarea: de 0,25 $ a 0,20 $",
+      "agents: ha borrado el agente «Agente de soporte» · Departamento: Soporte · Autonomía: supervisado · Gasto por tarea: 0,10 $ · Gasto al día: 1,00 $ · Herramientas: «Buscar en documentos» y «Consultar el directorio»",
+      "documents: ha subido el documento «Tarifa 2026» · Departamento: todos · Contenido: interno · Escrito por: gente de la empresa · Fichero: tarifa.txt",
+      "documents: ha preparado la oferta «Oferta para la panadería» · Total sin IVA: 290,00 € · Precios sacados de: «Tarifa 2026»",
+      "documents: ha cambiado los datos del documento «Tarifa» · Título: de «Tarifa 2026» a «Tarifa» · Departamento: de todos a Ventas · Contenido: de interno a delicado · Escrito por: de gente de la empresa a gente de fuera",
+      "documents: ha borrado el documento «Tarifa» · Departamento: Ventas · Contenido: delicado · Escrito por: gente de fuera",
     ]
   `)
+
+  // The only one of them that is done for a task.
+  expect(rows.filter(({ taskId }) => taskId).map(({ action }) => action)).toEqual([
+    'offer.prepared',
+  ])
 
   // Neither an identifier, nor a word that only the code knows, nor something that nobody has filled in.
   const forMachines =

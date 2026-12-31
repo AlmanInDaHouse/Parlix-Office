@@ -36,3 +36,92 @@ Tuyos: `apps/server`, salvo `modules/{agents,work,approvals,comms,knowledge}` y 
 - Copiar en la auditoría el texto delicado que alguien decidió dejar.
 
 El equipo tiene 16 GB para todos los carriles: nada pesado fuera de `pnpm exec node scripts/turn.ts`. Para cerrar un proceso, solo por el PID que tú arrancaste. Informe de 15 líneas como mucho.
+
+## Por dónde va
+
+Escrito el 31/12/2026 a las 04:40, al cerrar la sesión. Está hecha la auditoría. De departamentos, responsabilidades, fichas, «mi ficha» y el recorte de eventos no hay código: solo lo decidido, que está más abajo. Ningún criterio de la spec está marcado, porque ninguno está entero.
+
+### Hecho, con su prueba
+
+| Qué | Dónde | Prueba (`apps/server/test/db/`) |
+| --- | --- | --- |
+| `audit_log` guarda `topic`, `text`, `details` y `task_id`. Lo que ya había se queda con palabras | `migrations/0008_audit_in_words.sql` | `schema-drift`. El paso de las filas viejas solo se ha mirado a mano, en una base con una fila |
+| `writeAudit` exige `topic`, `text` y `details`: sin ellos no compila. `taskId` es opcional | `modules/audit/index.ts`, `words.ts` | `audit-words`: hace todo lo que hoy deja rastro en `agents`, `knowledge`, `office`, `org` y `people`, compara tema y frase uno por uno y busca identificadores y palabras de máquina. Falla si uno de esos módulos escribe una acción que la prueba no hace |
+| Las palabras de cada módulo | `agents/audit-words.ts`, `knowledge/audit-words.ts`, `org/words.ts` y `office/plan.ts` | `audit-words` y, para el nombre de una ficha, `test/unit/people-texts` |
+| `listAudit`: cursor por microsegundos, filtros y permisos. Sin filtro por persona: `agentId` solo mira a agentes, y `subjectId` no encuentra fichas ni cuentas | `modules/audit/read.ts`, `routes.ts` | `audit`, y el ataque de `two-companies` (`listAudit` ya no está en `PENDING`) |
+| Orden alfabético español en departamentos, fichas, cuentas y el desempate de la búsqueda de documentos. Agentes y documentos ya lo tenían | `org/departments.ts`, `people/index.ts`, `org/members.ts`, `knowledge/search.ts` | `alphabetical` |
+
+El commit `dccebe0` lleva solo lo de `agents` y `knowledge`, para que la 203 lo junte. El anterior, `d463f1c`, no compila sin él.
+
+`people/texts.ts` tiene dos funciones con su prueba: `labelOf`, que ya se usa (el nombre de una ficha en la auditoría, cortado en la primera palabra que avisa `checkProfileText`), y `tidied`, que todavía no usa nadie y es para los textos de la ficha.
+
+Comprobado al cerrar: tipos y límites entre módulos, 227 pruebas de base de datos en nueve ficheros (las de la auditoría, el orden, `two-companies`, `isolation`, `invitations`, `companies`, `flows` y `schema-drift`) y las 686 sin base de datos. Antes, también en verde, las demás de documentos, agentes, cuentas y planta. **Sin pasar**: `pnpm verify`, `pnpm e2e` y las pruebas de caídas de `flows-*` y `outgoing-*`, que usan `errand.ts`, donde solo han cambiado los campos nuevos de `writeAudit`.
+
+Doce roturas a propósito, con una pasada sin romper nada para comparar. La primera vez no se notaron dos: la oferta sin su tarea y el nombre de una ficha sin cortar. Ya tienen prueba, y ahora se notan las doce. Sigue sin prueba lo que hace la 0008 con las filas que ya había.
+
+### A medias
+
+Nada en el código. En la spec, el criterio de la auditoría: falta que dejen su entrada los cambios de departamentos, responsabilidades y fichas.
+
+### Qué viene después, en este orden
+
+1. **Departamentos**, en `org/departments.ts` (hoy solo tiene `listDepartmentCards`), y **responsabilidades y fichas**, en `people`.
+2. **`directory.find` y «mi ficha»**, en `people`, con la tabla de consultas de los agentes en la migración `0009`.
+3. **Recorte de eventos** en `events/read.ts`, `http/event-stream.ts`, `office/routes.ts` y `office/snapshot.ts`.
+4. La prueba de la lista cerrada de columnas de `person`.
+5. Vaciar `PENDING['103']` en `two-companies.test.ts`. Esos ataques hay que arreglarlos antes de usarlos:
+   - «granito nuevo» y «granito nueva» se crean o se ponen dos veces y chocan con los índices únicos `department_name` y `responsibility_name`.
+   - `updateMyRecord` lee `person.updatedAt` aunque la respuesta sea un error: `person?.updatedAt`.
+   - `mineForBoth.member` es la cuenta de las dos empresas, y no tiene ficha en la nuestra.
+   - `deleteDepartment` con lo nuestro tiene que dar 200, y ese departamento tiene gente: hace falta uno vacío por empresa.
+   - La tabla nueva necesita su fila en `fixtures.ts`.
+6. Ampliar `audit-words.test.ts` con lo nuevo, `pnpm verify` y `pnpm e2e`, que no se han pasado.
+
+### Decidido por el camino
+
+Generales:
+
+- `people` no puede importar `org` ni `knowledge` (habría un ciclo): los nombres de los departamentos, las cuentas y los sitios de la planta le llegan desde `http/server.ts`. A `org` le llegan igual los agentes y la función que libera las salas.
+- Un cerrojo por empresa (`pg_advisory_xact_lock`, como `lockHalts`) para los cambios de fichas, responsabilidades y departamentos. Sin él, borrar una responsabilidad y guardar una ficha que la tiene se bloquean la una a la otra. Va antes que el de la planta, nunca después.
+
+Departamentos:
+
+- Crear y borrar pide `departments.edit` en toda la empresa; cambiar, en ese departamento.
+- Al borrar, `conflict` dice qué personas, agentes y responsabilidades quedan. Lo de los documentos sale de la clave foránea (error 23503, tabla `document`).
+- Al borrar hay que dejar sin dueño sus salas de la planta actual en la misma transacción. Si no, `refuseStrangers` impediría guardar la planta desde entonces. `withoutDepartments`, en `office/plan.ts`, ya lo hace al recuperar una versión.
+
+Responsabilidades y fichas:
+
+- Permiso `people.edit` sobre el departamento que tiene y sobre el que va a tener. Sin departamento, solo quien lo tiene en toda la empresa.
+- `basedOn` se compara en milisegundos con la fila bloqueada. Guardar lo mismo no es un cambio. Borrar una responsabilidad mueve la `updated_at` de quienes la tenían.
+- El texto delicado se mira solo en los campos que cambian: quien se apellida Casado no tiene que confirmarlo cada vez que cambia su horario.
+- En la auditoría va qué campos han cambiado, nunca lo que ponía ni lo que pone, tampoco en `data`. Si se aceptó un aviso, dice en qué campo. El nombre va con `labelOf`, también en la nota de la planta.
+- La zona horaria se comprueba con `Intl`: es el único texto libre que `checkProfileText` no mira.
+- Las fichas las ve toda la empresa, pero `account` (correo y tipo de cuenta) solo quien tiene `members.manage`, quien puede cambiar esa ficha y su dueño. A los demás les llega `null`.
+
+«Mi ficha»:
+
+- Una función compone lo que recibe un agente de una persona, y de ella salen la herramienta y `seenByAgents`, con todos los valores, también el identificador. Lo que el agente recibe como `null` va como texto vacío.
+- Las consultas las guarda la propia búsqueda, en la misma transacción: agente, tarea, cuándo y por qué la encontró (su puesto, una responsabilidad…). Nunca lo que se buscaba ni quién preguntó: una conversación con un agente es de quien la tiene. Solo las ve su dueño, sin contarlas.
+- `taskTitle` solo cuando quien mira puede leer esa tarea. Lo dirá una función que pone la 203.
+
+Eventos:
+
+- La lectura de `events` no da eventos sin decir para quién. En el canal en directo se recorta con la sesión que devuelve `api.enter` justo antes de enviar, no con la del principio: un cambio de papel vale al momento.
+- `agent.state` se decide solo por el agente del evento, para que el recorte de la foto y el de los eventos coincidan. Los demás, por los departamentos de los agentes que salen en él. El orquestador y los agentes borrados, solo quien lee toda la empresa.
+- **Decidido por quien coordina, sin hacer**: quien no puede ver los detalles de un agente tampoco recibe `since` cuando el estado es `waiting_person`, porque con él se deduce cuánto tarda una persona en contestar. En los demás estados puede ir. Falta el cambio de contrato de abajo.
+
+### Lo que pido de contratos y testkit
+
+- `ResponsibilityInput`, en `packages/contracts/src/api/people.ts`: añadir `acknowledgedFindings`, la misma constante que usa `PersonInput`, y `export type ResponsibilityInput = z.input<typeof ResponsibilityInput>`. La spec dice que se puede seguir adelante con un aviso también en las responsabilidades, y hoy no hay cómo decirlo. Mientras no esté, se rechazan.
+- `Person.account`: `null` quiere decir «no tiene cuenta», y también lo recibiría quien no puede verla. Propongo decirlo en su comentario o añadir `hasAccount: z.boolean()`. Hace falta decidirlo antes de las fichas.
+- `AgentLive.since`, en `api/office.ts`: `IsoDateTime.nullable()`. Y en `live.ts`, que `agentWithoutDetails` ponga `since: agent.state === 'waiting_person' ? null : agent.since`. Dos cosas que mirar al hacerlo:
+  - `applyOfficeEvent` pone `since: at` en cada cambio de estado, y un evento recortado no se distingue de uno entero. Tal como está, aplicar eventos recortados a la foto recortada ya no daría la foto recortada, que es lo que promete el comentario. Lo más simple es que en `waiting_person` sea `null` para todo el mundo, también en `listAgentsLive`.
+  - Quitar `since` no basta: el evento `agent.state` lleva su `at`, también recortado y también en el historial. Con el de entrar en `waiting_person` y el siguiente sale la misma cuenta. «Quién ve qué» lo acepta para quien está mirando la oficina, pero no dice nada del historial. Hay que decidirlo.
+- De testkit, nada.
+
+### Dudas
+
+- Con el contrato de hoy, una persona puede ponerse ella misma cualquier responsabilidad, y los traspasos se reparten por eso. Queda en la auditoría, pero nadie lo aprueba.
+- Un agente que cambia de departamento se lleva la lectura de sus eventos antiguos, porque se decide al leer.
+- `agents/limits.ts` tiene los mismos nombres de autonomía que `agents/audit-words.ts`. No se ha tocado `limits.ts` para no salir de las líneas acordadas.

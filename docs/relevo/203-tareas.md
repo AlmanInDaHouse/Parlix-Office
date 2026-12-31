@@ -60,7 +60,7 @@ Después, los puntos 3 a 8 del encargo en su orden. En `two-companies.test.ts` s
 
 ### Lo que pido
 
-- **Una decisión.** ¿El encargo que el orquestador escribe para un agente va con `trusted: true`? `docs/arquitectura.md` dice que es una orden; `test/db/turns.test.ts` lo pasa con `false`. Pensaba seguir la arquitectura, y que sus datos sigan contando como de fuera.
+- **Resuelto: el encargo del orquestador a un agente va con `trusted: true`**, como dice `docs/arquitectura.md`. Los datos que lleve de fuera siguen contando como de fuera, también para la regla de 2. `test/db/turns.test.ts` lo pasa con `false`: se corrige aquí.
 - **`testkit`, `plan` en `simulated-model/brain.ts`**: no mira las piezas `previous`. Al volver a planificar cuando acaban las hijas repartiría otra vez el mismo trabajo. Haría falta que, si ya hay algo hecho y nadie tiene que recogerlo, conteste `close`. En las pruebas se puede evitar con `intercept`; en la demo, no.
 - **Contratos**: nada de momento.
 

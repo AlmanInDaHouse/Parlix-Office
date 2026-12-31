@@ -160,6 +160,8 @@ export async function leaveNoHaltBehind(
         what === 'move' ? ofDepartment : or(ofDepartment, eq(halt.agentId, id)),
       ),
     )
+    // Its own first: it is the one that whoever looks at the agent sees.
+    .orderBy(asc(halt.agentId))
     .limit(1)
   if (!left) return
   const stopped = left.agentId ? `a «${name}»` : `el departamento de «${name}»`

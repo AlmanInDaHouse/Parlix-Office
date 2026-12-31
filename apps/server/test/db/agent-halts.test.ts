@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { HaltScope } from '@office/contracts/api'
 import { asc, desc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { setHalt } from '../../src/modules/agents/halts.ts'
+import { lockHalts, setHalt } from '../../src/modules/agents/halts.ts'
 import { isHalted, setAgentState } from '../../src/modules/agents/index.ts'
 import { agent } from '../../src/modules/agents/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
@@ -380,24 +380,43 @@ describe('getting round what the owner has stopped', () => {
     expect(await shown()).toEqual(['seller'])
   })
 
-  it.each<[string, () => HaltScope]>([
-    ['the agent', () => only(seller)],
-    ['its department', () => all(company.sales)],
-  ])('is not done by deleting it, when what is stopped is %s', async (_, scope) => {
+  it.each<[string, () => HaltScope, string]>([
+    ['the agent', () => only(seller), 'ha parado a «Agente de ventas»'],
+    ['its department', () => all(company.sales), 'ha parado el departamento de «Agente de ventas»'],
+  ])('is not done by deleting it, when what is stopped is %s', async (_, scope, said) => {
     await change(true, scope(), company.owner)
     const { status, error } = await remove(boss)
     expect([status, error?.code]).toEqual([403, 'forbidden'])
-    expect(error?.message).toContain(company.owner.name)
+    expect(error?.message).toContain(`${company.owner.name} ${said}`)
     expect(await agentNow()).toBeDefined()
     expect(await stops()).toHaveLength(1)
   })
 
-  it('is not done either just while the owner is stopping it', async () => {
-    const moved = await meanwhile(true, all(company.sales), () => move(boss))
-    expect(moved.status).toBe(403)
-    const removed = await meanwhile(true, all(company.sales), () => remove(boss))
-    expect(removed.status).toBe(403)
+  it.each<[string, () => Promise<{ status: number }>]>([
+    ['moving', () => move(boss)],
+    ['deleting', () => remove(boss)],
+  ])('is not done either by %s it just while the owner is stopping it', async (_, act) => {
+    expect((await meanwhile(true, all(company.sales), act)).status).toBe(403)
     expect(await halted()).toEqual(['seller'])
+  })
+
+  it('does not leave the owner and whoever deletes it waiting for each other', async () => {
+    const [begun, end] = [door(), door()]
+    const stopping = inCompany(async (tx) => {
+      await lockHalts(tx)
+      begun.open()
+      await end.opened
+      // From here on it needs the state of the agent.
+      const scope = all(company.sales)
+      await setHalt(tx, system, 'organization', { scope, halted: true, reason: null })
+    })
+    await begun.opened
+    const removing = remove(boss)
+    await untilWaiting(test, 1, removing)
+    end.open()
+    await stopping
+    expect((await removing).status).toBe(403)
+    expect(await shown()).toEqual(['seller'])
   })
 
   it('takes nothing away from who runs the department when nothing is got round', async () => {
@@ -421,12 +440,14 @@ describe('getting round what the owner has stopped', () => {
     expect((await remove(boss)).status).toBe(200)
   })
 
-  it('is no such thing when it is the owner who does it', async () => {
+  it('is no such thing when whoever does it could lift it: the owner, or who runs it all', async () => {
+    const admin = await company.join('admin')
     await change(true, all(company.sales), company.owner)
-    expect((await move(company.owner)).status).toBe(200)
+    expect((await move(admin)).status).toBe(200)
     expect(await halted()).toEqual([])
+    expect((await move(company.owner, { departmentId: company.sales })).status).toBe(200)
     await change(true, only(seller), company.owner)
-    expect((await remove(company.owner)).status).toBe(200)
+    expect((await remove(admin)).status).toBe(200)
   })
 })
 

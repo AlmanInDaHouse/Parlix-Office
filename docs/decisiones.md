@@ -132,6 +132,10 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Las consultas de los agentes a una ficha duran lo que la ficha (31/12/2026).** Dicen qué han hecho los agentes, son para su dueño y nadie más las ve. Se enseñan las 200 últimas y se borran con la ficha. No se cuentan.
 
+**La puerta no usa el `toolApproval` del AI SDK (1/1/2027).** El encargo lo nombraba. Las herramientas las usa nuestro código, no el SDK: cada respuesta del modelo se guarda antes de hacer nada con ella, y por eso una tarea sigue donde estaba si se corta. La puerta va en ese único sitio y hace lo mismo.
+
+**Mudar a un agente no muda lo que hizo (1/1/2027).** Los textos de una tarea los lee quien lleva los departamentos por los que pasó, no donde esté hoy el agente.
+
 **La nota de quien devuelve algo se usa una vez (31/12/2026).** Va al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante cuando el orquestador vuelve a planificar, pediría otra vez un cambio que ya está hecho.
 
 **Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.

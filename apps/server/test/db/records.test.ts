@@ -3,6 +3,7 @@ import type { OfficePlan } from '@office/contracts'
 import type { PersonInput } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { lockPeople } from '../../src/modules/people/index.ts'
 import { person } from '../../src/modules/people/tables.ts'
 import { openTestApp, type TestApp } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
@@ -14,6 +15,7 @@ import {
   peopleLog,
   updatePerson,
 } from './people.ts'
+import { door, untilWaiting } from './waiting.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -210,6 +212,32 @@ describe('who can touch a record', () => {
     const added = await createPerson(browser, 'Nueva', { departmentId: sales })
     expect(added.status).toBe(200)
     expect((await remove(browser, added.data.id)).status).toBe(200)
+  })
+
+  it('is asked again when it is their turn, after waiting for somebody else', async () => {
+    const { orgId, owner, sales, join } = await app.company()
+    const nuria = await join('manager', { manages: [sales] })
+    const laura = (await createPerson(owner.browser, 'Laura', { departmentId: sales })).data
+    const { opened, open } = door()
+    // Somebody is half way through another change of the same company.
+    const busy = test.database.withOrg(orgId, async (tx) => {
+      await lockPeople(tx)
+      await opened
+    })
+    const waiting = Promise.all([
+      createPerson(nuria.browser, 'Pepe', { departmentId: sales }),
+      updatePerson(nuria.browser, laura, { jobTitle: 'De Nuria' }),
+      remove(nuria.browser, laura.id),
+    ])
+    await untilWaiting(test, 3, waiting)
+    await owner.browser.call('updateMember', {
+      params: { userId: nuria.userId },
+      body: { role: 'employee', managedDepartmentIds: [], personId: null },
+    })
+    open()
+    await busy
+    expect((await waiting).map(({ status }) => status)).toEqual([403, 403, 403])
+    expect(await list(owner.browser)).toEqual([laura])
   })
 
   it('whoever runs two departments can move somebody from one to the other', async () => {

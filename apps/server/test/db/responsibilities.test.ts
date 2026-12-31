@@ -188,6 +188,33 @@ describe('who can touch a responsibility', () => {
     expect((await remove(browser, added.data.id)).status).toBe(200)
   })
 
+  it('is asked again when it is their turn, after waiting for somebody else', async () => {
+    const { orgId, owner, sales, join } = await app.company()
+    const nuria = await join('manager', { manages: [sales] })
+    const closing = await createDuty(owner.browser, 'Cierre', sales)
+    const before = await list(owner.browser)
+    const { opened, open } = door()
+    // Somebody is half way through another change of the same company.
+    const busy = test.database.withOrg(orgId, async (tx) => {
+      await lockPeople(tx)
+      await opened
+    })
+    const waiting = Promise.all([
+      create(nuria.browser, 'Ofertas', { departmentId: sales }),
+      change(nuria.browser, closing, 'De Nuria', { departmentId: sales }),
+      remove(nuria.browser, closing),
+    ])
+    await untilWaiting(test, 3, waiting)
+    await owner.browser.call('updateMember', {
+      params: { userId: nuria.userId },
+      body: { role: 'employee', managedDepartmentIds: [], personId: null },
+    })
+    open()
+    await busy
+    expect((await waiting).map(({ status }) => status)).toEqual([403, 403, 403])
+    expect(await list(owner.browser)).toEqual(before)
+  })
+
   it('whoever works in it or only looks, nothing', async () => {
     const { owner, sales, join } = await app.company()
     const ours = await createDuty(owner.browser, 'Cierre', sales)

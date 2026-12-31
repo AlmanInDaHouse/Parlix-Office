@@ -9,9 +9,10 @@ import {
 import { type AgentLive, EVENT_STREAM_NAME } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { recordEvent } from '../../src/events/index.ts'
+import { readEvents, recordEvent } from '../../src/events/index.ts'
 import { type AgentStateChange, setAgentState } from '../../src/modules/agents/index.ts'
 import { agent as agents } from '../../src/modules/agents/tables.ts'
+import { departmentsOfEvents } from '../../src/modules/office/index.ts'
 import { addAgent } from './agents.ts'
 import { listen, openTestApp, type TestApp } from './app.ts'
 import { readUncut } from './events.ts'
@@ -286,6 +287,28 @@ describe('whose work an event is about', () => {
     expect(await reads(inSales)).toEqual([between])
     expect(await reads(inSupport)).toEqual([mailTo, between])
     expect(await reads(nowhere)).toEqual([])
+  })
+
+  it('is also of the departments that its task has gone through, but not how an agent is', async () => {
+    const { sales, support, join, seller, record, set, inCompany } = await openCompany()
+    const taskId = randomUUID()
+    const { browser } = await join('employee', { worksIn: support })
+    const session = (await browser.call('getSession')).data
+    await set(seller, { detail: 'Leyendo', taskId })
+    for (const event of everyEventOf(seller, taskId, 'panaderia')) await record(event)
+    const asked: (readonly string[])[] = []
+    // What spec 203 brings. The picture of the office does not know about tasks, so neither does a state.
+    const departmentsOf = departmentsOfEvents(async (_tx, taskIds) => {
+      asked.push(taskIds)
+      return new Map([[taskId, [sales, support]]])
+    })
+    const filter = { after: 0, limit: 500 }
+    const eventsFor = await inCompany((tx) => readEvents(tx, filter, departmentsOf))
+    const uncut = await inCompany((tx) => readUncut(tx))
+    expect(eventsFor(session)).toEqual(
+      uncut.map((event) => (event.type === 'agent.state' ? withoutDetails(event) : event)),
+    )
+    expect(asked).toEqual([[taskId]])
   })
 
   it('is only for who reads the whole company when the agent is not there any more', async () => {

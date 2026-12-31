@@ -205,7 +205,8 @@ describe('a client who asks for an offer', () => {
           id: taskId,
           title: step?.title ?? '',
           text: step?.instruction ?? '',
-          trusted: false,
+          // It is an order of the house. What it was written from goes along, and that is not.
+          trusted: true,
           dataUsed: dataOf(await piecesOf(plan.stepId)),
         }),
         reading,

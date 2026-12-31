@@ -72,25 +72,30 @@ if (config.role !== 'worker') {
 if (config.role !== 'api') {
   const { createMailpit } = await import('./ports/mailpit.ts')
   const { closeItsFlow, startWorker } = await import('./worker/index.ts')
+  const { createEventHub } = await import('./events/index.ts')
   const { sweepOnTime } = await import('./modules/knowledge/index.ts')
+  const { openWorkFlows } = await import('./modules/work/index.ts')
   const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
   const outside = openOutside(config.database)
+  const storage = openDiskStorage(filesOf(config.database))
+  // Whoever stops an agent does it through the API: this is how it gets here half way through a call.
+  const hub = await createEventHub(database)
   const worker = await startWorker({
     config: config.database,
     database,
     outside,
     mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     // The ones that each module exports from its index.ts.
-    flows: [],
+    flows: [...openWorkFlows({ database, hub, models, storage })],
   })
   const { listCompanies } = outside
-  const storage = openDiskStorage(filesOf(config.database))
   const stopSweeping = sweepOnTime({ database, storage, listCompanies })
   closing.push(async () => {
     stopSweeping()
     await worker.close()
+    await hub.close()
     await Promise.all([database.close(), outside.close()])
   })
 }

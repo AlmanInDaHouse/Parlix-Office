@@ -7,6 +7,7 @@ import type {
 } from '@office/contracts'
 import { brisaNorte } from '@office/testkit'
 import type { SimulatedAnswer, SimulatedTurn } from '@office/testkit/model'
+import { wrapLanguageModel } from 'ai'
 import { expect } from 'vitest'
 import { type OrgTx, openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
@@ -35,7 +36,7 @@ type Answer = (
 const USD_PER_CALL = 0.001
 
 /** The example company with a worker that does its tasks, and a model that each test can put words into. */
-export async function openTaskBench() {
+export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] } = {}) {
   const test = await createTestDatabase({ flows: true })
   const orgId = brisaNorte.id
   await seedCompany(test.config, test.database, brisaNorte)
@@ -45,6 +46,7 @@ export async function openTaskBench() {
   const asked: AskedTurn[] = []
   /** Without it, or when it says nothing, the simulated model answers by itself. */
   let answer: Answer = () => undefined
+  let timeoutMs: number | null = null
   const simulated = openSimulatedModels({
     usdPerCall: USD_PER_CALL,
     intercept: async (turn) => {
@@ -61,7 +63,23 @@ export async function openTaskBench() {
   const models: ModelPort = {
     ...simulated,
     // Each with its own name, to know afterwards which one it was.
-    forRole: (role) => ({ ...simulated.forRole(role), name: `simulado-${role}` }),
+    forRole: (role) => {
+      const { model, ...rest } = simulated.forRole(role)
+      return {
+        ...rest,
+        name: `simulado-${role}`,
+        timeoutMs: timeoutMs ?? rest.timeoutMs,
+        // Cut as a request is: at once, whatever whoever answers is doing.
+        model: wrapLanguageModel({
+          model,
+          middleware: {
+            specificationVersion: 'v4',
+            wrapGenerate: ({ doGenerate, params }) =>
+              Promise.race([doGenerate(), untilCut(params.abortSignal)]),
+          },
+        }),
+      }
+    },
   }
 
   const database = openDatabase(test.config)
@@ -72,7 +90,7 @@ export async function openTaskBench() {
     database,
     outside,
     mail: createSimulatedMail(),
-    flows: openWorkFlows({ database, hub, models, storage }),
+    flows: openWorkFlows({ database, hub, models, storage, ...(waitsMs && { waitsMs }) }),
     askEveryMs: 50,
     checkEveryMs: 600_000,
   })
@@ -87,6 +105,10 @@ export async function openTaskBench() {
     /** From now on, and until the next one. */
     model(next: Answer) {
       answer = next
+    },
+    /** How long each call may take from now on; with null, as long as always. */
+    timeout(ms: number | null) {
+      timeoutMs = ms
     },
     ask: async (text: string, { by = marta, budgetUsd = null as number | null } = {}) =>
       (await createTask(by, { text, budgetUsd })).id,
@@ -108,6 +130,11 @@ export async function openTaskBench() {
   }
 }
 export type TaskBench = Awaited<ReturnType<typeof openTaskBench>>
+
+const untilCut = (signal: AbortSignal | undefined) =>
+  new Promise<never>((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
 
 const data = (value: unknown): SimulatedAnswer => ({ kind: 'data', data: value })
 export const says = (text: string): SimulatedAnswer => ({ kind: 'text', text })

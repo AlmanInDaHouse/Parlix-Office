@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import type { AgentLive } from '@office/contracts/api'
 import { brisaNorteDocuments } from '@office/testkit'
 import { eq } from 'drizzle-orm'
@@ -7,6 +8,7 @@ import { listAgentsLive, readContext } from '../../src/modules/agents/index.ts'
 import { usage } from '../../src/modules/agents/tables.ts'
 import { resumeWork, workOfAgent } from '../../src/modules/work/index.ts'
 import { task, taskRound } from '../../src/modules/work/tables.ts'
+import { addAgent } from './agents.ts'
 import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
 import { door } from './waiting.ts'
 import {
@@ -40,6 +42,14 @@ const nowOf = async (agentId: string) =>
   (await bench.inCompany(listAgentsLive)).find((agent) => agent.agentId === agentId)
 const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, taskId)
 
+it('cannot spend more than the company lets a task spend, and says how much that is', async () => {
+  const { message } = await bench.ask(OFFER, { budgetUsd: 0.26 }).then(
+    () => ({ message: '' }),
+    (error: Error) => error,
+  )
+  expect(message).toBe('Como mucho, 0,25 $: es el tope de la empresa por tarea.')
+})
+
 it('answers at once, begins within two seconds, and ends with everybody back at their desk', async () => {
   const thinking = door()
   bench.model(async () => void (await thinking.opened))
@@ -61,6 +71,8 @@ it('answers at once, begins within two seconds, and ends with everybody back at 
   ])
   expect(card).toMatchObject({ assignee: null, departmentIds: [marketing.departmentId] })
   expect(detail.request).toEqual({ text: OFFER, trusted: true })
+  // Nobody said how much: what the company lets each one spend.
+  expect(detail.budgetUsd).toBe(0.25)
   expect(detail.result).toContain('He preparado')
   expect(detail.documentIds).toHaveLength(1)
   // What each step has cost, and what all of them have.
@@ -250,6 +262,40 @@ describe('an agent that somebody stops', () => {
   })
 })
 
+it('has at most four of them thinking at once, and the rest wait for their turn', async () => {
+  const { departmentId } = support
+  const agentIds = await bench.inCompany(async (tx) => {
+    const added: string[] = []
+    for (let one = 0; one < 5; one++) {
+      added.push(await addAgent(tx, { name: `Agente de apoyo ${one}`, departmentId }))
+    }
+    return added
+  })
+  const thinking = door()
+  let now = 0
+  let most = 0
+  bench.model(async ({ kind, parts }) => {
+    const asked = parts.find((part) => part.kind === 'task')?.text ?? ''
+    if (kind === 'plan') return plansFor(agentIds[Number(asked.match(/\d/))] ?? '')
+    if (kind !== 'work') return undefined
+    most = Math.max(most, ++now)
+    await thinking.opened
+    now--
+    return finishes('Hecho.')
+  })
+  const taskIds: string[] = []
+  for (const index of agentIds.keys()) taskIds.push(await bench.ask(`Haz la número ${index}.`))
+  // All of them have begun, and the one that is left has had time to go in.
+  for (const taskId of taskIds) {
+    await expect.poll(() => bench.kindsOf(taskId)).toContain('work started')
+  }
+  await expect.poll(() => now).toBe(4)
+  await wait(200)
+  thinking.open()
+  for (const taskId of taskIds) await bench.until(taskId, 'done')
+  expect(most).toBe(4)
+})
+
 it('says what an agent has in its hands, so that nobody deletes it meanwhile', async () => {
   const held = door()
   bench.model(async ({ kind }) => void (kind === 'work' && (await held.opened)))
@@ -330,6 +376,26 @@ describe('what an agent needs from another department', () => {
     expect(childTaskIds).toHaveLength(1)
     expect((await bench.read(childTaskIds[0] ?? '')).childTaskIds).toEqual([])
     expect(refused).toEqual([expect.stringContaining('ya salió de otra')])
+  })
+
+  it('and nobody can ask for one thing after another for ever', async () => {
+    let mother = ''
+    const refused: (string | null)[] = []
+    bench.model(({ taskId, kind, used }) => {
+      if (kind !== 'work') return undefined
+      if (taskId !== mother) return finishes('Hecho.')
+      refused.splice(0, refused.length, ...used.map(({ failed }) => failed))
+      if (used.length > 0) return finishes('Mi parte está.')
+      const calls = Array.from({ length: 6 }, (_, index) => ({
+        tool: 'work.request' as const,
+        input: { text: `${NEED} Es la ${index + 1}.` },
+      }))
+      return { kind: 'tools', calls }
+    })
+    mother = await bench.ask(OFFER)
+    const { childTaskIds } = await bench.until(mother, 'done')
+    expect(childTaskIds).toHaveLength(5)
+    expect(refused).toEqual([...Array(5).fill(null), expect.stringContaining('ya han salido 5')])
   })
 
   it('is as little to be trusted as what the agent had read, and says what it was', async () => {

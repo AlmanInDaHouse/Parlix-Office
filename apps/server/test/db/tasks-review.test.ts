@@ -143,7 +143,7 @@ it('what comes from outside goes on being so in what is reviewed and in what com
   const taskId = await bench.ask('Mira qué dice el folleto.')
   await bench.until(taskId, 'done')
   const [review] = bench.turnsOf(taskId, 'review')
-  const [, next] = bench.turnsOf(taskId, 'work')
+  const next = bench.turnsOf(taskId, 'work').find(({ agent }) => agent === accounts.name)
   for (const turn of [review, next]) {
     expect(turn?.parts.find(({ kind }) => kind === 'previous')?.trusted).toBe(false)
   }

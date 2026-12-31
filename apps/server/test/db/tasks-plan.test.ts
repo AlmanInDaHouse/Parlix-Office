@@ -85,6 +85,12 @@ describe('a plan with somebody who was not on the list', () => {
     expect(questions).toMatchObject([{ about: 'responsibility', status: 'pending' }])
     expect(bench.turnsOf(taskId, 'plan')).toHaveLength(2)
     expect(await bench.kindsOf(taskId)).toEqual(['plan done'])
+
+    // Whatever it goes on insisting on, what the person says is enough to end it.
+    await answerQuestion(bench.marta, questions[0]?.id ?? '', { optionId: devices.id, text: null })
+    const { result } = await bench.until(taskId, 'done')
+    expect(result).toContain('Omar Haddad')
+    expect(await bench.kindsOf(taskId)).toEqual(['plan done', 'plan done', 'close done'])
   })
 })
 

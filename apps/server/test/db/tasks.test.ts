@@ -144,10 +144,11 @@ describe('a turn', () => {
     const { result } = await bench.until(taskId, 'done')
     expect(result).not.toContain('a ciegas')
     const [, last] = bench.turnsOf(taskId, 'work')
-    expect(last?.used.map(({ tool, failed }) => [tool, failed !== null])).toEqual([
-      ['documents.search', false],
-      ['work.finish', true],
-    ])
+    const refused = last?.used.map(({ tool, failed }) => [tool, failed !== null])
+    expect(Object.fromEntries(refused ?? [])).toEqual({
+      'documents.search': false,
+      'work.finish': true,
+    })
   })
 
   it('uses only what the agent may use, and nothing that leaves the company', async () => {

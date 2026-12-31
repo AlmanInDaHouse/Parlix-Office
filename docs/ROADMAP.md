@@ -8,9 +8,9 @@ De las 30 specs, 7 están en `main` (001, 002, 004, 101, 102, 201 y 202). La 005
 
 Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas las pruebas de navegador.
 
-| Rama               | Qué trae                               | Qué le falta                                                         |
-| ------------------ | -------------------------------------- | -------------------------------------------------------------------- |
-| `spec/005-escaneo` | Paredes a partir de un vídeo sintético | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`) |
+| Rama               | Qué trae                               | Qué le falta                                                                                |
+| ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `spec/005-escaneo` | Paredes a partir de un vídeo sintético | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`). No frena el caso guía |
 
 Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 002, la 004 y la 102, en `relevo/avisos-002.md`, `relevo/avisos-004.md` y `relevo/avisos-102.md`.
 
@@ -18,8 +18,8 @@ Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-20
 
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
-1. **203 Tareas y orquestador.** La pieza que más pesa. Encargo: `relevo/203-tareas.md`. Sale de `main`.
-2. **103 Departamentos y fichas**, a la vez. Encargo: `relevo/103-empresa.md`.
+1. **203 Tareas y orquestador.** La pieza que más pesa. Empezada en `spec/203-tareas`: están las tablas; siguen los flujos. Encargo: `relevo/203-tareas.md`, en su rama.
+2. **103 Departamentos y fichas**, a la vez. Empezada en `spec/103-empresa`: está la auditoría; siguen los departamentos. Antes van unos cambios de contratos, ya decididos. Encargo: `relevo/103-empresa.md`, en su rama.
 3. **301 Puerta y aprobaciones.**
 4. **302 Correo con clientes** y **303 Traspasos.**
 5. **305 Bandeja y control** y **205 Pantallas de trabajo.** Sin ellas el caso guía funciona, pero no se ve.

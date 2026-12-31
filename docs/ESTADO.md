@@ -64,13 +64,15 @@ Para cerrar la fase 1 falta el editor (003).
 
 ## A medias
 
-Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12.
+Estas ramas tienen trabajo hecho que no está en `main`. Las tres están subidas.
 
-| Rama               | Qué trae                     | Comprobado hoy                                           |
-| ------------------ | ---------------------------- | -------------------------------------------------------- |
-| `spec/005-escaneo` | Paredes a partir de un vídeo | Revisada: no entra hasta cerrar dos fallos de privacidad |
+| Rama               | Qué trae                                                                         | Cómo está                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `spec/203-tareas`  | Las tablas de tareas, pasos y preguntas, y la limpieza de ficheros sin documento | Sin flujos ni rutas: no se ve nada en la oficina. Su primera prueba, matar el proceso con tareas a medias, está en rojo a propósito |
+| `spec/103-empresa` | La auditoría en palabras y su consulta, y el orden alfabético español            | Sus pruebas pasan. Faltan departamentos, fichas y «mi ficha», que no tienen código                                                  |
+| `spec/005-escaneo` | Paredes a partir de un vídeo                                                     | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                            |
 
-La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
+A las dos primeras no se les ha pasado `pnpm verify` ni el navegador. Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -78,14 +80,14 @@ La sesión se cayó mientras los tres carriles cerraban. No se perdió código, 
 
 ## Siguiente
 
-Cerrar esas ramas, de una en una y con su revisor. Después, el caso guía, empezando por la 203. Todo, en `docs/ROADMAP.md`.
+Los cambios de contratos que pide la 103, que ya están decididos. Después, la 203 y la 103 en paralelo, que abren el caso guía. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 31/12      | La 102 y el arreglo de las paradas, juntos: `pnpm verify` en verde, 17 de 17, y `pnpm e2e` también: 59 pasan, ninguna falla y 22 se saltan, que son las de capturas y medidas                                                                                     |
+| El 31/12      | Lo que hay en `main`: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas. Tras `verify` solo cambiaron dos ficheros de pruebas de navegador, y documentos                              |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 

@@ -123,3 +123,9 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **Manuel delega sus decisiones (31/12/2026).** Las de producto y las ADRs las toma el orquestador, buscando lo mejor para el proyecto, y las deja escritas. No cubre gastar más de los topes, usar datos reales, escribir a personas de verdad ni borrar datos, historial o ramas remotas: eso se le sigue preguntando. Con ella se han resuelto las cuatro que esperaban, en las enmiendas de las ADRs 004, 007 y 013.
 
 **El repo sigue siendo público (Manuel, 31/12/2026).** Es por GitHub Actions. Por eso importa más que nunca la regla 9: ni claves ni datos reales en git, tampoco en una rama.
+
+**Cuánto tarda una persona en contestar no sale en ningún sitio (31/12/2026).** Cuando un agente espera a alguien, no se dice desde cuándo ni que va lento: lo prohibirá el contrato. Los eventos conservan su hora, porque sin ella no hay repetición, pero ninguna pantalla ni consulta hace esa cuenta.
+
+**Cada persona puede quitarse una responsabilidad, pero no ponérsela (31/12/2026).** Por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. La pone quien lleva el departamento.
+
+**El encargo del orquestador a un agente es una orden (31/12/2026).** Va con `trusted: true`. Los datos de fuera que lleve siguen contando como de fuera.

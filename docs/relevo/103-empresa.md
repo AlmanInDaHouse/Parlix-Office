@@ -109,18 +109,15 @@ Eventos:
 
 - La lectura de `events` no da eventos sin decir para quién. En el canal en directo se recorta con la sesión que devuelve `api.enter` justo antes de enviar, no con la del principio: un cambio de papel vale al momento.
 - `agent.state` se decide solo por el agente del evento, para que el recorte de la foto y el de los eventos coincidan. Los demás, por los departamentos de los agentes que salen en él. El orquestador y los agentes borrados, solo quien lee toda la empresa.
-- **Decidido por quien coordina, sin hacer**: quien no puede ver los detalles de un agente tampoco recibe `since` cuando el estado es `waiting_person`, porque con él se deduce cuánto tarda una persona en contestar. En los demás estados puede ir. Falta el cambio de contrato de abajo.
+- `since` ya no va en `waiting_person`, para nadie: lo hace el contrato. No hay que recortarlo aquí.
 
-### Contratos: decidido, sin aplicar
+### Contratos: hecho, en `main` y ya juntado aquí
 
-Los cambia quien coordina, en `main`, **cuando la 004 haya entrado** (su inspector pinta `since`) y antes de seguir con esta spec. Los cinco cambian el código que los usa.
-
-1. **`AgentLive.since` puede ser `null`**, y lo es para todo el mundo cuando el estado es `waiting_person`: en `listAgentsLive`, en `applyOfficeEvent` y en `agentWithoutDetails`. Así aplicar eventos recortados a la foto recortada sigue dando la foto recortada. El inspector, en ese estado, no dice desde cuándo.
-2. **El `at` de los eventos se queda**, también en el historial: sin él no hay repetición (R8). El evento recortado no dice a qué persona se espera, y un agente nunca espera en su mesa (`waitsAtAPersonsDesk`). A cambio, ninguna pantalla, consulta ni herramienta calcula ni enseña cuánto tarda alguien en contestar. Va a «Quién ve qué», en `docs/arquitectura.md`.
-3. **`ResponsibilityInput` lleva `acknowledgedFindings`**, la misma constante que `PersonInput`, y su tipo pasa a `z.input`.
-4. **`Person.hasAccount: z.boolean()`**, lo ve todo el mundo. `account` es `null` si no la hay o si quien mira no puede verla.
-
-5. **Un agente que espera a una persona no puede ir «lento».** `office-event/1` rechaza `slow: true` con `waiting_person`, igual que ya rechaza que espere en su mesa. Hoy la pantalla diría «Tarda más de lo normal», y eso mide a la persona. Lo encontró el revisor de la 004. Con su ejemplo inválido, y `packages/scene/src/status.ts` deja de tener ese texto.
+1. **`AgentLive.since` es `null` cuando el estado es `waiting_person`, y solo entonces**, para todo el mundo. Sale de `sinceOf`, en `contracts/src/live.ts`; `listAgentsLive` ya lo usa, y el contrato rechaza lo contrario.
+2. **El `at` de los eventos se queda.** Está escrito en «Quién ve qué», en `docs/arquitectura.md`: ninguna pantalla, consulta ni herramienta calcula cuánto tarda alguien en contestar.
+3. **`ResponsibilityInput` lleva `acknowledgedFindings`**, la misma constante que `PersonInput`.
+4. **`Person.hasAccount`** lo ve todo el mundo. `account` es `null` si no la hay o si quien mira no puede verla. El contrato rechaza una `account` con `hasAccount: false`.
+5. **`office-event/1` rechaza `slow: true` con `waiting_person`.**
 
 De testkit, nada.
 

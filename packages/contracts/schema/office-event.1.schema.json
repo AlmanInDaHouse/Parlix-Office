@@ -239,21 +239,35 @@
           ],
           "additionalProperties": false,
           "not": {
-            "properties": {
-              "state": {
-                "const": "waiting_person"
-              },
-              "place": {
+            "anyOf": [
+              {
                 "properties": {
-                  "type": {
-                    "const": "person"
+                  "state": {
+                    "const": "waiting_person"
+                  },
+                  "place": {
+                    "properties": {
+                      "type": {
+                        "const": "person"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
                   }
-                },
-                "required": [
-                  "type"
-                ]
+                }
+              },
+              {
+                "properties": {
+                  "state": {
+                    "const": "waiting_person"
+                  },
+                  "slow": {
+                    "const": true
+                  }
+                }
               }
-            }
+            ]
           }
         }
       },

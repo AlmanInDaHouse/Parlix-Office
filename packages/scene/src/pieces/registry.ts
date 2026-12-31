@@ -1,16 +1,11 @@
 import type { PieceId } from '@office/contracts'
-import type { PieceSpec } from '../catalog/index.ts'
-import type { Drawing } from './sketch.ts'
+import { DRAWINGS } from './drawings/index.ts'
+import { type Draw, type Drawing, Sketch } from './sketch.ts'
 import { specOf } from './specs.ts'
-import { volumeOf } from './volumes.ts'
 
-/**
- * Where the final drawing of each piece goes (spec 002). An entry here replaces its sober volume and
- * nothing else has to change: placing, lighting, picking and walking around it use its measures.
- *
- *   'chair.office': (spec) => new Sketch().of('fabric', { tint: true }).cushion(…).draw()
- */
-const DRAWINGS: Partial<Record<PieceId, (spec: PieceSpec) => Drawing>> = {}
+/** What this version does not know is never lost: it shows its place, its size and its colour. */
+const unknown: Draw = ({ size: { w, d, h } }) =>
+  new Sketch().of('lacquer', { color: '#c9c8c2', tint: true }).box([0, h / 2, 0], [w, h, d])
 
 const drawn = new Map<PieceId, Drawing>()
 
@@ -18,8 +13,9 @@ const drawn = new Map<PieceId, Drawing>()
 export function drawingOf(id: PieceId): Drawing {
   const known = drawn.get(id)
   if (known) return known
-  const spec = specOf(id)
-  const drawing = (DRAWINGS[id] ?? volumeOf)(spec)
+  // The name comes from a plan, and every object already has a `constructor` that is not a drawing.
+  const draw = (Object.hasOwn(DRAWINGS, id) && DRAWINGS[id]) || unknown
+  const drawing = draw(specOf(id)).draw()
   drawn.set(id, drawing)
   return drawing
 }

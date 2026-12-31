@@ -4,7 +4,10 @@ import { Id, IsoDateTime, Usd } from './common.ts'
 
 export const OFFICE_EVENT_SCHEMA = 'office-event/1'
 
-/** R4. `slow` and `halted` travel next to the state because they can happen in any of them. */
+/**
+ * R4. `slow` and `halted` travel next to the state because they can happen in more than one of them:
+ * an agent can be stopped in any, and slow in any but `waiting_person`.
+ */
 export const AgentState = z.enum([
   'idle',
   'working',
@@ -48,12 +51,15 @@ const base = {
 }
 const ShortText = z.string().min(1).max(300)
 
-/** The same rule as the refinement below, for whoever only has the JSON Schema. */
+/** The same rules as the refinements below, for whoever only has the JSON Schema. */
 const waitsAtAPersonsDesk = {
   properties: {
     state: { const: 'waiting_person' },
     place: { properties: { type: { const: 'person' } }, required: ['type'] },
   },
+}
+const isSlowWaitingForAPerson = {
+  properties: { state: { const: 'waiting_person' }, slow: { const: true } },
 }
 
 export const AgentStateEvent = z.strictObject({
@@ -81,7 +87,12 @@ export const AgentStateEvent = z.strictObject({
         state !== 'waiting_person' || place.kind !== 'visiting' || place.type !== 'person',
       { path: ['place'], message: 'Un agente no espera en la mesa de una persona' },
     )
-    .meta({ not: waitsAtAPersonsDesk }),
+    // The work is with that person, so the one that goes slow would be them.
+    .refine(({ state, slow }) => state !== 'waiting_person' || !slow, {
+      path: ['slow'],
+      message: 'Un agente que espera a una persona no va lento',
+    })
+    .meta({ not: { anyOf: [waitsAtAPersonsDesk, isSlowWaitingForAPerson] } }),
 })
 
 export const TaskCreatedEvent = z.strictObject({

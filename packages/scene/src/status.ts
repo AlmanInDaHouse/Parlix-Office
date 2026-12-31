@@ -67,13 +67,13 @@ export const STATUS: Record<StatusKey, StatusLook> = {
   },
 }
 
-/** Being stopped by a person wins over anything else. Slow is not stuck: it keeps its state. */
+/**
+ * Being stopped by a person wins over anything else. Slow is not stuck: it keeps its state. Whoever
+ * waits for a person is never slow: it would say how long that person takes (section 12).
+ */
 export function statusOf(agent: Pick<AgentLive, 'state' | 'slow' | 'halted'>) {
   const key: StatusKey = agent.halted ? 'halted' : agent.state
   const look = STATUS[key]
-  return {
-    ...look,
-    key,
-    label: agent.slow && !agent.halted ? `${look.label}, va lento` : look.label,
-  }
+  const slow = agent.slow && key !== 'halted' && key !== 'waiting_person'
+  return { ...look, key, slow, label: slow ? `${look.label}, va lento` : look.label }
 }

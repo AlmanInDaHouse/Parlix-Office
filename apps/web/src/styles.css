@@ -81,8 +81,14 @@ body {
   }
 }
 
-/* With less than this, whatever stays in sight on top of the rest would leave no room for the rest. */
-@custom-variant tall (@media (height >= 30rem));
+/*
+  What goes beside the office. It is as tall as it is, and not as the window: with less than this, a
+  title and a foot that stay in sight would leave no room for what goes between them.
+*/
+@utility beside {
+  container: beside / size;
+}
+@custom-variant roomy (@container beside (height >= 20rem));
 
 @layer base {
   body {
@@ -120,7 +126,7 @@ body {
   [aria-pressed="true"] {
     border-bottom: 4px solid SelectedItem;
   }
-  tr[aria-current] {
+  [aria-current="true"] {
     outline: 2px solid SelectedItem;
     outline-offset: -2px;
   }

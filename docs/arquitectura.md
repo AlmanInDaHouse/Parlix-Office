@@ -57,6 +57,8 @@ Trabaja un solo worker a la vez. Lo decide un cerrojo de Postgres, que se suelta
 
 La API guarda la decisión y su evento en una transacción y avisa con `pg_notify`. El worker despierta al flujo que esperaba. El aviso solo significa «mira otra vez»: el flujo lee la decisión de la base de datos. Si el aviso se pierde, la relee al arrancar y cada pocos minutos. La API no necesita DBOS.
 
+La nota con la que alguien devuelve o rechaza algo se le da al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante en los siguientes, pediría otra vez un cambio que ya está hecho.
+
 Lo que espera a alguien se retira cuando deja de hacer falta, en la misma transacción que lo causa. Cancelar una tarea retira sus aprobaciones, traspasos y preguntas. Aceptar un traspaso retira los correos sin aprobar. Si el cliente escribe antes de que se conteste una tarjeta, sale otra con los datos nuevos. Lo retirado no se ejecuta nunca.
 
 ### Preguntas
@@ -100,6 +102,8 @@ Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabí
 A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres, sin plazos y sin nada que ate un evento con otro o diga qué pasó después. Un paso de una tarea, por ejemplo, les llega siempre igual. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.
 
 Lo que no se puede evitar: quien esté mirando la oficina ve que alguien recibe una tarjeta y que, más tarde, el orquestador deja de esperar o se pone a trabajar otra vez. Si era la única tarjeta pendiente, puede deducir cuándo contestó esa persona. Parlix no lo calcula ni lo enseña en ningún sitio.
+
+Tampoco a quien sí puede leer el trabajo. Cuando un agente espera a una persona, `since` va vacío para todo el mundo y el contrato no admite que vaya lento: con cualquiera de los dos se sabría cuánto tarda en contestar. Los eventos conservan su hora, también en el historial, porque sin ella no hay repetición (R8). A cambio, ninguna pantalla, consulta ni herramienta hace esa cuenta.
 
 Una conversación con un agente es de quien la tiene: ni su responsable la lee.
 

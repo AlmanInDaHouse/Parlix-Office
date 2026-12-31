@@ -1,14 +1,5 @@
-import {
-  type ComponentType,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ComponentType, type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Button, Loading, Notice } from '../ui/index.ts'
-import { giveKeyboard, isNowhere, placesFrom } from '../ui/keyboard.ts'
 import { reload } from './Reload.tsx'
 
 export interface LazyPage {
@@ -33,7 +24,6 @@ export function lazyPage(
 
   function LazyPage() {
     const [state, setState] = useState<'coming' | 'here' | 'lost' | 'again'>('coming')
-    const around = useRef<HTMLElement[]>([])
     const open = useCallback(
       () =>
         bring().then(
@@ -45,15 +35,10 @@ export function lazyPage(
     useEffect(() => {
       if (!Page) void open()
     }, [open])
-    // The button that asked for it has gone, and the keyboard with it.
-    useLayoutEffect(() => {
-      if (state === 'here' && isNowhere()) giveKeyboard(around.current)
-    }, [state])
 
     if (Page) return <Page />
     if (state === 'coming') return <Loading className="p-6">{waiting}</Loading>
     const tryAgain = async () => {
-      around.current = placesFrom(document.activeElement)
       setState('again')
       await open()
       // If the server is there and the file is not, there is a newer version and this window is old.

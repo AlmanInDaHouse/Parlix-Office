@@ -36,7 +36,16 @@ describe('how a state looks', () => {
 
   it('tells slow from stuck, and a person’s stop from everything else', () => {
     const working = { state: 'working', slow: true, halted: false } as const
-    expect(statusOf(working)).toMatchObject({ key: 'working', label: 'Trabajando, va lento' })
-    expect(statusOf({ ...working, halted: true })).toMatchObject({ key: 'halted' })
+    expect(statusOf(working)).toMatchObject({
+      key: 'working',
+      label: 'Trabajando, va lento',
+      slow: true,
+    })
+    expect(statusOf({ ...working, halted: true })).toMatchObject({ key: 'halted', slow: false })
+  })
+
+  it('never says that who waits for a person is slow: it would be that person', () => {
+    const waiting = { state: 'waiting_person', slow: true, halted: false } as const
+    expect(statusOf(waiting)).toMatchObject({ label: 'Esperando a una persona', slow: false })
   })
 })

@@ -14,8 +14,17 @@ const config = {
 }
 afterAll(() => dropLocalDatabase(config))
 
-/** Whether it gets in or, if it does not, why. */
+/**
+ * Whether it gets in or, if it does not, why. In Windows a busy Postgres may hang up on whoever it
+ * refuses before saying why, and then it has to be asked again.
+ */
 async function enter(role: DatabaseRole, database: string) {
+  for (let tries = 1; ; tries++) {
+    const answer = await tryToEnter(role, database)
+    if (answer !== 'ECONNRESET' || tries === 5) return answer
+  }
+}
+async function tryToEnter(role: DatabaseRole, database: string) {
   const client = new pg.Client(connectionFor(config, role, database))
   try {
     await client.connect()

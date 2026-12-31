@@ -24,21 +24,27 @@ export const SavePlanRequest = z.strictObject({
 })
 export type SavePlanRequest = z.infer<typeof SavePlanRequest>
 
-export const AgentLive = z.strictObject({
-  agentId: Id,
-  name: z.string(),
-  departmentId: Id.nullable(),
-  orchestrator: z.boolean(),
-  color: HexColor,
-  state: AgentState,
-  place: AgentPlace,
-  slow: z.boolean(),
-  halted: z.boolean(),
-  detail: z.string().nullable(),
-  taskId: Id.nullable(),
-  deadlineAt: IsoDateTime.nullable(),
-  since: IsoDateTime,
-})
+export const AgentLive = z
+  .strictObject({
+    agentId: Id,
+    name: z.string(),
+    departmentId: Id.nullable(),
+    orchestrator: z.boolean(),
+    color: HexColor,
+    state: AgentState,
+    place: AgentPlace,
+    slow: z.boolean(),
+    halted: z.boolean(),
+    detail: z.string().nullable(),
+    taskId: Id.nullable(),
+    deadlineAt: IsoDateTime.nullable(),
+    /** Null while it waits for a person, and only then: see `sinceOf`. */
+    since: IsoDateTime.nullable(),
+  })
+  .refine(({ state, since }) => (since === null) === (state === 'waiting_person'), {
+    path: ['since'],
+    message: 'Desde cuándo está así se dice siempre, menos cuando espera a una persona',
+  })
 export type AgentLive = z.infer<typeof AgentLive>
 
 export const PersonCard = z.strictObject({

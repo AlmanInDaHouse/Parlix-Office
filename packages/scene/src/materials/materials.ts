@@ -1,29 +1,37 @@
-import { Color, DoubleSide, MeshStandardMaterial, type MeshStandardMaterialParameters } from 'three'
-import { litBy, type OfficeLight } from '../light/shading.ts'
+import { Color, MeshStandardMaterial, type MeshStandardMaterialParameters } from 'three'
+import { litBy, type OfficeLight, type ShadingOptions } from '../light/shading.ts'
 import { drawing, picture, repeating } from './mipmaps.ts'
 import type { Textures } from './textures.ts'
 
 /**
- * Everything in the office is made of one of these. Few and shared: that is what makes furniture from
- * different places look like one model, and what lets hundreds of pieces be drawn in a few calls.
+ * Everything in the office is made of one of these. Few and shared: that is what makes all the furniture
+ * look like one model, and what lets hundreds of pieces be drawn in a few calls.
  */
 export type Materials = ReturnType<typeof createMaterials>
 export type MaterialName = keyof Materials
 
+/** What is behind them is seen: they are drawn after everything else, and they cast no shadow. */
+export const SEE_THROUGH: ReadonlySet<MaterialName> = new Set(['glass', 'water', 'perforated'])
+
 export function createMaterials(light: OfficeLight, textures: Textures) {
-  const make = (parameters: MeshStandardMaterialParameters) =>
-    litBy(light, new MeshStandardMaterial(parameters))
+  const make = (parameters: MeshStandardMaterialParameters, options?: ShadingOptions) =>
+    litBy(light, new MeshStandardMaterial(parameters), options)
+  const dressed = (parameters: MeshStandardMaterialParameters) =>
+    make({ ...parameters, vertexColors: true }, { isDressed: true })
   return {
-    plaster: make({ color: '#e9e7e1', roughness: 0.94 }),
-    brick: make({ color: '#b98a72', roughness: 0.96 }),
-    /** The section of a wall, as in a plan: what the saw has gone through is dark. */
-    cut: make({ color: '#3c423f', roughness: 0.9 }),
+    /** Everything of a plain colour, whatever it is: see `PAINTS`. */
+    paint: dressed({ roughness: 1, metalness: 1 }),
     // The photograph is reddish: this takes it back to the grey of raw oak.
-    oak: make({ map: textures.oak, color: new Color(0.9, 0.93, 0.9), roughness: 0.52 }),
-    walnut: make({ map: textures.walnut, color: '#a07860', roughness: 0.46 }),
-    maple: make({ map: textures.maple, color: '#e6ddcb', roughness: 0.6 }),
-    metal: make({ color: '#b9bcbd', roughness: 0.34, metalness: 0.92 }),
-    steel: make({ color: '#3a3e40', roughness: 0.42, metalness: 0.55 }),
+    oak: dressed({ map: textures.oak, color: new Color(0.9, 0.93, 0.9), roughness: 0.52 }),
+    walnut: dressed({ map: textures.walnut, color: '#a07860', roughness: 0.46 }),
+    maple: dressed({ map: textures.maple, color: '#e6ddcb', roughness: 0.6 }),
+    fabric: dressed({
+      // The inverse of the average of the photograph, so that a tint looks like the colour it says.
+      color: new Color(3.18, 3.42, 3.13),
+      map: textures.linen,
+      normalMap: textures.linenNormal,
+      roughness: 0.98,
+    }),
     /** Sheet metal full of holes: from far away, a veil over what is behind. */
     perforated: make({
       color: '#4a5154',
@@ -33,26 +41,6 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
       transparent: true,
       depthWrite: false,
     }),
-    /** Painted boards and plastics. Takes the colour of each piece. */
-    lacquer: make({ color: '#ffffff', roughness: 0.48 }),
-    dark: make({ color: '#26292b', roughness: 0.5 }),
-    fabric: make({
-      // The inverse of the average of the photograph, so that a tint looks like the colour it says.
-      color: new Color(3.18, 3.42, 3.13),
-      map: textures.linen,
-      normalMap: textures.linenNormal,
-      roughness: 0.98,
-    }),
-    stone: make({ color: '#5a5d5c', roughness: 0.34 }),
-    /** Gives light at night: the head of a lamp. */
-    lampshade: make({
-      color: '#efe7d8',
-      roughness: 0.8,
-      emissive: '#ffc98a',
-      emissiveIntensity: 0,
-    }),
-    /** Pilot lights: always on, and at night they stand out. */
-    light: make({ color: '#1d2a26', roughness: 0.4, emissive: '#7fe3bd', emissiveIntensity: 1.4 }),
     screen: make({
       color: '#0d1214',
       roughness: 0.22,
@@ -66,7 +54,6 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
       transparent: true,
       opacity: 0.55,
     }),
-    leaf: make({ color: '#ffffff', roughness: 0.7, side: DoubleSide }),
     glass: make({
       color: '#c9dedb',
       roughness: 0.04,
@@ -75,13 +62,6 @@ export function createMaterials(light: OfficeLight, textures: Textures) {
       opacity: 0.2,
       depthWrite: false,
       envMapIntensity: 1.35,
-    }),
-    /** The edge of a sheet of glass, where it looks green. */
-    glassEdge: make({
-      color: '#9dc4b9',
-      roughness: 0.2,
-      emissive: '#5d9c8c',
-      emissiveIntensity: 0.1,
     }),
   }
 }

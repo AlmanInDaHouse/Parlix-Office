@@ -40,4 +40,10 @@ export interface OfficeSceneProps {
   speed?: number
   /** Once, when the office is drawn. Until then there is an empty canvas, waiting for its textures. */
   onReady?: () => void
+  /**
+   * How many pixels takes a metre that crosses the screen from side to side, for whoever draws a scale.
+   * When the camera stops and when it has changed a lot, not in every frame. Seen from above it is
+   * good for any direction. In the model, a metre of wall takes 0.8 times that.
+   */
+  onScale?: (pixelsPerMeter: number) => void
 }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { WorldBounds } from '../geometry/world.ts'
 import { SkyVolume } from './SkyVolume.ts'
 import type { OfficeLight } from './shading.ts'
+import { useRestores } from './useRestores.ts'
 
 /** Bakes the ambient occlusion again whenever something that stands still changes. */
 export function Occlusion({
@@ -21,14 +22,15 @@ export function Occlusion({
   const renderer = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
   const volume = useMemo(() => new SkyVolume(light), [light])
+  const restores = useRestores()
   const isStale = useRef(true)
   useEffect(() => () => volume.dispose(), [volume])
 
-  // `version` is not used inside: it is the reason to bake again.
+  // `version` and `restores` are not used inside: they are the reasons to bake again.
   useEffect(() => {
     isStale.current = true
     invalidate()
-  }, [volume, bounds, tableY, version, invalidate])
+  }, [volume, bounds, tableY, version, restores, invalidate])
 
   useFrame(() => {
     if (!isStale.current) return

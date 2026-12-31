@@ -470,6 +470,37 @@
           "deadlineAt": null
         }
       }
+    },
+    {
+      "title": "Ir lento mientras espera a una persona: diría que esa persona tarda",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 2,
+        "at": "2026-12-26T09:10:00Z",
+        "type": "agent.state",
+        "actor": {
+          "type": "agent",
+          "id": "ag-orquestador",
+          "label": "Orquestador"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-orquestador"
+        },
+        "taskId": "t-1",
+        "data": {
+          "state": "waiting_person",
+          "previous": "working",
+          "place": {
+            "kind": "desk"
+          },
+          "slow": true,
+          "halted": false,
+          "detail": null,
+          "deadlineAt": null
+        }
+      }
     }
   ]
 }

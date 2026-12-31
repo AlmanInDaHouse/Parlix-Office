@@ -286,7 +286,7 @@ const AgentTag = memo(function AgentTag({
   onFocus: (selection: SceneSelection) => void
   onSelect: ((selection: SceneSelection) => void) | undefined
 }) {
-  const { agentId, name, detail, slow, halted } = agent
+  const { agentId, name, detail } = agent
   const status = statusOf(agent)
   const self: SceneSelection = { type: 'agent', id: agentId }
   const bubble = {
@@ -308,7 +308,7 @@ const AgentTag = memo(function AgentTag({
       </svg>
       <b>{name}</b>
       <span>{status.label}</span>
-      {slow && !halted && (
+      {status.slow && (
         <svg className="office-clock" viewBox="0 0 24 24" aria-hidden="true">
           <path d={CLOCK} fillRule="evenodd" />
         </svg>

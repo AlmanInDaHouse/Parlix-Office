@@ -54,13 +54,14 @@ function shape(points: number[], faces: number[]): BufferGeometry {
 function limb(length: number, from: number, to: number, swell = 0): BufferGeometry {
   const rings: Ring[] = []
   const ring = (y: number, r: number) => rings.push([y, r, r])
-  for (const turn of [0.18, 0.5, 0.8]) {
+  for (const turn of [0.25, 0.65]) {
     ring(-from * Math.cos((turn * Math.PI) / 2), from * Math.sin((turn * Math.PI) / 2))
   }
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  // What goes straight from one end to the other needs nothing in between.
+  for (const t of swell > 0 ? [0, 0.35, 0.7, 1] : [0, 1]) {
     ring(length * t, from + (to - from) * t + swell * Math.sin(Math.PI * Math.min(1, t * 1.35)))
   }
-  for (const turn of [0.8, 0.5, 0.18]) {
+  for (const turn of [0.65, 0.25]) {
     ring(length + to * Math.cos((turn * Math.PI) / 2), to * Math.sin((turn * Math.PI) / 2))
   }
   return loft(rings, 10)
@@ -127,7 +128,7 @@ const SHORT = { front: 0.5, side: 0.02, back: -0.5 }
 
 function withBun(): BufferGeometry {
   const [, ry, rz] = buildOf('regular').head
-  const bun = new SphereGeometry(0.042, 12, 9)
+  const bun = new SphereGeometry(0.042, 10, 7)
   bun.deleteAttribute('uv')
   bun.translate(0, ry * 0.62, -rz * 1.12)
   return merged([hair(1.045, { front: 0.52, side: 0.06, back: -0.42 }), bun])
@@ -335,7 +336,8 @@ export const SHAPES = {
   egg: () => headOf(AGENT.head, 0.3),
   band,
   joint: () => {
-    const ball = new SphereGeometry(1, 12, 9)
+    // Between two bones only a strip of it is seen, and there are eight in each agent.
+    const ball = new SphereGeometry(1, 10, 6)
     ball.deleteAttribute('uv')
     return ball
   },

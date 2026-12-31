@@ -18,10 +18,60 @@ const tooWide = (page: Page) =>
       .map((node) => `${node.tagName.toLowerCase()} «${node.textContent?.trim().slice(0, 40)}»`),
   )
 
+/** What axe finds in the page as it is now, in light and in dark. */
+async function expectNoFaults(page: Page, where: string) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
+    // little scale of what is on its way never ends, and is not waited for.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter(({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+          // What leaves the page half way does not finish either.
+          .map(({ finished }) => finished.catch(() => {})),
+      ),
+    )
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    // An open bubble of the office has no space between one word and the next, and axe reads
+    // «ITLibre», which is not in its name. It is asked for to the scene. Meanwhile it is let through
+    // only if what it shows, read as it is seen, is in its name.
+    const isBubble = (html: string) => html.includes('class="office-tag"')
+    const faults = violations
+      .map(({ id, nodes }) => [id, nodes.map(({ html }) => html)] as const)
+      .filter(([id, all]) => id !== 'label-content-name-mismatch' || !all.every(isBubble))
+    expect([...faults, ...(await misnamedBubbles(page))], `${where}, ${colorScheme}`).toEqual([])
+  }
+}
+
+/**
+ * The bubbles that show something that is not in their name, or in another order (WCAG 2.5.3). From
+ * afar they are only a drawing, and there is nothing to compare.
+ */
+const misnamedBubbles = (page: Page) =>
+  page.locator('.office-tag[aria-label]').evaluateAll((bubbles) => {
+    const words = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')
+    return bubbles
+      .map((bubble) => ({
+        name: bubble.getAttribute('aria-label') ?? '',
+        shows: [...bubble.querySelectorAll('b, span, i')]
+          .filter((part) => part.checkVisibility())
+          .map((part) => part.textContent)
+          .join(' '),
+      }))
+      .filter(({ name, shows }) => shows && !` ${words(name)} `.includes(` ${words(shows)} `))
+  })
+
 for (const [path, ready] of [
   ['/', 'main [data-agent]'],
-  ['/lista', 'main h1'],
-  ['/organigrama', 'main h1'],
+  ['/lista', 'main table'],
+  ['/organigrama', 'main h3'],
+  // With something open next to it, of each kind.
+  ['/?ver=agent:0a000005-0000-4000-8000-000000000004', 'main dl'],
+  ['/lista?ver=person:0a000003-0000-4000-8000-000000000003', 'main dl'],
+  ['/lista?ver=object:laura-laptop', 'main dl'],
+  ['/organigrama?ver=room:sala-ventas', 'main dl'],
   ['/editor', 'main h1'],
   ['/componentes', 'main table'],
   ['/no-existe', 'main h1'],
@@ -32,27 +82,47 @@ for (const [path, ready] of [
     for (const size of [PHONE, DESK]) {
       await page.setViewportSize(size)
       expect(await tooWide(page)).toEqual([])
-      for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme })
-        // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
-        // little scale of what is on its way never ends, and is not waited for.
-        await page.evaluate(() =>
-          Promise.all(
-            document
-              .getAnimations()
-              .filter(
-                ({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
-              )
-              // What leaves the page half way does not finish either.
-              .map(({ finished }) => finished.catch(() => {})),
-          ),
-        )
-        const { violations } = await new AxeBuilder({ page }).analyze()
-        expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([])
-      }
+      await expectNoFaults(page, `${path} a ${size.width}`)
     }
   })
 }
+
+/** In the example company everybody is free. Each state has its own colour, its words and its mark. */
+const STATES = [
+  { state: 'working', detail: 'Reparto lo que ha entrado esta mañana', slow: true },
+  { state: 'budget_stopped' },
+  { state: 'waiting_person', since: null, detail: 'Laura tiene la oferta de Clínica Sol' },
+  { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
+  { state: 'idle', halted: true },
+  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+  { state: 'done' },
+]
+test('con los agentes en todos los estados tampoco hay faltas de accesibilidad', async ({
+  page,
+}) => {
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const one = { ...office.agents.at(-1), agentId: 'uno-mas', name: 'Agente de pruebas' }
+    office.agents = [...office.agents, one].map((agent, i) => ({ ...agent, ...STATES[i] }))
+    await route.fulfill({ response, json: office })
+  })
+  for (const [path, ready] of [
+    ['/lista', 'main table'],
+    ['/organigrama', 'main h3'],
+    ['/', '.office-tag[data-size]'],
+    // The bubble of who is open says it all: its name, how it is and what it is doing.
+    ['/?ver=agent:0a000005-0000-4000-8000-000000000004', '.office-tag[data-size="full"]'],
+    ['/lista?ver=room:sala-it', 'main dl'],
+  ] as const) {
+    for (const size of [PHONE, DESK]) {
+      await page.setViewportSize(size)
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeAttached()
+      await expectNoFaults(page, `${path} a ${size.width}`)
+    }
+  }
+})
 
 test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page }) => {
   // A window of 1280 × 1024 at 400 %.
@@ -61,7 +131,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
   await expect(page.getByRole('status')).toHaveText('En directo')
   expect(await tooWide(page)).toEqual([])
   for (const name of ['Oficina', 'Lista', 'Organigrama', 'Editar planta']) {
-    const link = page.getByRole('link', { name })
+    const link = page.getByRole('link', { name, exact: true })
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
   }
@@ -71,6 +141,26 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
   for (const end of [lines.first(), lines.last(), page.locator('[data-agent]').last()]) {
     await end.evaluate((node) => node.scrollIntoView({ block: 'center' }))
     await expect(end).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('en un móvil con la letra grande no se queda nada fuera', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  for (const size of ['150%', '200%']) {
+    for (const path of ['/', '/lista']) {
+      await page.goto(path)
+      await page.addStyleTag({ content: `html { font-size: ${size} }` })
+      await expect(page.getByRole('status')).toHaveText('En directo')
+      expect(await tooWide(page), `${path} al ${size}`).toEqual([])
+      await expect(page.getByRole('button', { name: 'Datos de la planta' })).toBeInViewport({
+        ratio: 1,
+      })
+      await page.getByRole('button', { name: /^Cuenta de/ }).click()
+      const { x = -1, width = 0 } = (await page.locator(':popover-open').boundingBox()) ?? {}
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(PHONE.width)
+      expect(await tooWide(page), `el menú, en ${path} al ${size}`).toEqual([])
+    }
   }
 })
 
@@ -108,17 +198,116 @@ test('con el contraste alto de Windows se sigue viendo qué está elegido', asyn
     answers.filter({ has: page.getByRole('radio', { checked: true }) }),
     answers.filter({ has: page.getByRole('radio', { checked: false }) }).first(),
   )
+
+  await page.goto('/organigrama?ver=person:0a000003-0000-4000-8000-000000000003')
+  const [open, other] = ['Laura Benítez', 'Diego Sanz'].map((name) =>
+    page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name }) })
+      .last(),
+  ) as [Locator, Locator]
+  await expect(open).toHaveAttribute('aria-current', 'true')
+  await differ(open, other)
 })
 
-test('en la oficina, lo que no hace nada no parece un botón', async ({ page }) => {
+test('la oficina dice qué es, y antes de entrar en ella ofrece lo mismo en una lista', async ({
+  page,
+}) => {
   await page.goto('/')
-  // Each bubble says who it is and how they are, but there is still nothing to open with it.
-  const bubbles = page.locator('.office-tag')
-  await expect(bubbles.first()).toBeVisible()
-  await expect(bubbles.first()).toHaveRole('img')
-  await expect(bubbles.first()).toHaveAccessibleName(/^\S.+: .+/)
-  await expect(bubbles.first()).toHaveCSS('cursor', 'default')
-  await expect(page.locator('.office-scene').getByRole('button')).toHaveCount(0)
+  const drawing = page.getByRole('region', { name: /^Oficina central de Brisa Norte, en 3D/ })
+  const bubbles = drawing.getByRole('button')
+  await expect(bubbles).toHaveCount(6)
+  for (const bubble of await bubbles.all()) {
+    await expect(bubble).toHaveAccessibleName(/^\S.+: .+/)
+  }
+  // Going back from the drawing with the keyboard: first what is on top of it, and then the way out.
+  await drawing.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('radio', { name: 'Maqueta' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  const list = page.getByRole('link', { name: 'Ver esto mismo en una lista' })
+  await expect(list).toBeFocused()
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
+})
+
+test('con treinta agentes, sesenta personas y nombres largos no se rompe nada', async ({
+  page,
+}) => {
+  const long = 'Agente de Reclamaciones y Seguimiento de Instalaciones del Área Metropolitana'
+  const person = 'María de los Ángeles Fernández-Villaverde Gutiérrez de la Concha'
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const [agent] = office.agents.slice(-1)
+    const [somebody] = office.people
+    const { departments } = office
+    office.departments = departments.map((department: { name: string }, index: number) =>
+      index === 0
+        ? { ...department, name: 'Dirección, Administración y Relaciones Institucionales' }
+        : department,
+    )
+    const of = (index: number) => departments[index % departments.length].departmentId
+    for (let i = office.agents.length; i < 30; i++) {
+      office.agents.push({
+        ...agent,
+        agentId: `muchos-${i}`,
+        name: `${long} ${i}`,
+        departmentId: of(i),
+      })
+    }
+    for (let i = office.people.length; i < 60; i++) {
+      const jobTitle = 'Responsable de coordinación técnica y administrativa'
+      office.people.push({
+        ...somebody,
+        personId: `muchas-${i}`,
+        name: `${person} ${i}`,
+        jobTitle,
+        departmentId: of(i),
+      })
+    }
+    await route.fulfill({ response, json: office })
+  })
+  for (const size of [PHONE, DESK]) {
+    await page.setViewportSize(size)
+    for (const path of ['/lista', '/organigrama', '/']) {
+      await page.goto(path)
+      await expect(page.getByRole('link', { name: `${long} 29` })).toBeAttached()
+      expect(await tooWide(page), `${path} a ${size.width}`).toEqual([])
+      await page.goto(`${path}?ver=person:muchas-59`)
+      await expect(page.getByRole('region', { name: `${person} 59` })).toBeVisible()
+      expect(await tooWide(page), `${path} a ${size.width}, con alguien abierto`).toEqual([])
+    }
+  }
+})
+
+test('sin agentes, sin personas y sin planta, cada página dice lo que todavía no hay', async ({
+  page,
+}) => {
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const nobody = { departments: [], agents: [], people: [], devices: [] }
+    await route.fulfill({ response, json: { ...(await response.json()), ...nobody } })
+  })
+  await page.route('**/api/office/plan', (route) => route.fulfill({ json: { current: null } }))
+  for (const size of [PHONE, DESK]) {
+    await page.setViewportSize(size)
+    for (const [path, ...texts] of [
+      ['/', 'Todavía no hay planta', 'Todavía no hay ningún agente.'],
+      [
+        '/lista',
+        'Todavía no hay ningún agente.',
+        'Todavía no hay fichas de personas.',
+        'Todavía no hay planta.',
+      ],
+      ['/organigrama', 'Todavía no hay departamentos.'],
+    ] as const) {
+      await page.goto(path)
+      for (const text of texts) await expect(page.getByText(text, { exact: true })).toBeVisible()
+      expect(await tooWide(page), path).toEqual([])
+    }
+  }
 })
 
 test('con «reducir movimiento» no se mueve nada sin parar', async ({ page }) => {
@@ -149,6 +338,35 @@ test.describe('en una pantalla que se toca', () => {
         nodes
           .filter((node) => node.getBoundingClientRect().height < 44)
           .map((node) => node.ariaLabel ?? node.textContent),
+      )
+      expect(small, path).toEqual([])
+    }
+  })
+
+  test('los nombres que se abren, también, aunque sean una línea de texto', async ({ page }) => {
+    for (const [path, ready] of [
+      ['/', 'main [data-agent]'],
+      ['/lista', 'main table'],
+      ['/organigrama', 'main h3'],
+      ['/lista?ver=room:sala-ventas', 'main dl'],
+    ] as const) {
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeVisible()
+      // What is seen may be less than what can be pressed: it is felt out, up and down from the middle.
+      const small = await page.locator('main a:visible').evaluateAll((links) =>
+        links
+          .filter((link) => link.clientWidth !== 1 && link.getBoundingClientRect().width > 1)
+          .map((link) => {
+            link.scrollIntoView({ block: 'center' })
+            const { left, top, width, height } = link.getBoundingClientRect()
+            const answers = (y: number) =>
+              link.contains(document.elementFromPoint(left + width / 2, top + height / 2 + y))
+            let [up, down] = [0, 0]
+            while (up < 60 && answers(-up - 1)) up++
+            while (down < 60 && answers(down + 1)) down++
+            return { name: link.textContent, tall: up + down + 1 }
+          })
+          .filter(({ tall }) => tall < 44),
       )
       expect(small, path).toEqual([])
     }

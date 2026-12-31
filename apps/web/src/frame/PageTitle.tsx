@@ -1,14 +1,8 @@
-import { useEffect, useRef } from 'react'
 import { cx } from '../ui/index.ts'
+import { useArrival } from './arrival.ts'
 import { useSession } from './session.ts'
 
-/** The page before this one. None when the app opens: there the keyboard stays where it is. */
-let last: string | null = null
-
-/**
- * The title of a page, one on each. On arriving from another one the keyboard goes to it, so that a
- * screen reader says where they are now, as it does when a page loads.
- */
+/** The title of a page, one on each. It goes first: what comes after it knows then who has arrived. */
 export function PageTitle({
   children,
   tab = children,
@@ -19,22 +13,17 @@ export function PageTitle({
   tab?: string
   isHidden?: boolean
 }) {
-  const heading = useRef<HTMLHeadingElement>(null)
   const { organization } = useSession()
-
-  useEffect(() => {
-    document.title = `${tab} · ${organization.name}`
-  }, [tab, organization.name])
-  useEffect(() => {
-    if (last !== null && last !== children) heading.current?.focus()
-    last = children
-  }, [children])
-
+  const heading = useArrival(children, `${tab} · ${organization.name}`)
   return (
     <h1
       ref={heading}
       tabIndex={-1}
-      className={cx('outline-none', isHidden ? 'sr-only' : 'lettering-title text-2xl')}
+      className={cx(
+        // Also when a panel covers the page on a phone: for whoever hears it, it is still this page.
+        'visible outline-none',
+        isHidden ? 'sr-only' : 'lettering-title text-2xl',
+      )}
     >
       {children}
     </h1>

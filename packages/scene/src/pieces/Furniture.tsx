@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, type InstancedMesh, Matrix4, Vector3 } from 'three'
+import { Color, type InstancedMesh, Matrix4 } from 'three'
 import type { Footprint } from '../geometry/footprint.ts'
-import type { Materials } from '../materials/materials.ts'
+import { type Materials, SEE_THROUGH } from '../materials/materials.ts'
 import { VISIBLE_AND_STATIC } from '../shell/Shell.tsx'
 import type { Stage } from '../stage.ts'
+import { placedAt } from './placedAt.ts'
 import { drawingOf } from './registry.ts'
 import type { Solid } from './sketch.ts'
-import { specOf } from './specs.ts'
 
 /**
  * Everything that stands still. Each body of each kind of piece is one call to the graphics card,
@@ -36,7 +36,7 @@ export function Furniture({
   return groups.flatMap(([piece, placed]) =>
     drawingOf(piece).solids.map((solid) => (
       <Instances
-        key={`${piece}:${solid.material}:${solid.color}:${solid.tint}:${placed.length}`}
+        key={`${piece}:${solid.material}:${placed.length}`}
         solid={solid}
         placed={placed}
         materials={materials}
@@ -45,10 +45,12 @@ export function Furniture({
   )
 }
 
-const SEE_THROUGH = new Set(['glass', 'water', 'perforated'])
 const matrix = new Matrix4()
 const color = new Color()
-const scale = new Vector3()
+/** For whoever has no colour of its own: each part of it keeps the one it was drawn with. */
+const NONE = new Color(-1, -1, -1)
+/** Tops, seats and screens go before the legs and the bodies, that they hide from above. */
+const COVERS = -1
 
 function Instances({
   solid,
@@ -65,15 +67,11 @@ function Instances({
   useLayoutEffect(() => {
     const node = mesh.current
     if (!node) return
-    placed.forEach(({ object, x, z, rotation, bottom, top }, index) => {
-      // Only what hangs on a low wall is flattened: everything else keeps its height.
-      const flat = (top - bottom) / specOf(object.piece).size.h
-      matrix
-        .makeRotationY(rotation)
-        .scale(scale.set(1, flat, 1))
-        .setPosition(x, bottom, z)
-      node.setMatrixAt(index, matrix)
-      node.setColorAt(index, color.set((solid.tint && object.color) || solid.color))
+    const takesColor = solid.geometry.hasAttribute('finish')
+    placed.forEach((footprint, index) => {
+      node.setMatrixAt(index, placedAt(footprint, matrix))
+      const own = footprint.object.color
+      if (takesColor) node.setColorAt(index, own ? color.set(own) : NONE)
     })
     node.instanceMatrix.needsUpdate = true
     if (node.instanceColor) node.instanceColor.needsUpdate = true
@@ -87,7 +85,7 @@ function Instances({
       layers-mask={isClear ? 1 : VISIBLE_AND_STATIC}
       castShadow={!isClear}
       receiveShadow
-      renderOrder={isClear ? 5 : 0}
+      renderOrder={isClear ? 5 : solid.material === 'paint' ? 0 : COVERS}
     />
   )
 }

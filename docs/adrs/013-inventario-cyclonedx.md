@@ -13,3 +13,9 @@ Estado: Aceptada (Manuel) · 26/12/2026 · Encargo, sección 11
 
 - Un inventario importado es un dato no confiable: los agentes lo leen como dato, nunca como instrucción.
 - El importador descarta los campos de uso personal aunque vengan en el fichero.
+
+## Enmienda
+
+Decidida por el orquestador, por delegación de Manuel · 31/12/2026
+
+En Windows se prueba primero `cdxgen`, que desde la versión 0.6 de `cdx-hbom` lee también el hardware. Si da los datos que hacen falta, no se escribe el script de PowerShell. Si no, se escribe. Se decide con la prueba delante, en la 601.

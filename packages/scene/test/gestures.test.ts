@@ -60,4 +60,23 @@ describe('telling a press from a drag', () => {
     gestures.up(1)
     expect(seen).toEqual([])
   })
+
+  it('lets go when the button was released where nobody could hear it', () => {
+    const { gestures, seen } = recorder()
+    gestures.down(1, 'mouse', { x: 100, y: 100 })
+    gestures.move(1, { x: 110, y: 100 })
+    // It went out of the window, the button went up out there, and now it comes back.
+    gestures.move(1, { x: 400, y: 300 }, false)
+    gestures.move(1, { x: 420, y: 300 }, false)
+    expect(gestures.isDragging).toBe(false)
+    expect(seen).toEqual(['drag 10,0'])
+  })
+
+  it('does not take a finger away because a mouse goes by', () => {
+    const { gestures, seen } = recorder()
+    gestures.down(2, 'touch', { x: 50, y: 50 })
+    gestures.move(1, { x: 300, y: 300 }, false)
+    gestures.up(2)
+    expect(seen).toEqual(['tap 50,50'])
+  })
 })

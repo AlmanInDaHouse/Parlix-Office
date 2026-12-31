@@ -23,6 +23,8 @@ services:
     image: axllent/mailpit:v1.35.1
     environment:
       MP_DATABASE: /data/mailpit.db
+      # El servidor solo envía a un Mailpit que se llame así: el nuestro, que no reenvía nada.
+      MP_LABEL: parlix-office
       MP_MAX_MESSAGES: 5000
     ports:
       - 127.0.0.1:${PARLIX_SMTP_PORT:-1025}:1025

@@ -545,7 +545,6 @@ function Panels() {
               key="meeting"
               kind="Reuniones"
               title="Sala de reuniones"
-              takesFocus
               onClose={() => setOpen(false)}
               footer={
                 <>

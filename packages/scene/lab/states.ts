@@ -22,7 +22,11 @@ const STATES: [name: string, color: string, extra: Partial<AgentLive>][] = [
     { state: 'working', slow: true, detail: 'Leo un contrato de 80 páginas' },
   ],
   ['Pide permiso', '#e07a4f', { state: 'waiting_approval', detail: 'Enviar la oferta por correo' }],
-  ['Espera', '#5f7fbf', { state: 'waiting_person', detail: 'Falta el teléfono del cliente' }],
+  [
+    'Espera',
+    '#5f7fbf',
+    { state: 'waiting_person', since: null, detail: 'Falta el teléfono del cliente' },
+  ],
   ['Atascado', '#b56a8c', { state: 'stuck', detail: 'Sin latido desde hace 3 minutos' }],
   ['Sin presupuesto', '#a58a4a', { state: 'budget_stopped', detail: 'Tope diario de 2,00 €' }],
   ['Ha terminado', '#4f8f7a', { state: 'done', detail: 'Oferta enviada' }],

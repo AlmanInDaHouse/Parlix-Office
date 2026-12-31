@@ -11,9 +11,9 @@
  * no, a `Check`.
  *
  * To show many things of the same kind, a `Table`. To show one without leaving the office or the
- * list, a `SidePanel`, placed by `WithPanel`; if it has several parts, `Tabs` inside. A `Dialog`
- * stops everything, so it is only for what cannot go on without an answer, and `Confirm` for what
- * cannot be undone: before a dialog, try with the panel.
+ * list, a `SidePanel`, placed by `WithPanel`, and inside of it `Facts`; if it has several parts,
+ * `Tabs`. A `Dialog` stops everything, so it is only for what cannot go on without an answer, and
+ * `Confirm` for what cannot be undone: before a dialog, try with the panel.
  *
  * To say something, a `Notice` next to what it is about, never one that leaves on its own. The tone
  * `problem` is the red pencil: only if somebody has to do something. How an agent is, always with
@@ -21,6 +21,7 @@
  * is nothing, `Blank`; if it is not built yet, `Pending`.
  */
 export { AgentStatus, type AgentStatusProps } from './AgentStatus.tsx'
+export { Announcer, announce } from './Announcer.tsx'
 export {
   Button,
   type ButtonKind,
@@ -32,6 +33,7 @@ export {
 export { Choice, type ChoiceOption, type ChoiceProps } from './Choice.tsx'
 export { cx } from './cx.ts'
 export { Confirm, type ConfirmProps, Dialog, type DialogProps } from './Dialog.tsx'
+export { Fact, Facts } from './Facts.tsx'
 export {
   Check,
   type CheckProps,
@@ -41,11 +43,12 @@ export {
   type TextAreaProps,
   TextField,
   type TextFieldProps,
+  WHOLE_ROW,
 } from './Field.tsx'
 export { Icon, type IconName } from './Icon.tsx'
 export { Menu, MenuItem, type MenuItemProps, type MenuProps } from './Menu.tsx'
 export { Notice, type NoticeProps } from './Notice.tsx'
 export { SidePanel, type SidePanelProps, WithPanel } from './SidePanel.tsx'
-export { Blank, Failure, Loading, Pending } from './states.tsx'
-export { type Column, Table, type TableProps } from './Table.tsx'
+export { Blank, Failure, type FailureProps, Loading, Middle, Pending } from './states.tsx'
+export { type Column, Table, type TableProps, useOpenInSight } from './Table.tsx'
 export { type Tab, Tabs, type TabsProps } from './Tabs.tsx'

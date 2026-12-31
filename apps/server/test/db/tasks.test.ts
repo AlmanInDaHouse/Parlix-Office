@@ -234,11 +234,15 @@ describe('an agent that somebody stops', () => {
   const accountant = { type: 'agent', id: accounts.id } as const
 
   it('goes no further, keeps its place, and goes on from there when it is started again', async () => {
-    bench.model(async ({ taskId, kind, used }) => {
-      if (taskId === stopped && kind === 'work' && used.length === 0) await halt(true, accountant)
-      return undefined
-    })
     let stopped = ''
+    let isCut = false
+    bench.model(async ({ taskId, kind }) => {
+      if (taskId !== stopped || kind !== 'work' || isCut) return undefined
+      isCut = true
+      await halt(true, accountant)
+      // It is still thinking when it is told: nobody waits for what it was going to say.
+      return new Promise(() => {})
+    })
     stopped = await bench.ask(BILL)
     await expect.poll(async () => (await nowOf(accounts.id))?.halted).toBe(true)
     const behind = await bench.ask(BILL)

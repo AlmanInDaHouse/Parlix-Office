@@ -9,7 +9,8 @@ import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { explainIssue } from '../../http/issues.ts'
 import type { StoragePort } from '../../ports/storage.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
+import { offerInWords } from './audit-words.ts'
 import { checkOffer, type Line } from './check-offer.ts'
 import { toTable } from './csv.ts'
 import { addDocument, keepFile } from './documents.ts'
@@ -72,8 +73,12 @@ export async function prepareOffer(
       splitText(text, DOCUMENT_PART_MAX),
     )
     await writeAudit(tx, {
+      topic: 'documents',
       actor: row.createdBy,
       action: 'offer.prepared',
+      text: `ha preparado la oferta ${quoted(row.title)}`,
+      details: offerInWords(money(sums.base), documents),
+      taskId,
       subject: { type: 'document', id: row.id, label: row.title },
       departmentId,
       data: {

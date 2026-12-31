@@ -14,4 +14,4 @@ ALTER TABLE flow_step
 -- sending it to stop in time or to say that it did leave.
 ALTER TABLE outbox ADD COLUMN unwanted boolean NOT NULL DEFAULT false;
 GRANT UPDATE (unwanted) ON outbox TO parlix_app;
-CREATE INDEX outbox_of_action ON outbox (org_id, action_id) WHERE status IN ('pending', 'sending');
+CREATE INDEX outbox_of_action ON outbox (org_id, action_id) WHERE action_id IS NOT NULL;

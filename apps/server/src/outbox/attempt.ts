@@ -26,6 +26,7 @@ export interface Sender {
   readonly over: AbortSignal
   /** Makes sure that it is not over yet. */
   check(): Promise<void>
+  readonly tryMs?: number
 }
 
 /**
@@ -37,7 +38,7 @@ export interface Sender {
 export async function tryToSend(
   box: OutgoingBox,
   id: string,
-  { mail, over, check }: Sender,
+  { mail, over, check, tryMs = TRY_MS }: Sender,
 ): Promise<number | null> {
   const what = `el envío ${id}`
   const taken = await insist(what, () => take(box, id), over)
@@ -46,19 +47,28 @@ export async function tryToSend(
 
   let delivery: Delivery = { outcome: 'unknown' }
   if (!wasCut) {
+    const signal = AbortSignal.any([over, AbortSignal.timeout(tryMs)])
     delivery = await mail.send(letter, {
-      signal: AbortSignal.any([over, AbortSignal.timeout(TRY_MS)]),
+      signal,
       async confirm() {
+        const isLate = await insist(what, () => isUnwanted(box, id), signal)
+        if (isLate) throw new Error('Se ha cancelado mientras salía')
+        // The last thing of all, always: whatever were asked after it would give time to lose the turn, and
+        // the other one would send it as well.
         await check()
-        if (await isUnwanted(box, id)) throw new Error('Se ha cancelado mientras salía')
-        over.throwIfAborted()
+        signal.throwIfAborted()
       },
     })
   }
   if (delivery.outcome === 'unknown') delivery = await findOut(mail, letter, triedAt)
 
   const { change, delaySeconds } = after(box, delivery, attempt, wasCut)
-  await insist(what, () => close(box, id, attempt, change), over)
+  const isOurs = await insist(what, () => close(box, id, attempt, change), over)
+  if (!isOurs && delivery.outcome === 'delivered') {
+    console.warn(
+      `El envío ${id} ha salido, y otro worker ya lo había cerrado: puede llegar dos veces.`,
+    )
+  }
   return delaySeconds
 }
 
@@ -68,7 +78,7 @@ async function findOut(mail: MailPort, { messageId }: Letter, triedAt: Date): Pr
   return hasArrived ? { outcome: 'delivered' } : CUT_BEFORE_LEAVING
 }
 
-/** Looked at with nothing else to do but the last word: from there on, it says that it has left. */
+/** Looked at when it is about to leave. If somebody cancels it later than that, it says that it has left. */
 const isUnwanted = (box: OutgoingBox, id: string) =>
   box.within(async (tx) => {
     const { rowCount } = await tx.execute(
@@ -141,14 +151,23 @@ function after(box: OutgoingBox, delivery: Delivery, attempt: number, wasCut: bo
   return over(sql`status = 'failed', detail = ${detail}`)
 }
 
-/** Only what is still as this try left it: meanwhile, another one may have found out how it went. */
+/**
+ * Only what is still as this try left it: meanwhile, another one may have found out how it went. Says whether
+ * the row tells how this try went.
+ */
 const close = (box: OutgoingBox, id: string, attempt: number, change: SQL) =>
   box.within(async (tx) => {
-    await tx.execute(sql`
+    const { rowCount } = await tx.execute(sql`
       UPDATE ${box.table} SET ${change}
       WHERE id = ${id} AND status = 'sending' AND attempts = ${attempt}`)
     // It has not left, and whoever cancelled it could not say so while it was being sent.
     await tx.execute(sql`
       UPDATE ${box.table} SET status = 'discarded', detail = ${CANCELLED}, not_before = NULL
       WHERE id = ${id} AND status IN ('pending', 'failed') AND ${box.isUnwanted}`)
+    if (rowCount === 1) return true
+    // It may be ours from before a cut: that it was saved is something that one does not get to hear.
+    const same = await tx.execute(
+      sql`SELECT FROM ${box.table} WHERE id = ${id} AND status = 'sent' AND attempts = ${attempt}`,
+    )
+    return same.rowCount === 1
   })

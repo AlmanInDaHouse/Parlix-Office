@@ -34,8 +34,8 @@ export interface MailpitOptions {
 
 /**
  * The only place mail goes to (ADR 010): Mailpit takes everything and delivers nothing. So this refuses to
- * look at any other computer and, on this one, at any server that is not Mailpit: another one could deliver
- * what it gets. Going round it takes changing this file, not a variable.
+ * look at any other computer and, on this one, at any server that is not Mailpit or at one that has been told
+ * to pass on what it gets. Going round it takes changing this file, not a variable.
  */
 export function createMailpit({
   host = '127.0.0.1',
@@ -55,11 +55,23 @@ export function createMailpit({
     return List.parse(await response.json())
   }
 
+  async function makeSureItKeepsEverything(signal: AbortSignal) {
+    const response = await fetch(`${api}/webui`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
+    })
+    if (Settings.parse(await response.json()).MessageRelay.Enabled) {
+      throw new NotMailpit(
+        'Mailpit está puesto para reenviar lo que recibe, y de aquí no puede salir nada.',
+      )
+    }
+  }
+
   return {
     async send(letter, { signal, confirm }) {
-      if (!ONE_ADDRESS.test(letter.to)) return NOT_FIT
+      if (!ONE_ADDRESS.test(letter.to) || letter.subject.includes('=?')) return NOT_FIT
       let socket: Socket
       try {
+        await makeSureItKeepsEverything(signal)
         socket = await greetedBy(host, smtpPort, signal)
       } catch (error) {
         const reason = error instanceof NotMailpit ? error.message : 'El correo no contesta.'
@@ -126,6 +138,9 @@ const List = z.object({
   messages: z.array(z.object({ Created: z.coerce.date() })),
 })
 
+const Settings = z.object({ MessageRelay: z.object({ Enabled: z.boolean() }) })
+
+/** Or one that does not do what it is there for. */
 class NotMailpit extends Error {}
 
 /** A connection to Mailpit, which says who it is before anybody says anything to it. */

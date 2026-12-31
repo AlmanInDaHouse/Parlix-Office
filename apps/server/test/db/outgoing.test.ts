@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type pg from 'pg'
+import pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ensureOrganization } from '../../src/db/index.ts'
 import { messageIdOf, tryToSend } from '../../src/outbox/attempt.ts'
-import { companyBox } from '../../src/outbox/box.ts'
+import { companyBox, type OutgoingBox } from '../../src/outbox/box.ts'
 import {
   discardOutgoing,
   enqueueAccountMail,
@@ -12,7 +12,7 @@ import {
   resolveOutgoing,
   wakeOutgoing,
 } from '../../src/outbox/index.ts'
-import type { Delivery } from '../../src/ports/mail.ts'
+import { CUT_BEFORE_LEAVING, type Delivery, type MailPort } from '../../src/ports/mail.ts'
 import { createSimulatedMail, type Planned } from '../../src/ports/simulated-mail.ts'
 import type { WorkerOptions } from '../../src/worker/index.ts'
 import { ASKS_FOR_THE_TURN, openBench } from './bench.ts'
@@ -362,6 +362,23 @@ describe('what nobody wants any more, because its task has been cancelled', () =
     expect(await test.database.withOrg(ours, (tx) => resolveOutgoing(tx, id, 'retry'))).toBe(false)
   })
 
+  it('goes on saying what is known of it if it had left, or if nobody knew', async () => {
+    const [left, unclear, waiting] = [randomUUID(), randomUUID(), randomUUID()]
+    await write('had left', { actionId: left })
+    await settled('had left', 'sent')
+    mail.remembers = false
+    plan('was unclear', UNKNOWN)
+    await write('was unclear', { actionId: unclear })
+    await settled('was unclear', 'doubtful')
+    held.set(waiting, 'El agente está parado.')
+    await write('was waiting', { actionId: waiting })
+    const before = await rowOf('was unclear')
+    await cancel([left, unclear, waiting])
+    expect(await rowOf('had left')).toMatchObject({ status: 'sent', isSent: true, detail: null })
+    expect(await rowOf('was unclear')).toEqual(before)
+    expect(await rowOf('was waiting')).toMatchObject(CANCELLED)
+  })
+
   it('is not cancelled if what cancels it is not saved', async () => {
     const actionId = randomUUID()
     held.set(actionId, 'El agente está parado.')
@@ -556,7 +573,21 @@ describe('when the worker is over', () => {
 
 describe('two that are sure that it is their turn', () => {
   const surely = { mail, over: new AbortController().signal, check: async () => {} }
-  const tryIt = (id: string) => tryToSend(companyBox(test.database, ours), id, surely)
+  const box = () => companyBox(test.database, ours)
+  const tryIt = (id: string) => tryToSend(box(), id, surely)
+  /** The outbox, and what happens each time that something has been asked there, from the first one. */
+  const whenAsked = (then: (times: number) => void): OutgoingBox => {
+    let times = 0
+    const { within, ...rest } = box()
+    return {
+      ...rest,
+      async within(fn) {
+        const answer = await within(fn)
+        then(++times)
+        return answer
+      },
+    }
+  }
   beforeAll(rest)
 
   it('do not write over each other, so it does not leave again', async () => {
@@ -592,6 +623,96 @@ describe('two that are sure that it is their turn', () => {
     slow.end()
     await late
     expect(await rowOf('too late to tell')).toMatchObject({ status: 'doubtful', attempts: 1 })
+  })
+
+  it('do not take it at once', async () => {
+    const [asked, answer] = [vi.fn(), Promise.withResolvers<null>()]
+    const slowBox = companyBox(test.database, ours, async () => {
+      asked()
+      return answer.promise
+    })
+    await write('taken once')
+    const { id } = await rowOf('taken once')
+    const both = [tryToSend(slowBox, id, surely), tryToSend(slowBox, id, surely)]
+    await expect.poll(bench.blocked).toBe(1)
+    expect(asked).toHaveBeenCalledOnce()
+    answer.resolve(null)
+    await Promise.all(both)
+    expect(asked).toHaveBeenCalledOnce()
+    expect(await rowOf('taken once')).toMatchObject({ attempts: 1 })
+  })
+
+  // The other one has it by then, and may be sending it as well.
+  it('make sure of their turn after everything else, with only the last word left', async () => {
+    let isLost = false
+    const losing = whenAsked((times) => {
+      // First it is taken, and then it is asked whether anybody has cancelled it.
+      if (times === 2) isLost = true
+    })
+    const check = async () => {
+      if (isLost) throw new Error('Ya no es su turno')
+    }
+    await write('lost while asking')
+    await tryToSend(losing, (await rowOf('lost while asking')).id, { ...surely, check })
+    expect(isLost).toBe(true)
+    expect(inbox('lost while asking')).toEqual([])
+  })
+
+  it('say so if it left when another one had already settled it', async () => {
+    const slow = slowly()
+    plan('settled by another', slow.send)
+    await write('settled by another')
+    const { id } = await rowOf('settled by another')
+    const late = tryIt(id)
+    await slow.begun
+    // This one sees that it did not get there.
+    expect(await tryIt(id)).toBe(0)
+    slow.end()
+    await late
+    expect(inbox('settled by another')).toHaveLength(1)
+    expect(saidIn(warnings)).toContain(`El envío ${id} ha salido`)
+  })
+
+  it('ask again if Postgres is cut just before the last word', async () => {
+    const cutOnce = whenAsked((times) => {
+      if (times === 2) throw Object.assign(new pg.DatabaseError('', 0, 'error'), { code: '57P01' })
+    })
+    await write('cut while asking')
+    await tryToSend(cutOnce, (await rowOf('cut while asking')).id, surely)
+    expect(await rowOf('cut while asking')).toMatchObject({ status: 'sent', attempts: 1 })
+    expect(inbox('cut while asking')).toHaveLength(1)
+    expect(saidIn(warnings)).toBe('')
+  })
+
+  it('do not wait for ever for a server that never ends', async () => {
+    const never: MailPort = {
+      ...mail,
+      send: (_letter, { signal }) =>
+        new Promise((resolve) =>
+          signal.addEventListener('abort', () => resolve(CUT_BEFORE_LEAVING), { once: true }),
+        ),
+    }
+    await write('never ends')
+    const { id } = await rowOf('never ends')
+    expect(await tryToSend(box(), id, { ...surely, mail: never, tryMs: 100 })).toBe(5)
+    expect(await rowOf('never ends')).toMatchObject({ status: 'pending', attempts: 1 })
+  })
+
+  it('wait longer each time, from seconds to an hour', async () => {
+    const waited: (number | null)[] = []
+    for (let attempts = 0; attempts < 8; attempts++) {
+      const key = `after ${attempts}`
+      plan(key, POSTPONED)
+      await admin.query(
+        'INSERT INTO outbox (org_id, idempotency_key, message, attempts) VALUES ($1, $2, $3, $4)',
+        [ours, key, messageFor(key), attempts],
+      )
+      const seconds = await tryIt((await rowOf(key)).id)
+      waited.push(seconds)
+      // And that is what is saved, for whoever comes next.
+      if (seconds) expect((await rowOf(key)).delaySeconds).toBeGreaterThan(seconds * 0.8 - 1)
+    }
+    expect(waited).toEqual([5, 30, 120, 600, 1800, 3600, 3600, null])
   })
 
   it('do not try before it is time, whenever they look', async () => {

@@ -40,10 +40,14 @@ const ENTITIES: Record<string, string> = {
 }
 const asText = (text: string) => text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
 
-/** Without control characters nor the invisible ones that turn the direction of the text around. */
+/**
+ * Without control characters nor the invisible ones that turn the direction of the text around. Nor `=?`, with
+ * which a mail says that what follows is written in another way: whoever gets it would read something else.
+ */
 const oneLine = (text: string) =>
   text
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replaceAll('=?', '= ?')
     .replace(/ {2,}/g, ' ')
     .trim()
     .slice(0, 150)

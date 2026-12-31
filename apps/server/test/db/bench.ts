@@ -85,6 +85,8 @@ export function openBench(flows: readonly Flow[]) {
         flows: others.map(byName),
         mail: createSimulatedMail(),
         askEveryMs: 50,
+        // So that nobody finds out in the end what they had to hear at once. Whoever tests that says so.
+        checkEveryMs: 600_000,
         ...options,
       })
     },

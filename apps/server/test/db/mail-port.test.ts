@@ -48,6 +48,29 @@ describe('sending', () => {
     }
   })
 
+  it('sends nothing through a Mailpit that passes on what it gets', async () => {
+    const { heard, port } = await openSmtpServer({})
+    const settings = JSON.stringify({
+      MessageRelay: { Enabled: true, SMTPServer: 'smtp.example.com' },
+    })
+    const api = createServer((_request, response) => response.end(settings)).listen(0, '127.0.0.1')
+    await once(api, 'listening')
+    const { port: apiPort } = api.address() as AddressInfo
+    expect(await mailpit({ smtpPort: port, apiPort }).send(TO_NOBODY, freely)).toEqual({
+      outcome: 'postponed',
+      reason: 'Mailpit está puesto para reenviar lo que recibe, y de aquí no puede salir nada.',
+    })
+    api.closeAllConnections()
+    api.close()
+    expect(heard).toEqual([])
+  })
+
+  it('does not send a subject that would be read as another one', async () => {
+    const letter = { ...letterTo(newAddress('disfrazado')), subject: 'Oferta =?utf-8?B?SG9sYQ==?=' }
+    expect(await mailpit().send(letter, freely)).toMatchObject({ outcome: 'refused' })
+    expect(await mailsTo(letter.to)).toEqual([])
+  })
+
   it('says nothing to a server that is not Mailpit, although it is in this computer', async () => {
     const { port, heard } = await openSmtpServer({ greeting: '220 mail.example.com ESMTP Postfix' })
     expect(await mailpit({ smtpPort: port }).send(TO_NOBODY, freely)).toEqual({

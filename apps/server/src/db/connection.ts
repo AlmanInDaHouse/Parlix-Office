@@ -1,6 +1,8 @@
 import { Socket } from 'node:net'
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg, { type ClientConfig, type PoolConfig } from 'pg'
 import type { Config, DatabaseRole } from '../config.ts'
+import { askPostgres } from './outage.ts'
 
 const USERS: Record<DatabaseRole, string> = {
   admin: 'postgres',
@@ -67,6 +69,24 @@ export function openPool(
       for (const socket of sockets) socket.destroy()
     },
   }
+}
+
+/**
+ * Drizzle, with those connections. By itself, it never gives back that of a transaction that cannot even
+ * begin because it has just been cut, and after a few of those there are none left for anybody.
+ */
+export function drizzleOn({ pool }: Connections): NodePgDatabase {
+  const db = drizzle({ client: pool })
+  db.transaction = async (work, options) => {
+    // Drizzle says when a query fails because of Postgres. This is before there is any.
+    const client = await askPostgres(() => pool.connect())
+    try {
+      return await drizzle({ client }).transaction(work, options)
+    } finally {
+      client.release()
+    }
+  }
+  return db
 }
 
 /**

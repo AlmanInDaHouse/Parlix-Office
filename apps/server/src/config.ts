@@ -22,7 +22,15 @@ const Variables = z.object({
   PARLIX_WEB_PORT: Port.default(5173),
   PARLIX_SMTP_PORT: Port.default(1025),
   PARLIX_MAILPIT_PORT: Port.default(8025),
-  OPENROUTER_API_KEY: z.string().default(''),
+  /** Only what fits in a header: with anything else, each call would fail showing it whole. */
+  OPENROUTER_API_KEY: z
+    .string()
+    .trim()
+    .default('')
+    .refine(
+      (key) => /^[\w.~+/=-]*$/.test(key),
+      'Lleva espacios, saltos de línea o letras que una clave no tiene. ¿Falta cerrar unas comillas?',
+    ),
   /** Signs the sessions. Without it, this computer makes its own and keeps it in `data/`. */
   PARLIX_AUTH_SECRET: z
     .string()
@@ -90,7 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webPort: e.PARLIX_WEB_PORT,
     smtpPort: e.PARLIX_SMTP_PORT,
     mailpitPort: e.PARLIX_MAILPIT_PORT,
-    openRouterKey: e.OPENROUTER_API_KEY.trim() || null,
+    openRouterKey: e.OPENROUTER_API_KEY || null,
     authSecret: e.PARLIX_AUTH_SECRET || null,
     devEntry: e.PARLIX_DEV_ENTRY === '1',
   }

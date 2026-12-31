@@ -227,7 +227,10 @@ describe('Brisa Norte', () => {
     return { x: toWorld(seat.position.x), z: toWorld(seat.position.z) }
   }
 
-  it('lets every agent visit everybody without crossing a wall or a table', () => {
+  // It is a lot of ways, and with the computer busy they take more than the five seconds that Vitest gives.
+  it('lets every agent visit everybody without crossing a wall or a table', {
+    timeout: 30_000,
+  }, () => {
     const lost: string[] = []
     const crossed: string[] = []
     for (const { agent, host, type } of visits) {

@@ -1,7 +1,7 @@
 import { officeEndpoints } from '@office/contracts/api'
 import { readEventPage } from '../../events/index.ts'
 import { type Api, reachOf } from '../../http/api.ts'
-import { MB } from '../../http/body.ts'
+import { MB, upTo } from '../../http/body.ts'
 import type { OrgContext } from '../../http/context.ts'
 import {
   listPlanVersions,
@@ -13,10 +13,14 @@ import {
 } from './plan.ts'
 import { readSnapshot } from './snapshot.ts'
 
-const editorOf = (context: OrgContext): PlanEditor => ({
-  actor: context.actor,
-  within: reachOf(context, 'office.edit'),
-})
+/** Whoever cannot change anything does not even get to wait. */
+function editorOf(context: OrgContext): PlanEditor {
+  reachOf(context, 'office.edit')
+  return {
+    actor: context.actor,
+    within: async (tx) => reachOf(await context.again(tx), 'office.edit'),
+  }
+}
 
 export function officeRoutes(api: Api) {
   api.route(officeEndpoints.getPlan, {}, async (_input, context) => ({
@@ -24,7 +28,7 @@ export function officeRoutes(api: Api) {
   }))
 
   // A plan has up to 5000 objects on each floor, and each takes about 200 bytes.
-  api.route(officeEndpoints.savePlan, { maxBytes: 4 * MB }, async ({ body }, context) => {
+  api.route(officeEndpoints.savePlan, { limit: upTo(4 * MB) }, async ({ body }, context) => {
     const editor = editorOf(context)
     return context.run((tx) => savePlan(tx, body, editor))
   })

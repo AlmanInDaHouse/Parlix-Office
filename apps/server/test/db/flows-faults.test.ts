@@ -3,8 +3,9 @@ import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flowsDatabase, type OrgTx } from '../../src/db/index.ts'
 import { type Flow, wakeFlow } from '../../src/flows/index.ts'
-import { openBench, PATIENCE, THE_LISTENER, THE_TURN } from './bench.ts'
+import { openBench, THE_LISTENER, THE_TURN } from './bench.ts'
 import { note, notesOf } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { freePort } from './processes.ts'
 import { asked, asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
@@ -59,7 +60,7 @@ let dbos: pg.Client
 const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
 const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
 const said = () => [...complaints.mock.calls, ...warnings.mock.calls].flat().join('\n')
-const isSaid = (what: string) => expect.poll(said, PATIENCE).toContain(what)
+const isSaid = (what: string) => expect.poll(said).toContain(what)
 
 /** With nobody looking everywhere, except when it starts: what goes on again does so by itself. */
 const work = (options = {}) =>
@@ -91,7 +92,7 @@ describe('a flow does not break because', () => {
     ['a step outside, which is done again', savesOutside],
   ])('its connection was cut between two queries of %s', async (id, flow) => {
     await start(flow, id)
-    await expect.poll(() => timesAsked(id), PATIENCE).toBe(1)
+    await expect.poll(() => timesAsked(id)).toBe(1)
     expect(await bench.cut("state = 'idle in transaction' AND query LIKE '%audit_log%'")).toBe(1)
     // By the time of the second query this side already knows, and then what fails has no code at all.
     await wait(100)
@@ -102,13 +103,13 @@ describe('a flow does not break because', () => {
 
   it('its connection was cut while it was being closed', async () => {
     await start(asksAndEnds, 'closing')
-    await expect.poll(() => timesAsked('closing'), PATIENCE).toBe(1)
-    await admin.query("BEGIN; SELECT FROM flow WHERE id = 'closing' FOR NO KEY UPDATE")
+    await expect.poll(() => timesAsked('closing')).toBe(1)
+    await admin.query(`BEGIN; SELECT FROM flow WHERE id = '${idOf('closing')}' FOR NO KEY UPDATE`)
     doorOf('closing').resolve('it')
-    await expect.poll(bench.blocked, PATIENCE).toBe(1)
+    await expect.poll(bench.blocked).toBe(1)
     expect(await bench.cut("wait_event_type = 'Lock'")).toBe(1)
     await admin.query('COMMIT')
-    await expect.poll(() => stateOf(asksAndEnds, 'closing'), PATIENCE).toBe('finished')
+    await expect.poll(() => stateOf(asksAndEnds, 'closing')).toBe('finished')
     // That a connection is cut is nothing to complain about.
     expect(complaints).not.toHaveBeenCalled()
   })
@@ -123,11 +124,11 @@ describe('a flow does not break because', () => {
     expect(before).toHaveLength(1)
     await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN ACCESS EXCLUSIVE MODE')
     await start(asks, 'elsewhere')
-    await expect.poll(() => stateOf(asks, 'elsewhere'), PATIENCE).toBe('running')
-    await admin.query("UPDATE flow SET run = gen_random_uuid() WHERE id = 'elsewhere'")
+    await expect.poll(() => stateOf(asks, 'elsewhere')).toBe('running')
+    await admin.query('UPDATE flow SET run = gen_random_uuid() WHERE id = $1', [idOf('elsewhere')])
     await dbos.query('COMMIT')
     // It may be that it is not the worker any more, so that is what it looks at.
-    await expect.poll(lastTimeItAskedForItsTurn, PATIENCE).not.toEqual(before)
+    await expect.poll(lastTimeItAskedForItsTurn).not.toEqual(before)
     expect(timesAsked('elsewhere')).toBe(0)
     doorOf('elsewhere').resolve('it')
     await wake(asks, 'elsewhere')
@@ -137,11 +138,11 @@ describe('a flow does not break because', () => {
 
   it('DBOS says that somebody else has taken it up', async () => {
     await start(asks, 'taken')
-    await expect.poll(() => timesAsked('taken'), PATIENCE).toBe(1)
+    await expect.poll(() => timesAsked('taken')).toBe(1)
     await inDbos('taken', "owner_xid = 'another', executor_id = 'another worker'")
     doorOf('taken').resolve('it')
-    const saved = "SELECT FROM flow_step WHERE flow_id = 'taken' AND result IS NOT NULL"
-    await expect.poll(() => count(admin, saved), PATIENCE).toBe(1)
+    const saved = `SELECT FROM flow_step WHERE flow_id = '${idOf('taken')}' AND result IS NOT NULL`
+    await expect.poll(() => count(admin, saved)).toBe(1)
     await wait(200)
     expect(await stateOf(asks, 'taken')).toBe('running')
     // It is left to them, and nobody complains.
@@ -157,17 +158,17 @@ describe('a flow does not break because', () => {
 
   it('DBOS fails in a way that nobody has seen before, while it works or while it sleeps', async () => {
     await start(waits, 'asleep')
-    await expect.poll(notes, PATIENCE).toContain('asleep waits')
+    await expect.poll(notes).toContain('asleep waits')
     const mend = await refuse(dbos, 'BEFORE INSERT ON dbos.operation_outputs FOR EACH ROW')
     try {
       doorOf('working').resolve('it')
       await start(asks, 'working')
-      await isSaid('test.asks (working)')
+      await isSaid(`test.asks (${idOf('working')})`)
       await wake(waits, 'asleep')
-      await isSaid('test.waits (asleep)')
+      await isSaid(`test.waits (${idOf('asleep')})`)
       // It is tried again each time later, and not as fast as this computer can.
       await wait(500)
-      expect(said().split('test.asks (working)').length - 1).toBeLessThan(4)
+      expect(said().split(`test.asks (${idOf('working')})`).length - 1).toBeLessThan(4)
       expect(await stateOf(asks, 'working')).toBe('running')
       expect(await stateOf(waits, 'asleep')).toBe('running')
     } finally {
@@ -185,6 +186,7 @@ describe('a flow does not break because', () => {
     try {
       await start(saves, 'refused')
       await isSaid('42501')
+      expect(said()).toContain(`el flujo test.saves (${idOf('refused')})`)
       expect(await stateOf(saves, 'refused')).toBe('running')
     } finally {
       await admin.query('GRANT INSERT ON flow_step TO parlix_app')
@@ -208,7 +210,7 @@ describe('a flow does not break because', () => {
   })
 
   it('it could not be closed', async () => {
-    const isClosing = `NEW.state = 'finished' AND NEW.id = 'stubborn'`
+    const isClosing = `NEW.state = 'finished' AND NEW.id = '${idOf('stubborn')}'`
     const mend = await refuse(admin, `BEFORE UPDATE ON flow FOR EACH ROW WHEN (${isClosing})`)
     try {
       await start(saves, 'stubborn')
@@ -223,7 +225,7 @@ describe('a flow does not break because', () => {
 
 it('a step fails if somebody who is not Postgres does not answer, also one of the database', async () => {
   await start(asksInside, 'alone')
-  await expect.poll(() => stateOf(asksInside, 'alone'), PATIENCE).toBe('broken')
+  await expect.poll(() => stateOf(asksInside, 'alone')).toBe('broken')
   expect(timesAsked('alone')).toBe(1)
   expect(said()).toContain('ECONNREFUSED')
 })
@@ -238,20 +240,20 @@ describe('what somebody asks for is not lost because', () => {
   it('DBOS could not be told at the first attempt', async () => {
     const mend = await refuse(dbos, 'BEFORE INSERT ON dbos.workflow_status FOR EACH ROW')
     await start(saves, 'at the second one')
-    await expect.poll(() => complaints.mock.calls.length, PATIENCE).toBeGreaterThan(0)
+    await expect.poll(() => complaints.mock.calls.length).toBeGreaterThan(0)
     await mend()
     expect(await timesOnceOver(saves, 'at the second one')).toBe(1)
   })
 
   it('DBOS could not go on at the first attempt with what the one before left half way', async () => {
     await start(asks, 'left half way')
-    await expect.poll(() => timesAsked('left half way'), PATIENCE).toBe(1)
+    await expect.poll(() => timesAsked('left half way')).toBe(1)
     await bench.rest()
     const mend = await refuse(dbos, 'BEFORE UPDATE ON dbos.workflow_status FOR EACH ROW')
     await work()
-    await expect.poll(() => complaints.mock.calls.length, PATIENCE).toBeGreaterThan(0)
+    await expect.poll(() => complaints.mock.calls.length).toBeGreaterThan(0)
     await mend()
-    await expect.poll(() => timesAsked('left half way'), PATIENCE).toBe(2)
+    await expect.poll(() => timesAsked('left half way')).toBe(2)
     doorOf('left half way').resolve('it')
     await wake(asks, 'left half way')
     expect(await timesOnceOver(asks, 'left half way', 'left half way got it')).toBe(1)
@@ -259,17 +261,17 @@ describe('what somebody asks for is not lost because', () => {
 
   it('DBOS lost its database, and the worker died before telling it again', async () => {
     await start(asks, 'told twice')
-    await expect.poll(() => timesAsked('told twice'), PATIENCE).toBe(1)
+    await expect.poll(() => timesAsked('told twice')).toBe(1)
     await wake(asks, 'told twice')
-    const told = "SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/told twice'"
-    await expect.poll(() => count(dbos, told), PATIENCE).toBe(1)
+    const told = `SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/${idOf('told twice')}'`
+    await expect.poll(() => count(dbos, told)).toBe(1)
     await wait(100)
     await bench.rest()
     await dbos.query('TRUNCATE dbos.workflow_status, dbos.operation_outputs CASCADE')
     const mend = await refuse(dbos, 'BEFORE INSERT ON dbos.notifications FOR EACH ROW')
     await work()
-    await expect.poll(() => timesAsked('told twice'), PATIENCE).toBe(2)
-    await expect.poll(() => complaints.mock.calls.length, PATIENCE).toBeGreaterThan(0)
+    await expect.poll(() => timesAsked('told twice')).toBe(2)
+    await expect.poll(() => complaints.mock.calls.length).toBeGreaterThan(0)
     await bench.rest()
     await mend()
     doorOf('told twice').resolve('it')
@@ -280,14 +282,14 @@ describe('what somebody asks for is not lost because', () => {
 
 it('a company does not wait for whoever takes their time with a flow of another one', async () => {
   await start(waits, 'held')
-  await expect.poll(notes, PATIENCE).toContain('held waits')
+  await expect.poll(notes).toContain('held waits')
   // Somebody calls and the worker does not know yet, and by the time it does, somebody else is calling.
   await admin.query('ALTER TABLE flow DISABLE TRIGGER announce')
   await wake(waits, 'held')
   await admin.query('ALTER TABLE flow ENABLE TRIGGER announce')
   const [isHeld, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
   const slow = test.database.withOrg(ours, async (tx) => {
-    await wakeFlow(tx, waits, 'held')
+    await wakeFlow(tx, waits, idOf('held'))
     isHeld.resolve()
     await release.promise
   })
@@ -308,15 +310,15 @@ describe('if our database comes back from an older copy than that of DBOS', () =
   it('goes on from what ours says, and does again what is not there', async () => {
     doorOf('restored').resolve('it')
     await start(asks, 'restored')
-    const inDbos = "SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/restored'"
-    await expect.poll(() => count(dbos, inDbos), PATIENCE).toBe(3)
+    const inDbos = `SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${idOf('restored')}'`
+    await expect.poll(() => count(dbos, inDbos)).toBe(3)
     await bench.rest()
     // As if the copy had been made after its first step.
     await admin.query(`
       ALTER TABLE audit_log DISABLE TRIGGER append_only;
       DELETE FROM audit_log WHERE subject->>'label' = 'restored got it';
       ALTER TABLE audit_log ENABLE TRIGGER append_only;
-      DELETE FROM flow_step WHERE flow_id = 'restored' AND number > 1`)
+      DELETE FROM flow_step WHERE flow_id = '${idOf('restored')}' AND number > 1`)
     await work()
     await wake(asks, 'restored')
     expect(await timesOnceOver(asks, 'restored', 'restored was woken')).toBe(1)
@@ -326,13 +328,13 @@ describe('if our database comes back from an older copy than that of DBOS', () =
 
   it('forgets the flows that ours does not know, and those of a company that is not there', async () => {
     await start(waits, 'from the future')
-    await expect.poll(notes, PATIENCE).toContain('from the future waits')
+    await expect.poll(notes).toContain('from the future waits')
     await bench.rest()
-    await admin.query("DELETE FROM flow_step WHERE flow_id = 'from the future'")
-    await admin.query("DELETE FROM flow WHERE id = 'from the future'")
+    await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [idOf('from the future')])
+    await admin.query('DELETE FROM flow WHERE id = $1', [idOf('from the future')])
     await work({ listCompanies: async () => [] })
-    const inDbos = "SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/from the future'"
-    await expect.poll(() => count(dbos, inDbos), PATIENCE).toBe(0)
+    const inDbos = `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${idOf('from the future')}'`
+    await expect.poll(() => count(dbos, inDbos)).toBe(0)
   })
 })
 
@@ -340,11 +342,11 @@ it('a flow that sleeps wakes up at the same time, however many times the worker 
   const deadline = async () => {
     const { rows } = await dbos.query<{ output: string }>(`
       SELECT output FROM dbos.operation_outputs
-      WHERE workflow_uuid LIKE '%/punctual' AND function_name = 'DBOS.sleep'`)
+      WHERE workflow_uuid LIKE '%/${idOf('punctual')}' AND function_name = 'DBOS.sleep'`)
     return rows.map(({ output }) => output)
   }
   await start(waits, 'punctual')
-  await expect.poll(deadline, PATIENCE).toHaveLength(1)
+  await expect.poll(deadline).toHaveLength(1)
   const before = await deadline()
   await bench.rest()
   await work()

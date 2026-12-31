@@ -7,7 +7,16 @@ import type { Database, OrgTx } from '../../src/db/index.ts'
 import { recordEvent } from '../../src/events/index.ts'
 import { startFlow } from '../../src/flows/index.ts'
 import { flowStep } from '../../src/flows/tables.ts'
-import { agent, agentState } from '../../src/modules/agents/tables.ts'
+import {
+  agent,
+  agentGrant,
+  agentState,
+  halt,
+  policy,
+  stepContext,
+  stepContextPart,
+  usage,
+} from '../../src/modules/agents/tables.ts'
 import { writeAudit } from '../../src/modules/audit/index.ts'
 import { document, documentPassage } from '../../src/modules/knowledge/tables.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
@@ -72,6 +81,32 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx.insert(personResponsibility).values({ personId, responsibilityId })
   await tx.insert(agent).values({ id: agentId, name: 'Agente', departmentId, color: '#aa5533' })
   await tx.insert(agentState).values({ agentId })
+  await tx.insert(agentGrant).values({ agentId, tool: 'documents.search' })
+  await tx.insert(policy).values({ departmentId, forbiddenTools: ['mail.reply'] })
+  await tx
+    .insert(halt)
+    .values({ departmentId, level: 'organization', haltedBy: system, reason: 'Prueba' })
+  const [taskId, stepId] = [randomUUID(), randomUUID()]
+  await tx.insert(usage).values({
+    agentId,
+    departmentId,
+    taskId,
+    budgetTaskId: taskId,
+    stepId,
+    model: 'prueba',
+    usd: 0.01,
+    settled: true,
+    at: new Date(),
+  })
+  await tx
+    .insert(stepContext)
+    .values({ stepId, agentId, agentName: 'Agente', model: 'prueba', tools: [] })
+  await tx.insert(stepContextPart).values({
+    stepId,
+    position: 0,
+    part: { kind: 'task', title: 'Prueba', text: 'Prueba', trusted: true, sourceId: taskId },
+    dataUsed: [],
+  })
   await tx.insert(floorPlan).values({
     version: 1,
     savedBy: system,
@@ -132,9 +167,10 @@ export async function fillEveryTable(tx: OrgTx) {
     text: 'Prueba',
     html: '<p>Prueba</p>',
   })
-  await startFlow(tx, { name: 'test.filled' }, 'prueba')
+  const flowId = randomUUID()
+  await startFlow(tx, { name: 'test.filled' }, flowId)
   await tx
     .insert(flowStep)
-    .values({ flow: 'test.filled', flowId: 'prueba', number: 1, name: 'Prueba', result: 'dado' })
+    .values({ flow: 'test.filled', flowId, number: 1, name: 'Prueba', result: 'dado' })
   return { departmentId, personId, responsibilityId, agentId }
 }

@@ -163,6 +163,13 @@ async function mailpitBinary() {
 
 const mailpitPidFile = join(home, 'mailpit.pid')
 
+/**
+ * Mailpit is also told what to do by `MP_…` variables, and some make it pass on what it gets. One that somebody
+ * has for something else must not get here: nothing leaves this computer (ADR 010).
+ */
+const withoutItsOwn = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^MP_/i.test(name)))
+
 async function startMailpit() {
   if (await isListening(ports.smtp)) return 'ya estaba en marcha'
   const binary = await mailpitBinary()
@@ -176,7 +183,7 @@ async function startMailpit() {
       '--max=5000',
       '--disable-version-check',
     ],
-    { detached: true, stdio: ['ignore', log, log], windowsHide: true },
+    { detached: true, stdio: ['ignore', log, log], windowsHide: true, env: withoutItsOwn() },
   )
   child.unref()
   writeFileSync(mailpitPidFile, String(child.pid))

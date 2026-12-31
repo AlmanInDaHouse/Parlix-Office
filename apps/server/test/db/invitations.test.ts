@@ -154,6 +154,27 @@ describe('inviting', () => {
     )
   })
 
+  it('cannot fill the inbox of one person, inviting and cancelling', async () => {
+    const [company, other] = [await app.company(), await app.company('Otra')]
+    const inviteAndCancel = async (email: string) => {
+      const { status, data, error } = await invite(company, { ...employee, email })
+      if (status !== 200) return { status, error }
+      const params = { invitationId: data.id }
+      return company.owner.browser.call('cancelInvitation', { params })
+    }
+    for (const which of ['', '', '+trabajo', '+otra.vez', '']) {
+      expect((await inviteAndCancel(`paciente${which}@prueba.example`)).status, which).toBe(200)
+    }
+    for (const email of ['paciente@prueba.example', 'Paciente+mas@prueba.example']) {
+      const { status, error } = await inviteAndCancel(email)
+      expect([status, error?.code], email).toEqual([429, 'rate_limited'])
+      expect(error?.message).toMatch(/a este correo.*24 horas/)
+    }
+    const email = 'paciente@prueba.example'
+    expect((await inviteAndCancel('otra.persona@prueba.example')).status).toBe(200)
+    expect((await invite(other, { ...employee, email })).status, 'otra empresa').toBe(200)
+  })
+
   it('gives only what exists in the company, and never the ownership', async () => {
     const [company, theirs] = [await app.company(), await app.company('Otra')]
     const taken = await company.join('employee', { worksIn: company.sales })

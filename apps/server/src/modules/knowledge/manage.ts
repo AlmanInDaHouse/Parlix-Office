@@ -1,4 +1,4 @@
-import type { DocumentCard, DocumentInput, DocumentUpload } from '@office/contracts/api'
+import { type DocumentCard, DocumentInput, type DocumentUpload } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
@@ -142,6 +142,9 @@ async function requireDepartment(tx: OrgTx, departmentId: string | null) {
 function titleFrom(title: string): string {
   const line = tidyLine(title)
   if (!line) throw invalid('title', 'Escribe un título.')
+  // Clean, it can be longer than it was: some letters are written with two.
+  const { error } = DocumentInput.shape.title.safeParse(line)
+  if (error) throw invalid('title', error.issues[0]?.message ?? 'No es válido.')
   return line
 }
 

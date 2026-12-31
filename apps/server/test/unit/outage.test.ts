@@ -3,14 +3,20 @@ import pg from 'pg'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { askPostgres, insist, isOutage, PostgresFailed } from '../../src/db/outage.ts'
 
-/** How long it was asked to wait, each time. Nobody waits here. */
+/** How long it was asked to wait, each time. Nobody waits here: only the clock goes on. */
 const waited = vi.hoisted((): number[] => [])
-vi.mock('node:timers/promises', () => ({ setTimeout: async (ms: number) => waited.push(ms) }))
+vi.mock('node:timers/promises', () => ({
+  setTimeout: async (ms: number) => {
+    waited.push(ms)
+    vi.advanceTimersByTime(ms)
+  },
+}))
+vi.useFakeTimers({ toFake: ['performance'] })
 const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
 const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
 afterEach(() => {
   waited.length = 0
-  complaints.mockClear()
+  complaints.mockReset()
   warnings.mockClear()
 })
 
@@ -66,19 +72,20 @@ describe('an outage of Postgres', () => {
 })
 
 describe('insist', () => {
+  const WHAT = 'el flujo test.asks (x)'
   const open = new AbortController().signal
   const cut = ofQuery(answer('57P01'))
 
   it('does it again until it works', async () => {
     const work = vi.fn().mockRejectedValueOnce(cut).mockResolvedValue('hecho')
-    await expect(insist(work, open)).resolves.toBe('hecho')
+    await expect(insist(WHAT, work, open)).resolves.toBe('hecho')
     expect(work).toHaveBeenCalledTimes(2)
     expect(complaints).not.toHaveBeenCalled()
   })
 
   it('gives up at once if what fails is something else', async () => {
     const work = vi.fn().mockRejectedValue(answer('23505'))
-    await expect(insist(work, open)).rejects.toMatchObject({ code: '23505' })
+    await expect(insist(WHAT, work, open)).rejects.toMatchObject({ code: '23505' })
     expect(work).toHaveBeenCalledTimes(1)
   })
 
@@ -88,9 +95,27 @@ describe('insist', () => {
       .mockRejectedValueOnce(new Error('nadie lo ha visto nunca'))
       .mockRejectedValue(new RangeError('para siempre'))
     const isForGood = (error: unknown) => error instanceof RangeError
-    await expect(insist(work, open, isForGood)).rejects.toThrow('para siempre')
+    await expect(insist(WHAT, work, open, isForGood)).rejects.toThrow('para siempre')
     expect(work).toHaveBeenCalledTimes(2)
     expect(complaints).toHaveBeenCalledTimes(1)
+    expect(complaints.mock.lastCall?.[0]).toContain(WHAT)
+  })
+
+  it('says what goes on failing, and why: not at once, but every few minutes for as long as it does', async () => {
+    // A full disk does not empty itself.
+    const full = ofQuery(answer('53100'))
+    const start = performance.now()
+    const when: number[] = []
+    complaints.mockImplementation((said) => {
+      expect(said).toContain(WHAT)
+      expect(said).toContain('53100')
+      when.push(Math.floor((performance.now() - start) / 1000))
+    })
+    const work = async () => {
+      if (performance.now() - start < 16 * 60_000) throw full
+    }
+    await insist(WHAT, work, open)
+    expect(when).toEqual([11, 311, 611, 911])
   })
 
   it.each([
@@ -99,7 +124,7 @@ describe('insist', () => {
   ])('waits longer each time, up to %s', async (_top, failure, top) => {
     const work = vi.fn().mockResolvedValue('hecho')
     for (let times = 0; times < 15; times++) work.mockRejectedValueOnce(failure)
-    await insist(work, open, () => false)
+    await insist(WHAT, work, open, () => false)
     expect(waited).toHaveLength(15)
     expect(waited.slice(0, 5)).toEqual([100, 200, 400, 800, 1600])
     expect(waited).toEqual(waited.toSorted((one, other) => one - other))
@@ -112,8 +137,8 @@ describe('insist', () => {
       stop.abort()
       throw cut
     })
-    await expect(insist(work, stop.signal)).rejects.toThrow()
-    await expect(insist(work, stop.signal)).rejects.toThrow()
+    await expect(insist(WHAT, work, stop.signal)).rejects.toThrow()
+    await expect(insist(WHAT, work, stop.signal)).rejects.toThrow()
     expect(work).toHaveBeenCalledTimes(1)
   })
 })

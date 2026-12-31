@@ -1,7 +1,7 @@
 import type { DemoCompany } from '@office/testkit'
 import type { Config } from '../config.ts'
 import { type Database, ensureOrganization } from '../db/index.ts'
-import { agent, agentState } from '../modules/agents/tables.ts'
+import { agent, agentGrant, agentState } from '../modules/agents/tables.ts'
 import { readCurrentPlan, savePlan } from '../modules/office/index.ts'
 import { department } from '../modules/org/tables.ts'
 import { person, personResponsibility, responsibility } from '../modules/people/tables.ts'
@@ -30,17 +30,30 @@ export async function seedCompany(
     )
     if (duties.length > 0)
       await tx.insert(personResponsibility).values(duties).onConflictDoNothing()
-    await tx.insert(agent).values(company.agents).onConflictDoNothing()
+    const added = await tx
+      .insert(agent)
+      .values(company.agents)
+      .onConflictDoNothing()
+      .returning({ id: agent.id })
     await tx
       .insert(agentState)
       .values(company.agents.map((a) => ({ agentId: a.id })))
       .onConflictDoNothing()
+    // Only for the ones that were not there: a tool that somebody has taken away stays away.
+    const grants = added.flatMap(({ id }) => {
+      const tools = company.agents.find((a) => a.id === id && !a.orchestrator)?.tools ?? []
+      return tools.map((tool) => ({ agentId: id, tool }))
+    })
+    if (grants.length > 0) await tx.insert(agentGrant).values(grants)
 
     if (!(await readCurrentPlan(tx))) {
       await savePlan(
         tx,
         { plan: company.plan, baseVersion: null, note: 'Planta de ejemplo' },
-        { actor: { type: 'system', id: null, label: 'Empresa de ejemplo' }, within: null },
+        {
+          actor: { type: 'system', id: null, label: 'Empresa de ejemplo' },
+          within: async () => null,
+        },
       )
     }
   })

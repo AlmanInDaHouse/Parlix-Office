@@ -14,7 +14,7 @@ Lo que una persona necesita para mandar sobre los agentes.
 - [ ] El motivo se presenta como lo que dice el agente, no como un hecho.
 - [ ] **Traspaso**: una tarjeta que se entiende en diez segundos. Aceptar, corregir y devolver. Sobre la mesa solo la ve quien puede contestarla: los demás no ven si alguien tiene tarjetas pendientes.
 - [ ] **Correo**: hilos con sus mensajes. Lo de fuera se distingue, y lo que da órdenes lleva aviso. Los envíos dudosos se resuelven aquí. La dirección de la empresa y el agente que la lee se cambian aquí.
-- [ ] **Parada** por agente, por departamento y general, a un paso desde cualquier pantalla y con teclado. Dice qué está parado, quién lo paró y por qué.
+- [ ] **Parada** por agente, por departamento y general, a un paso desde cualquier pantalla y con teclado. Dice qué está parado, quién lo paró y por qué, y si quien mira puede reanudarlo o tiene que pedírselo a alguien.
 - [ ] **Repetición**: un deslizador con marcas en lo importante, a ×1, ×4 y ×16, de un día o de una tarea. Se nota que no es el directo, y se vuelve con un botón.
 - [ ] Auditoría enlazada desde cada tarea y cada aprobación. Sin filtro por persona.
 - [ ] **Ficha de transparencia**: cualquiera de la empresa la lee, la imprime y la descarga.

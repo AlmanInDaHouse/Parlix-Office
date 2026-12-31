@@ -1,13 +1,14 @@
-import { drizzle } from 'drizzle-orm/node-postgres'
 import type { Config } from '../config.ts'
+import { complainer } from '../report.ts'
 import { type Client, openClient } from './client.ts'
-import { openPool } from './connection.ts'
+import { drizzleOn, openPool } from './connection.ts'
 import { inOrgTransaction, type OrgTransactionOptions, type OrgTx } from './org-transaction.ts'
 
 /** What is said on each channel of Postgres. A notice only means «look again»: what counts is written. */
 export interface Notices {
   office_event: { orgId: string; seq: number }
-  work: { orgId: string }
+  /** Without a company, it is the mail of the accounts. */
+  work: { table: 'flow'; orgId: string } | { table: 'outbox'; orgId: string | null }
 }
 
 export interface Database {
@@ -31,13 +32,13 @@ export interface Database {
 }
 
 export function openDatabase(config: Config['database']): Database {
-  const { pool, cut } = openPool(config, 'app', { max: 10 })
-  const db = drizzle({ client: pool })
+  const connections = openPool(config, 'app', { max: 10 })
+  const db = drizzleOn(connections)
   const stopListening = new Set<() => Promise<void>>()
 
   return {
     withOrg: (orgId, fn, options) => inOrgTransaction(db, orgId, fn, options),
-    cut,
+    cut: connections.cut,
 
     async listen(channel, handlers) {
       const stop = await listenTo(config, channel, handlers as Handlers)
@@ -50,7 +51,7 @@ export function openDatabase(config: Config['database']): Database {
 
     async close() {
       await Promise.all([...stopListening].map((stop) => stop()))
-      await pool.end()
+      await connections.pool.end()
     },
   }
 }
@@ -68,6 +69,8 @@ async function listenTo(
   let client: Client | null = null
   let stopped = false
   let retry: NodeJS.Timeout | undefined
+  const what = `No se oyen los avisos de «${channel}», y se vuelve a intentar`
+  let complain = complainer(what)
 
   const connect = async () => {
     const next = await openClient(config, 'app', {
@@ -95,8 +98,10 @@ async function listenTo(
       if (stopped) return
       try {
         await connect()
+        complain = complainer(what)
         onReconnect()
-      } catch {
+      } catch (error) {
+        complain(error)
         reconnectLater()
       }
     }, 500)

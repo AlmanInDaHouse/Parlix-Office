@@ -4,6 +4,10 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import { person } from './tables.ts'
 import { labelOf } from './texts.ts'
 
+export { type Duty, listDuties } from './duties.ts'
+export { labelOf, orNull, tidied } from './texts.ts'
+export { changingPeople, lockPeople } from './turn.ts'
+
 export async function listPersonCards(tx: OrgTx): Promise<PersonCard[]> {
   return tx
     .select({

@@ -3,10 +3,10 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
-import { agentRoutes } from '../modules/agents/index.ts'
+import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
+import { officeRoutes, releaseRooms, removeFromPlan } from '../modules/office/index.ts'
 import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
@@ -36,7 +36,7 @@ export async function createHttpApp(
   })
 
   accountRoutes(api, dependencies)
-  orgRoutes(api, dependencies)
+  orgRoutes(api, { ...dependencies, agents: listAgentsLive, releaseRooms })
   eventStream(api, hub)
   officeRoutes(api)
   agentRoutes(api, {

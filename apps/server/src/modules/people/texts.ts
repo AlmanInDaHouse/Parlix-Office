@@ -12,14 +12,17 @@ export const tidied = (text: string) =>
     .normalize('NFC')
     .trim()
 
+/** For what may be left unsaid: once clean, there may be nothing in it. */
+export const orNull = (text: string | null) => (text && tidied(text)) || null
+
 /**
  * What a record is called in what stays for ever, the audit log and the plan: its name up to the first
  * word that `checkProfileText` warns about. Whoever has decided to leave it in the record has not decided
  * to leave it there too, where nobody could ever take it away.
  */
-export function labelOf(name: string) {
+export function labelOf(name: string, otherwise = 'Una persona') {
   const starts = checkProfileText(name).map(({ excerpt }) => name.indexOf(excerpt))
   if (starts.length === 0) return name
   const clean = name.slice(0, Math.min(...starts)).replace(/[^\p{L}\p{N}.]+$/u, '')
-  return clean || 'Una persona'
+  return clean || otherwise
 }

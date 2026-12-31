@@ -113,12 +113,14 @@ Eventos:
 
 ### Contratos: decidido, sin aplicar
 
-Los cambia quien coordina, en `main`, **cuando la 004 haya entrado** (su inspector pinta `since`) y antes de seguir con esta spec. Los cuatro cambian el código que los usa.
+Los cambia quien coordina, en `main`, **cuando la 004 haya entrado** (su inspector pinta `since`) y antes de seguir con esta spec. Los cinco cambian el código que los usa.
 
 1. **`AgentLive.since` puede ser `null`**, y lo es para todo el mundo cuando el estado es `waiting_person`: en `listAgentsLive`, en `applyOfficeEvent` y en `agentWithoutDetails`. Así aplicar eventos recortados a la foto recortada sigue dando la foto recortada. El inspector, en ese estado, no dice desde cuándo.
 2. **El `at` de los eventos se queda**, también en el historial: sin él no hay repetición (R8). El evento recortado no dice a qué persona se espera, y un agente nunca espera en su mesa (`waitsAtAPersonsDesk`). A cambio, ninguna pantalla, consulta ni herramienta calcula ni enseña cuánto tarda alguien en contestar. Va a «Quién ve qué», en `docs/arquitectura.md`.
 3. **`ResponsibilityInput` lleva `acknowledgedFindings`**, la misma constante que `PersonInput`, y su tipo pasa a `z.input`.
 4. **`Person.hasAccount: z.boolean()`**, lo ve todo el mundo. `account` es `null` si no la hay o si quien mira no puede verla.
+
+5. **Un agente que espera a una persona no puede ir «lento».** `office-event/1` rechaza `slow: true` con `waiting_person`, igual que ya rechaza que espere en su mesa. Hoy la pantalla diría «Tarda más de lo normal», y eso mide a la persona. Lo encontró el revisor de la 004. Con su ejemplo inválido, y `packages/scene/src/status.ts` deja de tener ese texto.
 
 De testkit, nada.
 

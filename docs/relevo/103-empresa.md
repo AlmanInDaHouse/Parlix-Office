@@ -39,43 +39,28 @@ El equipo tiene 16 GB para todos los carriles: nada pesado fuera de `pnpm exec n
 
 ## Por dónde va
 
-Escrito el 31/12/2026 a las 04:40, al cerrar la sesión. Está hecha la auditoría. De departamentos, responsabilidades, fichas, «mi ficha» y el recorte de eventos no hay código: solo lo decidido, que está más abajo. Ningún criterio de la spec está marcado, porque ninguno está entero.
+Escrito el 31/12/2026, al cerrar la spec. Los doce criterios tienen su prueba y están marcados. `PENDING['103']` ya no existe en `two-companies.test.ts`. Falta que el orquestador pase las pruebas de navegador enteras y la junte.
 
 ### Hecho, con su prueba
 
-| Qué                                                                                                                                                            | Dónde                                                                                  | Prueba (`apps/server/test/db/`)                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audit_log` guarda `topic`, `text`, `details` y `task_id`. Lo que ya había se queda con palabras                                                               | `migrations/0008_audit_in_words.sql`                                                   | `schema-drift`. El paso de las filas viejas solo se ha mirado a mano, en una base con una fila                                                                                                                                                              |
-| `writeAudit` exige `topic`, `text` y `details`: sin ellos no compila. `taskId` es opcional                                                                     | `modules/audit/index.ts`, `words.ts`                                                   | `audit-words`: hace todo lo que hoy deja rastro en `agents`, `knowledge`, `office`, `org` y `people`, compara tema y frase uno por uno y busca identificadores y palabras de máquina. Falla si uno de esos módulos escribe una acción que la prueba no hace |
-| Las palabras de cada módulo                                                                                                                                    | `agents/audit-words.ts`, `knowledge/audit-words.ts`, `org/words.ts` y `office/plan.ts` | `audit-words` y, para el nombre de una ficha, `test/unit/people-texts`                                                                                                                                                                                      |
-| `listAudit`: cursor por microsegundos, filtros y permisos. Sin filtro por persona: `agentId` solo mira a agentes, y `subjectId` no encuentra fichas ni cuentas | `modules/audit/read.ts`, `routes.ts`                                                   | `audit`, y el ataque de `two-companies` (`listAudit` ya no está en `PENDING`)                                                                                                                                                                               |
-| Orden alfabético español en departamentos, fichas, cuentas y el desempate de la búsqueda de documentos. Agentes y documentos ya lo tenían                      | `org/departments.ts`, `people/index.ts`, `org/members.ts`, `knowledge/search.ts`       | `alphabetical`                                                                                                                                                                                                                                              |
+| Qué | Dónde (`apps/server/src/`) | Prueba (`apps/server/test/db/`) |
+| --- | --- | --- |
+| La auditoría en palabras y `listAudit` | `modules/audit`, migración 0008 | `audit-words`, `audit` |
+| Departamentos. Uno con gente, agentes, responsabilidades o documentos no se borra, y dice qué queda | `modules/org/departments.ts`, `cards.ts` | `departments` |
+| Responsabilidades | `modules/people/responsibilities.ts` | `responsibilities` |
+| Fichas: permisos, `basedOn`, texto delicado, y salir de la planta al borrarla | `modules/people/{records,fields,manage,sensitive}.ts` | `records` |
+| `directory.find` y las consultas de los agentes | `modules/people/directory.ts`, migración 0009 (`person_lookup`) | `directory` |
+| «Mi ficha» | `modules/people/my-record.ts` | `my-record` |
+| La lista cerrada de columnas de lo que se guarda de una persona | — | `person-columns` |
+| El recorte de eventos, en directo, en el historial y en la foto | `events/read.ts`, `http/event-stream.ts`, `modules/office/{departments-of,snapshot}.ts` | `event-cut` |
 
-El commit `dccebe0` lleva solo lo de `agents` y `knowledge`, para que la 203 lo junte. El anterior, `d463f1c`, no compila sin él.
+### Para quien siga
 
-`people/texts.ts` tiene dos funciones con su prueba: `labelOf`, que ya se usa (el nombre de una ficha en la auditoría, cortado en la primera palabra que avisa `checkProfileText`), y `tidied`, que todavía no usa nadie y es para los textos de la ficha.
-
-Comprobado al cerrar: tipos y límites entre módulos, 227 pruebas de base de datos en nueve ficheros (las de la auditoría, el orden, `two-companies`, `isolation`, `invitations`, `companies`, `flows` y `schema-drift`) y las 686 sin base de datos. Antes, también en verde, las demás de documentos, agentes, cuentas y planta. **Sin pasar**: `pnpm verify`, `pnpm e2e` y las pruebas de caídas de `flows-*` y `outgoing-*`, que usan `errand.ts`, donde solo han cambiado los campos nuevos de `writeAudit`.
-
-Doce roturas a propósito, con una pasada sin romper nada para comparar. La primera vez no se notaron dos: la oferta sin su tarea y el nombre de una ficha sin cortar. Ya tienen prueba, y ahora se notan las doce. Sigue sin prueba lo que hace la 0008 con las filas que ya había.
-
-### A medias
-
-Nada en el código. En la spec, el criterio de la auditoría: falta que dejen su entrada los cambios de departamentos, responsabilidades y fichas.
-
-### Qué viene después, en este orden
-
-1. **Departamentos**, en `org/departments.ts` (hoy solo tiene `listDepartmentCards`), y **responsabilidades y fichas**, en `people`.
-2. **`directory.find` y «mi ficha»**, en `people`, con la tabla de consultas de los agentes en la migración `0009`.
-3. **Recorte de eventos** en `events/read.ts`, `http/event-stream.ts`, `office/routes.ts` y `office/snapshot.ts`.
-4. La prueba de la lista cerrada de columnas de `person`.
-5. Vaciar `PENDING['103']` en `two-companies.test.ts`. Esos ataques hay que arreglarlos antes de usarlos:
-   - «granito nuevo» y «granito nueva» se crean o se ponen dos veces y chocan con los índices únicos `department_name` y `responsibility_name`.
-   - `updateMyRecord` lee `person.updatedAt` aunque la respuesta sea un error: `person?.updatedAt`.
-   - `mineForBoth.member` es la cuenta de las dos empresas, y no tiene ficha en la nuestra.
-   - `deleteDepartment` con lo nuestro tiene que dar 200, y ese departamento tiene gente: hace falta uno vacío por empresa.
-   - La tabla nueva necesita su fila en `fixtures.ts`.
-6. Ampliar `audit-words.test.ts` con lo nuevo, `pnpm verify` y `pnpm e2e`, que no se han pasado.
+- **203, la herramienta.** `findInDirectory(tx, { agent, taskId, departments }, { query })`, de `people/index.ts`, devuelve `{ output, dataUsed }`. Escribe la consulta en esa transacción, así que no vale una de solo lectura. `departments` es `listDepartmentCards(tx)`.
+- **203, dos huecos en `http/server.ts`.** `departmentsOfEvents(ofTasks)` espera los departamentos por los que ha pasado cada tarea, y `taskTitles(tx, session, ids)`, los títulos de las tareas que esa persona puede leer. Hoy los dos devuelven un mapa vacío.
+- **203, las pruebas.** `readEvents` ya no da eventos sin decir para quién. En las pruebas, `readUncut(tx, filtro)`, de `test/db/events.ts`. Lo necesita `test/db/work.ts`.
+- **La repetición (`getReplayStart`)** devuelve `AgentLive`, como la foto. Quien la haga tiene que recortarla con `agentWithoutDetails`.
+- **Una tabla nueva que apunte a `person` o a `responsibility`** tiene que decir qué pasa al borrar la ficha. Si no, el borrado falla sin un mensaje para la persona.
 
 ### Decidido por el camino
 
@@ -123,9 +108,14 @@ De testkit, nada.
 
 ### Decidido sobre las responsabilidades
 
-**En «mi ficha», cada persona puede quitarse una responsabilidad, pero no ponérsela.** Añadirla pide `people.edit`: por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. Si alguien lo intenta, `forbidden`, y lo demás de la ficha no se guarda. No cambia el contrato. Hace falta su prueba, y añadirlo al criterio de la spec.
+**En «mi ficha», cada persona puede quitarse una responsabilidad, pero no ponérsela.** Añadirla pide `people.edit`: por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. Si alguien lo intenta, `forbidden`, y lo demás de la ficha no se guarda. No cambia el contrato.
+
+Lo mismo vale para la ficha de otra persona: **añadirle una responsabilidad pide `people.edit` también en el departamento de esa responsabilidad**, y si no es de ninguno, en toda la empresa. Conservarla o quitarla, no. Sin esto, un responsable le daría a alguien de los suyos los trabajos de otro departamento.
 
 ### Dudas
 
 - Un agente que cambia de departamento se lleva la lectura de sus eventos antiguos, porque se decide al leer.
+- `docs/arquitectura.md` dice que una tarea la leen también quien la pidió y quien la recibe. La función que decide cada evento solo sabe de departamentos, como pedía el encargo: a esas dos personas, si son de otro departamento, los eventos les llegan sin detalles.
+- «Mi ficha» enseña las 200 consultas más recientes. Se guardan todas mientras exista la ficha: falta decidir cuánto tiempo.
+- `listDuties`, compartida con la 203, ordena por bytes y no en español. `listResponsibilities` las ordena después.
 - `agents/limits.ts` tiene los mismos nombres de autonomía que `agents/audit-words.ts`. No se ha tocado `limits.ts` para no salir de las líneas acordadas.

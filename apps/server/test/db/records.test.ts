@@ -368,7 +368,10 @@ describe('a record that somebody left open', () => {
         .where(eq(person.id, id)),
     )
     const open = await getPerson(owner.browser, id)
-    expect((await updatePerson(owner.browser, open, { jobTitle: 'Comercial' })).status).toBe(200)
+    const saved = await updatePerson(owner.browser, open, { jobTitle: 'Comercial' })
+    expect(saved.status).toBe(200)
+    // Always later than the one before, whatever the clock says: a repeated one would go unnoticed.
+    expect(Date.parse(saved.data.updatedAt)).toBeGreaterThan(Date.parse(open.updatedAt))
     expect((await updatePerson(owner.browser, open, { channel })).status).toBe(409)
   })
 

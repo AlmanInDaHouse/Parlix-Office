@@ -97,6 +97,8 @@ Antes de cada llamada se reserva lo máximo que puede costar, bloqueando la fila
 
 Todo el mundo ve moverse la oficina. Una tarea, con su hilo y los textos de sus eventos, la lee quien la pidió, quien la recibe y quien tiene `work.read` en alguno de los departamentos por los que ha pasado. Esa lista solo crece y se mira al leer, no al escribir: cuando la tarea llega a marketing, marketing la puede leer desde el principio.
 
+En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente.
+
 Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabía cuando lo hizo», cada pieza pasa además el filtro de lo que trae: un documento que quien mira no podría abrir va sin título ni texto, y se dice que estaba.
 
 A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres, sin plazos y sin nada que ate un evento con otro o diga qué pasó después. Un paso de una tarea, por ejemplo, les llega siempre igual. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.

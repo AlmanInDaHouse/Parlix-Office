@@ -170,6 +170,39 @@ describe('a record', () => {
     expect(rows).toEqual([])
   })
 
+  it('leaves neither in the log nor in the plan what somebody accepted only for the record', async () => {
+    const { orgId, owner } = await app.company()
+    const accepted = { acknowledgedFindings: true }
+    const ana = (await createPerson(owner.browser, 'Ana Ruiz (diabética, enferma)', accepted)).data
+    expect(ana.name).toBe('Ana Ruiz (diabética, enferma)')
+    const desk = {
+      source: 'manual' as const,
+      id: 'mesa',
+      piece: 'desk.straight-160' as const,
+      position: { x: 2, z: 2 },
+      rotation: 0 as const,
+      elevationMeters: 0,
+      color: null,
+      roomId: 'sala',
+      ref: { type: 'person' as const, id: ana.id },
+    }
+    await owner.browser.call('savePlan', {
+      body: { plan: planWith([desk]), baseVersion: null, note: null },
+    })
+    await updatePerson(owner.browser, ana, { ...accepted, jobTitle: 'Comercial' })
+    expect((await remove(owner.browser, ana.id)).status).toBe(200)
+
+    const { current } = (await owner.browser.call('getPlan')).data
+    expect(current?.info.note).toBe('Sale de la planta: Ana Ruiz')
+    const log = await peopleLog(test, orgId)
+    expect(log.map(({ text }) => text)).toEqual([
+      'ha creado la ficha de Ana Ruiz',
+      'ha cambiado la ficha de Ana Ruiz',
+      'ha borrado la ficha de Ana Ruiz',
+    ])
+    expect(JSON.stringify(log)).not.toMatch(/diab|enferm/)
+  })
+
   it('goes away and the account stays, with what its role gives and nothing of the record', async () => {
     const { owner, sales, join } = await app.company()
     const laura = await join('employee', { worksIn: sales })

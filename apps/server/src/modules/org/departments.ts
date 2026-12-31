@@ -62,7 +62,7 @@ export async function createDepartment(
       details: [],
       subject: subjectOf(row),
       departmentId: row.id,
-      data: fields,
+      data: inTheLog(fields),
     })
     return { ...toDepartment(row), managers: [], peopleCount: 0, agentCount: 0 }
   })
@@ -91,7 +91,7 @@ export async function updateDepartment(
         details: departmentChangesInWords(before, fields),
         subject: subjectOf({ ...before, ...fields }),
         departmentId: before.id,
-        data: { before: { name, color, description }, after: fields },
+        data: { before: inTheLog(before), after: inTheLog(fields) },
       })
     }
     const [updated] = await withEverybody(tx, [{ ...before, ...fields }], members, dependencies)
@@ -205,4 +205,6 @@ const toDepartment = ({ id, name, color, description }: DepartmentRow) => ({
   color,
   description,
 })
+/** Without the description: people write in it what they like, and nobody can take it away from the log. */
+const inTheLog = ({ name, color }: Pick<DepartmentRow, 'name' | 'color'>) => ({ name, color })
 const subjectOf = ({ id, name }: DepartmentRow) => ({ type: 'department', id, label: name })

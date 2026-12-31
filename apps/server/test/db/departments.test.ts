@@ -104,6 +104,18 @@ describe('a department', () => {
     expect(rows.map(({ departmentId }) => departmentId)).toEqual([id, id, id])
   })
 
+  it('leaves its description out of the log: nobody could ever take it away from there', async () => {
+    const { orgId, owner } = await app.company()
+    const { id } = (await create(owner.browser, 'Compras', { description: 'Marta está de baja.' }))
+      .data
+    await change(owner.browser, id, 'Compras', { description: 'Marta vuelve en mayo.' })
+    const log = await test.database.withOrg(orgId, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.topic, 'people')),
+    )
+    expect(log).toHaveLength(2)
+    expect(JSON.stringify(log)).not.toContain('Marta')
+  })
+
   it('says who runs it and how many people and agents it has', async () => {
     const { orgId, owner, sales, support, join } = await app.company()
     const nuria = await join('manager', { name: 'Nuria', manages: [sales, support] })

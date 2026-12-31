@@ -234,7 +234,8 @@ describe('uploading a document', () => {
       departmentId: company.sales,
       data: { fileName: '../../fuera.md', format: 'text/markdown', trusted: true },
     })
-    expect(JSON.stringify(trace)).not.toContain('290')
+    // Not only the figure: an identifier may have the same three by chance.
+    expect(JSON.stringify(trace)).not.toMatch(/Instalar un split|290 €/)
   })
 })
 

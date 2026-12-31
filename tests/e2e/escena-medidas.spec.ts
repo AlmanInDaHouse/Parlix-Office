@@ -42,7 +42,9 @@ test.describe('medidas de este equipo', () => {
       const opened = stats.frames
       await new Promise((resolve) => setTimeout(resolve, 10_000))
       const context = document.querySelector('canvas')?.getContext('webgl2')
-      const card = context?.getParameter(context.RENDERER)
+      // `RENDERER` says the same on every computer: the name of the card is in this extension.
+      const names = context?.getExtension('WEBGL_debug_renderer_info')
+      const card = names && context?.getParameter(names.UNMASKED_RENDERER_WEBGL)
       return { opened, drawn: stats.frames - opened, card }
     })
     console.info(

@@ -219,6 +219,9 @@ describe('a piece of information that is missing', () => {
     const pablo = personIn(bench.test.database, 'Pablo Ortega', 'employee')
     const answer = { optionId: null, text: 'De marzo.' }
     expect(await failure(answerQuestion(pablo, question.id, answer))).toBe('not_found')
+    // She can read it all, but did not ask for this.
+    const irene = personIn(bench.test.database, 'Irene Vidal', 'auditor')
+    expect(await failure(answerQuestion(irene, question.id, answer))).toBe('forbidden')
     expect(await failure(answerQuestion(nuria, question.id, answer))).toBe('ok')
     await bench.until(taskId, 'done')
   })

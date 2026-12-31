@@ -10,7 +10,7 @@ import { resumeWork, workOfAgent } from '../../src/modules/work/index.ts'
 import { task, taskRound } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
 import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
-import { door } from './waiting.ts'
+import { door, untilWaiting } from './waiting.ts'
 import {
   agentCalled,
   eventsOf,
@@ -24,12 +24,18 @@ import {
 
 let bench: TaskBench
 let before: AgentLive[]
+/** To get in the way of somebody, and to look at what is nobody else's business. */
+let admin: Awaited<ReturnType<TaskBench['test']['connect']>>
 beforeAll(async () => {
   bench = await openTaskBench()
+  admin = await bench.test.connect('admin')
   before = await bench.inCompany(listAgentsLive)
 })
 afterEach(() => bench.model(() => undefined))
-afterAll(() => bench?.close())
+afterAll(async () => {
+  await admin?.end()
+  await bench?.close()
+})
 
 const OFFER = 'Prepara una oferta para climatizar un local de 60 m² con falso techo.'
 const BILL = 'Mira qué vencimiento tiene la factura de la tarifa.'
@@ -187,6 +193,8 @@ describe('a turn', () => {
     await bench.until(taskId, 'done')
     const [, last] = bench.turnsOf(taskId, 'work')
     expect(last?.used[0]?.failed).toMatch(/no tiene parte 99|no existe/)
+    // It gets it as the answer to what it asked for, and only there: twice would be paid for twice.
+    expect(last?.parts.map(({ kind }) => kind)).not.toContain('tool_result')
     // It is on record, like what goes well.
     const work = (await steps(taskId)).find(({ kind }) => kind === 'work')
     const context = await bench.inCompany((tx) => readContext(tx, work?.id ?? ''))
@@ -240,10 +248,72 @@ describe('an agent that somebody stops', () => {
     expect(await bench.kindsOf(stopped)).toContain('work started')
     const calls = bench.turnsOf(stopped, 'work').length
     expect(calls).toBe(1)
+    // It is asleep, and not looking again and again at whether it can go on.
+    const turnId = (await steps(stopped)).find(({ kind }) => kind === 'work')?.turnId
+    const looks = async () =>
+      (await admin.query('SELECT FROM flow_step WHERE flow_id = $1', [turnId])).rowCount
+    const before = await looks()
+    expect(before).toBeGreaterThan(0)
+    await wait(300)
+    expect(await looks()).toBe(before)
 
     await halt(false, accountant)
     await bench.until(stopped, 'done')
     await bench.until(behind, 'done')
+  })
+
+  it('does not even begin what it gets while it is stopped', async () => {
+    await halt(true, accountant)
+    const taskId = await bench.ask(BILL)
+    await expect.poll(() => bench.kindsOf(taskId)).toContain('work waiting')
+    await wait(300)
+    expect(await bench.kindsOf(taskId)).toContain('work waiting')
+    expect((await bench.read(taskId)).steps.at(-1)).toMatchObject({ hasContext: false })
+    await halt(false, accountant)
+    await bench.until(taskId, 'done')
+  })
+
+  it('does not use what it had asked for just before', async () => {
+    const asked = door()
+    let mother = ''
+    bench.model(async ({ taskId, kind, used }) => {
+      if (taskId !== mother || kind !== 'work') return undefined
+      if (used.length > 0) return finishes('Mi parte está.')
+      // Whatever it says will have to wait here to be saved, and whoever stops it goes behind.
+      await admin.query('BEGIN')
+      await admin.query('SELECT FROM agent_state WHERE agent_id = $1 FOR UPDATE', [accounts.id])
+      asked.open()
+      return uses('work.request', { text: OFFER })
+    })
+    mother = await bench.ask(BILL)
+    await asked.opened
+    await untilWaiting(bench.test, 1)
+    const halting = halt(true, accountant)
+    await untilWaiting(bench.test, 2, halting)
+    await admin.query('COMMIT')
+    await halting
+    await wait(300)
+    expect((await bench.read(mother)).childTaskIds).toEqual([])
+    await halt(false, accountant)
+    expect((await bench.until(mother, 'done')).childTaskIds).toHaveLength(1)
+  })
+
+  it('if it is the orchestrator, nothing goes on to the next one', async () => {
+    const chief = { type: 'agent', id: orchestrator.id } as const
+    let isFirst = true
+    bench.model(async ({ kind }) => {
+      if (kind !== 'work' || !isFirst) return undefined
+      isFirst = false
+      await halt(true, chief)
+      return finishes('Hecho.')
+    })
+    const taskId = await bench.ask(BILL)
+    const done = ['plan done', 'assign done', 'work done']
+    await expect.poll(() => bench.kindsOf(taskId)).toEqual(done)
+    await wait(300)
+    expect(await bench.kindsOf(taskId)).toEqual(done)
+    await halt(false, chief)
+    await bench.until(taskId, 'done')
   })
 
   it('if it is the orchestrator, hands out nothing', async () => {

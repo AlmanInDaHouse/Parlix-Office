@@ -182,8 +182,8 @@ export const lockHalts = (tx: OrgTx) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('halt'), hashtext(${tx.orgId}))`)
 
 /**
- * Leaves the office showing who is stopped today, and says who is not any more. Whoever adds or lifts a stop, or puts an agent in
- * another department, calls it afterwards.
+ * Leaves the office showing who is stopped today, and says who is not any more. Whoever adds or lifts a
+ * stop, or puts an agent in another department, calls it afterwards.
  */
 export async function showHalts(tx: OrgTx, actor: EventActor): Promise<string[]> {
   const outdated = await tx

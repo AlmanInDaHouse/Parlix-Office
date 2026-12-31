@@ -15,7 +15,8 @@ El módulo `approvals`: la puerta por la que pasa toda herramienta, las aprobaci
 - [ ] Una acción con efecto externo, de borrado o de gasto no se ejecuta mientras el modelo contesta. Se guarda, pasa la puerta y la ejecuta un paso sin modelo.
 - [ ] Se aprueba una huella (`canonicalActionContent`) que cubre también lo que añade el código: desde qué dirección, a quién, asunto, aviso y firma. Lo que se enseña sale de `previewOf`. Decidir con otra huella responde `conflict`. **Cambiar una coma abre otra aprobación** y la anterior queda `superseded`. Antes de ejecutar se vuelve a calcular.
 - [ ] El motivo es del agente y va aparte: no entra en la huella y la tarjeta dice que lo escribe él.
-- [ ] Cancelar la tarea o aceptar su traspaso retira lo que estuviera pendiente (`withdrawn`), en la misma transacción. Una prueba aprueba y retira a la vez: o se ejecuta, o queda retirada, nunca las dos.
+- [ ] Cancelar la tarea o aceptar su traspaso retira lo que estuviera pendiente (`withdrawn`), en la misma transacción. Una prueba aprueba y retira a la vez: o se ejecuta, o queda retirada, nunca las dos. Con ella se retira también lo que ya estuviera en la bandeja de salida, con `discardOutgoing` (102).
+- [ ] Lo aprobado y sin enviar de un agente parado no sale. `main.ts` da al worker la función que retiene (`Hold`, 102): busca de qué agente es la acción y pregunta con `isHalted`. Quitar una parada llama a `wakeOutgoing` en su misma transacción. La prueba para al agente, a su departamento y a la empresa, entre la aprobación y el envío.
 - [ ] Decide quien tiene `approvals.decide` en el departamento del agente. Nunca un agente: lo impide una restricción en la base de datos.
 - [ ] Rechazar pide un motivo y vuelve al agente, que puede proponer otra cosa una vez.
 - [ ] Una aprobación caduca a los siete días. Lo caducado no se ejecuta nunca.

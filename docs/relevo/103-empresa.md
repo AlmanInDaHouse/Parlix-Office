@@ -43,13 +43,13 @@ Escrito el 31/12/2026 a las 04:40, al cerrar la sesión. Está hecha la auditor�
 
 ### Hecho, con su prueba
 
-| Qué | Dónde | Prueba (`apps/server/test/db/`) |
-| --- | --- | --- |
-| `audit_log` guarda `topic`, `text`, `details` y `task_id`. Lo que ya había se queda con palabras | `migrations/0008_audit_in_words.sql` | `schema-drift`. El paso de las filas viejas solo se ha mirado a mano, en una base con una fila |
-| `writeAudit` exige `topic`, `text` y `details`: sin ellos no compila. `taskId` es opcional | `modules/audit/index.ts`, `words.ts` | `audit-words`: hace todo lo que hoy deja rastro en `agents`, `knowledge`, `office`, `org` y `people`, compara tema y frase uno por uno y busca identificadores y palabras de máquina. Falla si uno de esos módulos escribe una acción que la prueba no hace |
-| Las palabras de cada módulo | `agents/audit-words.ts`, `knowledge/audit-words.ts`, `org/words.ts` y `office/plan.ts` | `audit-words` y, para el nombre de una ficha, `test/unit/people-texts` |
-| `listAudit`: cursor por microsegundos, filtros y permisos. Sin filtro por persona: `agentId` solo mira a agentes, y `subjectId` no encuentra fichas ni cuentas | `modules/audit/read.ts`, `routes.ts` | `audit`, y el ataque de `two-companies` (`listAudit` ya no está en `PENDING`) |
-| Orden alfabético español en departamentos, fichas, cuentas y el desempate de la búsqueda de documentos. Agentes y documentos ya lo tenían | `org/departments.ts`, `people/index.ts`, `org/members.ts`, `knowledge/search.ts` | `alphabetical` |
+| Qué                                                                                                                                                            | Dónde                                                                                  | Prueba (`apps/server/test/db/`)                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audit_log` guarda `topic`, `text`, `details` y `task_id`. Lo que ya había se queda con palabras                                                               | `migrations/0008_audit_in_words.sql`                                                   | `schema-drift`. El paso de las filas viejas solo se ha mirado a mano, en una base con una fila                                                                                                                                                              |
+| `writeAudit` exige `topic`, `text` y `details`: sin ellos no compila. `taskId` es opcional                                                                     | `modules/audit/index.ts`, `words.ts`                                                   | `audit-words`: hace todo lo que hoy deja rastro en `agents`, `knowledge`, `office`, `org` y `people`, compara tema y frase uno por uno y busca identificadores y palabras de máquina. Falla si uno de esos módulos escribe una acción que la prueba no hace |
+| Las palabras de cada módulo                                                                                                                                    | `agents/audit-words.ts`, `knowledge/audit-words.ts`, `org/words.ts` y `office/plan.ts` | `audit-words` y, para el nombre de una ficha, `test/unit/people-texts`                                                                                                                                                                                      |
+| `listAudit`: cursor por microsegundos, filtros y permisos. Sin filtro por persona: `agentId` solo mira a agentes, y `subjectId` no encuentra fichas ni cuentas | `modules/audit/read.ts`, `routes.ts`                                                   | `audit`, y el ataque de `two-companies` (`listAudit` ya no está en `PENDING`)                                                                                                                                                                               |
+| Orden alfabético español en departamentos, fichas, cuentas y el desempate de la búsqueda de documentos. Agentes y documentos ya lo tenían                      | `org/departments.ts`, `people/index.ts`, `org/members.ts`, `knowledge/search.ts`       | `alphabetical`                                                                                                                                                                                                                                              |
 
 El commit `dccebe0` lleva solo lo de `agents` y `knowledge`, para que la 203 lo junte. El anterior, `d463f1c`, no compila sin él.
 
@@ -111,17 +111,22 @@ Eventos:
 - `agent.state` se decide solo por el agente del evento, para que el recorte de la foto y el de los eventos coincidan. Los demás, por los departamentos de los agentes que salen en él. El orquestador y los agentes borrados, solo quien lee toda la empresa.
 - **Decidido por quien coordina, sin hacer**: quien no puede ver los detalles de un agente tampoco recibe `since` cuando el estado es `waiting_person`, porque con él se deduce cuánto tarda una persona en contestar. En los demás estados puede ir. Falta el cambio de contrato de abajo.
 
-### Lo que pido de contratos y testkit
+### Contratos: decidido, sin aplicar
 
-- `ResponsibilityInput`, en `packages/contracts/src/api/people.ts`: añadir `acknowledgedFindings`, la misma constante que usa `PersonInput`, y `export type ResponsibilityInput = z.input<typeof ResponsibilityInput>`. La spec dice que se puede seguir adelante con un aviso también en las responsabilidades, y hoy no hay cómo decirlo. Mientras no esté, se rechazan.
-- `Person.account`: `null` quiere decir «no tiene cuenta», y también lo recibiría quien no puede verla. Propongo decirlo en su comentario o añadir `hasAccount: z.boolean()`. Hace falta decidirlo antes de las fichas.
-- `AgentLive.since`, en `api/office.ts`: `IsoDateTime.nullable()`. Y en `live.ts`, que `agentWithoutDetails` ponga `since: agent.state === 'waiting_person' ? null : agent.since`. Dos cosas que mirar al hacerlo:
-  - `applyOfficeEvent` pone `since: at` en cada cambio de estado, y un evento recortado no se distingue de uno entero. Tal como está, aplicar eventos recortados a la foto recortada ya no daría la foto recortada, que es lo que promete el comentario. Lo más simple es que en `waiting_person` sea `null` para todo el mundo, también en `listAgentsLive`.
-  - Quitar `since` no basta: el evento `agent.state` lleva su `at`, también recortado y también en el historial. Con el de entrar en `waiting_person` y el siguiente sale la misma cuenta. «Quién ve qué» lo acepta para quien está mirando la oficina, pero no dice nada del historial. Hay que decidirlo.
-- De testkit, nada.
+Los cambia quien coordina, en `main`, **cuando la 004 haya entrado** (su inspector pinta `since`) y antes de seguir con esta spec. Los cuatro cambian el código que los usa.
+
+1. **`AgentLive.since` puede ser `null`**, y lo es para todo el mundo cuando el estado es `waiting_person`: en `listAgentsLive`, en `applyOfficeEvent` y en `agentWithoutDetails`. Así aplicar eventos recortados a la foto recortada sigue dando la foto recortada. El inspector, en ese estado, no dice desde cuándo.
+2. **El `at` de los eventos se queda**, también en el historial: sin él no hay repetición (R8). El evento recortado no dice a qué persona se espera, y un agente nunca espera en su mesa (`waitsAtAPersonsDesk`). A cambio, ninguna pantalla, consulta ni herramienta calcula ni enseña cuánto tarda alguien en contestar. Va a «Quién ve qué», en `docs/arquitectura.md`.
+3. **`ResponsibilityInput` lleva `acknowledgedFindings`**, la misma constante que `PersonInput`, y su tipo pasa a `z.input`.
+4. **`Person.hasAccount: z.boolean()`**, lo ve todo el mundo. `account` es `null` si no la hay o si quien mira no puede verla.
+
+De testkit, nada.
+
+### Decidido sobre las responsabilidades
+
+**En «mi ficha», cada persona puede quitarse una responsabilidad, pero no ponérsela.** Añadirla pide `people.edit`: por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. Si alguien lo intenta, `forbidden`, y lo demás de la ficha no se guarda. No cambia el contrato. Hace falta su prueba, y añadirlo al criterio de la spec.
 
 ### Dudas
 
-- Con el contrato de hoy, una persona puede ponerse ella misma cualquier responsabilidad, y los traspasos se reparten por eso. Queda en la auditoría, pero nadie lo aprueba.
 - Un agente que cambia de departamento se lleva la lectura de sus eventos antiguos, porque se decide al leer.
 - `agents/limits.ts` tiene los mismos nombres de autonomía que `agents/audit-words.ts`. No se ha tocado `limits.ts` para no salir de las líneas acordadas.

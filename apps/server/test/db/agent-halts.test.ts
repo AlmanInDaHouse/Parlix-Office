@@ -339,6 +339,97 @@ describe('what two people stop', () => {
   })
 })
 
+describe('getting round what the owner has stopped', () => {
+  /** Runs both departments, and not the company. */
+  let boss: Who
+  beforeEach(async () => {
+    boss = await company.join('manager', {
+      name: 'Rosa Gil',
+      manages: [company.sales, company.support],
+    })
+  })
+  const agentNow = async () => {
+    const [row] = await inCompany((tx) => tx.select().from(agent).where(eq(agent.id, seller)))
+    return row
+  }
+  async function move({ browser }: Who, changes: { departmentId?: string; name?: string } = {}) {
+    const body = {
+      name: 'Agente de ventas',
+      departmentId: company.support,
+      color: '#335577',
+      instructions: '',
+      tools: [],
+      autonomy: null,
+      perTaskUsd: null,
+      perDayUsd: null,
+      basedOn: await inCompany((tx) => lastChange(tx, seller)),
+      ...changes,
+    }
+    return browser.call('updateAgent', { params: { agentId: seller }, body })
+  }
+  const remove = ({ browser }: Who) => browser.call('deleteAgent', { params: { agentId: seller } })
+
+  it('is not done by taking the agent to another department', async () => {
+    await change(true, all(company.sales), company.owner)
+    const { status, error } = await move(boss)
+    expect([status, error?.code]).toEqual([403, 'forbidden'])
+    // They are told who to ask.
+    expect(error?.message).toContain(company.owner.name)
+    expect(await agentNow()).toMatchObject({ departmentId: company.sales })
+    expect(await halted()).toEqual(['seller'])
+    expect(await shown()).toEqual(['seller'])
+  })
+
+  it.each<[string, () => HaltScope]>([
+    ['the agent', () => only(seller)],
+    ['its department', () => all(company.sales)],
+  ])('is not done by deleting it, when what is stopped is %s', async (_, scope) => {
+    await change(true, scope(), company.owner)
+    const { status, error } = await remove(boss)
+    expect([status, error?.code]).toEqual([403, 'forbidden'])
+    expect(error?.message).toContain(company.owner.name)
+    expect(await agentNow()).toBeDefined()
+    expect(await stops()).toHaveLength(1)
+  })
+
+  it('is not done either just while the owner is stopping it', async () => {
+    const moved = await meanwhile(true, all(company.sales), () => move(boss))
+    expect(moved.status).toBe(403)
+    const removed = await meanwhile(true, all(company.sales), () => remove(boss))
+    expect(removed.status).toBe(403)
+    expect(await halted()).toEqual(['seller'])
+  })
+
+  it('takes nothing away from who runs the department when nothing is got round', async () => {
+    // It goes with the agent, and so does the one of everybody.
+    await change(true, only(seller), company.owner)
+    await change(true, everything, company.owner)
+    expect((await move(boss)).status).toBe(200)
+    await change(false, everything, company.owner)
+    expect(await halted()).toEqual(['seller'])
+    await change(false, only(seller), company.owner)
+    // Changing anything else is no way out.
+    await change(true, all(company.support), company.owner)
+    expect((await move(boss, { name: 'Agente de siempre' })).status).toBe(200)
+    expect(await halted()).toEqual(['seller', 'helper'])
+    await change(false, all(company.support), company.owner)
+    // Nor is it to leave behind what they could lift themselves.
+    await change(true, all(company.support), boss)
+    expect((await move(boss, { departmentId: company.sales })).status).toBe(200)
+    await change(true, only(seller), boss)
+    await change(true, everything, company.owner)
+    expect((await remove(boss)).status).toBe(200)
+  })
+
+  it('is no such thing when it is the owner who does it', async () => {
+    await change(true, all(company.sales), company.owner)
+    expect((await move(company.owner)).status).toBe(200)
+    expect(await halted()).toEqual([])
+    await change(true, only(seller), company.owner)
+    expect((await remove(company.owner)).status).toBe(200)
+  })
+})
+
 describe('what is stopped', () => {
   it('says what, who did it and why, from the widest to the narrowest', async () => {
     await change(true, only(seller), manager, 'Ha contestado mal')

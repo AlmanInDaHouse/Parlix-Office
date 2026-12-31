@@ -6,7 +6,7 @@ Lee antes `docs/ENCARGO.md` (secciones 2, 3, 8, 12 y 13), «Cómo trabaja un age
 
 ## Por dónde va
 
-Escrito al cerrar la sesión del 31 de diciembre de 2026. Todo está en la rama `spec/203-tareas`, subida. La carpeta es `.claude/worktrees/203-tareas`, con sus puertos y su base de datos (`parlix_office_203_tareas`), a la que todavía no se le ha aplicado la migración 0022.
+Escrito al cerrar la sesión del 31 de diciembre de 2026. Todo está en la rama `spec/203-tareas`, subida. Tiene `main` juntado, con los contratos de la 103. Trabaja en tu propia copia: `git switch spec/203-tareas`, `pnpm install --prefer-offline`, `pnpm worktree:env` y `pnpm db:reset --si`.
 
 **En una frase:** están los puntos 1 (la prueba, en rojo) y 2 (tablas y limpieza). No hay flujos, ni rutas, ni nada que se vea en la oficina.
 
@@ -61,8 +61,10 @@ Después, los puntos 3 a 8 del encargo en su orden. En `two-companies.test.ts` s
 ### Lo que pido
 
 - **Resuelto: el encargo del orquestador a un agente va con `trusted: true`**, como dice `docs/arquitectura.md`. Los datos que lleve de fuera siguen contando como de fuera, también para la regla de 2. `test/db/turns.test.ts` lo pasa con `false`: se corrige aquí.
-- **`testkit`, `plan` en `simulated-model/brain.ts`**: no mira las piezas `previous`. Al volver a planificar cuando acaban las hijas repartiría otra vez el mismo trabajo. Haría falta que, si ya hay algo hecho y nadie tiene que recogerlo, conteste `close`. En las pruebas se puede evitar con `intercept`; en la demo, no.
-- **Contratos**: nada de momento. Ojo con el vigilante: `slow` nunca se pone a un agente en `waiting_person`, porque mediría a la persona (sección 12). El contrato lo va a rechazar; está en el encargo de la 103.
+- **Resuelto, en `main` y ya juntado aquí: el modelo simulado mira las piezas `previous`.** Si hay algo hecho y nadie tiene que recogerlo, contesta `close`, y dice qué falta si lo hay. Si lo recoge una persona, contesta `work` sin pasos y con `handoffTo`. Solo vuelve a repartir si trae una `note` que pide un cambio.
+- **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más (`docs/decisiones.md`). Si la dejas en los planes siguientes, el trabajo se repite. Las respuestas (`answer`) sí se quedan.
+- **Contratos, cambiado en `main`**: `office-event/1` rechaza `slow: true` con `waiting_person`, así que `setAgentState` lanza. El vigilante nunca se lo pone a quien espera a una persona, y tampoco a quien espera una aprobación. `AgentLive.since` es `null` en `waiting_person`.
+- **Las pruebas de base de datos van ahora hasta de cuatro en cuatro** (`apps/server/vitest.config.ts`).
 
 ### Sin mirar
 

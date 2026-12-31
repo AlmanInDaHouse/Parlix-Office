@@ -4,7 +4,7 @@ import { desc, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { listAgentsLive } from '../agents/index.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { keyOf, type PlanChanges, planChanges, subjectsIn } from './changes.ts'
@@ -81,8 +81,14 @@ export async function savePlan(
   if (!saved) throw new Error('La planta no se ha guardado')
   await replacePlacements(tx, saved.version, request.plan)
   await writeAudit(tx, {
+    topic: 'office',
     actor: savedBy,
     action: 'plan.saved',
+    text: `ha guardado la planta ${quoted(request.plan.name)}`,
+    details: [
+      { label: 'Versión', value: String(saved.version) },
+      ...(request.note ? [{ label: 'Nota', value: request.note }] : []),
+    ],
     subject: { type: 'floor_plan', id: null, label: request.plan.name },
     departmentId: onlyDepartmentOf(changes),
     data: { version: saved.version, note: request.note },

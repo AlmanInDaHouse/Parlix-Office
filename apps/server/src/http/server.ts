@@ -4,6 +4,7 @@ import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { agentRoutes } from '../modules/agents/index.ts'
+import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
 import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
@@ -45,6 +46,7 @@ export async function createHttpApp(
       removeFromPlan(tx, { type: 'agent', id, label: name }, actor),
   })
   knowledgeRoutes(api, dependencies)
+  auditRoutes(api)
 
   api.app.doc31('/api/openapi.json', {
     openapi: '3.1.0',

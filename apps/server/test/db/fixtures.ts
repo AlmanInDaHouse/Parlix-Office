@@ -156,8 +156,11 @@ export async function fillEveryTable(tx: OrgTx) {
     data: { scope: 'task', limitUsd: 1, spentUsd: 1 },
   })
   await writeAudit(tx, {
+    topic: 'work',
     actor: system,
     action: 'test.filled',
+    text: 'ha llenado la empresa',
+    details: [],
     subject: { type: 'test', id: null, label: 'Prueba' },
   })
   await enqueueOutgoing(tx, 'prueba', {

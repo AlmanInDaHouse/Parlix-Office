@@ -2,6 +2,7 @@ import type { PersonCard } from '@office/contracts/api'
 import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { person } from './tables.ts'
+import { labelOf } from './texts.ts'
 
 export async function listPersonCards(tx: OrgTx): Promise<PersonCard[]> {
   return tx
@@ -13,7 +14,16 @@ export async function listPersonCards(tx: OrgTx): Promise<PersonCard[]> {
       avatar: person.avatar,
     })
     .from(person)
-    .orderBy(person.name)
+    .orderBy(sql`${person.name} COLLATE "es-x-icu"`, person.id)
+}
+
+/** What the record of somebody is called where it stays written, or null when there is none. */
+export async function nameOfRecord(tx: OrgTx, personId: string): Promise<string | null> {
+  const [record] = await tx
+    .select({ name: person.name })
+    .from(person)
+    .where(eq(person.id, personId))
+  return record ? labelOf(record.name) : null
 }
 
 /** The record of the person behind an account, when they have one. */

@@ -207,8 +207,11 @@ describe('accounts.withOrg', () => {
     const attemptIt = test.accounts.withOrg(orgId, async (tx) => {
       await tx.delete(member)
       await writeAudit(tx, {
+        topic: 'access',
         actor: { type: 'user', id: userId, label: 'Prueba' },
         action: 'member.removed',
+        text: 'ha quitado el acceso a Prueba',
+        details: [],
         subject: { type: 'user', id: userId, label: 'Prueba' },
       })
       throw new Error('a medias')

@@ -201,7 +201,6 @@ const PENDING = {
     'deletePerson',
     'getMyRecord',
     'updateMyRecord',
-    'listAudit',
   ],
   '203': [
     'listTasks',

@@ -167,9 +167,10 @@ export async function fillEveryTable(tx: OrgTx) {
     text: 'Prueba',
     html: '<p>Prueba</p>',
   })
-  await startFlow(tx, { name: 'test.filled' }, 'prueba')
+  const flowId = randomUUID()
+  await startFlow(tx, { name: 'test.filled' }, flowId)
   await tx
     .insert(flowStep)
-    .values({ flow: 'test.filled', flowId: 'prueba', number: 1, name: 'Prueba', result: 'dado' })
+    .values({ flow: 'test.filled', flowId, number: 1, name: 'Prueba', result: 'dado' })
   return { departmentId, personId, responsibilityId, agentId }
 }

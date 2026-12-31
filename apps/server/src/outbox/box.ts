@@ -15,6 +15,9 @@ export type Hold = (
   outgoing: { readonly id: string; readonly actionId: string | null },
 ) => Promise<string | null>
 
+/** For people, of what somebody cancelled and has not left. */
+export const CANCELLED = 'Se canceló antes de que saliera.'
+
 /** Where messages wait: the outbox of a company or, for what comes before any, that of the accounts. */
 export interface OutgoingBox {
   /** For the console. */
@@ -28,6 +31,8 @@ export interface OutgoingBox {
   readonly waits: readonly number[]
   /** Which ones are still worth sending. */
   readonly isWorthIt: SQL
+  /** Which ones somebody has cancelled while they were being sent. */
+  readonly isUnwanted: SQL
 }
 
 export const companyBox = (database: Database, orgId: string, hold?: Hold): OutgoingBox => ({
@@ -46,6 +51,7 @@ export const companyBox = (database: Database, orgId: string, hold?: Hold): Outg
     ),
   waits: [5, 30, 120, 600, 1800, 3600, 3600],
   isWorthIt: sql`true`,
+  isUnwanted: sql`unwanted`,
 })
 
 /** Nobody goes on trying for longer than its links are good for. */
@@ -55,4 +61,5 @@ export const accountsBox = (outside: Outside): OutgoingBox => ({
   within: (fn) => outside.transaction((tx) => fn(tx, async () => null)),
   waits: [5, 30, 120, 600, 1800],
   isWorthIt: sql`created_at > now() - ${LINK_LASTS}`,
+  isUnwanted: sql`false`,
 })

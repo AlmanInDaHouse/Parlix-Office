@@ -89,6 +89,15 @@ describe('every business table', () => {
     expect(rows).toEqual([])
   })
 
+  // What a step breaks would come out when it is saved, as if the fault were ours, and it would be tried again
+  // for ever (spec 102).
+  it('checks everything at once, and leaves nothing for when it is saved', async () => {
+    const { rows } = await admin.query(`
+      SELECT conrelid::regclass::text AS "table", conname AS "constraint"
+      FROM pg_constraint WHERE condeferrable AND connamespace = 'public'::regnamespace`)
+    expect(rows).toEqual([])
+  })
+
   it('has rows of both companies, so that the attacks below mean something', async () => {
     const empty: string[] = []
     for (const table of tables) {

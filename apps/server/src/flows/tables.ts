@@ -17,7 +17,7 @@ export const flow = pgTable(
   {
     orgId: orgId(),
     name: text().notNull(),
-    id: text().notNull(),
+    id: uuid().notNull(),
     state: text()
       .$type<'waiting' | 'running' | 'finished' | 'broken'>()
       .notNull()
@@ -36,7 +36,7 @@ export const flowStep = pgTable(
   {
     orgId: orgId(),
     flow: text().notNull(),
-    flowId: text('flow_id').notNull(),
+    flowId: uuid('flow_id').notNull(),
     number: integer().notNull(),
     name: text().notNull(),
     failed: boolean().notNull().default(false),

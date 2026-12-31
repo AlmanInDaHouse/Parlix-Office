@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { ensureOrganization } from '../../src/db/index.ts'
 import { startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { answer, errand, expectOnce, notesOf } from './errand.ts'
+import { idOf, nameOf, withNames } from './flow-ids.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { startProcess, stopProcesses } from './processes.ts'
 import { openProxy } from './proxy.ts'
@@ -28,7 +29,7 @@ const heldBack = new Map<string, ServerResponse | null>([
 ])
 const asked: string[] = []
 const outside = createServer((request, response) => {
-  const id = decodeURIComponent(request.url?.slice(1) ?? '')
+  const id = nameOf(request.url?.slice(1) ?? '')
   asked.push(id)
   if (heldBack.get(id) === null) heldBack.set(id, response)
   else response.end('hola')
@@ -58,17 +59,17 @@ const startWorkerProcess = (env: Record<string, string> = {}, ready = 'Worker en
   )
 }
 const start = (id: string, queue?: string) =>
-  test.database.withOrg(orgId, (tx) => startFlow(tx, ERRAND, id, { queue }))
+  test.database.withOrg(orgId, (tx) => startFlow(tx, ERRAND, idOf(id), { queue }))
 const answerAll = (ids: string[]) =>
   test.database.withOrg(orgId, async (tx) => {
     for (const id of ids) {
-      await answer(tx, id)
-      await wakeFlow(tx, ERRAND, id)
+      await answer(tx, idOf(id))
+      await wakeFlow(tx, ERRAND, idOf(id))
     }
   })
-const notes = () => notesOf(test.database, orgId)
+const notes = async () => (await notesOf(test.database, orgId)).map(withNames)
 const stepsOf = async (id: string) => {
-  const { rows } = await watcher.query('SELECT name FROM flow_step WHERE flow_id = $1', [id])
+  const { rows } = await watcher.query('SELECT name FROM flow_step WHERE flow_id = $1', [idOf(id)])
   return rows.map(({ name }) => name)
 }
 const blocked = async () => {
@@ -76,7 +77,7 @@ const blocked = async () => {
   return (await watcher.query(query, [test.config.name])).rowCount
 }
 const statesOf = async (ids: string[]) => {
-  const { rows } = await watcher.query('SELECT state FROM flow WHERE id = ANY($1)', [ids])
+  const { rows } = await watcher.query('SELECT state FROM flow WHERE id = ANY($1)', [ids.map(idOf)])
   return rows.map(({ state }) => state)
 }
 async function expectAllOnce(ids: string[]) {
@@ -96,8 +97,8 @@ it(
     await start('unmarked')
     await admin.query('BEGIN')
     await admin.query(
-      `INSERT INTO flow_step (org_id, flow, flow_id, number, name) VALUES ($1, $2, 'unmarked', 1, '')`,
-      [orgId, ERRAND.name],
+      `INSERT INTO flow_step (org_id, flow, flow_id, number, name) VALUES ($1, $2, $3, 1, '')`,
+      [orgId, ERRAND.name, idOf('unmarked')],
     )
     const worker = await startWorkerProcess()
     await expect.poll(blocked, PATIENCE).toBe(1)
@@ -110,7 +111,7 @@ it(
     await start('queues up', 'Ana')
 
     // Half way through saving its first step.
-    await watcher.query("SELECT pg_advisory_lock(hashtext('half'))")
+    await watcher.query(`SELECT pg_advisory_lock(hashtext('${idOf('half')}'))`)
     await start('half')
     await expect.poll(blocked, PATIENCE).toBe(2)
 
@@ -133,7 +134,7 @@ it(
     await startWorkerProcess()
     // Postgres does not know yet that whoever was saving this is dead: the next one has to wait.
     await expect.poll(blocked, PATIENCE).toBe(2)
-    await watcher.query("SELECT pg_advisory_unlock(hashtext('half'))")
+    await watcher.query(`SELECT pg_advisory_unlock(hashtext('${idOf('half')}'))`)
     await expectAllOnce(ids)
     // Outside, whoever was not heard is asked again. Whoever was, is not.
     const again = ['half', 'outside', 'queues up', 'unheard', 'unmarked']
@@ -155,7 +156,7 @@ it(
     await expect.poll(() => stepsOf('dreams on'), PATIENCE).toContain('look')
     await start('left behind')
     await expect.poll(() => heldBack.get('left behind'), PATIENCE).toBeTruthy()
-    await watcher.query("SELECT pg_advisory_lock(hashtext('still saving'))")
+    await watcher.query(`SELECT pg_advisory_lock(hashtext('${idOf('still saving')}'))`)
     await start('still saving')
     await expect.poll(blocked, PATIENCE).toBe(1)
 
@@ -167,7 +168,7 @@ it(
 
     // From here on, both have everything in their hands.
     heldBack.get('left behind')?.end('hola')
-    await watcher.query("SELECT pg_advisory_unlock(hashtext('still saving'))")
+    await watcher.query(`SELECT pg_advisory_unlock(hashtext('${idOf('still saving')}'))`)
     const ids = ['dreams on', 'left behind', 'still saving']
     await answerAll(ids)
     await expectAllOnce(ids)

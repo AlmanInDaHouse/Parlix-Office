@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Flow, FlowRun } from '../../src/flows/index.ts'
 import { openBench } from './bench.ts'
 import { note } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { startProcess, stopProcesses } from './processes.ts'
 import { noteSlowly, saves } from './some-flows.ts'
@@ -209,7 +210,7 @@ describe('the console', () => {
     for (const id of Object.keys(failures)) {
       await start(fails, id)
       await isBroken(fails, id)
-      expect(said(), id).toContain(`test.fails (${id})`)
+      expect(said(), id).toContain(`test.fails (${idOf(id)})`)
     }
     expect(said()).not.toContain(SECRET)
     for (const known of ['«ask»', '22P02', 'SELECT $1::int', '«read»', 'SyntaxError', '«call»']) {
@@ -228,11 +229,11 @@ it('what a flow leaves failing without looking breaks that one, and not the proc
   for (const name of ['test.hasty', 'test.forgetful']) {
     await start({ name }, 'careless')
     await isBroken({ name } as Flow, 'careless')
-    expect(own.said()).toContain(`Se ha roto el flujo ${name} (careless)`)
+    expect(own.said()).toContain(`Se ha roto el flujo ${name} (${idOf('careless')})`)
   }
   expect(own.said()).toContain('«ask other» empieza sin que haya acabado «ask one»')
   await start({ name: 'test.late' }, 'careless')
-  await expect.poll(own.said).toContain('test.late (careless) dejó sin esperar')
+  await expect.poll(own.said).toContain(`test.late (${idOf('careless')}) dejó sin esperar`)
   expect(await stateOf({ name: 'test.late' }, 'careless')).toBe('finished')
 
   await start({ name: 'test.unlucky' }, 'careless')

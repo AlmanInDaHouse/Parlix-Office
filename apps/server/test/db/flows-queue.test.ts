@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { type Flow, startFlow } from '../../src/flows/index.ts'
 import { openBench } from './bench.ts'
 import { note } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
 
@@ -38,7 +39,7 @@ beforeAll(async () => {
 afterAll(() => bench.close())
 
 const queueUp = (queue: string, flow: Flow, id: string, orgId = ours) =>
-  test.database.withOrg(orgId, (tx) => startFlow(tx, flow, id, { queue }))
+  test.database.withOrg(orgId, (tx) => startFlow(tx, flow, idOf(id), { queue }))
 /** Lets one of those that ask go on until its end. */
 async function finish(id: string) {
   doorOf(id).resolve('it')
@@ -50,7 +51,7 @@ it('they go one by one, in the order in which they were asked for, whatever thei
   const ids = ['z', 'm', 'a', 'k', 'b']
   await test.database.withOrg(ours, async (tx) => {
     for (const [i, id] of ids.entries())
-      await startFlow(tx, i % 2 ? plans : writes, id, { queue: 'Ana' })
+      await startFlow(tx, i % 2 ? plans : writes, idOf(id), { queue: 'Ana' })
   })
   await timesOnceOver(writes, 'b')
   expect(await notes()).toEqual(ids.flatMap((id) => [`${id} begins`, `${id} ends`]))
@@ -78,7 +79,7 @@ it('one that sleeps keeps its turn, and one that is over leaves it, also after a
   await expect.poll(() => timesAsked('is left there')).toBe(1)
   await queueUp('Eva', saves, 'its turn comes')
   await rest()
-  await admin.query("UPDATE flow SET state = 'finished' WHERE id = 'is left there'")
+  await admin.query("UPDATE flow SET state = 'finished' WHERE id = $1", [idOf('is left there')])
   await work()
   expect(await timesOnceOver(saves, 'its turn comes')).toBe(1)
   expect(await stateOf(saves, 'behind it')).toBe('waiting')
@@ -97,7 +98,7 @@ it('one that breaks lets the next one go', async () => {
 it('there are never two at once, although the one that came first is saved later', async () => {
   const [isAsked, isTime] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
   const saving = test.database.withOrg(ours, async (tx) => {
-    await startFlow(tx, asks, 'came first', { queue: 'Gala' })
+    await startFlow(tx, asks, idOf('came first'), { queue: 'Gala' })
     isAsked.resolve()
     await isTime.promise
   })
@@ -110,7 +111,7 @@ it('there are never two at once, although the one that came first is saved later
   await start(saves, 'saved afterwards')
   await timesOnceOver(saves, 'saved afterwards')
   expect(await stateOf(asks, 'came first')).toBe('waiting')
-  const known = "SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/came first'"
+  const known = `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${idOf('came first')}'`
   expect(await count(dbos, known)).toBe(0)
   await finish('saved first')
   await expect.poll(() => timesAsked('came first')).toBe(1)

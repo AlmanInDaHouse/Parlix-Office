@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { openBench } from './bench.ts'
 import { note, notesOf } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { asked, asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
 
@@ -37,7 +38,7 @@ const stumbles: Flow = {
 const mother: Flow = {
   name: 'test.mother',
   async run(flow, id) {
-    await flow.withOrg('ask', (tx) => startFlow(tx, daughter, id))
+    await flow.withOrg('ask', (tx) => startFlow(tx, daughter, idOf(id)))
     await flow.waitForWake(3600)
     await flow.withOrg('end', (tx) => note(tx, `${id}: mother`))
   },
@@ -47,7 +48,7 @@ const daughter: Flow = {
   async run(flow, id) {
     await flow.withOrg('work', async (tx) => {
       await note(tx, `${id}: daughter`)
-      await wakeFlow(tx, mother, id)
+      await wakeFlow(tx, mother, idOf(id))
     })
   },
 }
@@ -68,7 +69,7 @@ const reads: Flow = {
   name: 'test.reads',
   run: async (flow, id) => {
     const seen = await flow.withOrg('look', async (tx) => {
-      const own = await tx.execute(sql`SELECT FROM flow WHERE id = ${id}`)
+      const own = await tx.execute(sql`SELECT FROM flow WHERE id = ${idOf(id)}`)
       const others = await tx.execute(sql`SELECT FROM audit_log WHERE org_id <> ${flow.orgId}`)
       return { own: own.rowCount, others: others.rowCount, secret: SECRET }
     })
@@ -135,12 +136,15 @@ afterAll(() => bench.close())
 
 /** What DBOS has written down of a flow. */
 const ofDbos = (id: string, what = 'TRUE') =>
-  count(dbos, `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${id}' AND ${what}`)
+  count(
+    dbos,
+    `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${idOf(id)}' AND ${what}`,
+  )
 
 describe('startFlow', () => {
   it('starts it if the change that causes it is saved, and not at all if it is undone', async () => {
     const halfWay = test.database.withOrg(ours, async (tx) => {
-      await startFlow(tx, saves, 'undone')
+      await startFlow(tx, saves, idOf('undone'))
       throw new Error('la acción falla')
     })
     await expect(halfWay).rejects.toThrow('la acción falla')
@@ -157,6 +161,13 @@ describe('startFlow', () => {
     await start(saves, 'after once')
     await timesOnceOver(saves, 'after once')
     expect(await timesOnceOver(saves, 'once')).toBe(1)
+  })
+
+  it('takes the id of a row, and nothing that says something of anybody', async () => {
+    for (const id of ['ana@prueba.example', 'oferta-7', '']) {
+      const asking = test.database.withOrg(ours, (tx) => startFlow(tx, saves, id))
+      await expect(asking, id).rejects.toMatchObject({ cause: { code: '22P02' } })
+    }
   })
 
   it('keeps the flows of each company apart, also with the same id', async () => {
@@ -245,7 +256,9 @@ describe('the database of DBOS', () => {
       const { rows } = await dbos.query(`SELECT to_jsonb(t)::text AS row FROM dbos."${name}" t`)
       everything += rows.map(({ row }) => row).join('\n')
     }
-    for (const known of ['private', 'privately broken']) expect(everything).toContain(known)
+    for (const known of ['private', 'privately broken']) {
+      expect(everything).toContain(idOf(known))
+    }
     for (const own of [SECRET, 'sees', 'tell']) expect(everything).not.toContain(own)
   })
 })
@@ -302,7 +315,7 @@ describe('a worker that stops', () => {
     for (const id of ids) await expect.poll(() => timesAsked(id)).toBe(1)
     const resting = rest()
     doorOf('one more').resolve('it')
-    const saved = "SELECT FROM flow_step WHERE flow_id = 'one more' AND result IS NOT NULL"
+    const saved = `SELECT FROM flow_step WHERE flow_id = '${idOf('one more')}' AND result IS NOT NULL`
     await expect.poll(() => count(admin, saved)).toBe(1)
     await wait(100)
     doorOf('the last one').resolve('it')
@@ -323,7 +336,7 @@ describe('a worker that stops', () => {
     await expect.poll(() => timesAsked('too long')).toBe(1)
     await rest()
     expect(asked).toContain('too long, left there')
-    expect(said()).not.toContain('too long')
+    expect(said()).not.toContain(idOf('too long'))
     expect(await stateOf(asks, 'too long')).toBe('running')
     doorOf('too long').resolve('it at last')
     await wake(asks, 'too long')
@@ -369,7 +382,9 @@ describe('a worker with other code', () => {
     await wake(waits, 'unknown to it')
 
     stepName = 'as it is now'
-    await dbos.query("DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/known to us'")
+    await dbos.query(
+      `DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${idOf('known to us')}'`,
+    )
     await work()
     expect(await timesOnceOver(waits, 'unknown to it', 'unknown to it was woken')).toBe(1)
     for (const id of changing) {
@@ -389,10 +404,10 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     await start(waits, id)
     await expect.poll(notes).toContain(`${id} waits`)
     await rest()
-    await admin.query("UPDATE flow SET state = 'finished' WHERE id = $1", [id])
-    await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [id])
+    await admin.query("UPDATE flow SET state = 'finished' WHERE id = $1", [idOf(id)])
+    await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [idOf(id)])
     await inDbos(id, change)
-    await dbos.query(`DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${id}'`)
+    await dbos.query(`DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${idOf(id)}'`)
     expect(await ofDbos(id)).toBe(1)
     await work({ lookEveryMs: 100 })
     // Nor does it keep when each thing happened.
@@ -415,10 +430,10 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     const answer = (number: number) =>
       test.database.withOrg(ours, async (tx) => {
         await note(tx, `answer ${number} for looking`)
-        await wakeFlow(tx, looks, 'looking')
+        await wakeFlow(tx, looks, idOf('looking'))
       })
     const times = () =>
-      count(admin, "SELECT FROM flow_step WHERE flow_id = 'looking' AND name = 'look'")
+      count(admin, `SELECT FROM flow_step WHERE flow_id = '${idOf('looking')}' AND name = 'look'`)
     await rest()
     await work({ graceMs: 0 })
     await start(looks, 'looking')
@@ -435,7 +450,7 @@ describe('whatever happens to DBOS, our database is the truth', () => {
     await start(asks, 'survivor')
     await expect.poll(bench.blocked).toBe(1)
     await wake(asks, 'survivor')
-    const told = "SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/survivor'"
+    const told = `SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/${idOf('survivor')}'`
     await expect.poll(() => count(dbos, told)).toBe(1)
     await rest()
     await dbos.query('TRUNCATE dbos.workflow_status, dbos.operation_outputs CASCADE')
@@ -503,16 +518,20 @@ describe('once in a while', () => {
     await start(breaks, 'forgotten too')
     await timesOnceOver(reads, 'forgotten')
     const left = async () => [
-      await ofDbos('forgotten%'),
+      (await ofDbos('forgotten')) + (await ofDbos('forgotten too')),
       await count(dbos, "SELECT FROM dbos.workflow_status WHERE status = 'SUCCESS'"),
       await count(
         dbos,
-        "SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/forgotten%'",
+        `SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE ANY ('{%/${idOf('forgotten')},%/${idOf('forgotten too')}}')`,
       ),
-      await count(admin, "SELECT FROM flow_step WHERE flow_id LIKE 'forgotten%'"),
+      await count(admin, 'SELECT FROM flow_step WHERE flow_id = ANY ($1)', [
+        [idOf('forgotten'), idOf('forgotten too')],
+      ]),
     ]
     await expect.poll(left).toEqual([0, 0, 0, 0])
-    expect(await count(admin, "SELECT FROM flow_step WHERE flow_id = 'not over'")).toBe(1)
+    expect(await count(admin, 'SELECT FROM flow_step WHERE flow_id = $1', [idOf('not over')])).toBe(
+      1,
+    )
     // It is still known that it was done.
     expect(await start(reads, 'forgotten')).toBe(false)
   })

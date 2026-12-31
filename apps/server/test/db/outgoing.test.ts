@@ -5,6 +5,7 @@ import { ensureOrganization } from '../../src/db/index.ts'
 import { messageIdOf, tryToSend } from '../../src/outbox/attempt.ts'
 import { companyBox } from '../../src/outbox/box.ts'
 import {
+  discardOutgoing,
   enqueueAccountMail,
   enqueueOutgoing,
   type Hold,
@@ -309,6 +310,130 @@ describe('what has to wait', () => {
     await wake()
     await settled('who can tell', 'sent')
     expect(inbox('who can tell')).toHaveLength(1)
+  })
+})
+
+describe('what nobody wants any more, because its task has been cancelled', () => {
+  const CANCELLED = { status: 'discarded', detail: 'Se canceló antes de que saliera.' }
+  const cancel = (actionIds: string[], orgId = ours) =>
+    test.database.withOrg(orgId, (tx) => discardOutgoing(tx, actionIds))
+  /** One of an action, that is already being sent and takes as long as the test says. */
+  async function writeSlowly(key: string, delivery?: Delivery) {
+    const slow = slowly(delivery)
+    const actionId = randomUUID()
+    plan(key, slow.send)
+    await write(key, { actionId })
+    await slow.begun
+    return { ...slow, actionId }
+  }
+
+  it('does not leave if it was waiting, for whatever reason, and what others want does', async () => {
+    const [stopped, unlucky] = [randomUUID(), randomUUID()]
+    const [unwanted, wanted] = [randomUUID(), randomUUID()]
+    held.set(stopped, 'El agente está parado.')
+    await write('cancelled while held', { actionId: stopped })
+    plan('cancelled while waiting', POSTPONED)
+    await write('cancelled while waiting', { actionId: unlucky })
+    plan('cancelled after failing', { outcome: 'refused', reason: 'No existe.' })
+    await write('cancelled after failing', { actionId: unwanted })
+    held.set(wanted, 'El agente está parado.')
+    await write('still wanted', { actionId: wanted })
+    await expect
+      .poll(() => rowOf('cancelled while held'))
+      .toMatchObject({ detail: 'El agente está parado.' })
+    await expect.poll(() => rowOf('cancelled while waiting')).toMatchObject({ attempts: 1 })
+    await settled('cancelled after failing', 'failed')
+
+    const all = [stopped, unlucky, unwanted]
+    await cancel(all, theirs)
+    expect(await rowOf('cancelled while held')).toMatchObject({ status: 'pending' })
+    await cancel(all)
+    for (const id of [stopped, wanted]) held.delete(id)
+    await admin.query('UPDATE outbox SET not_before = NULL')
+    await wake()
+    await settled('still wanted', 'sent')
+    for (const key of ['held', 'waiting'].map((when) => `cancelled while ${when}`)) {
+      expect(await rowOf(key), key).toMatchObject(CANCELLED)
+      expect(inbox(key), key).toEqual([])
+    }
+    // Nor does anybody send it again by hand.
+    const { id, ...failed } = await rowOf('cancelled after failing')
+    expect(failed).toMatchObject(CANCELLED)
+    expect(await test.database.withOrg(ours, (tx) => resolveOutgoing(tx, id, 'retry'))).toBe(false)
+  })
+
+  it('is not cancelled if what cancels it is not saved', async () => {
+    const actionId = randomUUID()
+    held.set(actionId, 'El agente está parado.')
+    await write('not cancelled after all', { actionId })
+    const halfWay = test.database.withOrg(ours, async (tx) => {
+      await discardOutgoing(tx, [actionId])
+      throw new Error('no se cancela')
+    })
+    await expect(halfWay).rejects.toThrow('no se cancela')
+    held.delete(actionId)
+    await wake()
+    await settled('not cancelled after all', 'sent')
+  })
+
+  it('stops half way if it was being sent, before its last word', async () => {
+    const { actionId, end } = await writeSlowly('cancelled half way')
+    await cancel([actionId])
+    // Nobody knows yet whether it is on time.
+    expect(await rowOf('cancelled half way')).toMatchObject({ status: 'sending' })
+    end()
+    await settled('cancelled half way', 'discarded')
+    expect(await rowOf('cancelled half way')).toMatchObject({ ...CANCELLED, attempts: 1 })
+    expect(inbox('cancelled half way')).toEqual([])
+  })
+
+  it.each<[string, Delivery]>([
+    ['they could not take it', POSTPONED],
+    ['they did not want it', { outcome: 'refused', reason: 'No existe.' }],
+  ])('is not tried again if it was being sent and %s', async (what, delivery) => {
+    const { actionId, end } = await writeSlowly(what, delivery)
+    await cancel([actionId])
+    end()
+    await settled(what, 'discarded')
+    await admin.query('UPDATE outbox SET not_before = NULL WHERE idempotency_key = $1', [what])
+    await wake()
+    await write(`after ${what}`)
+    await settled(`after ${what}`, 'sent')
+    expect(await rowOf(what)).toMatchObject({ ...CANCELLED, attempts: 1 })
+    expect(inbox(what)).toEqual([])
+  })
+
+  it('is said to have left if it was already too late', async () => {
+    const actionId = randomUUID()
+    const [isThere, tell] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const send = mail.send.bind(mail)
+    vi.spyOn(mail, 'send').mockImplementationOnce(async (letter, options) => {
+      const delivery = await send(letter, options)
+      isThere.resolve()
+      await tell.promise
+      return delivery
+    })
+    await write('cancelled too late', { actionId })
+    await isThere.promise
+    await cancel([actionId])
+    tell.resolve()
+    await settled('cancelled too late', 'sent')
+    expect(await rowOf('cancelled too late')).toMatchObject({ isSent: true, detail: null })
+    expect(inbox('cancelled too late')).toHaveLength(1)
+  })
+
+  it('is left for a person if nobody can tell whether it left, but not to be sent again', async () => {
+    mail.remembers = false
+    const { actionId, end } = await writeSlowly('cancelled in doubt', UNKNOWN)
+    await cancel([actionId])
+    end()
+    await settled('cancelled in doubt', 'doubtful')
+    const { id } = await rowOf('cancelled in doubt')
+    const decide = (outcome: 'retry' | 'discard') =>
+      test.database.withOrg(ours, (tx) => resolveOutgoing(tx, id, outcome))
+    expect(await decide('retry')).toBe(false)
+    expect(await decide('discard')).toBe(true)
+    expect(inbox('cancelled in doubt')).toEqual([])
   })
 })
 

@@ -3,6 +3,7 @@ import type pg from 'pg'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { takeTurn } from '../../src/db/index.ts'
 import { openBench, THE_TURN } from './bench.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { asked, asks, doorOf, saves, savesSlowly, timesAsked, waits } from './some-flows.ts'
 
@@ -70,14 +71,15 @@ it('does nothing that DBOS believes to be half way until it has looked at our da
   await expect.poll(notes).toContain('over waits')
   await rest()
   // This one is over, but DBOS has it in its queue, and begins it by itself.
-  await admin.query("UPDATE flow SET state = 'finished' WHERE id = 'over'")
-  await admin.query("DELETE FROM flow_step WHERE flow_id = 'over'")
-  await dbos.query("DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/over'")
+  await admin.query("UPDATE flow SET state = 'finished' WHERE id = $1", [idOf('over')])
+  await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [idOf('over')])
+  await dbos.query(
+    `DELETE FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${idOf('over')}'`,
+  )
   await inDbos('over', "status = 'ENQUEUED', queue_name = '_dbos_internal_queue'")
   const companies = Promise.withResolvers<string[]>()
   await work({ listCompanies: () => companies.promise })
-  const isBegun =
-    "SELECT FROM dbos.workflow_status WHERE status = 'SUCCESS' AND workflow_uuid LIKE '%/over'"
+  const isBegun = `SELECT FROM dbos.workflow_status WHERE status = 'SUCCESS' AND workflow_uuid LIKE '%/${idOf('over')}'`
   await expect.poll(() => count(dbos, isBegun)).toBe(1)
   expect(await timesOnceOver(waits, 'over', 'over waits')).toBe(1)
   // By now it would have begun the other one as well, had it been its own.

@@ -5,6 +5,7 @@ import { flowsDatabase, type OrgTx } from '../../src/db/index.ts'
 import { type Flow, wakeFlow } from '../../src/flows/index.ts'
 import { openBench, THE_LISTENER, THE_TURN } from './bench.ts'
 import { note, notesOf } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { freePort } from './processes.ts'
 import { asked, asks, doorOf, saves, timesAsked, waits } from './some-flows.ts'
@@ -103,7 +104,7 @@ describe('a flow does not break because', () => {
   it('its connection was cut while it was being closed', async () => {
     await start(asksAndEnds, 'closing')
     await expect.poll(() => timesAsked('closing')).toBe(1)
-    await admin.query("BEGIN; SELECT FROM flow WHERE id = 'closing' FOR NO KEY UPDATE")
+    await admin.query(`BEGIN; SELECT FROM flow WHERE id = '${idOf('closing')}' FOR NO KEY UPDATE`)
     doorOf('closing').resolve('it')
     await expect.poll(bench.blocked).toBe(1)
     expect(await bench.cut("wait_event_type = 'Lock'")).toBe(1)
@@ -124,7 +125,7 @@ describe('a flow does not break because', () => {
     await dbos.query('BEGIN; LOCK TABLE dbos.operation_outputs IN ACCESS EXCLUSIVE MODE')
     await start(asks, 'elsewhere')
     await expect.poll(() => stateOf(asks, 'elsewhere')).toBe('running')
-    await admin.query("UPDATE flow SET run = gen_random_uuid() WHERE id = 'elsewhere'")
+    await admin.query('UPDATE flow SET run = gen_random_uuid() WHERE id = $1', [idOf('elsewhere')])
     await dbos.query('COMMIT')
     // It may be that it is not the worker any more, so that is what it looks at.
     await expect.poll(lastTimeItAskedForItsTurn).not.toEqual(before)
@@ -140,7 +141,7 @@ describe('a flow does not break because', () => {
     await expect.poll(() => timesAsked('taken')).toBe(1)
     await inDbos('taken', "owner_xid = 'another', executor_id = 'another worker'")
     doorOf('taken').resolve('it')
-    const saved = "SELECT FROM flow_step WHERE flow_id = 'taken' AND result IS NOT NULL"
+    const saved = `SELECT FROM flow_step WHERE flow_id = '${idOf('taken')}' AND result IS NOT NULL`
     await expect.poll(() => count(admin, saved)).toBe(1)
     await wait(200)
     expect(await stateOf(asks, 'taken')).toBe('running')
@@ -162,12 +163,12 @@ describe('a flow does not break because', () => {
     try {
       doorOf('working').resolve('it')
       await start(asks, 'working')
-      await isSaid('test.asks (working)')
+      await isSaid(`test.asks (${idOf('working')})`)
       await wake(waits, 'asleep')
-      await isSaid('test.waits (asleep)')
+      await isSaid(`test.waits (${idOf('asleep')})`)
       // It is tried again each time later, and not as fast as this computer can.
       await wait(500)
-      expect(said().split('test.asks (working)').length - 1).toBeLessThan(4)
+      expect(said().split(`test.asks (${idOf('working')})`).length - 1).toBeLessThan(4)
       expect(await stateOf(asks, 'working')).toBe('running')
       expect(await stateOf(waits, 'asleep')).toBe('running')
     } finally {
@@ -185,7 +186,7 @@ describe('a flow does not break because', () => {
     try {
       await start(saves, 'refused')
       await isSaid('42501')
-      expect(said()).toContain('el flujo test.saves (refused)')
+      expect(said()).toContain(`el flujo test.saves (${idOf('refused')})`)
       expect(await stateOf(saves, 'refused')).toBe('running')
     } finally {
       await admin.query('GRANT INSERT ON flow_step TO parlix_app')
@@ -209,7 +210,7 @@ describe('a flow does not break because', () => {
   })
 
   it('it could not be closed', async () => {
-    const isClosing = `NEW.state = 'finished' AND NEW.id = 'stubborn'`
+    const isClosing = `NEW.state = 'finished' AND NEW.id = '${idOf('stubborn')}'`
     const mend = await refuse(admin, `BEFORE UPDATE ON flow FOR EACH ROW WHEN (${isClosing})`)
     try {
       await start(saves, 'stubborn')
@@ -262,7 +263,7 @@ describe('what somebody asks for is not lost because', () => {
     await start(asks, 'told twice')
     await expect.poll(() => timesAsked('told twice')).toBe(1)
     await wake(asks, 'told twice')
-    const told = "SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/told twice'"
+    const told = `SELECT FROM dbos.notifications WHERE destination_uuid LIKE '%/${idOf('told twice')}'`
     await expect.poll(() => count(dbos, told)).toBe(1)
     await wait(100)
     await bench.rest()
@@ -288,7 +289,7 @@ it('a company does not wait for whoever takes their time with a flow of another 
   await admin.query('ALTER TABLE flow ENABLE TRIGGER announce')
   const [isHeld, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
   const slow = test.database.withOrg(ours, async (tx) => {
-    await wakeFlow(tx, waits, 'held')
+    await wakeFlow(tx, waits, idOf('held'))
     isHeld.resolve()
     await release.promise
   })
@@ -309,7 +310,7 @@ describe('if our database comes back from an older copy than that of DBOS', () =
   it('goes on from what ours says, and does again what is not there', async () => {
     doorOf('restored').resolve('it')
     await start(asks, 'restored')
-    const inDbos = "SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/restored'"
+    const inDbos = `SELECT FROM dbos.operation_outputs WHERE workflow_uuid LIKE '%/${idOf('restored')}'`
     await expect.poll(() => count(dbos, inDbos)).toBe(3)
     await bench.rest()
     // As if the copy had been made after its first step.
@@ -317,7 +318,7 @@ describe('if our database comes back from an older copy than that of DBOS', () =
       ALTER TABLE audit_log DISABLE TRIGGER append_only;
       DELETE FROM audit_log WHERE subject->>'label' = 'restored got it';
       ALTER TABLE audit_log ENABLE TRIGGER append_only;
-      DELETE FROM flow_step WHERE flow_id = 'restored' AND number > 1`)
+      DELETE FROM flow_step WHERE flow_id = '${idOf('restored')}' AND number > 1`)
     await work()
     await wake(asks, 'restored')
     expect(await timesOnceOver(asks, 'restored', 'restored was woken')).toBe(1)
@@ -329,10 +330,10 @@ describe('if our database comes back from an older copy than that of DBOS', () =
     await start(waits, 'from the future')
     await expect.poll(notes).toContain('from the future waits')
     await bench.rest()
-    await admin.query("DELETE FROM flow_step WHERE flow_id = 'from the future'")
-    await admin.query("DELETE FROM flow WHERE id = 'from the future'")
+    await admin.query('DELETE FROM flow_step WHERE flow_id = $1', [idOf('from the future')])
+    await admin.query('DELETE FROM flow WHERE id = $1', [idOf('from the future')])
     await work({ listCompanies: async () => [] })
-    const inDbos = "SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/from the future'"
+    const inDbos = `SELECT FROM dbos.workflow_status WHERE workflow_uuid LIKE '%/${idOf('from the future')}'`
     await expect.poll(() => count(dbos, inDbos)).toBe(0)
   })
 })
@@ -341,7 +342,7 @@ it('a flow that sleeps wakes up at the same time, however many times the worker 
   const deadline = async () => {
     const { rows } = await dbos.query<{ output: string }>(`
       SELECT output FROM dbos.operation_outputs
-      WHERE workflow_uuid LIKE '%/punctual' AND function_name = 'DBOS.sleep'`)
+      WHERE workflow_uuid LIKE '%/${idOf('punctual')}' AND function_name = 'DBOS.sleep'`)
     return rows.map(({ output }) => output)
   }
   await start(waits, 'punctual')

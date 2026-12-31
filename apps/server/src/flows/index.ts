@@ -5,7 +5,8 @@ import { flow } from './tables.ts'
 /**
  * Durable flows (ADR 003): work that may take days, and that a restart neither loses nor repeats.
  *
- * To start one, call `startFlow` in the `withOrg` transaction of the change that causes it. The flow
+ * To start one, call `startFlow` in the `withOrg` transaction of the change that causes it, with the id of
+ * the row that it is about: a uuid, because it ends up in the console and in the database of DBOS. The flow
  * exists if the change does, starting it twice is starting it once, and it begins as soon as it is saved.
  * It works the same from the API, which does not run flows, and from another flow.
  *

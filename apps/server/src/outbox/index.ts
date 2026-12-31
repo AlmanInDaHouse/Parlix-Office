@@ -1,6 +1,7 @@
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
 import { accountOutbox } from '../accounts/tables.ts'
 import type { OrgTx, RawTx } from '../db/index.ts'
+import { CANCELLED } from './box.ts'
 import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
@@ -33,7 +34,8 @@ export type { OutgoingMessage } from './message.ts'
  *   export const holdStopped: Hold = async (tx, { actionId }) =>
  *     actionId && (await isStopped(tx, actionId)) ? 'El agente está parado.' : null
  *
- * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it.
+ * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it. And whoever cancels what
+ * was going to be sent calls `discardOutgoing` in the one that cancels it.
  */
 export function enqueueOutgoing(
   tx: OrgTx,
@@ -56,9 +58,32 @@ export async function wakeOutgoing(tx: OrgTx): Promise<void> {
 }
 
 /**
+ * Leaves unsent what these actions had to send, because nobody wants it any more: their task has been cancelled.
+ * What waits or has failed is `discarded` at once. One that is being sent stops before its last word, and if it
+ * was already too late it says that it has left. One that is `doubtful` goes on being so, because it may have got
+ * there, but nobody can send it again.
+ */
+export async function discardOutgoing(tx: OrgTx, actionIds: readonly string[]): Promise<void> {
+  const isUpToOthers = sql`${outbox.status} IN ('sending', 'doubtful')`
+  await tx
+    .update(outbox)
+    .set({
+      unwanted: true,
+      status: sql`CASE WHEN ${isUpToOthers} THEN ${outbox.status} ELSE 'discarded' END`,
+      detail: sql`CASE WHEN ${isUpToOthers} THEN ${outbox.detail} ELSE ${CANCELLED} END`,
+    })
+    .where(
+      and(
+        inArray(outbox.actionId, [...actionIds]),
+        notInArray(outbox.status, ['sent', 'discarded']),
+      ),
+    )
+}
+
+/**
  * What a person decides about one that failed, or that nobody can tell how it went: that it did arrive, to
- * send it again or to leave it unsent. Says whether it was one of those. Who may decide it is for whoever
- * calls this.
+ * send it again or to leave it unsent. Says whether it was one of those: what has been cancelled is not sent
+ * again. Who may decide it is for whoever calls this.
  */
 export async function resolveOutgoing(
   tx: OrgTx,
@@ -73,7 +98,13 @@ export async function resolveOutgoing(
   const { rowCount } = await tx
     .update(outbox)
     .set(change[outcome])
-    .where(and(eq(outbox.id, id), inArray(outbox.status, ['failed', 'doubtful'])))
+    .where(
+      and(
+        eq(outbox.id, id),
+        inArray(outbox.status, ['failed', 'doubtful']),
+        outcome === 'retry' ? eq(outbox.unwanted, false) : undefined,
+      ),
+    )
   return rowCount === 1
 }
 

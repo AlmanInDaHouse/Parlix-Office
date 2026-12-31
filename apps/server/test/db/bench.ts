@@ -13,6 +13,7 @@ import { type Flow, startFlow, wakeFlow } from '../../src/flows/index.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { startWorker, type Worker, type WorkerOptions } from '../../src/worker/index.ts'
 import { notesOf } from './errand.ts'
+import { idOf, nameOf, withNames } from './flow-ids.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 export const THE_TURN = "query LIKE '%parlix-office:worker%'"
@@ -20,7 +21,13 @@ export const THE_TURN = "query LIKE '%parlix-office:worker%'"
 export const ASKS_FOR_THE_TURN = "hashtext('parlix-office:worker')"
 export const THE_LISTENER = "query = 'LISTEN work'"
 
-/** Two companies and a worker, with what it takes to see what it does and to get in its way. */
+/** The same flow, for which its id is the name that the test gave it. */
+const byName = (flow: Flow): Flow => ({ ...flow, run: (run, id) => flow.run(run, nameOf(id)) })
+
+/**
+ * Two companies and a worker, with what it takes to see what it does and to get in its way. Here each flow goes
+ * by a name: `idOf` gives the id that it has in the database.
+ */
 export function openBench(flows: readonly Flow[]) {
   const [ours, theirs] = [randomUUID(), randomUUID()]
   let test: TestDatabase
@@ -33,10 +40,10 @@ export function openBench(flows: readonly Flow[]) {
 
   const count = async (client: pg.Client, query: string, values: unknown[] = []) =>
     (await client.query(query, values)).rowCount ?? 0
-  const notes = () => notesOf(test.database, ours)
+  const notes = async () => (await notesOf(test.database, ours)).map(withNames)
   const stateOf = async ({ name }: Pick<Flow, 'name'>, id: string) => {
     const query = 'SELECT state FROM flow WHERE name = $1 AND id = $2'
-    return (await admin.query(query, [name, id])).rows[0]?.state
+    return (await admin.query(query, [name, idOf(id)])).rows[0]?.state
   }
 
   return {
@@ -65,6 +72,7 @@ export function openBench(flows: readonly Flow[]) {
 
     async work({
       listCompanies,
+      flows: others = flows,
       ...options
     }: Partial<WorkerOptions> & Partial<Pick<Outside, 'listCompanies'>> = {}) {
       // It cuts its connections when it loses its turn, and nobody else can be using them: as in main.ts.
@@ -74,7 +82,7 @@ export function openBench(flows: readonly Flow[]) {
         config: test.config,
         database: itsDatabase,
         outside: { ...itsOutside, ...(listCompanies && { listCompanies }) },
-        flows,
+        flows: others.map(byName),
         mail: createSimulatedMail(),
         askEveryMs: 50,
         ...options,
@@ -86,9 +94,9 @@ export function openBench(flows: readonly Flow[]) {
     },
 
     start: (flow: Pick<Flow, 'name'>, id: string, orgId = ours) =>
-      test.database.withOrg(orgId, (tx) => startFlow(tx, flow, id)),
+      test.database.withOrg(orgId, (tx) => startFlow(tx, flow, idOf(id))),
     wake: (flow: Pick<Flow, 'name'>, id: string, orgId = ours) =>
-      test.database.withOrg(orgId, (tx) => wakeFlow(tx, flow, id)),
+      test.database.withOrg(orgId, (tx) => wakeFlow(tx, flow, idOf(id))),
     /** How many times it has left a mark, once it is over. */
     async timesOnceOver(flow: Pick<Flow, 'name'>, id: string, label = id) {
       await expect.poll(() => stateOf(flow, id)).toBe('finished')
@@ -97,7 +105,9 @@ export function openBench(flows: readonly Flow[]) {
 
     /** Changes what DBOS thinks of a flow. */
     inDbos: (id: string, change: string) =>
-      dbos.query(`UPDATE dbos.workflow_status SET ${change} WHERE workflow_uuid LIKE '%/${id}'`),
+      dbos.query(
+        `UPDATE dbos.workflow_status SET ${change} WHERE workflow_uuid LIKE '%/${idOf(id)}'`,
+      ),
     /** Cuts connections, as when Postgres restarts. */
     cut: (which: string) =>
       count(

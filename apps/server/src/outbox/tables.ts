@@ -1,6 +1,6 @@
 import type { OutgoingStatus } from '@office/contracts/api'
 import { sql } from 'drizzle-orm'
-import { integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { OutgoingMessage } from './message.ts'
 
 const moment = (name: string) => timestamp(name, { withTimezone: true })
@@ -18,4 +18,5 @@ export const outbox = pgTable('outbox', {
   notBefore: moment('not_before'),
   attemptedAt: moment('attempted_at'),
   sentAt: moment('sent_at'),
+  unwanted: boolean().notNull().default(false),
 })

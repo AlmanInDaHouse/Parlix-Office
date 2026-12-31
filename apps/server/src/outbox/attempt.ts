@@ -2,7 +2,7 @@ import type { OutgoingStatus } from '@office/contracts/api'
 import { type SQL, sql } from 'drizzle-orm'
 import { insist } from '../db/index.ts'
 import { CUT_BEFORE_LEAVING, type Delivery, type Letter, type MailPort } from '../ports/mail.ts'
-import type { OutgoingBox } from './box.ts'
+import { CANCELLED, type OutgoingBox } from './box.ts'
 import type { OutgoingMessage } from './message.ts'
 
 /** All of a try, however slowly the server takes it. */
@@ -50,6 +50,7 @@ export async function tryToSend(
       signal: AbortSignal.any([over, AbortSignal.timeout(TRY_MS)]),
       async confirm() {
         await check()
+        if (await isUnwanted(box, id)) throw new Error('Se ha cancelado mientras salía')
         over.throwIfAborted()
       },
     })
@@ -66,6 +67,15 @@ async function findOut(mail: MailPort, { messageId }: Letter, triedAt: Date): Pr
   if (hasArrived === null) return { outcome: 'unknown' }
   return hasArrived ? { outcome: 'delivered' } : CUT_BEFORE_LEAVING
 }
+
+/** Looked at with nothing else to do but the last word: from there on, it says that it has left. */
+const isUnwanted = (box: OutgoingBox, id: string) =>
+  box.within(async (tx) => {
+    const { rowCount } = await tx.execute(
+      sql`SELECT FROM ${box.table} WHERE id = ${id} AND ${box.isUnwanted}`,
+    )
+    return rowCount === 1
+  })
 
 const DELAY = sql`coalesce(greatest(extract(epoch FROM not_before - now()), 0), 0)::float8`
 
@@ -137,4 +147,8 @@ const close = (box: OutgoingBox, id: string, attempt: number, change: SQL) =>
     await tx.execute(sql`
       UPDATE ${box.table} SET ${change}
       WHERE id = ${id} AND status = 'sending' AND attempts = ${attempt}`)
+    // It has not left, and whoever cancelled it could not say so while it was being sent.
+    await tx.execute(sql`
+      UPDATE ${box.table} SET status = 'discarded', detail = ${CANCELLED}, not_before = NULL
+      WHERE id = ${id} AND status IN ('pending', 'failed') AND ${box.isUnwanted}`)
   })

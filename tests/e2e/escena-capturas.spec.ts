@@ -105,7 +105,7 @@ test.describe('capturas de la escena', () => {
     })
 
     test(`la lista para elegir piezas, en ${theme}`, async ({ page }) => {
-      await page.setViewportSize({ width: 800, height: 3000 })
+      await page.setViewportSize({ width: 800, height: 3800 })
       await page.goto(`/lab?escena=piezas&tema=${theme}&quieto=si`)
       const panel = page.getByRole('complementary', { name: 'Mandos del laboratorio' })
       await expect(panel.locator('li').first()).toBeVisible()
@@ -113,4 +113,38 @@ test.describe('capturas de la escena', () => {
       await panel.screenshot({ path: `.capturas/escena-lista-${theme}.png` })
     })
   }
+
+  // From the usual distance a chair takes forty pixels: whether it is well made is seen from here.
+  test('cada familia de piezas, de cerca: de día y de noche', async ({ browser }) => {
+    test.setTimeout(240_000)
+    const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1.5 })
+    const page = await context.newPage()
+    for (const [moment, hour] of [
+      ['dia', 11],
+      ['noche', 22],
+    ] as const) {
+      // Where the middle of what there is in each room is seen when the whole floor is.
+      for (const [name, x, y] of [
+        ['mesas-de-trabajo', 682, 225],
+        ['asientos', 942, 325],
+        ['mesas', 1190, 445],
+        ['almacenaje', 560, 300],
+        ['equipos', 735, 430],
+        ['cocina', 1010, 545],
+        ['decoracion', 285, 425],
+        ['luz-y-figuras', 640, 545],
+      ] as const) {
+        await page.goto(`/lab?limpio=si&tema=claro&escena=piezas&hora=${hour}`)
+        await rest(page)
+        await page.mouse.move(x, y)
+        for (const step of [-240, -240, -240, -60]) await page.mouse.wheel(0, step)
+        await page.mouse.down()
+        await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2, { steps: 4 })
+        await page.mouse.up()
+        await page.mouse.move(5, 5)
+        await capture(page, `cerca-${name}-${moment}`)
+      }
+    }
+    await context.close()
+  })
 })

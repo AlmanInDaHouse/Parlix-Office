@@ -5,8 +5,9 @@ import { requirePermission } from '../../http/api.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
+import { documentChangesInWords, documentInWords } from './audit-words.ts'
 import {
   addDocument,
   type DocumentRow,
@@ -48,8 +49,11 @@ export async function uploadDocument(
         text,
       )
       await writeAudit(tx, {
+        topic: 'documents',
         actor: context.actor,
         action: 'document.uploaded',
+        text: `ha subido el documento ${quoted(row.title)}`,
+        details: [...(await documentInWords(tx, row)), { label: 'Fichero', value: fileName }],
         subject: subjectOf(row),
         departmentId: row.departmentId,
         data: { ...inputOf(row), format: row.format, fileName, bytes: content.length },
@@ -76,8 +80,11 @@ export function updateDocument(
       .returning()
     if (!after) throw new Error('El documento no se ha guardado')
     await writeAudit(tx, {
+      topic: 'documents',
       actor: context.actor,
       action: 'document.updated',
+      text: `ha cambiado los datos del documento ${quoted(after.title)}`,
+      details: await documentChangesInWords(tx, before, after),
       subject: subjectOf(after),
       departmentId: after.departmentId ?? before.departmentId,
       data: { before: inputOf(before), after: inputOf(after) },
@@ -96,8 +103,11 @@ export async function deleteDocument(
     const row = await findEditable(tx, context, documentId)
     await tx.delete(document).where(eq(document.id, row.id))
     await writeAudit(tx, {
+      topic: 'documents',
       actor: context.actor,
       action: 'document.deleted',
+      text: `ha borrado el documento ${quoted(row.title)}`,
+      details: await documentInWords(tx, row),
       subject: subjectOf(row),
       departmentId: row.departmentId,
       data: inputOf(row),

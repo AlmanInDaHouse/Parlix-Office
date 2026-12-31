@@ -1,6 +1,6 @@
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
 import { streamSSE } from 'hono/streaming'
-import { type EventHub, lastSequence, readEvents } from '../events/index.ts'
+import { type DepartmentsOf, type EventHub, lastSequence, readEvents } from '../events/index.ts'
 import { report } from '../report.ts'
 import type { Api } from './api.ts'
 import { ApiFailure } from './failure.ts'
@@ -15,8 +15,11 @@ const BATCH = 200
  * It lasts as long as the access does: whoever signs out or is taken out of this company stops
  * receiving at once, because they are looked up again before each delivery. What they do in another
  * window, looking at another company, does not reach this one.
+ *
+ * Everybody sees the office move. What they cannot read of it goes without details, and that is also
+ * decided with what they are at each delivery: a role that changes counts from the next event.
  */
-export function eventStream(api: Api, hub: EventHub) {
+export function eventStream(api: Api, hub: EventHub, departmentsOf: DepartmentsOf) {
   const route = { method: 'get', path: EVENT_STREAM_PATH } as const
   api.stream(route, {}, async (c, { orgId, run }) => {
     const asked = parseEventId(c.req.header('Last-Event-ID') ?? c.req.query('after'))
@@ -30,12 +33,11 @@ export function eventStream(api: Api, hub: EventHub) {
     let cursor = asked?.seq ?? (await run(lastSequence, { readOnly: true }))
     const idOf = (seq: number) => `${orgId}:${seq}`
 
-    const keepsAccess = async () => {
+    const whoeverIsThere = async () => {
       try {
-        await api.enter(c.req.raw, orgId)
-        return true
+        return (await api.enter(c.req.raw, orgId)).session
       } catch (error) {
-        if (error instanceof ApiFailure) return false
+        if (error instanceof ApiFailure) return null
         throw error
       }
     }
@@ -47,11 +49,14 @@ export function eventStream(api: Api, hub: EventHub) {
       try {
         await stream.write(`retry: 1000\nid: ${idOf(cursor)}\n\n`)
         while (!stream.aborted && !stream.closed) {
-          const events = await run((tx) => readEvents(tx, { after: cursor, limit: BATCH }), {
+          const filter = { after: cursor, limit: BATCH }
+          const eventsFor = await run((tx) => readEvents(tx, filter, departmentsOf), {
             readOnly: true,
           })
           // After reading and before sending: what goes out was written while they could still see it.
-          if (!(await keepsAccess())) break
+          const reader = await whoeverIsThere()
+          if (!reader) break
+          const events = eventsFor(reader)
           for (const event of events) {
             await stream.writeSSE({
               id: idOf(event.seq),

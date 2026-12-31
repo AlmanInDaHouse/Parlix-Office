@@ -236,9 +236,9 @@ export class Api {
     const sent = body && (await readJson(c.req.raw, limit))
     const admitted = await admit()
     const input = {
-      params: check(params, c.req.param()),
-      query: check(query, searchOf(c)),
-      body: check(body, sent),
+      params: params && check(params, c.req.param()),
+      query: query && check(query, searchOf(c)),
+      body: body && check(body, sent),
     }
     return [input as EndpointInput<E>, admitted]
   }
@@ -300,8 +300,8 @@ const searchOf = (c: ApiContext) =>
     Object.entries(c.req.queries()).map(([key, all]) => [key, all?.length === 1 ? all[0] : all]),
   )
 
-function check(schema: z.ZodType | undefined, value: unknown): unknown {
-  if (!schema) return undefined
+/** The value as its format leaves it, or the failure that says, field by field, what is wrong. */
+export function check<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { success, data, error } = schema.safeParse(value)
   if (success) return data
   const issues = error.issues.map(({ path, message }) => ({

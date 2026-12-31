@@ -1,6 +1,6 @@
 # Estado
 
-Al día a 31/12/2026. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
+Al día a 1/1/2027. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
 
 ## Para probarlo
 
@@ -21,7 +21,7 @@ Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada 
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
-La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas y la planta. Una planta guardada nunca se pisa sola.
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas, la planta, la auditoría y las fichas. Una planta guardada nunca se pisa sola.
 
 Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 31/12: `pnpm infra:down` y otra vez `pnpm dev`.
 
@@ -45,7 +45,9 @@ Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 
 
 Para cerrar la fase 1 falta el editor (003).
 
-**De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
+**De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las pantallas (104): hoy se entra por la dirección de arriba.
+
+**De la fase 2 · Departamentos y fichas (103), ya en `main`.** Departamentos, responsabilidades y fichas, con cuenta o sin ella. Un responsable solo toca lo de sus departamentos. «Mi ficha» enseña a cada persona, palabra por palabra, lo que recibe un agente cuando la consulta, y qué agentes la han consultado; puede corregirla y quitarse responsabilidades, no ponérselas. Si un texto parece un dato de salud o de su vida, avisa antes de guardarlo, y no lo copia donde ya no se podría borrar. La auditoría se lee en palabras: «ha quitado el acceso a Nuria Campos». Todos ven moverse la oficina, y los textos de un trabajo solo le llegan a quien puede leerlo. El revisor encontró un bloqueante, ya arreglado. Falta la pantalla (104).
 
 **De las fases 3 y 4 · Los trabajos largos y el correo que sale (102), ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Los correos esperan en una bandeja y salen en segundos: si el proceso muere a mitad de un envío, no salen dos veces, y lo que no se puede saber se deja a una persona. Lo que se cancela o se retiene no sale. El único destino es Mailpit, en este ordenador. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
 
@@ -60,20 +62,18 @@ Para cerrar la fase 1 falta el editor (003).
 - Brisa Norte, completa: planta amueblada, doce equipos con su inventario en CycloneDX 1.6, once documentos y cuatro correos de clientes.
 - El modelo simulado. Lee el mismo contexto que uno de verdad y hace el caso guía entero: lee el correo, pregunta lo que falta, reparte, prepara la oferta con la tarifa y escribe la tarjeta para Laura.
 - La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer, y cada petición dice para qué empresa es. Revisada en dos rondas; ningún bloqueante pendiente.
-- Los contratos de la 103. Cuando un agente espera a una persona no se dice desde cuándo, ni que va lento: mediría a esa persona. De una ficha todos saben si tiene cuenta, y solo quien puede, cuál es.
 - Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada en la que se puede llegar andando a cada asiento. La usarán el editor y el alta guiada.
 
 ## A medias
 
-Estas ramas tienen trabajo hecho que no está en `main`. Las tres están subidas.
+Estas ramas tienen trabajo hecho que no está en `main`. Las dos están subidas.
 
 | Rama               | Qué trae                                                                         | Cómo está                                                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `spec/203-tareas`  | Las tablas de tareas, pasos y preguntas, y la limpieza de ficheros sin documento | Sin flujos ni rutas: no se ve nada en la oficina. Su primera prueba, matar el proceso con tareas a medias, está en rojo a propósito |
-| `spec/103-empresa` | La auditoría en palabras y su consulta, y el orden alfabético español            | Sus pruebas pasan. Faltan departamentos, fichas y «mi ficha», que no tienen código                                                  |
+| `spec/203-tareas`  | Las tareas y el orquestador, y la limpieza de ficheros sin documento | En marcha. Reparte, hace, revisa y cierra tareas, y aguanta que maten el proceso a mitad. Tiene sus rutas; siguen el vigilante y quién lee cada evento |
 | `spec/005-escaneo` | Paredes a partir de un vídeo                                                     | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                            |
 
-A las dos primeras no se les ha pasado `pnpm verify` ni el navegador. Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
+Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -81,14 +81,14 @@ A las dos primeras no se les ha pasado `pnpm verify` ni el navegador. Por dónde
 
 ## Siguiente
 
-La 203 y la 103, en paralelo: están en marcha y abren el caso guía. Los cambios de contratos que pedía la 103 ya están en `main`. Todo, en `docs/ROADMAP.md`.
+Acabar la 203, que está en marcha. Detrás, la 301: la puerta y las aprobaciones. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 31/12      | Lo que hay en `main`, con los contratos de la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                  |
+| El 1/1/2027   | Lo que hay en `main`, con la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                  |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 

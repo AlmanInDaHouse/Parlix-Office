@@ -22,7 +22,7 @@ El módulo `work`: una petición se convierte en tarea, el orquestador la repart
 - [ ] **Matar el proceso a mitad** de un turno, entre dos pasos y mientras espera: al volver termina la tarea, sin repetir la llamada al modelo ni duplicar pasos o eventos.
 - [ ] `getStepContext` enseña palabra por palabra lo que se le dio, menos lo que quien mira no podría abrir por su cuenta: esas piezas van con `withheldPart`. Para saberlo, cada pieza guarda de qué datos sale. La prueba: Sofía, de Atención, lee la tarea de la venta, también si la pide ella, y no ve «Márgenes y descuentos autorizados», que es solo de Ventas.
 - [ ] Aplicar todos los eventos da el mismo estado que la base de datos.
-- [ ] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no.
+- [ ] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no. Tampoco si después se muda a IT el agente que la hizo, y Ventas la sigue leyendo.
 
 ## Fuera de alcance
 

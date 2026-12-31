@@ -35,3 +35,18 @@ export const personResponsibility = pgTable(
   },
   (table) => [primaryKey({ columns: [table.orgId, table.personId, table.responsibilityId] })],
 )
+
+/** What of a record had to do with what an agent was looking for. */
+export type FoundBy = 'responsibility' | 'job_title' | 'name' | 'department'
+
+/** Each time that an agent has been given a record. Only its owner reads it. */
+export const personLookup = pgTable('person_lookup', {
+  id: uuid().primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().default(sql`app.current_org()`),
+  personId: uuid('person_id').notNull(),
+  agentId: uuid('agent_id').notNull(),
+  agentName: text('agent_name').notNull(),
+  taskId: uuid('task_id'),
+  foundBy: text('found_by').$type<FoundBy>().notNull(),
+  at: timestamp({ withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+})

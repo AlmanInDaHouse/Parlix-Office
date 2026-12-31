@@ -7,8 +7,11 @@ import { writeAudit } from '../../src/modules/audit/index.ts'
 /** Leaves a mark in a table that only grows: whatever is done twice is seen twice. */
 export const note = (tx: OrgTx, label: string) =>
   writeAudit(tx, {
+    topic: 'work',
     actor: { type: 'system', id: null, label: 'Prueba' },
     action: 'test.note',
+    text: 'ha dejado una nota',
+    details: [],
     subject: { type: 'test', id: null, label },
   })
 

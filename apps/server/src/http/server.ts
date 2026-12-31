@@ -3,10 +3,18 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
-import { agentRoutes } from '../modules/agents/index.ts'
+import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
+import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
-import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
+import {
+  departmentsOfEvents,
+  listSeats,
+  officeRoutes,
+  releaseRooms,
+  removeFromPlan,
+} from '../modules/office/index.ts'
+import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { peopleRoutes } from '../modules/people/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -35,9 +43,19 @@ export async function createHttpApp(
   })
 
   accountRoutes(api, dependencies)
-  orgRoutes(api, dependencies)
-  eventStream(api, hub)
-  officeRoutes(api)
+  orgRoutes(api, { ...dependencies, agents: listAgentsLive, releaseRooms })
+  peopleRoutes(api, {
+    departments: listDepartmentCards,
+    accounts: (context) => listMembers(dependencies.accounts, context),
+    seats: listSeats,
+    // There are no tasks yet. Spec 203 says which of them somebody can read.
+    taskTitles: async () => new Map(),
+    leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
+  })
+  // There are no tasks yet. Spec 203 says which departments each of them has gone through.
+  const departmentsOf = departmentsOfEvents(async () => new Map())
+  eventStream(api, hub, departmentsOf)
+  officeRoutes(api, departmentsOf)
   agentRoutes(api, {
     accountNames: async (context) =>
       (await listMembers(dependencies.accounts, context)).map(({ name }) => name),
@@ -45,6 +63,7 @@ export async function createHttpApp(
       removeFromPlan(tx, { type: 'agent', id, label: name }, actor),
   })
   knowledgeRoutes(api, dependencies)
+  auditRoutes(api)
 
   api.app.doc31('/api/openapi.json', {
     openapi: '3.1.0',

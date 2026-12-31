@@ -8,6 +8,8 @@ export interface ProfileTextFinding {
   category: ProfileTextCategory
   /** The words that raised the warning, as written. */
   excerpt: string
+  /** Where they start. */
+  index: number
   message: string
 }
 
@@ -47,22 +49,22 @@ const PATTERNS: Record<ProfileTextCategory, RegExp[]> = {
   ],
 }
 
+/**
+ * One warning of each kind, about the first words of that kind in the text: whoever cuts it there leaves
+ * none of them before.
+ */
 export function checkProfileText(text: string): ProfileTextFinding[] {
   const plain = stripAccents(text)
-  const findings: ProfileTextFinding[] = []
-  for (const category of Object.keys(PATTERNS) as ProfileTextCategory[]) {
-    for (const pattern of PATTERNS[category]) {
-      const match = pattern.exec(plain)
-      if (!match) continue
-      findings.push({
-        category,
-        excerpt: text.slice(match.index, match.index + match[0].length),
-        message: MESSAGES[category],
-      })
-      break
-    }
-  }
-  return findings
+  return (Object.keys(PATTERNS) as ProfileTextCategory[]).flatMap((category) => {
+    const [first] = PATTERNS[category]
+      .map((pattern) => pattern.exec(plain))
+      .filter((match) => match !== null)
+      .toSorted((one, other) => one.index - other.index)
+    if (!first) return []
+    const { index } = first
+    const excerpt = text.slice(index, index + first[0].length)
+    return { category, excerpt, index, message: MESSAGES[category] }
+  })
 }
 
 /** Keeps the length, so positions in the plain text are valid in the original one. */

@@ -5,7 +5,7 @@ import type { HaltScope } from '@office/contracts/api'
 import { APICallError, type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
 import { asc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEventHub, type EventHub, readEvents } from '../../src/events/index.ts'
+import { createEventHub, type EventHub } from '../../src/events/index.ts'
 import type { TurnRef } from '../../src/modules/agents/budget.ts'
 import { setHalt } from '../../src/modules/agents/halts.ts'
 import { setAgentState } from '../../src/modules/agents/live.ts'
@@ -14,6 +14,7 @@ import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts
 import { agent, agentState, usage } from '../../src/modules/agents/tables.ts'
 import { type ModelPort, openOpenRouter, type RoleModel } from '../../src/ports/model.ts'
 import { type AgentCompany, addAgent, addSpending, agentCompany, setLimits } from './agents.ts'
+import { readUncut } from './events.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { freePort } from './processes.ts'
 import { door, untilWaiting } from './waiting.ts'
@@ -109,9 +110,7 @@ const stateOf = (agentId: string) =>
   })
 const budgetStops = () =>
   us.inCompany(async (tx) =>
-    (await readEvents(tx, { after: 0, limit: 1000 })).filter(
-      (event) => event.type === 'budget.stopped',
-    ),
+    (await readUncut(tx)).filter((event) => event.type === 'budget.stopped'),
   )
 
 describe('the money of a call', () => {

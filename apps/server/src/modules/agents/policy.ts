@@ -6,6 +6,7 @@ import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
+import { changesInWords } from './audit-words.ts'
 import { changesBetween } from './changes.ts'
 import { nameOfDepartment } from './departments.ts'
 import { refused } from './failures.ts'
@@ -117,8 +118,11 @@ export async function updatePolicy(
         .values({ departmentId, ...after })
         .onConflictDoUpdate({ target: [policy.orgId, policy.departmentId], set: after })
       await writeAudit(tx, {
+        topic: 'agents',
         actor: context.actor,
         action: 'policy.updated',
+        text: `ha cambiado los límites de ${isOfAll ? 'toda la empresa' : subject.label}`,
+        details: await changesInWords(tx, changes),
         subject,
         departmentId,
         data: changes,

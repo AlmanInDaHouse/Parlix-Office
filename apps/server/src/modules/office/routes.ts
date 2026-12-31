@@ -1,5 +1,5 @@
 import { officeEndpoints } from '@office/contracts/api'
-import { readEventPage } from '../../events/index.ts'
+import { type DepartmentsOf, readEventPage } from '../../events/index.ts'
 import { type Api, reachOf } from '../../http/api.ts'
 import { MB, upTo } from '../../http/body.ts'
 import type { OrgContext } from '../../http/context.ts'
@@ -22,7 +22,7 @@ function editorOf(context: OrgContext): PlanEditor {
   }
 }
 
-export function officeRoutes(api: Api) {
+export function officeRoutes(api: Api, departmentsOf: DepartmentsOf) {
   api.route(officeEndpoints.getPlan, {}, async (_input, context) => ({
     current: await context.run(readCurrentPlan, { readOnly: true }),
   }))
@@ -47,13 +47,17 @@ export function officeRoutes(api: Api) {
   })
 
   api.route(officeEndpoints.getSnapshot, {}, (_input, context) =>
-    context.run(readSnapshot, { isolationLevel: 'repeatable read', readOnly: true }),
-  )
-
-  api.route(officeEndpoints.listEvents, {}, ({ query }, context) =>
-    context.run((tx) => readEventPage(tx, query), {
+    context.run((tx) => readSnapshot(tx, context.session), {
       isolationLevel: 'repeatable read',
       readOnly: true,
     }),
   )
+
+  api.route(officeEndpoints.listEvents, {}, ({ query }, context) => {
+    const forWhom = { reader: context.session, departmentsOf }
+    return context.run((tx) => readEventPage(tx, query, forWhom), {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+    })
+  })
 }

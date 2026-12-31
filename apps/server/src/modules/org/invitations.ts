@@ -19,6 +19,7 @@ import {
   roleIn,
 } from './membership.ts'
 import { invitationScope } from './tables.ts'
+import { accessInWords, ROLE_NAMES } from './words.ts'
 
 const VALID_DAYS = 7
 const LISTED = 200
@@ -76,8 +77,11 @@ export function createInvitation(
       }),
     )
     await writeAudit(tx, {
+      topic: 'access',
       actor: asker.actor,
       action: 'invitation.created',
+      text: `ha invitado a ${email}`,
+      details: await accessInWords(tx, input),
       subject: { type: 'invitation', id, label: email },
       data: {
         role: input.role,
@@ -103,8 +107,11 @@ export function cancelInvitation(accounts: Accounts, asker: Asker, id: string): 
     }
     await tx.update(invitation).set({ status: 'canceled' }).where(eq(invitation.id, id))
     await writeAudit(tx, {
+      topic: 'access',
       actor: asker.actor,
       action: 'invitation.cancelled',
+      text: `ha anulado la invitación a ${row.email}`,
+      details: [{ label: 'Tipo de cuenta', value: ROLE_NAMES[row.role] }],
       subject: { type: 'invitation', id, label: row.email },
     })
   })
@@ -170,17 +177,23 @@ export async function acceptInvitation(
       .set({ activeOrganizationId: tx.orgId })
       .where(eq(session.id, sessionId))
     await writeAudit(tx, {
+      topic: 'access',
       actor: { type: 'user', id: userId, label: guest.name },
       action: 'invitation.accepted',
+      text: 'ha aceptado la invitación y ya tiene acceso',
+      details: await accessInWords(tx, created),
       subject: { type: 'invitation', id, label: row.email },
       data: { role: row.role },
     })
   })
 }
 
-/** For whoever stops managing accounts: what they had sent could be their way back in. */
-export async function cancelInvitationsFrom(tx: AccountsTx, userId: string) {
-  await tx
+/**
+ * For whoever stops managing accounts: what they had sent could be their way back in. It gives back whom
+ * they had invited.
+ */
+export async function cancelInvitationsFrom(tx: AccountsTx, userId: string): Promise<string[]> {
+  const cancelled = await tx
     .update(invitation)
     .set({ status: 'canceled' })
     .where(
@@ -190,6 +203,8 @@ export async function cancelInvitationsFrom(tx: AccountsTx, userId: string) {
         eq(invitation.status, 'pending'),
       ),
     )
+    .returning({ email: invitation.email })
+  return cancelled.map(({ email }) => email)
 }
 
 async function findInvitation(db: Pick<AccountsTx, 'select'>, id: string) {

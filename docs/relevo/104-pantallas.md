@@ -4,6 +4,8 @@ Haces la spec 104, pantallas de empresa (`docs/specs/104-pantallas-de-empresa.md
 
 Colócate: `git switch -c spec/104-empresa main`, `pnpm install --prefer-offline`, `pnpm db:reset --si`. En `main` están tu 004 entera, las cuentas (101), el worker que envía los correos (102) y las fichas (103).
 
+Lee también `relevo/avisos-103.md`: el filtro de los departamentos (3) se decide aquí, y el error con dos cambios a la vez (1) se arregla con su mensaje en pantalla.
+
 ## Contratos
 
 `accountEndpoints`, `sessionEndpoints`, `peopleEndpoints` y `auditEndpoints` (`packages/contracts/src/api`); `checkProfileText`; `PagePath`; `Avatar`. Lo que se puede enseñar u ocultar sale de `can(session, permiso, departamento)`. El servidor lo vuelve a mirar siempre.

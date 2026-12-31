@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member as membership } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
+import { person } from '../../src/modules/people/tables.ts'
 import { addSpending } from './agents.ts'
 import {
   accountMails,
@@ -53,6 +54,13 @@ beforeAll(async () => {
       role: 'owner' as const,
     })),
   )
+  // With a record in each: hers is the one of the company that she says she is in.
+  for (const { orgId, word, departmentId } of [mine, theirs]) {
+    const record = { name: `${word} de las dos`, departmentId, avatar: DEFAULT_AVATAR }
+    await test.database.withOrg(orgId, (tx) =>
+      tx.insert(person).values({ ...record, userId: both.userId }),
+    )
+  }
   mineForBoth = through(both.browser, mine)
 })
 afterAll(async () => {
@@ -94,6 +102,13 @@ async function fullCompany(word: string, version: number) {
     body: assistant(word, departmentId),
   })
   await owner.browser.call('haltAgents', { body: stopOf('agent', idle.id, word) })
+  await owner.browser.call('createResponsibility', {
+    body: { name: `${word} tarea`, description: null, departmentId },
+  })
+  // The others have people inside, and one like that is not deleted.
+  const { data: empty } = await owner.browser.call('createDepartment', {
+    body: { name: `${word} vacío`, color: '#112233', description: null },
+  })
   const plan = planOf(word, departmentId)
   await test.database.withOrg(orgId, async (tx) => {
     const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
@@ -113,6 +128,7 @@ async function fullCompany(word: string, version: number) {
     guestInvitationId: await invite(guest.email),
     documentId: uploaded.id,
     idleAgentId: idle.id,
+    emptyDepartmentId: empty.id,
     plan,
     version,
   }
@@ -185,24 +201,6 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  * attack it. The attacks on the routes of 103 are already written.
  */
 const PENDING = {
-  '103': [
-    'listDepartments',
-    'createDepartment',
-    'updateDepartment',
-    'deleteDepartment',
-    'listResponsibilities',
-    'createResponsibility',
-    'updateResponsibility',
-    'deleteResponsibility',
-    'listPeople',
-    'getPerson',
-    'createPerson',
-    'updatePerson',
-    'deletePerson',
-    'getMyRecord',
-    'updateMyRecord',
-    'listAudit',
-  ],
   '203': [
     'listTasks',
     'getTask',
@@ -244,8 +242,14 @@ const pending = Object.entries(PENDING).flatMap(([spec, names]) =>
 )
 const isBuilt = (name: string) => !pending.some((route) => route.name === name)
 
-const department = { name: 'granito nuevo', color: '#112233', description: null }
-const duty = { name: 'granito nueva', description: null }
+let many = 0
+/** Each time another one: two departments, or two responsibilities, cannot be called the same. */
+const department = ({ word }: Company) => ({
+  name: `${word} departamento ${++many}`,
+  color: '#112233',
+  description: null,
+})
+const duty = ({ word }: Company) => ({ name: `${word} tarea ${++many}`, description: null })
 const record = {
   name: 'granito nueva',
   jobTitle: null,
@@ -257,8 +261,10 @@ const record = {
 }
 
 /** With an old date a change would be refused for being old, and not for being somebody else's. */
-const changedAt = async ({ owner, personId }: Company) =>
-  (await owner.browser.call('getPerson', { params: { personId } })).data.updatedAt
+const changedAt = async ({ owner, personId }: Company) => {
+  const { data } = await owner.browser.call('getPerson', { params: { personId } })
+  return data.updatedAt ?? new Date().toISOString()
+}
 
 const paper = (word: string, departmentId: string | null) => ({
   title: `${word} documento`,
@@ -309,8 +315,8 @@ const plain = {
   listMembers: async ({ owner }) => [await owner.browser.call('listMembers')],
   listInvitations: async ({ owner }) => [await owner.browser.call('listInvitations')],
   listDepartments: async ({ owner }) => [await owner.browser.call('listDepartments')],
-  createDepartment: async ({ owner }) => [
-    await owner.browser.call('createDepartment', { body: department }),
+  createDepartment: async (us) => [
+    await us.owner.browser.call('createDepartment', { body: department(us) }),
   ],
   listResponsibilities: async ({ owner }) => [await owner.browser.call('listResponsibilities')],
   listPeople: async ({ owner }) => [await owner.browser.call('listPeople')],
@@ -462,20 +468,23 @@ const aimed = {
     await owner.browser.call('deleteAgent', { params: { agentId: idleAgentId } }),
   ],
 
-  updateDepartment: async ({ owner }, { departmentId }) => [
-    await owner.browser.call('updateDepartment', { params: { departmentId }, body: department }),
+  updateDepartment: async (us, { departmentId }) => [
+    await us.owner.browser.call('updateDepartment', {
+      params: { departmentId },
+      body: department(us),
+    }),
   ],
-  createResponsibility: async ({ owner }, { departmentId }) => [
-    await owner.browser.call('createResponsibility', { body: { ...duty, departmentId } }),
+  createResponsibility: async (us, { departmentId }) => [
+    await us.owner.browser.call('createResponsibility', { body: { ...duty(us), departmentId } }),
   ],
   updateResponsibility: async (us, them) => [
     await us.owner.browser.call('updateResponsibility', {
       params: { responsibilityId: them.responsibilityId },
-      body: { ...duty, departmentId: null },
+      body: { ...duty(us), departmentId: null },
     }),
     await us.owner.browser.call('updateResponsibility', {
       params: { responsibilityId: us.responsibilityId },
-      body: { ...duty, departmentId: them.departmentId },
+      body: { ...duty(us), departmentId: them.departmentId },
     }),
   ],
   getPerson: async ({ owner }, { personId }) => [
@@ -488,29 +497,35 @@ const aimed = {
     }),
   ],
   updatePerson: async (us, them) => {
-    const { browser } = us.owner
-    const [ours, theirs] = [{ personId: us.personId }, { personId: them.personId }]
-    const body = { ...record, basedOn: await changedAt(us) }
+    const change = async (company: Company, fields = {}) =>
+      us.owner.browser.call('updatePerson', {
+        params: { personId: company.personId },
+        body: { ...record, ...fields, basedOn: await changedAt(company) },
+      })
     return [
-      await browser.call('updatePerson', {
-        params: theirs,
-        body: { ...record, basedOn: await changedAt(them) },
-      }),
-      await browser.call('updatePerson', {
-        params: ours,
-        body: { ...body, departmentId: them.departmentId },
-      }),
-      await browser.call('updatePerson', {
-        params: ours,
-        body: { ...body, responsibilityIds: [them.responsibilityId] },
-      }),
+      await change(them),
+      await change(us, { departmentId: them.departmentId }),
+      await change(us, { responsibilityIds: [them.responsibilityId] }),
     ]
   },
-  updateMyRecord: async ({ member: { browser } }, { responsibilityId }) => {
+  updateMyRecord: async ({ owner, member: { browser }, responsibilityId }, them) => {
     const { departmentId: _, ...own } = record
+    const change = (basedOn: string) => {
+      const body = { ...own, responsibilityIds: [them.responsibilityId], basedOn }
+      return browser.call('updateMyRecord', { body })
+    }
+    // Whoever is not in the company is told nothing, not even whether they have a record.
     const { person } = (await browser.call('getMyRecord')).data
-    const body = { ...own, responsibilityIds: [responsibilityId], basedOn: person.updatedAt }
-    return [await browser.call('updateMyRecord', { body })]
+    if (!person) return [await change(new Date().toISOString())]
+    // Nobody gives themselves a responsibility, but they can keep the one that they have been given.
+    const given = await owner.browser.call('updatePerson', {
+      params: { personId: person.id },
+      body: { ...record, responsibilityIds: [responsibilityId], basedOn: person.updatedAt },
+    })
+    expect(given.status).toBe(200)
+    const answer = await change(given.data.updatedAt)
+    if (them.responsibilityId !== responsibilityId) expect(answer.error?.code).toBe('invalid')
+    return [answer]
   },
   deletePerson: async ({ owner }, { recordId }) => [
     await owner.browser.call('deletePerson', { params: { personId: recordId } }),
@@ -521,8 +536,8 @@ const aimed = {
   removeMember: async ({ owner }, { member }) => [
     await owner.browser.call('removeMember', { params: { userId: member.userId } }),
   ],
-  deleteDepartment: async ({ owner }, { departmentId }) => [
-    await owner.browser.call('deleteDepartment', { params: { departmentId } }),
+  deleteDepartment: async ({ owner }, { emptyDepartmentId }) => [
+    await owner.browser.call('deleteDepartment', { params: { departmentId: emptyDepartmentId } }),
   ],
 } satisfies Attacks
 

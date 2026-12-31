@@ -17,10 +17,10 @@ beforeAll(async () => {
   test = await createTestDatabase()
   app = await openTestApp(test)
 })
-beforeEach(async () => {
+async function openCompany() {
   company = await app.company()
   nuria = await company.join('manager', { name: 'Nuria', manages: [company.sales] })
-})
+}
 afterAll(async () => {
   await app?.close()
   await test?.destroy()
@@ -115,17 +115,26 @@ const change = <T extends { id: string }>(items: T[], id: string, patch: Partial
   Object.assign(pick(items, id), patch)
 const drop = <T extends { id: string }>(items: T[], id: string) =>
   items.splice(items.indexOf(pick(items, id)), 1)
+const mine = { position: { x: 3, z: 3 }, roomId: 'sala-ventas' }
+const next = { position: { x: 13, z: 3 }, roomId: 'sala-soporte' }
 const turnMine: Edit = ({ objects }) => change(objects, 'de-ventas', { rotation: 90 })
 
 const save = (browser: Browser, plan: OfficePlan, baseVersion: number | null) =>
   browser.call('savePlan', { body: { plan, baseVersion, note: null } })
 const versions = async () => (await company.owner.browser.call('listPlanVersions')).data.versions
 
+/** A company with its plan already saved. */
+async function openOffice() {
+  await openCompany()
+  const plan = basePlan(company)
+  expect((await save(company.owner.browser, plan, null)).status).toBe(200)
+  return plan
+}
+
 describe('a manager who saves the plan', () => {
   let plan: OfficePlan
   beforeEach(async () => {
-    plan = basePlan(company)
-    expect((await save(company.owner.browser, plan, null)).status).toBe(200)
+    plan = await openOffice()
   })
 
   it.each<[string, Edit]>([
@@ -147,8 +156,52 @@ describe('a manager who saves the plan', () => {
     expect(await versions()).toHaveLength(2)
   })
 
-  const mine = { position: { x: 3, z: 3 }, roomId: 'sala-ventas' }
-  const next = { position: { x: 13, z: 3 }, roomId: 'sala-soporte' }
+  it('can carry things between two rooms when both departments are theirs', async () => {
+    const manages = [company.sales, company.support]
+    const both = await company.join('manager', { manages })
+    const carried = edited(plan, ({ objects }) => change(objects, 'de-ventas', next))
+    expect((await save(both.browser, carried, 1)).status).toBe(200)
+  })
+
+  it('leaves it in the audit log of the department where something has changed', async () => {
+    await save(nuria.browser, edited(plan, turnMine), 1)
+    const log = await test.database.withOrg(company.orgId, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.action, 'plan.saved')).orderBy(auditLog.at),
+    )
+    expect(log).toMatchObject([
+      { actor: { id: company.owner.userId }, departmentId: null },
+      { actor: { id: nuria.userId }, departmentId: company.sales },
+    ])
+  })
+
+  it('goes back to an old version only if that changes nothing beyond their rooms', async () => {
+    const restore = (version: number) =>
+      nuria.browser.call('restorePlanVersion', { params: { version } })
+    await save(company.owner.browser, edited(plan, turnMine), 1)
+    expect((await restore(1)).status, 'solo cambia su mesa').toBe(200)
+    const theirs = edited(plan, ({ objects }) => change(objects, 'de-soporte', { rotation: 90 }))
+    await save(company.owner.browser, theirs, 3)
+    expect((await restore(1)).status, 'cambiaría la sala de soporte').toBe(403)
+    expect(await versions()).toHaveLength(4)
+  })
+
+  it('has to run some department, and the others do not save at all', async () => {
+    for (const role of ['manager', 'employee', 'auditor'] as const) {
+      const { browser } = await company.join(role, { worksIn: company.sales })
+      expect((await save(browser, plan, 1)).status, role).toBe(403)
+      const restored = await browser.call('restorePlanVersion', { params: { version: 1 } })
+      expect(restored.status, role).toBe(403)
+    }
+  })
+})
+
+describe('a manager who reaches beyond their rooms', () => {
+  let plan: OfficePlan
+  // One company for all of them, because none of them changes anything.
+  beforeAll(async () => {
+    plan = await openOffice()
+  })
+
   it.each<[string, Edit]>([
     ['moves a thing of another room', ({ objects }) => change(objects, 'de-soporte', next)],
     ['paints it', ({ objects }) => change(objects, 'de-soporte', { color: '#112233' })],
@@ -208,51 +261,12 @@ describe('a manager who saves the plan', () => {
     expect([status, error?.code]).toEqual([403, 'forbidden'])
     expect(await versions()).toHaveLength(1)
   })
-
-  it('can carry things between two rooms when both departments are theirs', async () => {
-    const manages = [company.sales, company.support]
-    const both = await company.join('manager', { manages })
-    const carried = edited(plan, ({ objects }) => change(objects, 'de-ventas', next))
-    expect((await save(both.browser, carried, 1)).status).toBe(200)
-  })
-
-  it('leaves it in the audit log of the department where something has changed', async () => {
-    await save(nuria.browser, edited(plan, turnMine), 1)
-    const log = await test.database.withOrg(company.orgId, (tx) =>
-      tx.select().from(auditLog).where(eq(auditLog.action, 'plan.saved')).orderBy(auditLog.at),
-    )
-    expect(log).toMatchObject([
-      { actor: { id: company.owner.userId }, departmentId: null },
-      { actor: { id: nuria.userId }, departmentId: company.sales },
-    ])
-  })
-
-  it('goes back to an old version only if that changes nothing beyond their rooms', async () => {
-    const restore = (version: number) =>
-      nuria.browser.call('restorePlanVersion', { params: { version } })
-    await save(company.owner.browser, edited(plan, turnMine), 1)
-    expect((await restore(1)).status, 'solo cambia su mesa').toBe(200)
-    const theirs = edited(plan, ({ objects }) => change(objects, 'de-soporte', { rotation: 90 }))
-    await save(company.owner.browser, theirs, 3)
-    expect((await restore(1)).status, 'cambiaría la sala de soporte').toBe(403)
-    expect(await versions()).toHaveLength(4)
-  })
-
-  it('has to run some department, and the others do not save at all', async () => {
-    for (const role of ['manager', 'employee', 'auditor'] as const) {
-      const { browser } = await company.join(role, { worksIn: company.sales })
-      expect((await save(browser, plan, 1)).status, role).toBe(403)
-      const restored = await browser.call('restorePlanVersion', { params: { version: 1 } })
-      expect(restored.status, role).toBe(403)
-    }
-  })
 })
 
 describe('a manager who seats somebody', () => {
   let plan: OfficePlan
   beforeEach(async () => {
-    plan = basePlan(company)
-    expect((await save(company.owner.browser, plan, null)).status).toBe(200)
+    plan = await openOffice()
   })
 
   /** A person or an agent of the company who is not on the plan yet. */
@@ -335,6 +349,8 @@ describe('a manager who seats somebody', () => {
 })
 
 describe('the first plan', () => {
+  beforeEach(openCompany)
+
   it('is for whoever runs the company: there are no rooms of a department yet', async () => {
     const { status, error } = await save(nuria.browser, basePlan(company), null)
     expect([status, error?.code]).toEqual([403, 'forbidden'])
@@ -343,6 +359,8 @@ describe('the first plan', () => {
 })
 
 describe('the department of a room', () => {
+  beforeEach(openCompany)
+
   it('has to be one of the company, and it says the same if it is of another', async () => {
     const theirs = await app.company('Otra')
     const said = new Set<string>()

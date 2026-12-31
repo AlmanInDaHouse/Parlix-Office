@@ -3,8 +3,9 @@ import { sql } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Flow, FlowRun } from '../../src/flows/index.ts'
-import { openBench, PATIENCE } from './bench.ts'
+import { openBench } from './bench.ts'
 import { note } from './errand.ts'
+import { idOf } from './flow-ids.ts'
 import type { TestDatabase } from './harness.ts'
 import { startProcess, stopProcesses } from './processes.ts'
 import { noteSlowly, saves } from './some-flows.ts'
@@ -107,8 +108,7 @@ const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
 const said = () => complaints.mock.calls.flat().join('\n')
 const ownNotes = async (id: string) =>
   (await notes()).filter((label) => label.startsWith(`${id}: `)).map((l) => l.split(': ')[1])
-const isBroken = (flow: Flow, id: string) =>
-  expect.poll(() => stateOf(flow, id), PATIENCE).toBe('broken')
+const isBroken = (flow: Flow, id: string) => expect.poll(() => stateOf(flow, id)).toBe('broken')
 
 beforeAll(async () => {
   ;({ test, admin } = await bench.open())
@@ -163,7 +163,7 @@ describe('a flow breaks, and is told what to do, if', () => {
   it('it does not wait for its last step, which is saved before', async () => {
     await admin.query("SELECT pg_advisory_lock(hashtext('forgets a step'))")
     await start(does, 'forgets a step')
-    await expect.poll(bench.blocked, PATIENCE).toBe(1)
+    await expect.poll(bench.blocked).toBe(1)
     await wait(100)
     expect(await stateOf(does, 'forgets a step')).toBe('running')
     await admin.query("SELECT pg_advisory_unlock(hashtext('forgets a step'))")
@@ -210,7 +210,7 @@ describe('the console', () => {
     for (const id of Object.keys(failures)) {
       await start(fails, id)
       await isBroken(fails, id)
-      expect(said(), id).toContain(`test.fails (${id})`)
+      expect(said(), id).toContain(`test.fails (${idOf(id)})`)
     }
     expect(said()).not.toContain(SECRET)
     for (const known of ['«ask»', '22P02', 'SELECT $1::int', '«read»', 'SyntaxError', '«call»']) {
@@ -229,15 +229,15 @@ it('what a flow leaves failing without looking breaks that one, and not the proc
   for (const name of ['test.hasty', 'test.forgetful']) {
     await start({ name }, 'careless')
     await isBroken({ name } as Flow, 'careless')
-    expect(own.said()).toContain(`Se ha roto el flujo ${name} (careless)`)
+    expect(own.said()).toContain(`Se ha roto el flujo ${name} (${idOf('careless')})`)
   }
   expect(own.said()).toContain('«ask other» empieza sin que haya acabado «ask one»')
   await start({ name: 'test.late' }, 'careless')
-  await expect.poll(own.said, PATIENCE).toContain('test.late (careless) dejó sin esperar')
+  await expect.poll(own.said).toContain(`test.late (${idOf('careless')}) dejó sin esperar`)
   expect(await stateOf({ name: 'test.late' }, 'careless')).toBe('finished')
 
   await start({ name: 'test.unlucky' }, 'careless')
-  await expect.poll(() => bench.cut("query LIKE '%pg_sleep(60)%'"), PATIENCE).toBe(1)
+  await expect.poll(() => bench.cut("query LIKE '%pg_sleep(60)%'")).toBe(1)
   expect(await timesOnceOver({ name: 'test.unlucky' }, 'careless', 'careless, unlucky')).toBe(1)
 
   await start(saves, 'after the careless')

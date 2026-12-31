@@ -1,5 +1,4 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import pg from 'pg'
 
 // These start without having entered, unlike the rest.
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -15,30 +14,23 @@ const someone = (name: string): Someone => ({
   email: `${name.split(' ')[0]}.${Date.now().toString(36)}@taller-sur.example`.toLowerCase(),
 })
 
-/** The link of the last mail to somebody. Until spec 102 sends them, they wait in the tables. */
-async function lastLinkTo(address: string) {
-  const client = new pg.Client({
-    host: '127.0.0.1',
-    port: Number(process.env.PARLIX_PG_PORT ?? 5433),
-    user: 'postgres',
-    password: process.env.PARLIX_PG_ADMIN_PASSWORD ?? 'postgres',
-    database: process.env.PARLIX_DB_NAME,
-  })
-  await client.connect()
-  try {
-    const { rows } = await client.query<{ text: string }>(
-      `SELECT message->>'text' AS text FROM (
-         SELECT message, created_at FROM auth.outbox UNION ALL
-         SELECT message, created_at FROM public.outbox
-       ) AS mail WHERE message->>'to' = $1 ORDER BY created_at DESC LIMIT 1`,
-      [address],
-    )
-    const link = rows[0]?.text.match(/https?:\S+/)?.[0]
-    if (!link) throw new Error(`No hay ningún correo con un enlace para ${address}`)
+/** The link to that page in the mail that somebody gets, once it gets to Mailpit. */
+async function linkInMailTo(address: string, page: string) {
+  const mailpit = `http://127.0.0.1:${process.env.PARLIX_MAILPIT_PORT ?? 8025}/api/v1`
+  const ask = async (path: string) => (await fetch(`${mailpit}/${path}`)).json()
+  let link = ''
+  const look = async () => {
+    const { messages } = await ask(`search?${new URLSearchParams({ query: `to:"${address}"` })}`)
+    for (const { ID } of messages) {
+      const { Text, HTML } = await ask(`message/${ID}`)
+      const found = Text.match(/https?:\S+/)?.[0]
+      if (!found || !HTML.includes(`href="${found}"`)) continue
+      if (new URL(found).pathname.startsWith(page)) link = found
+    }
     return link
-  } finally {
-    await client.end()
   }
+  await expect.poll(look, `llega a ${address} un correo con su enlace`).not.toBe('')
+  return link
 }
 
 /**
@@ -73,7 +65,7 @@ async function openAccount(browser: Browser, who: Someone, next?: string) {
   expect(link).toEqual({ status: 200, data: { ok: true } })
   expect((await signIn(page, who)).status, 'todavía no hay contraseña').toBe(401)
 
-  await page.goto(await lastLinkTo(who.email))
+  await page.goto(await linkInMailTo(who.email, '/cuenta'))
   const { pathname, hash } = new URL(page.url())
   expect(pathname).toBe('/cuenta')
   const token = hash.slice(1)
@@ -127,7 +119,7 @@ test('dos personas: cuenta, empresa, invitación y salida, de principio a fin', 
   const invitationTo = { email: beto.email, ...place }
   const invited = await ask(owner, 'POST', '/api/invitations', invitationTo, id)
   expect(invited.status, JSON.stringify(invited.data)).toBe(200)
-  const link = new URL(await lastLinkTo(beto.email))
+  const link = new URL(await linkInMailTo(beto.email, '/invitacion'))
   const invitation = `/api/invitations/${link.pathname.split('/').at(-1)}`
   const seen = await ask(stranger, 'GET', `${invitation}/preview`)
   expect(seen.data).toMatchObject({ organizationName: 'Taller Sur', status: 'pending' })

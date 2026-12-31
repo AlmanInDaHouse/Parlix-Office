@@ -1,6 +1,6 @@
 # Estado
 
-Al día a 27/12/2026. Lo lee Manuel y lo lee la siguiente sesión.
+Al día a 31/12/2026. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
 
 ## Para probarlo
 
@@ -41,9 +41,11 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
-**De las fases 3 y 4 · Los trabajos largos (102), primera parte, ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Se ha comprobado matando el proceso más de cien veces y cortando conexiones al azar. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
+**De las fases 3 y 4 · Los trabajos largos y el correo que sale (102), ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Los correos esperan en una bandeja y salen en segundos: si el proceso muere a mitad de un envío, no salen dos veces, y lo que no se puede saber se deja a una persona. Lo que se cancela o se retiene no sale. El único destino es Mailpit, en este ordenador. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
 
 **De la fase 3 · Los documentos (202), ya en `main`.** Cada departamento tiene los suyos: Markdown, texto, CSV o PDF. Al buscar sale el apartado que contesta; en 19 de 20 preguntas, entre los tres primeros. Un agente solo encuentra lo de su departamento y lo común. En una oferta, cada precio dice de qué documento sale; el código comprueba que está ahí, hace las sumas y avisa cuando no está claro si ya llevaba el IVA. Falta la pantalla (205).
+
+**De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa, ni esquivarla moviendo o borrando al agente. Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205).
 
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
@@ -54,15 +56,17 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 - La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer, y cada petición dice para qué empresa es. Revisada en dos rondas; ningún bloqueante pendiente.
 - Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada en la que se puede llegar andando a cada asiento. La usarán el editor y el alta guiada.
 
-## En marcha
+## A medias
 
-| Carril   | Spec                      | En qué está                                                                                                                                                                                                               |
-| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| interfaz | 004 Interfaz              | Primera entrega en `main`. En marcha la segunda: el inspector, la lista y el organigrama                                                                                                                                  |
-| nucleo   | 102 Worker y correo       | Primera parte en `main`. La segunda, la fila de cada agente y la bandeja que envía los correos, está escrita y se está comprobando                                                                                        |
-| agentes  | 201 Agentes y límites     | Revisada: todavía no entra. Aguantan los topes de gasto, las paradas y los permisos. Falta que una clave mal pegada no salga entera en los errores, y que lo que para quien lleva la empresa no lo reanude un responsable |
-| escena   | 002 Catálogo              | Empezada. Después, el editor (003)                                                                                                                                                                                        |
-| escaneo  | 005 Planta desde un vídeo | Primer tramo revisado: no entra. Las paredes aguantan; falla la privacidad. El segundo empieza por ahí, y sigue con puertas, ventanas y muebles                                                                           |
+Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12; la 002 y la 004 se están cerrando ahora.
+
+| Rama                | Qué trae                                | Comprobado hoy                                                                         |
+| ------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `spec/002-catalogo` | Las 49 piezas del catálogo              | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión |
+| `spec/004-lista`    | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                    |
+| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra. Dos fallos de privacidad, y falta el sí de Manuel                  |
+
+La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -70,23 +74,28 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## Siguiente
 
-Juntar en `main` la segunda parte de la 102 y la 201. Con ellas empieza la 203 (tareas y orquestador), que es la que manda en la fecha del caso guía. A la vez, 103 (empresa) y el editor (003). El orden completo, en `docs/specs/000-plan.md`.
+Cerrar esas ramas, de una en una y con su revisor. Después, el caso guía, empezando por la 203. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
+| El 31/12      | La 102 y el arreglo de las paradas, juntos: `pnpm verify` en verde, 17 de 17, y `pnpm e2e` también: 59 pasan, ninguna falla y 22 se saltan, que son las de capturas y medidas                                                                                     |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 
 ## Este equipo
 
-Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos para los modelos grandes de visión. Un vídeo de una sala tarda casi cinco veces lo que dura; la oficina entera, según lo medido, algo más de una hora. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
+Desde el 31/12 se trabaja en otro portátil: Windows 11, i5-13420H con 8 núcleos, 16 GB de RAM, Intel UHD sin CUDA y 390 GB libres. Docker no arranca: Postgres y Mailpit van nativos, con `PARLIX_INFRA=native` en `.env.local`.
+
+**Enchufado y con la pantalla encendida.** Al apagarse la pantalla, Windows entra en reposo aunque esté enchufado, y todo va hasta 50 veces más lento: las pruebas fallan por tiempo sin que haya nada roto. Con batería también se nota. Antes de una sesión larga, pon la pantalla y la suspensión en «Nunca».
+
+Lo medido del vídeo es del equipo anterior, de 4 núcleos y 8 GB: una sala tarda casi cinco veces lo que dura; la oficina entera, algo más de una hora. Aquí no se ha repetido. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
 
 ## Lo que hace falta de Manuel
 
-1. **Decidir sobre el repo, que es público.** El 26/12 por la tarde era privado y desde las 23:15 lo ve cualquiera. No se ha subido nada: todo está en local. Lo recomendable es ponerlo en privado antes del primer push, porque `docs/ENCARGO.md` cuenta el producto entero.
+1. **Decidir sobre el repo, que es público.** El 26/12 por la tarde era privado y desde las 23:15 lo ve cualquiera. Se subió el 27/12, cuando Manuel lo pidió, y seguía siendo público. Lo recomendable es ponerlo en privado, porque `docs/ENCARGO.md` cuenta el producto entero.
 2. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para cerrar la fase 3. Hasta entonces, modelo simulado, y se ve en la pantalla.
 3. **El vídeo de la oficina**, cuando pueda, siguiendo `docs/guia-grabacion.md`.
 4. Opcional: `gh auth login`, si quiere que las revisiones salgan como PR en GitHub.

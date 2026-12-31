@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { loadConfig, loadEnvFile } from '../../src/config.ts'
 
@@ -16,6 +17,31 @@ describe('loadConfig', () => {
 
   it('takes a blank key as no key, so the simulated model is used and shown', () => {
     expect(loadConfig({ OPENROUTER_API_KEY: '  ' }).openRouterKey).toBeNull()
+  })
+
+  // As it is, each call would fail with it whole in the message, and with all that came along.
+  it.each([
+    [
+      'a quote that nobody closed',
+      'OPENROUTER_API_KEY="sk-or-v1-secreta\n\nPARLIX_AUTH_SECRET="x"',
+    ],
+    ['a space in the middle', 'OPENROUTER_API_KEY=sk-or-v1- secreta'],
+    ['the quotes of a word processor', 'OPENROUTER_API_KEY=“sk-or-v1-secreta”'],
+    ['something that cannot be seen', 'OPENROUTER_API_KEY=sk-or-v1-secreta\u200b'],
+  ])('refuses a key that cannot be one, and does not show it: %s', (_, file) => {
+    let said = ''
+    try {
+      loadConfig(parseEnv(file))
+    } catch (error) {
+      said = String(error)
+    }
+    expect(said).toContain('OPENROUTER_API_KEY')
+    expect(said).not.toMatch(/secreta|AUTH_SECRET/)
+  })
+
+  it('takes a key as OpenRouter gives them, whatever is around it', () => {
+    const key = `sk-or-v1-${'0123456789abcdef'.repeat(4)}`
+    expect(loadConfig({ OPENROUTER_API_KEY: ` ${key}\n` }).openRouterKey).toBe(key)
   })
 
   it.each([

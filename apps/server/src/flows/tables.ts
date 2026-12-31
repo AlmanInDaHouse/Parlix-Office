@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm'
-import { boolean, integer, json, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core'
+import {
+  bigint,
+  boolean,
+  integer,
+  json,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 const orgId = () => uuid('org_id').notNull().default(sql`app.current_org()`)
 
@@ -8,7 +17,7 @@ export const flow = pgTable(
   {
     orgId: orgId(),
     name: text().notNull(),
-    id: text().notNull(),
+    id: uuid().notNull(),
     state: text()
       .$type<'waiting' | 'running' | 'finished' | 'broken'>()
       .notNull()
@@ -16,6 +25,8 @@ export const flow = pgTable(
     run: uuid(),
     wake: uuid(),
     heard: uuid(),
+    queue: text(),
+    place: bigint({ mode: 'number' }).generatedAlwaysAsIdentity(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.name, table.id] })],
 )
@@ -25,7 +36,7 @@ export const flowStep = pgTable(
   {
     orgId: orgId(),
     flow: text().notNull(),
-    flowId: text('flow_id').notNull(),
+    flowId: uuid('flow_id').notNull(),
     number: integer().notNull(),
     name: text().notNull(),
     failed: boolean().notNull().default(false),

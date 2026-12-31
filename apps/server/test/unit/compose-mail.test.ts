@@ -30,6 +30,11 @@ describe('composeMail', () => {
     expect(html).toContain('&lt;a href=&quot;http://malo.example&quot;&gt;Pulsa&lt;/a&gt; &amp;')
   })
 
+  it('leaves no subject that whoever gets it would read as another one', () => {
+    const { subject } = mail({ subject: 'Oferta =?utf-8?B?SG9sYQ==?= y =?=?' })
+    expect(subject).toBe('Oferta = ?utf-8?B?SG9sYQ== ?= y = ?= ?')
+  })
+
   it('keeps the subject in one line: a line break would add headers to the message', () => {
     const { subject } = mail({ subject: 'Hola\r\nBcc: todos@malo.example\u2028\u202Eadiós' })
     expect(subject).toBe('Hola Bcc: todos@malo.example adiós')

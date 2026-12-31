@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentPlace, AgentState, EventActor } from '@office/contracts'
 import type { AgentLive } from '@office/contracts/api'
-import { eq, sql } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
+import { orchestratorFirst } from './order.ts'
 import { agent, agentState } from './tables.ts'
 
 export interface AgentStateChange {
@@ -75,8 +76,8 @@ export async function listAgentsLive(tx: OrgTx): Promise<AgentLive[]> {
     .select()
     .from(agent)
     .innerJoin(agentState, eq(agentState.agentId, agent.id))
-    .orderBy(sql`${agent.orchestrator} DESC`, agent.name)
-  return rows.map(({ agent: a, agent_state: s }) => ({
+    .orderBy(asc(agent.id))
+  const agents = rows.map(({ agent: a, agent_state: s }) => ({
     agentId: a.id,
     name: a.name,
     departmentId: a.departmentId,
@@ -91,4 +92,5 @@ export async function listAgentsLive(tx: OrgTx): Promise<AgentLive[]> {
     deadlineAt: s.deadlineAt?.toISOString() ?? null,
     since: s.since.toISOString(),
   }))
+  return agents.toSorted(orchestratorFirst)
 }

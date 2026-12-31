@@ -30,6 +30,9 @@ export type TaskParty = z.infer<typeof TaskParty>
 /**
  * A task can be read by whoever asked for it, whoever is given it, and whoever has `work.read` in
  * any of its departments. The same goes for its steps, its thread and the texts of its events.
+ *
+ * What it has cost is not here but in its detail: in a list, next to who asked for each one, it would
+ * be a glance away from how much each person spends, and that is not measured (section 12).
  */
 export const TaskCard = z.strictObject({
   id: Id,
@@ -43,8 +46,6 @@ export const TaskCard = z.strictObject({
   assignee: TaskParty.nullable(),
   /** Every one it has gone through, in order. It only grows. Empty until somebody works on it. */
   departmentIds: z.array(Id),
-  budgetUsd: Usd,
-  spentUsd: Usd,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   closedAt: IsoDateTime.nullable(),
@@ -123,6 +124,9 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>
 
 export const TaskDetail = z.strictObject({
   task: TaskCard,
+  budgetUsd: Usd,
+  /** By this one and by the ones that have come out of it. */
+  spentUsd: Usd,
   /** What was asked, word for word. For a mail, its text: it comes from outside. */
   request: z.strictObject({ text: z.string(), trusted: z.boolean() }),
   steps: z.array(TaskStep),

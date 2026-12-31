@@ -1,10 +1,11 @@
 import {
+  DOCUMENT_MAX_BYTES,
   DOCUMENT_ORIGINAL_PATH,
   type DocumentFormat,
   knowledgeEndpoints,
 } from '@office/contracts/api'
 import { type Api, DONE } from '../../http/api.ts'
-import { MB } from '../../http/body.ts'
+import { withFile } from '../../http/body.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import { findDocument, listDocuments, readText, toCard } from './documents.ts'
 import {
@@ -41,8 +42,8 @@ export function knowledgeRoutes(api: Api, { storage }: { storage: StoragePort })
     )
   })
 
-  // Five megabytes of file take almost seven in base64.
-  api.route(knowledgeEndpoints.uploadDocument, { maxBytes: 7 * MB }, ({ body }, context) =>
+  const limit = withFile(DOCUMENT_MAX_BYTES)
+  api.route(knowledgeEndpoints.uploadDocument, { limit }, ({ body }, context) =>
     uploadDocument(context, storage, body),
   )
 

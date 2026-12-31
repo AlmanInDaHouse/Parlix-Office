@@ -3,9 +3,10 @@ import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
+import { agentRoutes } from '../modules/agents/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
-import { officeRoutes } from '../modules/office/index.ts'
-import { orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
+import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -18,10 +19,15 @@ interface HttpDependencies {
   storage: StoragePort
   webOrigin: string
   models: Session['models']
+  /** Whether anybody at this computer gets in as Marta without a password. Only for development. */
+  devEntry: boolean
 }
 
-export function createHttpApp(dependencies: HttpDependencies) {
-  const { hub, auth } = dependencies
+/** The whole API. Whoever starts it can only listen with it: a route is added here, where the tests look. */
+export async function createHttpApp(
+  dependencies: HttpDependencies,
+): Promise<Pick<Api['app'], 'fetch' | 'routes'>> {
+  const { hub, auth, devEntry } = dependencies
   const api = new Api({
     ...dependencies,
     identify: auth.identify,
@@ -32,11 +38,23 @@ export function createHttpApp(dependencies: HttpDependencies) {
   orgRoutes(api, dependencies)
   eventStream(api, hub)
   officeRoutes(api)
+  agentRoutes(api, {
+    accountNames: async (context) =>
+      (await listMembers(dependencies.accounts, context)).map(({ name }) => name),
+    leavePlan: (tx, { id, name }, actor) =>
+      removeFromPlan(tx, { type: 'agent', id, label: name }, actor),
+  })
   knowledgeRoutes(api, dependencies)
 
   api.app.doc31('/api/openapi.json', {
     openapi: '3.1.0',
     info: { title: 'Parlix Office', version: '0.0.0' },
   })
-  return api.app
+  if (devEntry) {
+    // Only when it is asked for: it brings the example company with it.
+    const { openDevEntry } = await import('../seed/dev-entry.ts')
+    openDevEntry(api.app, dependencies)
+  }
+  const { fetch, routes } = api.app
+  return { fetch, routes }
 }

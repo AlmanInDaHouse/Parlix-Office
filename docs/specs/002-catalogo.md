@@ -18,7 +18,7 @@ Dibuja las piezas de `packages/scene/src/catalog/pieces.ts` con el aspecto de un
 - [x] Hechas en código, o con modelos y texturas CC0 de Poly Haven, Kenney o Quaternius, unificados de escala y material. Cada fichero, en `assets/manifest.json` con origen, licencia y huella. **Prueba:** `pnpm licenses:check`, y `escena-catalogo.spec.ts` comprueba que no se pide nada fuera. Las piezas son código; de Poly Haven, seis texturas.
 - [x] Pantallas, flexos y lámparas se encienden de noche. **Prueba:** `pieces.test.ts` y `lamps.test.ts`, «at night»; captura `escena-cerca-luz-y-figuras-noche.png`.
 - [x] Vista previa pequeña de cada pieza para la paleta del editor. **Prueba:** `escena-catalogo.spec.ts` y `preview.test.ts`; capturas `escena-lista-claro.png` y `-oscuro.png`.
-- [ ] Capturas de `/lab` de día, de noche y en los dos temas, miradas y corregidas antes de entregar.
+- [x] Capturas de `/lab` de día, de noche y en los dos temas, miradas y corregidas antes de entregar. **Prueba:** `CAPTURAS=1 pnpm e2e escena-capturas`, miradas el 31/12/2026. Corregido: el flexo alumbraba el suelo a través de su mesa, y en oscuro las patas negras no se veían en la lista.
 
 ## Fuera de alcance
 

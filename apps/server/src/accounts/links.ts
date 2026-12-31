@@ -5,9 +5,7 @@ import type { Accounts } from '../db/accounts.ts'
 import { ApiFailure } from '../http/failure.ts'
 import { enqueueAccountMail } from '../outbox/index.ts'
 import { anotherPasswordMail, newAccountMail } from './mails.ts'
-import { account, accountLink, session, user } from './tables.ts'
-
-const LASTS = sql`now() + interval '1 hour'`
+import { account, accountLink, LINK_LASTS, session, user } from './tables.ts'
 
 /** Whoever reads the table cannot use a link, and it is too long to be guessed from here. */
 const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
@@ -30,7 +28,9 @@ export async function sendAccountLink(
   // After the `#` it stays in the browser: it reaches no server and no log on the way to our page.
   const url = `${webOrigin}/cuenta#${token}`
   await db.transaction(async (tx) => {
-    await tx.insert(accountLink).values({ tokenHash, email, next, expiresAt: LASTS })
+    await tx
+      .insert(accountLink)
+      .values({ tokenHash, email, next, expiresAt: sql`now() + ${LINK_LASTS}` })
     const known = await tx.select({ id: user.id }).from(user).where(eq(user.email, email))
     const mail = known.length > 0 ? anotherPasswordMail(email, url) : newAccountMail(email, url)
     await enqueueAccountMail(tx, `account-link:${tokenHash}`, mail)

@@ -2,8 +2,9 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { sql } from 'drizzle-orm'
 import { loadConfig } from '../../src/config.ts'
-import { type Database, listCompanies, openDatabase } from '../../src/db/index.ts'
+import { type Database, openDatabase, openOutside } from '../../src/db/index.ts'
 import type { Flow, FlowRun } from '../../src/flows/index.ts'
+import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { startWorker } from '../../src/worker/index.ts'
 import { note } from './errand.ts'
 import { saves } from './some-flows.ts'
@@ -76,7 +77,8 @@ const database: Database = {
 await startWorker({
   config,
   database,
-  listCompanies: () => listCompanies(config),
+  outside: openOutside(config),
+  mail: createSimulatedMail(),
   flows: [saves, hasty, forgetful, late, unlucky, innocent],
   askEveryMs: 200,
 })

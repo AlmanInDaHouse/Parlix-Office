@@ -21,6 +21,22 @@ export function describe(error: unknown): string {
 
 export const report = (what: string, error: unknown) => console.error(`${what}: ${describe(error)}`)
 
+/**
+ * For what is done again until it works, and is asked for again when it does. Most of it passes in a moment
+ * and nobody has to know; what does not, like a full disk, somebody has to put right: it is said again every
+ * few minutes, for as long as it lasts.
+ */
+export function complainer(what: string) {
+  let next: number | undefined
+  return (error: unknown) => {
+    const now = performance.now()
+    next ??= now + 10_000
+    if (now < next) return
+    next = now + 5 * 60_000
+    report(what, error)
+  }
+}
+
 /** An error and what is behind it. Some go round in circles. */
 export function* reasonsOf(error: unknown) {
   for (let depth = 0; depth < 5; depth++) {

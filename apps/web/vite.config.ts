@@ -14,6 +14,13 @@ export default defineConfig({
     host: 'localhost',
     port: Number(process.env.PARLIX_WEB_PORT ?? 5173),
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${process.env.PARLIX_API_PORT ?? 8787}` },
+    proxy: {
+      '/api': {
+        target: `http://127.0.0.1:${process.env.PARLIX_API_PORT ?? 8787}`,
+        changeOrigin: true,
+        // Says for whom it asks. Without it, everybody would come from this computer.
+        xfwd: true,
+      },
+    },
   },
 })

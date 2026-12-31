@@ -108,4 +108,12 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **La auditoría se escribe en palabras en el momento, y no al leerla.** Si mañana un departamento cambia de nombre o se borra, el registro sigue diciendo lo que pasó con los nombres de ese día. Se filtra por tema, departamento, agente o tarea; nunca por persona.
 
+**Un correo cancelado puede salir si ya era tarde, y entonces se dice.** Cuando se cancela una tarea, lo que esperaba se descarta. Si se estaba enviando en ese momento, se para justo antes de la última palabra. Pasado ese punto el correo es del servidor: la fila dice «enviado», aunque nadie lo quisiera ya. Lo contrario sería mentir sobre lo que ha recibido un cliente.
+
+**Antes de la última palabra, lo último que se mira es el turno.** Al añadir lo de cancelar se miraba después, y en ese hueco un worker que perdía el turno sin enterarse enviaba el correo que ya había enviado el otro. El revisor lo hizo con dos workers y Mailpit: dos correos iguales, y uno que constaba como descartado y había llegado. Lo que se añada a esa comprobación va siempre delante.
+
+**A Mailpit se le pregunta si reenvía, antes de cada correo.** Se le puede decir con una variable que mande fuera todo lo que recibe, y alguien puede tenerla puesta para otra cosa. Si reenvía, no sale nada. Y al arrancarlo no se le pasa ninguna de sus variables.
+
+**Dos pruebas tienen más tiempo que las demás.** La de los paseos por la oficina y la de los precios escritos para atascar al programa pasaban de su tope con el equipo cargado o en batería, y a solas no. Tienen 30 segundos y 10 de procesador. Lo que buscan, que algo crezca sin medida, tardaría minutos.
+
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.

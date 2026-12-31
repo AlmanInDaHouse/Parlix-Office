@@ -15,8 +15,11 @@ type PlanRow = typeof floorPlan.$inferSelect
 /** Who changes the plan and how far they reach. There is no default: forgetting it does not compile. */
 export interface PlanEditor {
   actor: EventActor
-  /** The departments whose rooms they can change, and whose people they can seat. Null is all. */
-  within: string[] | null
+  /**
+   * The departments whose rooms they can change, and whose people they can seat. Null is all. It is asked
+   * when it is their turn: while they waited for others to save, they may have been left without any.
+   */
+  within(tx: OrgTx): Promise<string[] | null>
 }
 
 const infoColumns = {
@@ -57,6 +60,7 @@ export async function savePlan(
   editor: PlanEditor,
 ): Promise<PlanVersionInfo> {
   const version = await lockCurrentVersion(tx)
+  const within = await editor.within(tx)
   if (version !== request.baseVersion) {
     throw new ApiFailure(
       'conflict',
@@ -66,7 +70,7 @@ export async function savePlan(
   const current = await readCurrentPlan(tx)
   const changes = current && planChanges(current.plan, request.plan)
   const known = await readKnown(tx)
-  refuseBeyondReach(editor, changes, known)
+  refuseBeyondReach(within, changes, known)
   refuseStrangers(known, request.plan)
 
   const savedBy = editor.actor
@@ -118,14 +122,21 @@ export async function removeFromPlan(
   const { plan, removed } = withoutSubjects(current.plan, (ref) => keyOf(ref) === keyOf(subject))
   if (removed === 0) return null
   const note = `Sale de la planta: ${subject.label ?? 'un elemento borrado'}`
-  return savePlan(tx, { plan, baseVersion, note }, { actor: savedBy, within: null })
+  return savePlan(
+    tx,
+    { plan, baseVersion, note },
+    {
+      actor: savedBy,
+      within: async () => null,
+    },
+  )
 }
 
 /**
  * Whoever runs a department changes what stands in its rooms, before and after, and nothing else. Nor
  * do they decide where somebody of another department sits, also when they had no place yet.
  */
-function refuseBeyondReach({ within }: PlanEditor, changes: PlanChanges | null, known: Known) {
+function refuseBeyondReach(within: string[] | null, changes: PlanChanges | null, known: Known) {
   if (within === null) return
   if (!changes) {
     throw new ApiFailure('forbidden', 'La primera planta la guarda quien administra la empresa.')

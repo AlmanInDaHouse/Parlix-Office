@@ -11,6 +11,8 @@ export interface OwnProcess {
   said(): string
   /** Tells it to stop, or something else, if it is one that listens, and gives the code that it ends with. */
   stop(told?: string): Promise<number | null>
+  /** The code that it ends with, when it does so by itself. */
+  ended(): Promise<number | null>
   /** As if the power went off: it gets no chance to finish anything. */
   kill(): Promise<void>
 }
@@ -37,13 +39,17 @@ export async function startProcess(
     }
     child.once('exit', (code) => reject(new Error(`${script} se ha parado con ${code}:\n${said}`)))
   })
+  async function ended() {
+    if (child.exitCode === null) await once(child, 'exit')
+    running.delete(child)
+    return child.exitCode
+  }
   return {
     said: () => said,
-    async stop(told = 'stop') {
+    ended,
+    stop(told = 'stop') {
       child.stdin.end(told)
-      if (child.exitCode === null) await once(child, 'exit')
-      running.delete(child)
-      return child.exitCode
+      return ended()
     },
     kill: () => kill(child),
   }

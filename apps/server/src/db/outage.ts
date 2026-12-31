@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { DrizzleQueryError } from 'drizzle-orm'
 import pg from 'pg'
-import { reasonsOf, report } from '../report.ts'
+import { complainer, reasonsOf, report } from '../report.ts'
 
 /** Says that it was Postgres who failed, when it is not Drizzle who asks. */
 export class PostgresFailed extends Error {
@@ -45,12 +45,16 @@ export function isOutage(error: unknown): boolean {
  * for good or until it is told to stop. It may have been saved before the cut, so it has to be something
  * that can be repeated. What is for good is anything else, unless whoever asks knows better: then it is
  * said, and tried again each time later.
+ *
+ * `what` is what does not go on meanwhile, for the console.
  */
 export async function insist<T>(
+  what: string,
   work: () => Promise<T>,
   stop: AbortSignal,
   isForGood = (error: unknown) => !isOutage(error),
 ): Promise<T> {
+  const complain = complainer(`La base de datos sigue fallando con ${what}, y se vuelve a intentar`)
   for (let tries = 1; ; tries++) {
     stop.throwIfAborted()
     try {
@@ -58,9 +62,8 @@ export async function insist<T>(
     } catch (error) {
       if (stop.aborted || isForGood(error)) throw error
       const isKnown = isOutage(error)
-      if (!isKnown) report('Algo falla en la base de datos, y se vuelve a intentar', error)
-      if (isKnown && tries === 8)
-        console.warn('Postgres lleva un rato sin contestar. Se sigue intentando.')
+      if (isKnown) complain(error)
+      else report(`Algo falla en la base de datos con ${what}, y se vuelve a intentar`, error)
       await wait(Math.min(50 * 2 ** tries, isKnown ? 5000 : 300_000), undefined, {
         signal: stop,
       }).catch(() => {})

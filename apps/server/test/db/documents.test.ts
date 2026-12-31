@@ -171,11 +171,16 @@ describe('uploading a document', () => {
     expect(fits).toHaveLength(DOCUMENT_MAX_BYTES)
     const card = await added(manager.browser, { ...file, contentBase64: base64(fits) })
     expect(card.characters).toBeLessThan(100)
-    const bigger = writePdf([page], { bytes: DOCUMENT_MAX_BYTES + 3 })
-    const { status } = await manager.browser.call('uploadDocument', {
-      body: upload({ ...file, contentBase64: base64(bigger) }),
-    })
-    expect(status).toBe(400)
+    // By little or by a lot, what is said is the size of the file, not of what travels.
+    for (const [bytes, said] of [
+      [DOCUMENT_MAX_BYTES + 3, 'El fichero no puede pasar de 5 MB.'],
+      [DOCUMENT_MAX_BYTES * 2, 'Es demasiado grande: aquí caben 5 MB como mucho.'],
+    ] as const) {
+      const contentBase64 = base64(writePdf([page], { bytes }))
+      const body = upload({ ...file, contentBase64 })
+      const { status, error } = await manager.browser.call('uploadDocument', { body })
+      expect([status, error?.issues?.[0]?.message ?? error?.message]).toEqual([400, said])
+    }
   })
 
   it('does not keep the rest of the company waiting, however much work it gives', async () => {

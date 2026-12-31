@@ -940,11 +940,12 @@ describe('where a price is', () => {
     ['a list for each price', 'Para x (sin IVA):\n1 €\n'.repeat(20_000)],
     ['a word that never ends', `Sin IVA. Ya ${'sumaselo'.repeat(100_000)}ñ`],
   ])('is found in a text made to take forever: %s', { timeout: 30_000 }, (_what, text) => {
-    // What it takes, and not how long: the computer may be busy with something else.
+    // What it takes, and not how long: the computer may be busy with something else. Even so it takes twice as
+    // much when all of its cores are. What this looks for would take minutes.
     const before = process.threadCpuUsage()
     expect(pricesOf(`${text}\n\nUn split: 620 €, sin IVA`)).toContain(620_00)
     const { user, system } = process.threadCpuUsage(before)
-    expect((user + system) / 1000).toBeLessThan(3000)
+    expect((user + system) / 1000).toBeLessThan(10_000)
   })
 })
 

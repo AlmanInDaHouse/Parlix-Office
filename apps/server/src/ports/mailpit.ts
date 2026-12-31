@@ -19,6 +19,9 @@ const NOT_FIT: Delivery = {
   reason: 'La dirección o el contenido no sirven para un correo.',
 }
 
+/** What ours is called: the ones who start it say so too (`scripts/infra.ts` and `infra/compose.yaml`). */
+const OURS = 'parlix-office'
+
 const GREETING_MS = 5000
 const SILENCE_MS = 20_000
 const ANSWER_MS = 10_000
@@ -33,9 +36,10 @@ export interface MailpitOptions {
 }
 
 /**
- * The only place mail goes to (ADR 010): Mailpit takes everything and delivers nothing. So this refuses to
- * look at any other computer and, on this one, at any server that is not Mailpit or at one that has been told
- * to pass on what it gets. Going round it takes changing this file, not a variable.
+ * The only place mail goes to (ADR 010): Mailpit takes everything and delivers nothing, unless it is told to
+ * pass it on, and it does not always say so. So this refuses to look at any other computer and, on this one,
+ * at any server that is not the Mailpit that we start, which has been told nothing of the kind. It is known by
+ * its label. Going round it takes doing it on purpose: no variable that was there for something else is enough.
  */
 export function createMailpit({
   host = '127.0.0.1',
@@ -59,7 +63,9 @@ export function createMailpit({
     const response = await fetch(`${api}/webui`, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
     })
-    if (Settings.parse(await response.json()).MessageRelay.Enabled) {
+    const { Label, MessageRelay } = Settings.parse(await response.json())
+    if (Label !== OURS) throw new NotMailpit(notOurs(apiPort))
+    if (MessageRelay.Enabled) {
       throw new NotMailpit(
         'Mailpit está puesto para reenviar lo que recibe, y de aquí no puede salir nada.',
       )
@@ -138,7 +144,13 @@ const List = z.object({
   messages: z.array(z.object({ Created: z.coerce.date() })),
 })
 
-const Settings = z.object({ MessageRelay: z.object({ Enabled: z.boolean() }) })
+const Settings = z.object({
+  Label: z.string(),
+  MessageRelay: z.object({ Enabled: z.boolean() }),
+})
+
+const notOurs = (port: number) =>
+  `En el puerto ${port} no contesta el Mailpit de Parlix Office, y el correo solo sale por él. Arráncalo con «pnpm infra:up».`
 
 /** Or one that does not do what it is there for. */
 class NotMailpit extends Error {}
@@ -161,10 +173,9 @@ function greetedBy(host: string, port: number, signal: AbortSignal): Promise<Soc
     socket.pause()
     socket.off('data', onData).off('error', fail).off('close', onClose)
     giveUp.removeEventListener('abort', onAbort)
-    if (!/^220[ -].*\bMailpit\b/.test(said.toString('latin1'))) {
-      return fail(
-        new NotMailpit(`En el puerto ${port} no contesta Mailpit, y el correo solo sale por él.`),
-      )
+    const greeting = said.toString('latin1')
+    if (!/^220[ -]/.test(greeting) || !greeting.includes(`Mailpit (${OURS})`)) {
+      return fail(new NotMailpit(notOurs(port)))
     }
     // Whoever sends the mail expects to be greeted too.
     socket.unshift(said)

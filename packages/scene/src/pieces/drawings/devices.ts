@@ -53,7 +53,7 @@ export const monitor: Draw = ({ size: { w, d, h } }) => {
   const middle = h - high / 2
   return display(new Sketch(), [0, middle, 0.02], w, high)
     .of('metal')
-    .prism(board(0.25, d - 0.02, 0.03), [0, 0.01, 0], 0.01)
+    .prism(board(0.25, d - 0.01, 0.03), [0, 0.01, 0], 0.01)
     .box([0, middle / 2, -0.052], [0.06, middle, 0.014])
     .box([0, middle, -0.035], [0.09, 0.09, 0.03])
 }

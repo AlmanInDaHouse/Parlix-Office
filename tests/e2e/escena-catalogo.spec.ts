@@ -78,3 +78,39 @@ test('cada pieza tiene su imagen para elegirla de una lista, y al acabar se suel
   expect(errors).toEqual([])
   expect(fromOutside, 'todo sale de casa').toEqual([])
 })
+
+// What the pieces say of themselves has its own tests. This is what gets to the screen.
+test('una pieza con otro color se ve de ese color, y sin él no cambia', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
+  const shareOf = async (search: string) => {
+    await page.goto(`/lab?limpio=si&escena=piezas&quieto=si&tema=claro&${search}`)
+    await page.waitForFunction(
+      () =>
+        ((window as unknown as { officeSceneStats?: { frames: number } }).officeSceneStats
+          ?.frames ?? 0) > 0,
+    )
+    await page.waitForTimeout(1500)
+    const path = test.info().outputPath(`piezas-${search ? 'pintadas' : 'suyas'}.png`)
+    const picture = (await page.screenshot({ path })).toString('base64')
+    return page.evaluate(async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
+      context.drawImage(image, 0, 0)
+      const pixels = context.getImageData(0, 0, image.width, image.height).data
+      let [red, black] = [0, 0]
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r = 0, g = 0, b = 0] = [pixels[i], pixels[i + 1], pixels[i + 2]]
+        if (r > 70 && r > 2 * g && r > 2 * b) red++
+        if (r + g + b < 12) black++
+      }
+      return { red: (400 * red) / pixels.length, black: (400 * black) / pixels.length }
+    }, picture)
+  }
+  const [plain, painted] = [await shareOf(''), await shareOf('color=%23c01818')]
+  console.info(`Rojo sin pedirlo: ${JSON.stringify(plain)}; pidiéndolo: ${JSON.stringify(painted)}`)
+  expect(plain.red, 'sin color, nada sale rojo').toBeLessThan(0.5)
+  expect(painted.red, 'con color, sí').toBeGreaterThan(plain.red + 3)
+})

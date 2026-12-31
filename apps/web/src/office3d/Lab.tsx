@@ -48,6 +48,8 @@ interface Settings {
   mueve: string
   limpio: string
   elegido: string
+  /** Of all the pieces, as `#aa3355`. Without it, each one has the colour it was drawn with. */
+  color: string
 }
 
 /** From `agent:agente-it`, which is how it goes in the address. */
@@ -66,6 +68,18 @@ function without(plan: OfficePlan, gone: readonly SceneSelection[]): OfficePlan 
     floors: plan.floors.map((floor) => ({
       ...floor,
       objects: floor.objects.filter((object) => !isGone(object)),
+    })),
+  }
+}
+
+/** The same office with all its pieces in another colour: only the part that can take it changes. */
+function painted(plan: OfficePlan, color: string): OfficePlan {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return plan
+  return {
+    ...plan,
+    floors: plan.floors.map((floor) => ({
+      ...floor,
+      objects: floor.objects.map((object) => ({ ...object, color })),
     })),
   }
 }
@@ -99,13 +113,17 @@ export default function Lab() {
     mueve: '0',
     limpio: 'no',
     elegido: '',
+    color: '',
   })
   const { scene } = SCENES[settings.escena] ?? { scene: brisaNorteScene }
   const [agents, setAgents] = useState(scene.agents)
   const [signals, setSignals] = useState<readonly SceneSignal[]>([])
   const [gone, setGone] = useState<readonly SceneSelection[]>([])
   const [visit, setVisit] = useState(1)
-  const plan = useMemo(() => without(scene.plan, gone), [scene, gone])
+  const plan = useMemo(
+    () => painted(without(scene.plan, gone), settings.color),
+    [scene, gone, settings.color],
+  )
   const selected = useMemo(() => selectionFrom(settings.elegido), [settings.elegido])
   const [focus, setFocus] = useState<SceneSelection | null>(null)
   const [scale, setScale] = useState(0)

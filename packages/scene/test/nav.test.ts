@@ -3,7 +3,7 @@ import { brisaNorte } from '@office/testkit'
 import { describe, expect, it } from 'vitest'
 import { seatOf, spotFor } from '../src/geometry/places.ts'
 import { type FloorPoint, toWorld } from '../src/geometry/world.ts'
-import { distanceToNearest, FIGURE_RADIUS, navGrid, obstaclesOf } from '../src/nav/grid.ts'
+import { COMFORT, distanceToNearest, FIGURE_RADIUS, navGrid, obstaclesOf } from '../src/nav/grid.ts'
 import { findPath } from '../src/nav/path.ts'
 import { regionsFrom, standAt } from '../src/nav/spots.ts'
 import { door, floorOf, object, room, wall, windowAt } from './floors.ts'
@@ -89,6 +89,28 @@ describe('finding a way', () => {
       expect(distanceToNearest(obstaclesOf(floor), point)).toBeGreaterThan(FIGURE_RADIUS - 0.09)
     }
   })
+
+  it.each([0, 30, 45, 90, 135, 200])(
+    'knows how much room is left by a table turned %i degrees',
+    (rotation) => {
+      const floor = floorOf({
+        rooms: [room('a', [0, 0, 16, 16])],
+        objects: [object('mesa', 'table.meeting-360', [8, 8], { rotation })],
+      })
+      const [grid, obstacles] = [navGrid(floor), obstaclesOf(floor)]
+      let worst = 0
+      for (let index = 0; index < grid.clearance.length; index++) {
+        const [column, row] = [index % grid.columns, Math.floor(index / grid.columns)]
+        const middle = {
+          x: grid.minX + (column + 0.5) * grid.cell,
+          z: grid.minZ + (row + 0.5) * grid.cell,
+        }
+        const real = Math.min(COMFORT, distanceToNearest(obstacles, middle))
+        worst = Math.max(worst, Math.abs(real - (grid.clearance[index] ?? 0)))
+      }
+      expect(worst).toBeLessThan(0.001)
+    },
+  )
 
   it('gets up from its own chair, but not over the desk', () => {
     const floor = floorOf({

@@ -49,12 +49,14 @@ function shareSeen(spec: PieceSpec, isSo: (face: Face) => boolean) {
 }
 
 describe('the drawing of every piece', () => {
-  it('exists, and it is not a box', () => {
-    for (const spec of furniture) {
-      expect(DRAWINGS[spec.id], spec.id).toBeDefined()
-      const corners = new Set(of(spec).points.map(({ at }) => at.map((v) => v.toFixed(3)).join()))
-      expect(corners.size, spec.id).toBeGreaterThan(24)
-    }
+  it.each(furniture)('$id exists, and it is not a box', (spec) => {
+    expect(DRAWINGS[spec.id]).toBeDefined()
+    const corners = new Set(of(spec).points.map(({ at }) => at.map((v) => v.toFixed(3)).join()))
+    expect(corners.size).toBeGreaterThan(24)
+    // Nor one with its edges rounded: of a real thing one sees at least two materials, or two colours.
+    const looks = new Set<string>()
+    shareSeen(spec, ({ look }) => looks.add(look).size > 0)
+    expect(looks.size).toBeGreaterThan(1)
   })
 
   it.each(furniture)(
@@ -95,6 +97,7 @@ describe('the drawing of every piece', () => {
       ]
       expect(Math.abs(low - from), `${'xyz'[axis]} desde`).toBeLessThan(0.02)
       expect(Math.abs(high - to), `${'xyz'[axis]} hasta`).toBeLessThan(0.02)
+      expect(Math.abs(high - low - (to - from)), `${'xyz'[axis]} en total`).toBeLessThan(0.02)
     }
   })
 
@@ -225,6 +228,28 @@ describe('what a piece promises', () => {
         }
       }
     }
+  })
+
+  it('leaves free the corner of the desk with a return where one sits: at the back, on its left', () => {
+    const desk = furniture.find(({ id }) => id === 'desk.corner-160') as PieceSpec
+    const [x, z] = [desk.size.w / 4, desk.size.d / 4]
+    const topOf = (across: number, along: number) => topAt(of(desk).faces, across, along)
+    expect(topOf(-x, -z)).toBeNull()
+    for (const [across, along] of [
+      [x, -z],
+      [x, z],
+      [-x, z],
+    ] as const) {
+      expect(topOf(across, along)).toBeCloseTo(desk.surface ?? 0, 2)
+    }
+  })
+
+  it('stands the desk lamp behind, with its light over what is in front', () => {
+    const lamp = furniture.find(({ id }) => id === 'lamp.desk') as PieceSpec
+    const { points } = of(lamp)
+    const deep = (some: typeof points) => some.map(({ at }) => at[2])
+    expect(Math.max(...deep(points.filter(({ at }) => at[1] < 0.02)))).toBeLessThan(0)
+    expect(Math.min(...deep(points.filter(({ glow }) => glow === 'lamp')))).toBeGreaterThan(0)
   })
 
   it.each(furniture.filter(({ mount }) => mount === 'wall'))(

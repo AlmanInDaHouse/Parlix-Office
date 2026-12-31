@@ -13,7 +13,9 @@ const drawn = new Map<PieceId, Drawing>()
 export function drawingOf(id: PieceId): Drawing {
   const known = drawn.get(id)
   if (known) return known
-  const drawing = (DRAWINGS[id] ?? unknown)(specOf(id)).draw()
+  // The name comes from a plan, and every object already has a `constructor` that is not a drawing.
+  const draw = (Object.hasOwn(DRAWINGS, id) && DRAWINGS[id]) || unknown
+  const drawing = draw(specOf(id)).draw()
   drawn.set(id, drawing)
   return drawing
 }

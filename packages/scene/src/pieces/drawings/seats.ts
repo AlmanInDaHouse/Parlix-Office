@@ -42,8 +42,8 @@ export const officeChair: Draw = ({ size: { w, h }, seat }) => {
     .pipe(
       [
         [0, top - 0.095, -0.1],
-        [0, top - 0.095, -0.285],
-        [0, top + 0.28, -0.288],
+        [0, top - 0.095, -0.297],
+        [0, top + 0.28, -0.3],
       ],
       0.019,
       { bend: 0.09 },
@@ -80,7 +80,7 @@ export const officeChair: Draw = ({ size: { w, h }, seat }) => {
         roundness: 0.3,
         parts: 7,
       }),
-      [0, h - back / 2 - 0.004, -0.255],
+      [0, h - back / 2 - 0.004, -0.267],
       { turn: [-0.09, 0, 0] },
     )
 }

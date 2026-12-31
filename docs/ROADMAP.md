@@ -2,19 +2,18 @@
 
 A 31/12/2026. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 5 están en `main` (001, 101, 102, 201 y 202) y otra a medias (004). Tres ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
+De las 30 specs, 6 están en `main` (001, 002, 101, 102, 201 y 202) y otra a medias (004). Dos ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
 Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas las pruebas de navegador.
 
-| Rama                | Qué trae                                                   | Qué le falta                                                                                                |
-| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `spec/002-catalogo` | Las 49 piezas con su dibujo, y sus imágenes para el editor | Marcar los criterios uno a uno. Revisor: `relevo/revisar-002.md`                                            |
-| `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md`    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`), y el sí de Manuel a OpenVINO y COLMAP |
+| Rama               | Qué trae                                | Qué le falta                                                                                                |
+| ------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `spec/004-lista`   | El inspector, la lista y el organigrama | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md`    |
+| `spec/005-escaneo` | Paredes a partir de un vídeo sintético  | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`), y el sí de Manuel a OpenVINO y COLMAP |
 
-Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo único de la 102, en `relevo/avisos-102.md`.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102 y la 002, en `relevo/avisos-102.md` y `relevo/avisos-002.md`.
 
 ## 2. El caso guía
 
@@ -32,7 +31,7 @@ El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo 
 
 ## 3. Lo demás de la oficina y de la empresa
 
-- **003 Editor.** Encargo: `relevo/003-editor.md`. Necesita la 002. Cierra la fase 1: monto una oficina de cuatro salas en 15 minutos, la recargo y sigue.
+- **003 Editor.** Encargo: `relevo/003-editor.md`. La 002, que necesitaba, ya está. Cierra la fase 1: monto una oficina de cuatro salas en 15 minutos, la recargo y sigue.
 - **104 Pantallas de empresa**, con la entrada. Encargo: `relevo/104-pantallas.md`. Hasta entonces los enlaces de los correos de cuentas no llevan a ninguna página. Cierra la fase 2.
 - **204 Chat** con cualquier agente.
 

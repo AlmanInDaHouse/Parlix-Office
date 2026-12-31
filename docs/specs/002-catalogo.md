@@ -20,6 +20,16 @@ Dibuja las piezas de `packages/scene/src/catalog/pieces.ts` con el aspecto de un
 - [x] Vista previa pequeña de cada pieza para la paleta del editor. **Prueba:** `escena-catalogo.spec.ts` y `preview.test.ts`; capturas `escena-lista-claro.png` y `-oscuro.png`.
 - [x] Capturas de `/lab` de día, de noche y en los dos temas, miradas y corregidas antes de entregar. **Prueba:** `CAPTURAS=1 pnpm e2e escena-capturas`, miradas el 31/12/2026. Corregido: el flexo alumbraba el suelo a través de su mesa, y en oscuro las patas negras no se veían en la lista.
 
+## Medido
+
+El 31/12/2026 en este equipo (i5-13420H, Intel UHD), con otros trabajos en marcha. `MEDIR=1 pnpm e2e escena-medidas`.
+
+- 300 objetos y 30 agentes andando, a 1440 × 900: **27 fps**, 33 ms por fotograma, 77 llamadas y 548.000 triángulos. A 1920 × 1080, 30 fps. En otra pasada, entre 35 y 37 a 1440 × 900. Una página vacía da 60.
+- La 001 medía 52 antes de tener estas piezas. **El objetivo del encargo, 60 fps, no se cumple**: queda para la 702. Sin rehacer las sombras en cada fotograma sube a 44, así que con eso solo no basta.
+- En reposo, 0 fotogramas en 10 s.
+- Brisa Norte gasta 193 llamadas con menos objetos: tiene más piezas distintas, y cada una cuesta las suyas. El tope de 120 se cumple en la escena de carga, no en cualquier oficina.
+- Primera carga de la escena: 2,35 MB; comprimida, 1,24 MB.
+
 ## Fuera de alcance
 
 Editor. Piezas de escaleras, ascensores y baños.

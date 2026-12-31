@@ -1,6 +1,6 @@
 import type { Floor } from '@office/contracts'
 import { type Footprint, footprintOf } from '../geometry/footprint.ts'
-import type { FloorPoint } from '../geometry/world.ts'
+import { type FloorPoint, toWorld } from '../geometry/world.ts'
 import { specOf } from '../pieces/specs.ts'
 import type { Post } from './poses.ts'
 
@@ -14,8 +14,8 @@ export function postAt(floor: Floor, { x, z }: FloorPoint, rotation: number): Po
   for (const object of floor.objects) {
     const spec = specOf(object.piece)
     if (spec.seat === null && spec.surface === null) continue
+    if (Math.hypot(toWorld(object.position.x) - x, toWorld(object.position.z) - z) > 3) continue
     const footprint = footprintOf(object, floor, { x: 1, z: 1 })
-    if (Math.hypot(footprint.x - x, footprint.z - z) > 3) continue
     if (spec.seat !== null && isOver(footprint, x, z)) seat = object.elevationMeters + spec.seat
     if (spec.surface !== null && spec.blocks) {
       tables.push({ top: object.elevationMeters + spec.surface, footprint })

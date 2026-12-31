@@ -15,3 +15,9 @@ Estado: Aceptada (Manuel) · 26/12/2026 · Encargo, sección 7
 - Un cambio de formato rompe los tipos en los dos lados antes de llegar a ejecutarse.
 - Las reglas que un JSON Schema no puede expresar (salas que se solapan, huecos fuera de la pared) están en `checkOfficePlan`. Python no las ve: el servidor las comprueba al recibir un borrador.
 - Un cambio incompatible crea `office-plan/2`; no se reescribe el 1.
+
+## Enmienda
+
+Decidida por el orquestador, por delegación de Manuel · 31/12/2026
+
+Los formatos siguen en `/1` mientras no haya ninguna oficina real guardada: hasta entonces son borradores, y un cambio incompatible se hace en el sitio. Desde la primera oficina real, la regla se cumple a la letra.

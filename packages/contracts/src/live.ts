@@ -1,5 +1,12 @@
 import type { AgentLive } from './api/office.ts'
-import type { EventActor, OfficeEvent } from './office-event.ts'
+import type { AgentState, EventActor, OfficeEvent } from './office-event.ts'
+
+/**
+ * Since when an agent is as it is. While it waits for a person nobody is told, not even whoever runs
+ * the company: it would be how long that person takes to answer (section 12).
+ */
+export const sinceOf = <T>(state: AgentState, since: T): T | null =>
+  state === 'waiting_person' ? null : since
 
 /**
  * What an event changes in the office. The live view and the replay both go through here, and a
@@ -22,7 +29,7 @@ export function applyOfficeEvent(
           detail: data.detail,
           deadlineAt: data.deadlineAt,
           taskId,
-          since: data.previous === data.state ? agent.since : at,
+          since: sinceOf(data.state, data.previous === data.state ? agent.since : at),
         }
       : agent,
   )
@@ -138,4 +145,5 @@ export const agentWithoutDetails = (agent: AgentLive): AgentLive => ({
   detail: null,
   taskId: null,
   deadlineAt: deadlineOf(agent),
+  since: sinceOf(agent.state, agent.since),
 })

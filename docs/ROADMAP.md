@@ -2,26 +2,24 @@
 
 A 31/12/2026. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 5 están en `main` (001, 101, 102, 201 y 202) y otra a medias (004). Tres ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
+De las 30 specs, 7 están en `main` (001, 002, 004, 101, 102, 201 y 202). La 005, la 103 y la 203 están empezadas, cada una en su rama. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
 Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas las pruebas de navegador.
 
-| Rama                | Qué trae                                                   | Qué le falta                                                                                                |
-| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `spec/002-catalogo` | Las 49 piezas con su dibujo, y sus imágenes para el editor | Marcar los criterios uno a uno. Revisor: `relevo/revisar-002.md`                                            |
-| `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md`    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`), y el sí de Manuel a OpenVINO y COLMAP |
+| Rama               | Qué trae                               | Qué le falta                                                                                |
+| ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `spec/005-escaneo` | Paredes a partir de un vídeo sintético | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`). No frena el caso guía |
 
-Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102, en `relevo/avisos-102.md`.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 002, la 004 y la 102, en `relevo/avisos-002.md`, `relevo/avisos-004.md` y `relevo/avisos-102.md`.
 
 ## 2. El caso guía
 
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
-1. **203 Tareas y orquestador.** La pieza que más pesa. Encargo: `relevo/203-tareas.md`. Sale de `main`.
-2. **103 Departamentos y fichas**, a la vez. Encargo: `relevo/103-empresa.md`.
+1. **203 Tareas y orquestador.** La pieza que más pesa. Empezada en `spec/203-tareas`: están las tablas; siguen los flujos. Encargo: `relevo/203-tareas.md`, en su rama.
+2. **103 Departamentos y fichas**, a la vez. Empezada en `spec/103-empresa`: está la auditoría; siguen los departamentos. Antes van unos cambios de contratos, ya decididos. Encargo: `relevo/103-empresa.md`, en su rama.
 3. **301 Puerta y aprobaciones.**
 4. **302 Correo con clientes** y **303 Traspasos.**
 5. **305 Bandeja y control** y **205 Pantallas de trabajo.** Sin ellas el caso guía funciona, pero no se ve.
@@ -32,7 +30,7 @@ El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo 
 
 ## 3. Lo demás de la oficina y de la empresa
 
-- **003 Editor.** Encargo: `relevo/003-editor.md`. Necesita la 002. Cierra la fase 1: monto una oficina de cuatro salas en 15 minutos, la recargo y sigue.
+- **003 Editor.** Encargo: `relevo/003-editor.md`. La 002, que necesitaba, ya está. Cierra la fase 1: monto una oficina de cuatro salas en 15 minutos, la recargo y sigue.
 - **104 Pantallas de empresa**, con la entrada. Encargo: `relevo/104-pantallas.md`. Hasta entonces los enlaces de los correos de cuentas no llevan a ninguna página. Cierra la fase 2.
 - **204 Chat** con cualquier agente.
 
@@ -49,11 +47,9 @@ El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo 
 
 ## Lo que hace falta de Manuel
 
-| Qué                                                                     | Para qué                                                                |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Decidir si el repo sigue siendo público                                 | Cuanto antes: cuenta el producto entero                                 |
-| La clave de OpenRouter, en `.env.local`                                 | 206 y 306, y cerrar las fases 3 y 4                                     |
-| El sí a OpenVINO y COLMAP en lugar de PyTorch y `map-anything`          | Que la 005 entre en `main`                                              |
-| El vídeo de la oficina, con `docs/guia-grabacion.md`                    | 501 a 503. Se puede grabar ya; no se procesa hasta cerrar la privacidad |
-| El sí a quitar `@dbos-inc/vercel-ai` de la ADR 004                      | Limpieza; no bloquea                                                    |
-| El sí a probar `cdxgen` en Windows en lugar del script propio (ADR 013) | 601                                                                     |
+| Qué                                                  | Para qué                                                                |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| La clave de OpenRouter, en `.env.local`              | 206 y 306, y cerrar las fases 3 y 4                                     |
+| El vídeo de la oficina, con `docs/guia-grabacion.md` | 501 a 503. Se puede grabar ya; no se procesa hasta cerrar la privacidad |
+
+Las decisiones de producto y las ADRs las toma el orquestador desde el 31/12/2026, por delegación de Manuel.

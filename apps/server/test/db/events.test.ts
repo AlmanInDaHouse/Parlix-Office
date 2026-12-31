@@ -169,7 +169,7 @@ describe('replaying the events', () => {
           agentId,
           state,
           actor: system,
-          slow: i % 4 === 1,
+          slow: i % 4 === 1 && state !== 'waiting_person',
           halted: i % 6 === 2,
           detail: i % 3 === 0 ? `paso ${i}` : null,
           deadlineAt: i % 5 === 0 ? new Date(Date.UTC(2027, 0, i + 1)) : null,
@@ -183,7 +183,9 @@ describe('replaying the events', () => {
     )
     const replayed = events.reduce(applyOfficeEvent, start.agents)
     const real = await test.database.withOrg(orgId, listAgentsLive)
-    const withoutClock = (agents: typeof replayed) => agents.map(({ since: _, ...rest }) => rest)
+    // The clock of the change and the one of its event are a moment apart.
+    const withoutClock = (agents: typeof replayed) =>
+      agents.map(({ since, ...rest }) => ({ ...rest, saysSince: since !== null }))
     expect(events.length).toBeGreaterThan(15)
     expect(withoutClock(replayed)).toEqual(withoutClock(real))
   })

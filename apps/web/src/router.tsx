@@ -1,6 +1,8 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { listSearch, officeSearch, parseSearch, stringifySearch, thingSearch } from './address.ts'
 import { Frame } from './frame/Frame.tsx'
 import { lazyPage } from './frame/lazy-page.tsx'
+import { Root } from './frame/Root.tsx'
 import { OfficePage } from './pages/OfficePage.tsx'
 import { Crashed, NotFound } from './pages/Trouble.tsx'
 
@@ -8,7 +10,7 @@ const ListPage = lazyPage(() => import('./pages/ListPage.tsx'))
 const ChartPage = lazyPage(() => import('./pages/ChartPage.tsx'))
 const EditPage = lazyPage(() => import('./pages/EditPage.tsx'))
 
-const root = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
+const root = createRootRoute({ component: Root, notFoundComponent: NotFound })
 /** What belongs to a company: it has the menu, and it knows who is looking. */
 const frame = createRoute({
   getParentRoute: () => root,
@@ -19,11 +21,22 @@ const frame = createRoute({
     for (const page of [ListPage, ChartPage, EditPage]) page.bring().catch(() => {})
   },
 })
-const office = createRoute({ getParentRoute: () => frame, path: '/', component: OfficePage })
-const list = createRoute({ getParentRoute: () => frame, path: '/lista', component: ListPage })
+const office = createRoute({
+  getParentRoute: () => frame,
+  path: '/',
+  validateSearch: officeSearch,
+  component: OfficePage,
+})
+const list = createRoute({
+  getParentRoute: () => frame,
+  path: '/lista',
+  validateSearch: listSearch,
+  component: ListPage,
+})
 const chart = createRoute({
   getParentRoute: () => frame,
   path: '/organigrama',
+  validateSearch: thingSearch,
   component: ChartPage,
 })
 const editor = createRoute({ getParentRoute: () => frame, path: '/editor', component: EditPage })
@@ -46,6 +59,8 @@ const workshop = import.meta.env.DEV
 export const router = createRouter({
   routeTree: root.addChildren([frame.addChildren([office, list, chart, editor]), lab, ...workshop]),
   defaultErrorComponent: Crashed,
+  parseSearch,
+  stringifySearch,
 })
 
 declare module '@tanstack/react-router' {

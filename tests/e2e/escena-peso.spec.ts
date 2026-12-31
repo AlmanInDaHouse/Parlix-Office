@@ -10,6 +10,12 @@ const MEGA = 1024 * 1024
 /** What is already compressed is not compressed again on its way. */
 const PACKED = /\.(webp|png|jpe?g|avif|ktx2|woff2|glb)$/
 
+interface Stats {
+  frames: number
+  calls: number
+  triangles: number
+}
+
 interface Chunk {
   file: string
   imports?: string[]
@@ -66,4 +72,20 @@ test('la primera carga de la escena, con sus texturas, pesa menos de 8 MB', asyn
   expect(code.some((text) => text.includes('Hotel Miramar') || text.includes('Brisa Norte'))).toBe(
     false,
   )
+})
+
+test('300 objetos y 30 agentes andando se dibujan en menos de 120 llamadas', async ({ page }) => {
+  await page.goto('/lab?escena=carga&mueve=30&limpio=si')
+  const stats = () =>
+    page.evaluate(
+      () => (window as unknown as { officeSceneStats?: Stats }).officeSceneStats ?? { frames: 0 },
+    ) as Promise<Stats>
+  // Shadows are only drawn again while somebody moves: those are the frames with the most calls.
+  await expect.poll(async () => (await stats()).frames, { timeout: 40_000 }).toBeGreaterThan(60)
+  const { calls, triangles } = await stats()
+  console.info(
+    `Escena de carga, andando: ${calls} llamadas y ${triangles.toLocaleString('es')} triángulos por fotograma`,
+  )
+  expect(calls).toBeGreaterThan(40)
+  expect(calls).toBeLessThan(120)
 })

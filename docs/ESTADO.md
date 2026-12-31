@@ -23,6 +23,8 @@ Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
 La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas y la planta. Una planta guardada nunca se pisa sola.
 
+Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 31/12: `pnpm infra:down` y otra vez `pnpm dev`.
+
 **El laboratorio**, `http://localhost:5173/lab`: la escena aislada, sin cuentas ni servidor. Todas las piezas, todos los estados, la hora del día, el tema, la vista desde arriba y una prueba de carga con 30 agentes y 300 objetos. Pulsa «Mover un agente» y luego «Pausa».
 
 **Los componentes**, `http://localhost:5173/componentes`: de qué está hecha cada pantalla, en todos sus estados. Botones, campos, tablas, menús, diálogos y paneles.
@@ -35,9 +37,13 @@ La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pn
 
 **De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la segunda entrega de la 004.
 
-**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. La lista, el organigrama y el editor tienen su página, que dice que están pendientes.
+**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. El editor tiene su página, que dice que está pendiente.
 
-Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el catálogo (002) y el editor (003).
+**De la fase 1 · El catálogo (002), ya en `main`.** Las 49 piezas tienen su dibujo: mesas, sillas, armarios, equipos, plantas y lámparas, a su medida real y con el color que se les ponga. De noche se encienden las lámparas y las pantallas. Cada una tiene su imagen, para elegirla en el editor. Con 300 objetos y 30 agentes andando va a 60 fotogramas por segundo a 1440 × 900 y a 55 a 1920 × 1080, casi lo mismo que antes de tenerlas. Se ven todas en `/lab`, en la escena «Todas las piezas».
+
+**De la fase 1 · El inspector, la lista y el organigrama (004), ya en `main`.** Al pulsar un agente, una persona, una sala o un objeto sale su ficha, con un enlace que se puede compartir. La lista y el organigrama dicen lo mismo que la oficina y en directo, y con ellos se trabaja sin ratón y sin ver el 3D. Se prueban en `/lista` y `/organigrama`, con `pnpm demo:pulse` para ver moverse a los agentes. De una persona se dice dónde está su mesa, nunca si está. De qué se encarga cada una y quién lleva cada departamento llegan con la 104. No se ha probado con un lector de pantalla de verdad.
+
+Para cerrar la fase 1 falta el editor (003).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
@@ -58,15 +64,15 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## A medias
 
-Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12; la 002 y la 004 se están cerrando ahora.
+Estas ramas tienen trabajo hecho que no está en `main`. Las tres están subidas.
 
-| Rama                | Qué trae                                | Comprobado hoy                                                                         |
-| ------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
-| `spec/002-catalogo` | Las 49 piezas del catálogo              | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión |
-| `spec/004-lista`    | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra. Dos fallos de privacidad, y falta el sí de Manuel                  |
+| Rama               | Qué trae                                                                         | Cómo está                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `spec/203-tareas`  | Las tablas de tareas, pasos y preguntas, y la limpieza de ficheros sin documento | Sin flujos ni rutas: no se ve nada en la oficina. Su primera prueba, matar el proceso con tareas a medias, está en rojo a propósito |
+| `spec/103-empresa` | La auditoría en palabras y su consulta, y el orden alfabético español            | Sus pruebas pasan. Faltan departamentos, fichas y «mi ficha», que no tienen código                                                  |
+| `spec/005-escaneo` | Paredes a partir de un vídeo                                                     | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                            |
 
-La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
+A las dos primeras no se les ha pasado `pnpm verify` ni el navegador. Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -74,14 +80,14 @@ La sesión se cayó mientras los tres carriles cerraban. No se perdió código, 
 
 ## Siguiente
 
-Cerrar esas ramas, de una en una y con su revisor. Después, el caso guía, empezando por la 203. Todo, en `docs/ROADMAP.md`.
+Los cambios de contratos que pide la 103, que ya están decididos. Después, la 203 y la 103 en paralelo, que abren el caso guía. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 31/12      | La 102 y el arreglo de las paradas, juntos: `pnpm verify` en verde, 17 de 17, y `pnpm e2e` también: 59 pasan, ninguna falla y 22 se saltan, que son las de capturas y medidas                                                                                     |
+| El 31/12      | Lo que hay en `main`: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas. Tras `verify` solo cambiaron dos ficheros de pruebas de navegador, y documentos                              |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 
@@ -95,16 +101,14 @@ Lo medido del vídeo es del equipo anterior, de 4 núcleos y 8 GB: una sala tard
 
 ## Lo que hace falta de Manuel
 
-1. **Decidir sobre el repo, que es público.** El 26/12 por la tarde era privado y desde las 23:15 lo ve cualquiera. Se subió el 27/12, cuando Manuel lo pidió, y seguía siendo público. Lo recomendable es ponerlo en privado, porque `docs/ENCARGO.md` cuenta el producto entero.
-2. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para cerrar la fase 3. Hasta entonces, modelo simulado, y se ve en la pantalla.
-3. **El vídeo de la oficina**, cuando pueda, siguiendo `docs/guia-grabacion.md`.
-4. Opcional: `gh auth login`, si quiere que las revisiones salgan como PR en GitHub.
+El 31/12/2026 Manuel delegó en el orquestador las decisiones de producto y las ADRs. Quedan de su mano:
+
+1. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para la 206, la 306 y cerrar la fase 3. El orquestador se la pide cuando toque. Hasta entonces, modelo simulado, y se ve en la pantalla.
+2. **El vídeo de la oficina**, siguiendo `docs/guia-grabacion.md`. También se le pide cuando toque, y no antes de cerrar los dos fallos de privacidad de la 005.
+
+Y se le sigue preguntando antes de gastar más de los topes, usar datos reales o escribir a alguien de verdad, y borrar datos, historial o ramas remotas.
 
 ## Dudas
 
-- **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
-- **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
-- **El vídeo, con otras piezas (ADR 004 y sección 10 del encargo).** Se pide PyTorch y `map-anything` para situar la cámara. Aquí PyTorch no carga sin actualizar Visual C++, y `map-anything` tarda 12,4 s por fotograma: más de 3,7 horas por oficina. Con OpenVINO y COLMAP es algo más de una hora, y la cámara sale a 1,5 cm en el vídeo corto. Propuesta: OpenVINO en lugar de PyTorch y Open3D en la ADR 004, y `map-anything` para cuando haya una gráfica. Sigue en su rama y no entra en `main` sin el sí de Manuel. Un dato para decidir: COLMAP lleva dentro SuiteSparse, que es GPL, y la usa al colocar las cámaras. Usarla aquí se puede; el día que esto se instale en casa de un cliente, hay que mirarlo.
-- **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

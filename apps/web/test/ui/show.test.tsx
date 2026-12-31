@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { AgentState } from '@office/contracts'
 import { STATUS } from '@office/scene/status'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiCallError } from '../../src/api/client.ts'
 import {
   AgentStatus,
+  type AgentStatusProps,
+  Announcer,
+  announce,
   Blank,
   Failure,
   Loading,
@@ -41,6 +44,17 @@ describe('AgentStatus', () => {
     expect(container.textContent).toBe('Trabajando, va lento')
     rerender(<AgentStatus agent={{ state: 'working', slow: true, halted: true }} />)
     expect(container.textContent).toBe('Parado por una persona')
+  })
+
+  it('has the red pencil only when somebody has to answer, as in the office', () => {
+    const waits = (agent: AgentStatusProps['agent']) =>
+      render(<AgentStatus agent={agent} />).container.querySelector('[data-waits]') !== null
+    expect(AgentState.options.filter((state) => waits({ ...calm, state }))).toEqual([
+      'waiting_approval',
+      'waiting_person',
+    ])
+    // Somebody has already seen to it.
+    expect(waits({ state: 'waiting_approval', slow: false, halted: true })).toBe(false)
   })
 })
 
@@ -168,6 +182,51 @@ describe('what a screen shows when it has nothing to show', () => {
     rerender(<p>La oficina</p>)
     rerender(<Loading key="plan">Buscando la planta…</Loading>)
     expect(showsUpIn()).toBe('300ms')
+  })
+
+  describe('for whoever cannot see it', () => {
+    const said = () => document.querySelector('[aria-live]')?.textContent
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+    const both = (wait: React.ReactNode) => (
+      <>
+        <Announcer />
+        {wait}
+      </>
+    )
+
+    it('says it aloud if it takes a while, and once', () => {
+      vi.useFakeTimers()
+      const { rerender } = render(both(<Loading key="file">Montando la oficina…</Loading>))
+      pass(900)
+      expect(said()).toBe('')
+      pass(200)
+      expect(said()).toBe('Montando la oficina…')
+      // The file is here, and now it is being drawn: for a person nothing has changed.
+      rerender(both(<Loading key="office">Montando la oficina…</Loading>))
+      pass(100)
+      expect(said()).toBe('Montando la oficina…')
+      rerender(both(<Loading key="agents">Buscando a los agentes…</Loading>))
+      pass(100)
+      expect(said()).toBe('Montando la oficina…Buscando a los agentes…')
+    })
+
+    it('does not say it if by then it is over', () => {
+      vi.useFakeTimers()
+      const { rerender } = render(both(<Loading>Buscando la planta…</Loading>))
+      pass(900)
+      rerender(both(null))
+      pass(2000)
+      expect(said()).toBe('')
+    })
+
+    it('does not leave there what is already old', () => {
+      vi.useFakeTimers()
+      render(<Announcer />)
+      act(() => announce('Tres agentes esperan aprobación.'))
+      expect(said()).toBe('Tres agentes esperan aprobación.')
+      pass(5000)
+      expect(said()).toBe('')
+    })
   })
 
   it('says the error as the server wrote it, and tries again', async () => {

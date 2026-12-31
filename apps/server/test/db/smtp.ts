@@ -46,7 +46,7 @@ export async function openSmtpServer(lines: Lines) {
     }
     let isMail = false
     let rest = ''
-    say(lines.greeting, '220 prueba Mailpit ESMTP Service ready')
+    say(lines.greeting, '220 prueba Mailpit (parlix-office) ESMTP Service ready')
     socket.setEncoding('utf8').on('data', (text: string) => {
       rest += text
       for (let end = rest.indexOf('\r\n'); end >= 0; end = rest.indexOf('\r\n')) {

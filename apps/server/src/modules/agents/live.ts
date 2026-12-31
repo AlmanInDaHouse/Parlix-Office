@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentPlace, AgentState, EventActor } from '@office/contracts'
+import { type AgentPlace, type AgentState, type EventActor, sinceOf } from '@office/contracts'
 import type { AgentLive } from '@office/contracts/api'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
@@ -145,7 +145,7 @@ export async function listAgentsLive(tx: OrgTx): Promise<AgentLive[]> {
     detail: s.detail,
     taskId: s.taskId,
     deadlineAt: s.deadlineAt?.toISOString() ?? null,
-    since: s.since.toISOString(),
+    since: sinceOf(s.state, s.since.toISOString()),
   }))
   return agents.toSorted(orchestratorFirst)
 }

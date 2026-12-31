@@ -1,6 +1,8 @@
 import type { AgentLive } from '@office/contracts/api'
 import { describe, expect, it } from 'vitest'
-import { Crowd } from '../src/figures/Crowd.ts'
+import { PIECES, pieceSpec } from '../src/catalog/index.ts'
+import { Crowd, poseNow } from '../src/figures/Crowd.ts'
+import { jointsOf } from '../src/figures/skeleton.ts'
 import { distanceToNearest, obstaclesOf } from '../src/nav/grid.ts'
 import { door, floorOf, object, room, wall } from './floors.ts'
 
@@ -69,6 +71,82 @@ describe('a crowd', () => {
     expect(crowd.step(FRAME)).toBe(false)
   })
 
+  describe('says with its body what the data says', () => {
+    const [chair, desk] = [pieceSpec('chair.office'), pieceSpec('desk.straight-160')]
+    /** Where its joints are once it is still, in metres and on its own axes: +z is where it looks. */
+    const bodyOf = (state: AgentLive['state']) => {
+      const crowd = office(agent('uno'))
+      crowd.setPeople([], [agent('uno', { state, since: '2026-12-27T09:01:00.000Z' })])
+      settle(crowd)
+      const actor = crowd.actors.get('agent:uno')
+      if (!actor) throw new Error('tendría que estar')
+      return { actor, ...jointsOf(actor.look.build, poseNow(actor)) }
+    }
+
+    it('sits on the chair of its place', () => {
+      const { actor, hips, knees } = bodyOf('idle')
+      const seat = chair?.seat ?? 0
+      expect(actor.sitting).toBe(1)
+      expect(hips[0].y).toBeGreaterThan(seat)
+      expect(hips[0].y).toBeLessThan(seat + 0.12)
+      // The knees go forward, as in a chair, and not down.
+      expect(knees[0].z).toBeGreaterThan(0.15)
+    })
+
+    it('puts its hands on the desk to work', () => {
+      const { wrists } = bodyOf('working')
+      const top = desk?.surface ?? 0
+      // The desk is 75 cm in front of the chair, and half of its depth comes back.
+      const edge = 0.75 - (desk?.size.d ?? 0) / 2
+      for (const { y, z } of wrists) {
+        expect(y).toBeGreaterThan(top)
+        expect(y).toBeLessThan(top + 0.1)
+        expect(z).toBeGreaterThan(edge)
+      }
+    })
+
+    it('raises a hand over its head to ask for permission, and only then', () => {
+      const highest = (state: AgentLive['state']) => {
+        const { wrists, head } = bodyOf(state)
+        return Math.max(wrists[0].y, wrists[1].y) - head.y
+      }
+      expect(highest('waiting_approval')).toBeGreaterThan(0)
+      expect(highest('working')).toBeLessThan(0)
+      expect(highest('waiting_person')).toBeLessThan(0)
+    })
+  })
+
+  it.each(PIECES.filter(({ seat }) => seat !== null))(
+    'sits on $id as high as the catalogue says, whether it is an agent or a person',
+    ({ id, seat }) => {
+      const crowd = new Crowd()
+      crowd.setFloor(
+        floorOf({
+          rooms: [room('a', [0, 0, 10, 10])],
+          objects: [
+            object('uno-asiento', id, [3, 3]),
+            object('uno-figura', 'avatar.agent', [3, 3], { ref: { type: 'agent', id: 'uno' } }),
+            object('eva-asiento', id, [7, 7], { rotation: 90 }),
+            object('eva-figura', 'avatar.person', [7, 7], {
+              rotation: 90,
+              ref: { type: 'person', id: 'eva' },
+            }),
+          ],
+        }),
+      )
+      crowd.setPeople([], [agent('uno')])
+      for (const who of ['agent:uno', 'person:eva']) {
+        const actor = crowd.actors.get(who)
+        if (!actor) throw new Error(`${who} no está`)
+        const { hips } = jointsOf(actor.look.build, poseNow(actor))
+        expect(actor.sitting, who).toBe(1)
+        // The hip is in the middle of the body: a hand's breadth over what it sits on.
+        expect(hips[0].y - (seat ?? 0), who).toBeGreaterThan(0.05)
+        expect(hips[0].y - (seat ?? 0), who).toBeLessThan(0.12)
+      }
+    },
+  )
+
   it('walks to whoever it visits, through the door, and comes back to the same spot', () => {
     const crowd = office(agent('uno'))
     const home = positionOf(crowd, 'uno')
@@ -117,6 +195,64 @@ describe('a crowd', () => {
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.5)
   })
 
+  describe('never leaves two in the same spot', () => {
+    const stands = (type: 'agent' | 'person', id: string, x: number, z: number) =>
+      object(id, `avatar.${type}`, [x, z], { ref: { type, id } })
+    /** Where people and agents stand, without a chair that would keep the others away. */
+    const standing = floorOf({
+      rooms: [room('sala', [0, 0, 16, 16]), room('otra', [16, 0, 8, 16])],
+      objects: [
+        stands('person', 'ana', 8, 8),
+        // At a metre and a bit from Ana, just where whoever visits her would stand.
+        stands('person', 'leo', 5.75, 8),
+        stands('agent', 'uno', 2, 2),
+        stands('agent', 'dos', 20, 8),
+      ],
+    })
+    const names = ['uno', 'dos']
+    const closest = (crowd: Crowd) => {
+      const all = [...crowd.actors.values()]
+      const pairs = all.flatMap((a, i) =>
+        all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z)),
+      )
+      return Math.min(...pairs)
+    }
+    const send = (crowd: Crowd, places: Record<string, AgentLive['place']>) => {
+      crowd.setPeople(
+        [],
+        names.map((id) => agent(id, { place: places[id] ?? { kind: 'desk' } })),
+      )
+      settle(crowd)
+    }
+    const inside = (roomId: string) => ({ kind: 'room' as const, roomId })
+    const gathering = () => {
+      const crowd = new Crowd()
+      crowd.setFloor(standing)
+      send(crowd, {})
+      return crowd
+    }
+
+    it('when somebody is already standing in the middle of the room', () => {
+      const crowd = gathering()
+      send(crowd, { uno: inside('sala') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+
+    it('when whoever is visited has somebody beside them', () => {
+      const crowd = gathering()
+      send(crowd, { uno: visiting('ana') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+
+    it('when the place is of somebody who is out: it will be back', () => {
+      const crowd = gathering()
+      send(crowd, { dos: inside('sala') })
+      send(crowd, { dos: inside('sala'), uno: inside('otra') })
+      send(crowd, { uno: inside('otra') })
+      expect(closest(crowd)).toBeGreaterThan(0.6)
+    })
+  })
+
   it('does not walk through the wall when there is no way: it is simply there', () => {
     const closed = floorOf({ ...floor, walls: [wall('medio', [10, 0], [10, 10])] })
     const crowd = new Crowd()
@@ -154,6 +290,68 @@ describe('a crowd', () => {
     expect(seconds).toBeGreaterThan(3)
     expect(seconds).toBeLessThan(12)
     expect(positionOf(crowd, 'uno')).toEqual({ x: 1.5, z: 1 })
+  })
+
+  describe('when many leave at once', () => {
+    const names = [...'abcdefghijkl']
+    const hall = floorOf({
+      rooms: [room('sala', [0, 0, 60, 16])],
+      objects: [
+        ...names.map((id, i) =>
+          object(id, 'avatar.agent', [3 + 4 * i, 3], { ref: { type: 'agent', id } }),
+        ),
+        object('e', 'avatar.person', [56, 12], { ref: { type: 'person', id: 'eva' } }),
+      ],
+    })
+    const everybodyAt = (place: AgentLive['place']) => names.map((id) => agent(id, { place }))
+    const crowdOf = () => {
+      const crowd = new Crowd()
+      crowd.setFloor(hall)
+      crowd.setPeople([], everybodyAt({ kind: 'desk' }))
+      return crowd
+    }
+    const walking = (crowd: Crowd) => [...crowd.actors.values()].filter(({ way }) => way).length
+
+    it('looks for one way in each frame, so that none of them takes long', () => {
+      const crowd = crowdOf()
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      const leaving = names.map(() => {
+        // Whoever has not left yet is still moving: there have to be more frames.
+        expect(crowd.step(FRAME)).toBe(true)
+        return walking(crowd)
+      })
+      expect(leaving).toEqual(names.map((_, i) => i + 1))
+    })
+
+    it('waits where it was, as it was', () => {
+      const crowd = crowdOf()
+      const last = crowd.actors.get('agent:l')
+      const before = { ...last }
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      for (let i = 0; i < 5; i++) crowd.step(FRAME)
+      expect(last).toMatchObject({ x: before.x, z: before.z, heading: before.heading })
+      expect(last?.pose).toEqual(before.pose)
+    })
+
+    it('stays if it is told to come back before leaving', () => {
+      const crowd = crowdOf()
+      const last = crowd.actors.get('agent:l')
+      const before = { x: last?.x, z: last?.z }
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      crowd.step(FRAME)
+      crowd.setPeople([], everybodyAt({ kind: 'desk' }))
+      settle(crowd)
+      expect(last).toMatchObject(before)
+      expect(last?.walked).toBe(0)
+    })
+
+    it('forgets whoever is taken away from the plan', () => {
+      const crowd = crowdOf()
+      crowd.setPeople([], everybodyAt(visiting('eva')))
+      crowd.setFloor(floor)
+      crowd.setPeople([], [agent('uno'), agent('dos')])
+      expect(crowd.step(FRAME)).toBe(false)
+    })
   })
 
   it('goes faster or slower with the clock, and stops with it', () => {

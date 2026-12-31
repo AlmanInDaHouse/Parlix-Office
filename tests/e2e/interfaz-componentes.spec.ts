@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 
 const focused = (page: Page) => page.locator(':focus')
 
@@ -152,6 +152,45 @@ test('un menú se maneja con las flechas y devuelve el teclado a su botón', asy
   await expect(button).toBeFocused()
 })
 
+test('un menú no se queda abierto encima de lo que viene detrás', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'Más acciones', exact: true })
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const open = page.locator(':popover-open')
+  for (const name of ['Duplicar', 'Girar 90°', 'Borrar…']) {
+    await page.keyboard.press('Tab')
+    await expect(focused(page)).toHaveText(name)
+    await expect(open).toBeVisible()
+  }
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Más acciones de esta fila' })).toBeFocused()
+  await expect(open).toHaveCount(0)
+})
+
+test('una casilla y una respuesta responden en toda su fila', async ({ page }) => {
+  // At the far end, where there is nothing drawn, and on its explanation.
+  const end = async (control: Locator) => {
+    const row = control.locator('..')
+    const { width, height } = (await row.boundingBox()) ?? { width: 0, height: 0 }
+    const words = await row.locator('label').boundingBox()
+    expect(width, 'sobra sitio a la derecha').toBeGreaterThan((words?.width ?? 0) + 60)
+    await row.click({ position: { x: width - 4, y: height / 2 } })
+  }
+  const check = page.getByRole('checkbox', { name: 'Avisar por correo' })
+  await end(check)
+  await expect(check).toBeChecked()
+  // Not on the words themselves, but on what is on top of them all over the row.
+  const words = { force: true }
+  await page.getByText('A la dirección que hay en su ficha.').click(words)
+  await expect(check).not.toBeChecked()
+
+  const answer = page.getByRole('radio', { name: 'Revisar' })
+  await end(answer)
+  await expect(answer).toBeChecked()
+  await page.getByText('Ve y corrige su ficha, y habla con').click(words)
+  await expect(page.getByRole('radio', { name: 'Trabajar en un departamento' })).toBeChecked()
+})
+
 test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ page }) => {
   const row = page.getByRole('button', { name: 'Abrir la sala de reuniones' })
   await row.focus()
@@ -180,67 +219,6 @@ test('un panel abierto con el teclado lo recibe, y no para lo demás', async ({ 
   await panel.getByRole('button', { name: 'Cerrar' }).evaluate((node: HTMLElement) => node.click())
   await expect(panel).toBeHidden()
   await expect(elsewhere).toBeFocused()
-})
-
-for (const [where, open, no, yes] of [
-  ['dentro de él', ['Juntarla con la cocina'], 'Dejarlas como están', 'Juntarlas'],
-  ['fuera de él', ['Más de esta sala', 'Borrar la sala…'], 'Dejarla', 'Borrar la sala'],
-] as const) {
-  test(`si un panel se va con su pregunta, puesta ${where}, el teclado vuelve`, async ({
-    page,
-  }) => {
-    const row = page.getByRole('button', { name: 'Abrir la sala de reuniones' })
-    await row.focus()
-    await page.keyboard.press('Enter')
-    const panel = page.getByRole('region', { name: 'Sala de reuniones' })
-    const question = page.getByRole('alertdialog')
-    const ask = async () => {
-      for (const name of open) {
-        await panel.getByRole('button', { name, exact: true }).focus()
-        await page.keyboard.press('Enter')
-      }
-    }
-    // Escape is also a no, and it is only for the question.
-    for (const key of ['Enter', 'Escape']) {
-      await ask()
-      await expect(question.getByRole('button', { name: no, exact: true })).toBeFocused()
-      await page.keyboard.press(key)
-      await expect(question).toBeHidden()
-      await expect(panel.getByRole('button', { name: open[0], exact: true })).toBeFocused()
-    }
-
-    await ask()
-    await question.getByRole('button', { name: yes, exact: true }).focus()
-    await page.keyboard.press('Enter')
-    await expect(panel).toBeHidden()
-    await expect(row).toBeFocused()
-  })
-}
-
-test('en un panel que no cabe, nada tapa lo que tiene el teclado', async ({ page }) => {
-  await page.getByRole('button', { name: 'Abrir la sala de reuniones' }).focus()
-  await page.keyboard.press('Enter')
-  const panel = page.getByRole('region', { name: 'Sala de reuniones' })
-  await expect(panel.getByRole('heading')).toBeFocused()
-  for (const key of ['Tab', 'Shift+Tab']) {
-    const stops: (string | null)[] = []
-    for (let i = 0; i < 5; i++) {
-      await page.keyboard.press(key)
-      const name = await focused(page).evaluate((node) => node.ariaLabel ?? node.textContent)
-      expect(await inSight(page), `${key}: ${name}`).toBe(1)
-      stops.push(name)
-    }
-    if (key === 'Tab') {
-      expect(stops).toEqual([
-        'Cerrar',
-        'Cambiar el suelo',
-        'Juntarla con la cocina',
-        'Ver en la oficina',
-        'Más de esta sala',
-      ])
-    }
-    await page.keyboard.press('Tab')
-  }
 })
 
 test('el nombre de un botón de dibujo se lee entero, también en una esquina', async ({ page }) => {

@@ -15,6 +15,7 @@ Entrar, crear una empresa, invitar, y llevar departamentos, fichas y permisos.
 - [ ] Aceptar una invitación desde el enlace del correo, con cuenta o creándola.
 - [ ] Cuentas: ver quién tiene acceso, invitar, cambiar papel y departamentos, y quitar. Explica qué puede hacer cada papel con palabras normales.
 - [ ] Departamentos y responsabilidades en la misma pantalla: quién lleva qué, y qué responsabilidades no lleva nadie.
+- [ ] El inspector dice de qué se encarga cada persona, y el organigrama, quién lleva cada departamento. Vienen de la 004: hasta la 103 el servidor no lo daba.
 - [ ] Ficha con avatar editable (figura, no foto), puesto, departamento, responsabilidades, horario y canal. El aviso de texto delicado sale al escribir.
 - [ ] **Mi ficha**: qué ven los agentes de mí, qué no ven nunca, quién me ha consultado y para qué, y corregirlo ahí mismo.
 - [ ] Auditoría con filtros, para quien puede verla.

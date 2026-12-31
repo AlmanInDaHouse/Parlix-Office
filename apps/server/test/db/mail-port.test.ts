@@ -48,17 +48,22 @@ describe('sending', () => {
     }
   })
 
-  it('sends nothing through a Mailpit that passes on what it gets', async () => {
+  // It may be told to pass on what it gets, and it does not always say so when it is asked.
+  it.each([
+    ['of somebody else', { Label: '', MessageRelay: { Enabled: false } }, 'no contesta el Mailpit'],
+    [
+      'that passes on what it gets',
+      { Label: 'parlix-office', MessageRelay: { Enabled: true } },
+      'reenviar',
+    ],
+  ])('sends nothing through a Mailpit %s', async (_which, settings, reason) => {
     const { heard, port } = await openSmtpServer({})
-    const settings = JSON.stringify({
-      MessageRelay: { Enabled: true, SMTPServer: 'smtp.example.com' },
-    })
-    const api = createServer((_request, response) => response.end(settings)).listen(0, '127.0.0.1')
-    await once(api, 'listening')
+    const api = createServer((_request, response) => response.end(JSON.stringify(settings)))
+    await once(api.listen(0, '127.0.0.1'), 'listening')
     const { port: apiPort } = api.address() as AddressInfo
     expect(await mailpit({ smtpPort: port, apiPort }).send(TO_NOBODY, freely)).toEqual({
       outcome: 'postponed',
-      reason: 'Mailpit está puesto para reenviar lo que recibe, y de aquí no puede salir nada.',
+      reason: expect.stringContaining(reason),
     })
     api.closeAllConnections()
     api.close()
@@ -71,14 +76,21 @@ describe('sending', () => {
     expect(await mailsTo(letter.to)).toEqual([])
   })
 
-  it('says nothing to a server that is not Mailpit, although it is in this computer', async () => {
-    const { port, heard } = await openSmtpServer({ greeting: '220 mail.example.com ESMTP Postfix' })
-    expect(await mailpit({ smtpPort: port }).send(TO_NOBODY, freely)).toEqual({
-      outcome: 'postponed',
-      reason: `En el puerto ${port} no contesta Mailpit, y el correo solo sale por él.`,
-    })
-    expect(heard).toEqual([])
-  })
+  it.each([
+    '220 mail.example.com ESMTP Postfix',
+    '220 prueba Mailpit ESMTP Service ready',
+    '220 prueba Mailpit (el de otro) ESMTP Service ready',
+  ])(
+    'says nothing to a server that is not ours, although it is in this computer: %s',
+    async (greeting) => {
+      const { port, heard } = await openSmtpServer({ greeting })
+      expect(await mailpit({ smtpPort: port }).send(TO_NOBODY, freely)).toEqual({
+        outcome: 'postponed',
+        reason: `En el puerto ${port} no contesta el Mailpit de Parlix Office, y el correo solo sale por él. Arráncalo con «pnpm infra:up».`,
+      })
+      expect(heard).toEqual([])
+    },
+  )
 
   it.each([
     ['two', 'uno@a.example, dos@b.example'],

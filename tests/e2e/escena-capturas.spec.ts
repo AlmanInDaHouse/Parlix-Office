@@ -80,6 +80,8 @@ test.describe('capturas de la escena', () => {
       await capture(page, `estados-${theme}`)
       await page.goto(`/lab?limpio=si&tema=${theme}&escena=piezas`)
       await capture(page, `piezas-${theme}`)
+      await page.goto(`/lab?limpio=si&tema=${theme}&escena=piezas&hora=22`)
+      await capture(page, `piezas-noche-${theme}`)
       await page.goto(`/lab?limpio=si&tema=${theme}`)
       await rest(page)
       await page.getByRole('button', { name: /^Agente de marketing:/ }).click()
@@ -101,5 +103,61 @@ test.describe('capturas de la escena', () => {
       await page.waitForTimeout(9000)
       await page.screenshot({ path: `.capturas/escena-andando-${theme}.png` })
     })
+
+    test(`la lista para elegir piezas, en ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 3800 })
+      await page.goto(`/lab?escena=piezas&tema=${theme}&quieto=si`)
+      const panel = page.getByRole('complementary', { name: 'Mandos del laboratorio' })
+      await expect(panel.locator('li').first()).toBeVisible()
+      await expect(panel.locator('li img')).toHaveCount(await panel.locator('li').count())
+      await panel.screenshot({ path: `.capturas/escena-lista-${theme}.png` })
+    })
+  }
+
+  // From the usual distance a chair takes forty pixels: whether it is well made is seen from here.
+  // Of each place, where its middle is seen when the whole floor is.
+  const CLOSE = {
+    piezas: [
+      ['mesas-de-trabajo', 682, 225],
+      ['asientos', 942, 325],
+      ['mesas', 1190, 445],
+      ['almacenaje', 560, 300],
+      ['equipos', 735, 430],
+      ['cocina', 1010, 545],
+      ['decoracion', 285, 425],
+      ['luz-y-figuras', 640, 545],
+    ],
+    brisa: [
+      ['despacho', 600, 215],
+      ['atencion', 300, 390],
+      ['descanso', 510, 520],
+      ['reuniones', 900, 400],
+      ['marketing', 800, 640],
+      ['it', 1160, 510],
+    ],
+  } as const
+  for (const [scene, places] of Object.entries(CLOSE)) {
+    for (const [moment, hour] of [
+      ['dia', 11],
+      ['noche', 22],
+    ] as const) {
+      test(`de cerca, ${scene}, de ${moment}`, async ({ browser }) => {
+        test.setTimeout(180_000)
+        const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1.5 })
+        const page = await context.newPage()
+        for (const [name, x, y] of places) {
+          await page.goto(`/lab?limpio=si&tema=claro&escena=${scene}&hora=${hour}`)
+          await rest(page)
+          await page.mouse.move(x, y)
+          for (const step of [-240, -240, -240, -60]) await page.mouse.wheel(0, step)
+          await page.mouse.down()
+          await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2, { steps: 4 })
+          await page.mouse.up()
+          await page.mouse.move(5, 5)
+          await capture(page, `cerca-${name}-${moment}`)
+        }
+        await context.close()
+      })
+    }
   }
 })

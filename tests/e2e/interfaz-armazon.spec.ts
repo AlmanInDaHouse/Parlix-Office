@@ -121,8 +121,10 @@ test.describe('el armazón', () => {
       block.getByText(/no de una IA/),
     ]
     for (const fact of facts) await expect(fact).toBeHidden()
-    await block.getByRole('button', { name: 'Planta', expanded: false }).click()
-    await expect(block.getByRole('button', { name: 'Planta', expanded: true })).toBeVisible()
+    await block.getByRole('button', { name: 'Datos de la planta', expanded: false }).click()
+    await expect(
+      block.getByRole('button', { name: 'Datos de la planta', expanded: true }),
+    ).toBeVisible()
     for (const fact of facts) await expect(fact).toBeVisible()
   })
 
@@ -186,13 +188,13 @@ test.describe('el armazón', () => {
     await page.goto('/')
     await expect(page.getByRole('status')).toHaveText('En directo')
     const title = page.getByRole('heading', { level: 1 })
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     const notice = page.getByRole('alert')
     const again = notice.getByRole('button', { name: 'Volver a intentar' })
     await expect(notice).toContainText('Esta página no ha llegado')
     await page.getByRole('link', { name: 'Organigrama' }).click()
     await expect(title).toHaveText('Organigrama')
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
 
     // Trying it without a connection takes nothing away.
     await context.setOffline(true)
@@ -213,15 +215,15 @@ test.describe('el armazón', () => {
     await page.goto('/')
     await expect(page.getByRole('status')).toHaveText('En directo')
     await expect(page.locator('[data-agent]').first()).toBeVisible()
-    await expect(page.getByText('Montando la oficina…')).toBeVisible()
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await expect(page.locator('#contenido').getByText('Montando la oficina…')).toBeVisible()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
   })
 
   /** Only the office is missing: the agents are there, and the menu takes you to another page and back. */
   const restWorks = async (page: Page) => {
     await expect(page.locator('[data-agent]').first()).toBeVisible()
-    await page.getByRole('link', { name: 'Lista' }).click()
+    await page.getByRole('link', { name: 'Lista', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
     await page.getByRole('link', { name: 'Oficina' }).click()
     await expect(page.locator('[data-agent]').first()).toBeVisible()
@@ -235,6 +237,14 @@ test.describe('el armazón', () => {
     const notice = page.getByRole('alert')
     await expect(notice).toContainText('Este navegador no puede dibujar en 3D')
     await expect(notice.getByRole('button', { name: 'Volver a cargar' })).toBeVisible()
+    // In the middle of all that room, and not lost in a corner of it.
+    const [box, room] = [
+      await notice.boundingBox(),
+      await page.getByRole('region', { name: 'Agentes' }).boundingBox(),
+    ]
+    const middle = (box?.x ?? 0) + (box?.width ?? 0) / 2
+    expect(Math.abs(middle - (room?.x ?? 0) / 2)).toBeLessThan(20)
+    expect(box?.y).toBeGreaterThan(100)
     await restWorks(page)
     await expect(notice).toBeVisible()
   })
@@ -265,7 +275,9 @@ test.describe('el armazón', () => {
   test('una dirección que no existe lo dice, y enseña cómo volver', async ({ page }) => {
     await page.goto('/no-existe')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta página no existe')
-    await page.getByRole('link', { name: 'Ir a la oficina' }).click()
+    await page.getByRole('link', { name: 'Ir a la oficina' }).focus()
+    await page.keyboard.press('Enter')
     await expect(page.getByRole('status')).toHaveText('En directo')
+    await expect(page.getByRole('heading', { level: 1, name: /Oficina de/ })).toBeFocused()
   })
 })

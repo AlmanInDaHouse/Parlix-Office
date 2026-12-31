@@ -1,4 +1,4 @@
-import type { AgentPlace } from '@office/contracts'
+import { type AgentPlace, sinceOf } from '@office/contracts'
 import type { AgentLive } from '@office/contracts/api'
 import type { SceneSignal } from '../src/index.ts'
 import type { LabScene } from './scene.ts'
@@ -44,7 +44,7 @@ export function nextActivity(
       place,
       state,
       detail: state === 'idle' ? null : (DOING[step % DOING.length] ?? null),
-      since: new Date(Date.UTC(2026, 11, 27, 9) + step * 1000).toISOString(),
+      since: sinceOf(state, new Date(Date.UTC(2026, 11, 27, 9) + step * 1000).toISOString()),
     }
   }
   return { agents: next, signal: nextSignal(agents, turn) }

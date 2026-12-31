@@ -16,11 +16,9 @@ import type { Crowd } from '../figures/Crowd.ts'
 import type { Footprint } from '../geometry/footprint.ts'
 import type { Stage } from '../stage.ts'
 import type { SceneSelection, SceneSignal } from '../types.ts'
+import { Flight, keyOf, takeNew } from './flight.ts'
 import { find, topPointOf } from './locate.ts'
-import { takeNew } from './played.ts'
 
-const TRAVEL_SECONDS = 1.5
-const FADE_SECONDS = 0.7
 /** Without movement the whole line is there for a moment, and then it is not. */
 const STILL_SECONDS = 2.5
 
@@ -34,16 +32,11 @@ const HALO = 17
 const INK = { light: '#1d5a4b', dark: '#7fd3b6' }
 const PAPER = { light: '#ffffff', dark: '#0f1815' }
 
-/**
- * The ones that have already been shown, for as long as the page is open. They are events of the
- * office: seeing the same one again when coming back to this screen would be telling something false.
- */
-const played = new Set<number>()
-
-interface Flight {
-  id: number
+interface Trip {
+  key: string
   curve: QuadraticBezierCurve3
   color: string
+  flight: Flight
 }
 
 /** A light that goes from one desk to another when work changes hands. */
@@ -62,10 +55,10 @@ export function Signals({
   signals: readonly SceneSignal[]
   theme: 'light' | 'dark'
 }) {
-  const [flights, setFlights] = useState<readonly Flight[]>([])
+  const [trips, setTrips] = useState<readonly Trip[]>([])
 
   useEffect(() => {
-    const fresh = takeNew(signals, played)
+    const fresh = takeNew(signals)
     if (fresh.length === 0) return
     const pointOf = (selection: SceneSelection) => {
       const found = find(selection, floor, footprints, crowd)
@@ -73,7 +66,9 @@ export function Signals({
       const { x, y, z } = topPointOf(found)
       return new Vector3(x, y - 0.08, z)
     }
-    const next = fresh.flatMap(({ id, from, to }): Flight[] => {
+    const now = performance.now()
+    const next = fresh.flatMap((signal): Trip[] => {
+      const { from, to } = signal
       const [start, end] = [pointOf(from), pointOf(to)]
       // One of the two is not in this plan: half a signal says nothing.
       if (!start || !end) return []
@@ -81,35 +76,36 @@ export function Signals({
       middle.y += 0.9 + 0.22 * start.distanceTo(end)
       const live = from.type === 'agent' ? crowd.actors.get(`agent:${from.id}`)?.live : null
       const curve = new QuadraticBezierCurve3(start, middle, end)
-      return [{ id, curve, color: live?.color ?? INK[theme] }]
+      const color = live?.color ?? INK[theme]
+      return [{ key: keyOf(signal), curve, color, flight: new Flight(now) }]
     })
-    setFlights((now) => [...now, ...next])
+    // Behind another tab nothing is drawn, so none of them would ever end: the old ones make room.
+    setTrips((before) => [...before.filter(({ flight }) => !flight.isOld(now)), ...next])
   }, [signals, floor, footprints, crowd, theme])
 
-  return flights.map((flight) => (
+  return trips.map((trip) => (
     <Arc
-      key={flight.id}
+      key={trip.key}
       stage={stage}
-      flight={flight}
+      trip={trip}
       paper={PAPER[theme]}
-      onEnd={() => setFlights((now) => now.filter(({ id }) => id !== flight.id))}
+      onEnd={() => setTrips((before) => before.filter((each) => each !== trip))}
     />
   ))
 }
 
 function Arc({
   stage,
-  flight: { curve, color },
+  trip: { curve, color, flight },
   paper,
   onEnd,
 }: {
   stage: Stage
-  flight: Flight
+  trip: Trip
   paper: string
   onEnd: () => void
 }) {
   const [isStill, setIsStill] = useState(stage.still)
-  const elapsed = useRef(0)
   const head = useRef<Group>(null)
   const { pixel, line, edge, progress, halo } = useMemo(() => {
     const pixel = 1 / stage.rig.pose.zoom
@@ -149,22 +145,16 @@ function Arc({
   useFrame(() => {
     // Also when less movement is asked for with the light halfway.
     if (stage.still && !isStill) setIsStill(true)
-    if (stage.still || isStill) {
-      progress.at.value = 1
-      progress.fade.value = 1
-      return
-    }
-    elapsed.current += stage.life
-    const t = Math.min(1, elapsed.current / TRAVEL_SECONDS)
-    const eased = t * t * (3 - 2 * t)
-    progress.at.value = eased
-    progress.fade.value = 1 - Math.max(0, (elapsed.current - TRAVEL_SECONDS) / FADE_SECONDS)
+    flight.advance(stage.life, { isStill: stage.still || isStill, now: performance.now() })
+    progress.at.value = flight.at
+    progress.fade.value = flight.fade
     if (head.current) {
-      curve.getPoint(eased, head.current.position)
-      head.current.scale.setScalar(Math.max(0.001, progress.fade.value) * pixel)
+      curve.getPoint(flight.at, head.current.position)
+      head.current.scale.setScalar(Math.max(0.001, flight.fade) * pixel)
+      head.current.visible = !flight.isOver
     }
-    if (progress.fade.value <= 0) end.current()
-    else if (!stage.isPaused) stage.keepGoing()
+    if (flight.isOver) end.current()
+    else if (!stage.still && !isStill && !stage.isPaused) stage.keepGoing()
   })
 
   return (

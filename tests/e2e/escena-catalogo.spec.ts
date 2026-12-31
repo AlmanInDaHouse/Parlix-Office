@@ -22,6 +22,11 @@ test('cada pieza tiene su imagen para elegirla de una lista, y al acabar se suel
     } as typeof getContext
   })
   const errors: string[] = []
+  const fromOutside: string[] = []
+  page.on('request', (request) => {
+    const { protocol, hostname, href } = new URL(request.url())
+    if (/^(https?|wss?):$/.test(protocol) && hostname !== 'localhost') fromOutside.push(href)
+  })
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   await page.goto('/lab?escena=piezas&quieto=si')
@@ -71,4 +76,5 @@ test('cada pieza tiene su imagen para elegirla de una lista, y al acabar se suel
     )
   await expect.poll(inUse, { message: 'solo queda la oficina' }).toBe(1)
   expect(errors).toEqual([])
+  expect(fromOutside, 'todo sale de casa').toEqual([])
 })

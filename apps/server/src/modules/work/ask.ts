@@ -15,10 +15,18 @@ import { writeAudit } from '../audit/index.ts'
 import { tidy } from '../knowledge/index.ts'
 import { wakeTask } from './advance.ts'
 import { openTask } from './open.ts'
-import { departmentsOf, findTask, hasAskedForIt, optionsOf, toCard, toQuestion } from './read.ts'
+import {
+  departmentsOf,
+  findTask,
+  hasAskedForIt,
+  optionsOf,
+  subjectOf,
+  toCard,
+  toQuestion,
+} from './read.ts'
 import { show } from './show.ts'
 import { holdTask } from './steps.ts'
-import { question, type TaskRow, task } from './tables.ts'
+import { question, task } from './tables.ts'
 
 const euros = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
@@ -53,11 +61,9 @@ export function createTask(
       subject: subjectOf(row),
       data: { budgetUsd: row.budgetUsd },
     })
-    return toCard(row, [])
+    return toCard(tx, row)
   })
 }
-
-const subjectOf = ({ id, title }: TaskRow) => ({ type: 'task', id, label: title })
 
 /**
  * What a person says rules over the model. Who has permission, whether somebody got there first and what can be
@@ -117,7 +123,7 @@ export function answerQuestion(
       actor: context.actor,
       action: 'question.answered',
       subject: subjectOf(held.row),
-      departmentId: (await departmentsOf(tx, row.id))[0] ?? null,
+      departmentId: (await departmentsOf(tx, [row.id])).get(row.id)?.[0] ?? null,
       data: { about: saved.about, question: saved.text, label, text: saved.answerText },
     })
     held.hasMoved = true

@@ -248,6 +248,36 @@ describe('what an agent knew when it did it', () => {
     expect(text).not.toContain('Se puede bajar un poco.')
   })
 
+  it('does not open what came out of another task that they cannot read', async () => {
+    let mother = ''
+    bench.model(({ kind, used, parts, taskId }) => {
+      const isBack = parts.some((part) => part.kind === 'previous')
+      if (kind === 'plan') {
+        if (taskId !== mother) return plansFor(systems.id)
+        return plansFor(support.id)
+      }
+      if (kind !== 'work') return undefined
+      if (taskId !== mother) return finishes('Falla el servidor de copias.')
+      return used.length === 0 && !isBack
+        ? uses('work.request', { text: 'Mira qué equipo falla.' })
+        : finishes('Contestado.')
+    })
+    mother = await bench.ask(SALE)
+    const { steps, childTaskIds } = await bench.until(mother, 'done')
+    const sofia = await person('Sofía Lemos', { role: 'employee', worksIn: SUPPORT })
+    expect((await getTask(sofia.browser, childTaskIds[0] ?? '')).status).toBe(404)
+    const stepId = steps.findLast(({ kind }) => kind === 'work')?.id ?? ''
+    const read = async (browser: Browser) => {
+      const answer = await browser.call('getStepContext', { params: { taskId: mother, stepId } })
+      expect(answer.status).toBe(200)
+      return JSON.stringify(answer.data.parts)
+    }
+    expect(await read(sofia.browser)).toContain('Contestado.')
+    expect(await read(sofia.browser)).not.toContain('Falla el servidor de copias.')
+    const marta = await person('Marta Quiroga', { role: 'owner' })
+    expect(await read(marta.browser)).toContain('Falla el servidor de copias.')
+  })
+
   it('does not tell whoever sees some of the agents how the rest are set up', async () => {
     const taskId = await askedBy(await person('Quien pide', { role: 'employee' }), SALE)
     await bench.until(taskId, 'done')

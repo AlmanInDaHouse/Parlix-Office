@@ -32,6 +32,7 @@ import type { ModelPort, ModelRole, RoleModel } from '../../../ports/model.ts'
 import { reasonsOf, report } from '../../../report.ts'
 import { type BudgetStop, reserve, settle, type TurnRef } from '../budget.ts'
 import { isHalted } from '../halts.ts'
+import { type Watch, watch } from '../watch.ts'
 
 /** The tools of an agent and the one that ends its turn, which is not a power and nobody grants. */
 export type CallableTool = ToolName | typeof FINISH_TOOL.name
@@ -115,7 +116,7 @@ export function openModelCalls(dependencies: Dependencies): CallModel {
     const chosen = dependencies.models.forRole(ask.role)
     const request = toRequest(ask)
     // It listens from before looking for the first time: between the two, a stop would go unnoticed.
-    const halts = watchHalts(dependencies, orgId, turn.agentId)
+    const halts = watch(dependencies, orgId, (tx) => isHalted(tx, turn.agentId))
     const late = AbortSignal.timeout(chosen.timeoutMs)
     try {
       const result = await generateText({
@@ -148,7 +149,7 @@ export function openModelCalls(dependencies: Dependencies): CallModel {
       }
     } catch (error) {
       if (signal?.aborted) throw error
-      if (halts.signal.aborted) return halts.answer()
+      if (halts.signal.aborted) return whyCut(halts)
       if (late.aborted) return { status: 'timed_out' }
       if (error instanceof Unanswered) return error.answer
       if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
@@ -254,41 +255,13 @@ const NEVER_LEFT: ReadonlySet<unknown> = new Set([
 ])
 
 /** Not a poll: a notice wakes it, and a lost connection wakes everybody when it is back. */
-const LOOK_AGAIN_MS = 60_000
-
-/** Nobody cuts a call from outside: it looks by itself every time something happens in the company. */
-function watchHalts({ database, hub }: Dependencies, orgId: string, agentId: string) {
-  const cut = new AbortController()
-  const subscription = hub.subscribe(orgId)
-  let open = true
-  let problem: unknown = null
-  const watch = async () => {
-    while (open) {
-      await subscription.next(LOOK_AGAIN_MS)
-      if (!open) return
-      if (await database.withOrg(orgId, (tx) => isHalted(tx, agentId), { readOnly: true })) {
-        return cut.abort()
-      }
-    }
-  }
-  watch().catch((error) => {
-    // Whoever cannot find out whether it has been stopped does not go on.
-    problem = error
-    cut.abort()
-  })
-  return {
-    signal: cut.signal,
-    answer(): Exclude<ModelAnswer, { status: 'done' }> {
-      if (problem === null) return { status: 'halted' }
-      const what = 'No se ha podido saber si alguien ha parado al agente'
-      report(what, problem)
-      return { status: 'failed', problem: `${what}.`, retry: true }
-    },
-    close() {
-      open = false
-      subscription.close()
-    },
-  }
+/** Why a call has been cut because of its agent. */
+function whyCut(halts: Watch): Exclude<ModelAnswer, { status: 'done' }> {
+  const problem = halts.problem()
+  if (problem === null) return { status: 'halted' }
+  const what = 'No se ha podido saber si alguien ha parado al agente'
+  report(what, problem)
+  return { status: 'failed', problem: `${what}.`, retry: true }
 }
 
 /** What reaches the model. There is no other place where it is written. */

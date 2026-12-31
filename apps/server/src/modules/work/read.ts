@@ -1,16 +1,11 @@
-import {
-  can,
-  type Question,
-  type TaskCard,
-  type TaskDetail,
-  type TaskStep,
-} from '@office/contracts/api'
-import { asc, eq } from 'drizzle-orm'
+import type { Question, TaskCard, TaskDetail, TaskStep } from '@office/contracts/api'
+import { and, asc, eq, inArray, or, type SQL, sql } from 'drizzle-orm'
+import { alias, type PgColumn } from 'drizzle-orm/pg-core'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
-import { documentsOfTask } from '../knowledge/index.ts'
+import { documentsOfTask, reachOfReader } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
 import { daughtersOf } from './open.ts'
@@ -24,70 +19,106 @@ import {
   taskDepartment,
 } from './tables.ts'
 
-/** The departments that a task has gone through, in order. */
-export async function departmentsOf(tx: OrgTx, taskId: string): Promise<string[]> {
-  const rows = await tx
-    .select({ id: taskDepartment.departmentId })
-    .from(taskDepartment)
-    .where(eq(taskDepartment.taskId, taskId))
-    .orderBy(asc(taskDepartment.place))
-  return rows.map(({ id }) => id)
+type Reader = Pick<OrgContext, 'session'>
+
+/**
+ * Which tasks somebody can read, and there is no other place that says it: whoever asked for it, whoever is given
+ * it and whoever may read the work of some department that it has gone through. Nothing, for whoever reads all.
+ * It is a condition and not a function because lists and events need it too, for many tasks at once.
+ */
+export function readableBy(context: Reader): SQL | undefined {
+  const reach = reachOfReader(context)
+  if (reach === null) return undefined
+  const { personId } = context.session
+  return or(
+    askedBy(context),
+    personId ? isThat(task.assignee, 'person', personId) : undefined,
+    sql`EXISTS (
+      SELECT FROM ${taskDepartment}
+      WHERE ${taskDepartment.taskId} = ${task.id} AND ${inArray(taskDepartment.departmentId, reach)}
+    )`,
+  )
 }
 
 /**
- * Whether somebody can read a task: whoever asked for it, whoever is given it and whoever may read the work of
- * some department that it has gone through. What comes out of a task is also of whoever asked for that one:
- * they are waiting for it, and it may be waiting for them.
+ * What comes out of a task is also of whoever asked for that one: they are waiting for it, and it may be waiting
+ * for them.
  */
-export async function canRead(
-  tx: OrgTx,
-  { session }: Pick<OrgContext, 'session'>,
-  row: TaskRow,
-): Promise<boolean> {
-  if (can(session, 'work.read') || (await hasAskedForIt(tx, { session }, row))) return true
-  const { assignee } = row
-  if (assignee?.type === 'person' && assignee.id === session.personId) return true
-  return (await departmentsOf(tx, row.id)).some((id) => can(session, 'work.read', id))
+function askedBy({ session: { user } }: Reader): SQL | undefined {
+  const mother = alias(task, 'mother')
+  return or(
+    isThat(task.requestedBy, 'user', user.id),
+    sql`EXISTS (
+      SELECT FROM ${task} AS ${mother}
+      WHERE ${mother.id} = ${task.parentTaskId} AND ${isThat(mother.requestedBy, 'user', user.id)}
+    )`,
+  )
 }
+
+/** The type too: nothing says that an account and an agent cannot have the same id. */
+const isThat = (who: PgColumn, type: 'user' | 'person', id: string) =>
+  sql`(${who} ->> 'type' = ${type} AND ${who} ->> 'id' = ${id})`
 
 export async function hasAskedForIt(
   tx: OrgTx,
-  { session }: Pick<OrgContext, 'session'>,
-  { requestedBy, parentTaskId }: TaskRow,
+  context: Reader,
+  { id }: Pick<TaskRow, 'id'>,
 ): Promise<boolean> {
-  const isMe = (by: TaskRow['requestedBy']) => by.type === 'user' && by.id === session.user.id
-  if (isMe(requestedBy)) return true
-  if (!parentTaskId) return false
-  const [mother] = await tx.select().from(task).where(eq(task.id, parentTaskId))
-  return mother !== undefined && isMe(mother.requestedBy)
+  const isIt = and(eq(task.id, id), askedBy(context))
+  return (await tx.select({ id: task.id }).from(task).where(isIt)).length > 0
 }
 
 /** Whoever cannot read a task gets the same as if there were none: not even that is told. */
-export async function findTask(
-  tx: OrgTx,
-  context: Pick<OrgContext, 'session'>,
-  taskId: string,
-): Promise<TaskRow> {
-  const [row] = isUuid(taskId) ? await tx.select().from(task).where(eq(task.id, taskId)) : []
-  if (!row || !(await canRead(tx, context, row))) {
-    throw new ApiFailure('not_found', 'Esa tarea no existe, o no puedes verla.')
-  }
+export async function findTask(tx: OrgTx, context: Reader, taskId: string): Promise<TaskRow> {
+  const isIt = and(eq(task.id, taskId), readableBy(context))
+  const [row] = isUuid(taskId) ? await tx.select().from(task).where(isIt) : []
+  if (!row) throw new ApiFailure('not_found', 'Esa tarea no existe, o no puedes verla.')
   return row
 }
 
-export const toCard = (row: TaskRow, departmentIds: string[]): TaskCard => ({
-  id: row.id,
-  title: row.title,
-  status: row.status,
-  origin: row.origin,
-  requestedBy: row.requestedBy,
-  parentTaskId: row.parentTaskId,
-  assignee: row.assignee,
-  departmentIds,
-  createdAt: row.createdAt.toISOString(),
-  updatedAt: row.updatedAt.toISOString(),
-  closedAt: row.closedAt?.toISOString() ?? null,
-})
+/** The departments that each of these tasks has gone through, in order. */
+export async function departmentsOf(
+  tx: OrgTx,
+  taskIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const { taskId, departmentId, place } = taskDepartment
+  const rows = await tx
+    .select({ taskId, departmentId })
+    .from(taskDepartment)
+    .where(inArray(taskId, [...taskIds]))
+    .orderBy(asc(place))
+  const all = new Map<string, string[]>(taskIds.map((id) => [id, []]))
+  for (const row of rows) all.get(row.taskId)?.push(row.departmentId)
+  return all
+}
+
+export async function toCards(tx: OrgTx, rows: readonly TaskRow[]): Promise<TaskCard[]> {
+  const departments = await departmentsOf(
+    tx,
+    rows.map(({ id }) => id),
+  )
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    origin: row.origin,
+    requestedBy: row.requestedBy,
+    parentTaskId: row.parentTaskId,
+    assignee: row.assignee,
+    departmentIds: departments.get(row.id) ?? [],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    closedAt: row.closedAt?.toISOString() ?? null,
+  }))
+}
+export async function toCard(tx: OrgTx, row: TaskRow): Promise<TaskCard> {
+  const [card] = await toCards(tx, [row])
+  if (!card) throw new Error('La tarea no está')
+  return card
+}
+
+/** How it is called in the audit. */
+export const subjectOf = ({ id, title }: TaskRow) => ({ type: 'task', id, label: title })
 
 export function readTask(context: OrgContext, taskId: string): Promise<TaskDetail> {
   return context.run(
@@ -98,11 +129,13 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         .from(question)
         .where(eq(question.taskId, row.id))
         .orderBy(asc(question.askedAt))
+      const payer = await payerOf(tx, row)
       const questions: Question[] = []
       for (const one of asked) questions.push(await toQuestion(tx, one))
       return {
-        task: toCard(row, await departmentsOf(tx, row.id)),
-        budgetUsd: row.budgetUsd + row.extraUsd,
+        task: await toCard(tx, row),
+        // What can be spent is one and the same, whichever of them does it.
+        budgetUsd: payer.budgetUsd + payer.extraUsd,
         spentUsd: await costOfTask(tx, { id: row.id, isPayer: row.parentTaskId === null }),
         request: { text: row.request, trusted: row.trusted },
         steps: await readSteps(tx, await stepsOf(tx, row.id)),
@@ -120,6 +153,14 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
     // All of it as it was at the same moment.
     { readOnly: true, isolationLevel: 'repeatable read' },
   )
+}
+
+/** The task that pays for this one: itself or the one that it came out of. */
+export async function payerOf(tx: OrgTx, row: TaskRow): Promise<TaskRow> {
+  if (!row.parentTaskId) return row
+  const [mother] = await tx.select().from(task).where(eq(task.id, row.parentTaskId))
+  if (!mother) throw new Error('No está la tarea de la que salió')
+  return mother
 }
 
 async function readSteps(tx: OrgTx, steps: readonly StepRow[]): Promise<TaskStep[]> {

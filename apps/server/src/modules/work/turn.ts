@@ -6,11 +6,13 @@ import {
   type StructuredTurn,
   WorkResult,
 } from '@office/contracts'
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull } from 'drizzle-orm'
 import type { Database, OrgTx } from '../../db/index.ts'
+import type { EventHub } from '../../events/index.ts'
 import type { Flow } from '../../flows/index.ts'
 import type { ModelPort, ModelRole } from '../../ports/model.ts'
 import type { StoragePort } from '../../ports/storage.ts'
+import { report } from '../../report.ts'
 import {
   addToContext,
   type CallModel,
@@ -26,11 +28,13 @@ import {
   type ToolResult,
   type TurnRef,
   toolResultPiece,
+  watch,
 } from '../agents/index.ts'
 import { wakeTask } from './advance.ts'
 import { A_DAY_S, TURN_FLOW } from './flows.ts'
 import { piecesFor } from './pieces.ts'
 import { chosenDuty, settlePlan, whatIsWrong } from './plan.ts'
+import { payerOf } from './read.ts'
 import { saveTask, show } from './show.ts'
 import type { Slots } from './slots.ts'
 import { changeStep, type HeldTask, holdTask, partyOf, toSummary } from './steps.ts'
@@ -58,6 +62,7 @@ const outputOf = ({ kind }: StepRow): StructuredTurn | null =>
 
 export interface TurnDependencies {
   database: Pick<Database, 'withOrg'>
+  hub: Pick<EventHub, 'subscribe'>
   models: ModelPort
   storage: StoragePort
   callModel: CallModel
@@ -95,7 +100,7 @@ export const openTurnFlow = (dependencies: TurnDependencies): Flow => ({
       } else if (next.do === 'ask') {
         const { stepId } = next
         const answer = await flow.step<unknown>('ask the model', (signal) =>
-          ask(flow.orgId, stepId, signal, dependencies),
+          ask(flow.orgId, { turnId, stepId }, signal, dependencies),
         )
         next = await flow.withOrg('take in the answer', (tx) =>
           takeIn(tx, turnId, answer as ModelAnswer | null, dependencies),
@@ -228,32 +233,58 @@ async function leave(
 
 type Asked = { turn: TurnRef; ask: ModelAsk; tries: number }
 
-/** One call. While it waits to try again it does not take up a place, but it is still at it. */
+type Whose = { turnId: string; stepId: string }
+
+/**
+ * One call. While it waits to try again it does not take up a place, but it is still at it. It leaves it, wherever
+ * it is, as soon as the step is not up to this turn any more: somebody has cancelled the task.
+ */
 async function ask(
   orgId: string,
-  stepId: string,
+  whose: Whose,
   signal: AbortSignal,
-  { database, callModel, slots, waitsMs = WAITS_MS }: TurnDependencies,
+  { database, hub, callModel, slots, waitsMs = WAITS_MS }: TurnDependencies,
 ): Promise<ModelAnswer | null> {
-  const asked = await database.withOrg(orgId, (tx) => toAsk(tx, stepId), { readOnly: true })
-  if (!asked) return null
-  const ms = waitsMs[Math.min(asked.tries, waitsMs.length - 1)] ?? 0
-  if (ms > 0) await wait(ms, undefined, { signal })
-  return slots.use(signal, () => callModel(orgId, asked.turn, asked.ask, signal))
+  const isOff = async (tx: OrgTx) => (await stepOf(tx, whose)) === null
+  const watching = watch({ database, hub }, orgId, isOff)
+  const either = AbortSignal.any([signal, watching.signal])
+  try {
+    const asked = await database.withOrg(orgId, (tx) => toAsk(tx, whose), { readOnly: true })
+    if (!asked) return null
+    const ms = waitsMs[Math.min(asked.tries, waitsMs.length - 1)] ?? 0
+    if (ms > 0) await wait(ms, undefined, { signal: either })
+    return await slots.use(either, () => callModel(orgId, asked.turn, asked.ask, either))
+  } catch (error) {
+    if (signal.aborted || !watching.signal.aborted) throw error
+    const problem = watching.problem()
+    if (problem === null) return null
+    const what = 'No se ha podido saber si alguien ha cancelado la tarea'
+    report(what, problem)
+    return { status: 'failed', problem: `${what}.`, retry: true }
+  } finally {
+    watching.close()
+  }
 }
 
-async function toAsk(tx: OrgTx, stepId: string): Promise<Asked | null> {
-  const [found] = await tx
-    .select({ step: taskStep, row: task })
-    .from(taskStep)
-    .innerJoin(task, eq(task.id, taskStep.taskId))
-    .where(eq(taskStep.id, stepId))
-  const context = await readContext(tx, stepId)
-  if (!found || !context) return null
-  const { step, row } = found
-  const [payer = row] = row.parentTaskId
-    ? await tx.select().from(task).where(eq(task.id, row.parentTaskId))
-    : []
+/** The step, while it is still up to that turn. */
+async function stepOf(tx: OrgTx, { turnId, stepId }: Whose): Promise<StepRow | null> {
+  const isIts = and(
+    eq(taskStep.id, stepId),
+    eq(taskStep.turnId, turnId),
+    isNull(taskStep.finishedAt),
+  )
+  const [step] = await tx.select().from(taskStep).where(isIts)
+  return step ?? null
+}
+
+async function toAsk(tx: OrgTx, whose: Whose): Promise<Asked | null> {
+  const { stepId } = whose
+  const step = await stepOf(tx, whose)
+  const context = step && (await readContext(tx, stepId))
+  if (!step || !context) return null
+  const [row] = await tx.select().from(task).where(eq(task.id, step.taskId))
+  if (!row) return null
+  const payer = await payerOf(tx, row)
   const output = outputOf(step)
   const { budgetUsd, extraUsd } = payer
   return {

@@ -23,6 +23,8 @@ export interface HeldTask {
   orchestrator: AgentNow
   /** Whether any of its steps is not as it was. */
   hasMoved: boolean
+  /** The person who is changing it, when it is one. */
+  by?: EventActor
 }
 
 /**
@@ -78,7 +80,7 @@ export async function addStep(tx: OrgTx, held: HeldTask, fields: NewStep): Promi
   return row
 }
 
-/** Changes a step. When what changes is how it goes, everybody gets to know. */
+/** Changes a step. When what changes is how it goes, or whether it goes on, everybody gets to know. */
 export async function changeStep(
   tx: OrgTx,
   held: HeldTask,
@@ -104,7 +106,7 @@ export async function changeStep(
   if (!row || !before) throw new Error('Ese paso no es de esta tarea')
   held.steps[at] = row
   held.hasMoved = true
-  if (row.status !== before.status) await tell(tx, held, row)
+  if (row.status !== before.status || row.stopped !== before.stopped) await tell(tx, held, row)
   return row
 }
 
@@ -112,13 +114,13 @@ const SUMMARY_MAX = 1000
 /** As it fits in its column and in its event. */
 export const toSummary = (text: string) => cut(text, SUMMARY_MAX)
 
-async function tell(tx: OrgTx, { row: { id: taskId } }: HeldTask, step: StepRow) {
+async function tell(tx: OrgTx, { row: { id: taskId }, by }: HeldTask, step: StepRow) {
   const { party } = step
   // Taking it to somebody is about whoever gets it, and the rest about whoever does it.
   const target = step.outcome && 'agentId' in step.outcome ? step.outcome.agentId : step.agentId
   await recordEvent(tx, {
     type: 'task.step',
-    actor: party?.type === 'agent' ? { ...party, type: 'agent' } : PARLIX,
+    actor: by ?? (party?.type === 'agent' ? { ...party, type: 'agent' } : PARLIX),
     target: target ? { type: 'agent', id: target } : null,
     taskId,
     data: {

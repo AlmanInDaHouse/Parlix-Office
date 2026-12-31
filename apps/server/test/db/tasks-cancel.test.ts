@@ -64,14 +64,16 @@ const nowOf = async (agentId: string) =>
 const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, taskId)
 const workOf = async (taskId: string) => (await steps(taskId)).find(({ kind }) => kind === 'work')
 /** One of its own, so that whatever is left of another test does not get in its way. */
-const newAgent = (departmentId: string | null = support) =>
-  bench.inCompany((tx) =>
-    addAgent(tx, {
-      name: `Agente ${crypto.randomUUID().slice(0, 6)}`,
-      departmentId,
-      tools: ['documents.search', 'work.request'],
-    }),
+async function newAgent(departmentId: string | null = support) {
+  const name = `Agente ${crypto.randomUUID().slice(0, 6)}`
+  const id = await bench.inCompany((tx) =>
+    addAgent(tx, { name, departmentId, tools: ['documents.search', 'work.request'] }),
   )
+  // It has come without an event: from here on what happens to it is told.
+  const now = await bench.inCompany(listAgentsLive)
+  before = now.map((agent) => before.find(({ agentId }) => agentId === agent.agentId) ?? agent)
+  return id
+}
 const cancel = ({ browser }: { browser: Browser }, taskId: string) =>
   browser.call('cancelTask', { params: { taskId } })
 const resume = (
@@ -386,6 +388,14 @@ describe('to go on with a task that was left', () => {
         await bench.until(taskId, 'budget_stopped')
       },
     )
+
+    it('twice at once gives it once', async () => {
+      const { taskId } = await runsOut()
+      const both = await Promise.all([resume(marta, taskId, 0.05), resume(marta, taskId, 0.05)])
+      expect(both.map(({ status }) => status).toSorted()).toEqual([200, 409])
+      const { budgetUsd } = await bench.until(taskId, 'done')
+      expect(budgetUsd).toBeCloseTo(0.052, 6)
+    })
 
     it('whoever runs all of its departments does', async () => {
       const nuria = await person('Nuria Campos', { role: 'manager', manages: [support] })

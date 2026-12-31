@@ -1,3 +1,4 @@
+export { agentsSeenBy } from './agents.ts'
 export type { BudgetStop, TurnRef } from './budget.ts'
 export {
   addToContext,
@@ -44,3 +45,4 @@ export { createOrchestrator, findOrchestrator } from './orchestrator.ts'
 export { readPolicies } from './policy.ts'
 export { agentRoutes } from './routes.ts'
 export { costOfSteps, costOfTask } from './usage.ts'
+export { type Watch, watch } from './watch.ts'

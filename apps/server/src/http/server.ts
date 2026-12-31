@@ -7,7 +7,7 @@ import { agentRoutes } from '../modules/agents/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
 import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
-import { resumeWork, workOfAgent } from '../modules/work/index.ts'
+import { resumeWork, workOfAgent, workRoutes } from '../modules/work/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -48,6 +48,7 @@ export async function createHttpApp(
     resumeWork,
   })
   knowledgeRoutes(api, dependencies)
+  workRoutes(api)
 
   api.app.doc31('/api/openapi.json', {
     openapi: '3.1.0',

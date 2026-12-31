@@ -10,6 +10,7 @@ import { openTurnFlow } from './turn.ts'
 
 export { answerQuestion, createTask } from './ask.ts'
 export { readTask } from './read.ts'
+export { workRoutes } from './routes.ts'
 export { resumeWork, workOfAgent } from './stops.ts'
 
 export interface WorkDependencies {
@@ -43,6 +44,7 @@ export function openWorkFlows({
     openTaskFlow({ now, visitMs }),
     openTurnFlow({
       database,
+      hub,
       models,
       storage,
       callModel,

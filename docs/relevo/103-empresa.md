@@ -43,16 +43,16 @@ Escrito el 31/12/2026, al cerrar la spec. Los doce criterios tienen su prueba y 
 
 ### Hecho, con su prueba
 
-| Qué | Dónde (`apps/server/src/`) | Prueba (`apps/server/test/db/`) |
-| --- | --- | --- |
-| La auditoría en palabras y `listAudit` | `modules/audit`, migración 0008 | `audit-words`, `audit` |
-| Departamentos. Uno con gente, agentes, responsabilidades o documentos no se borra, y dice qué queda | `modules/org/departments.ts`, `cards.ts` | `departments` |
-| Responsabilidades | `modules/people/responsibilities.ts` | `responsibilities` |
-| Fichas: permisos, `basedOn`, texto delicado, y salir de la planta al borrarla | `modules/people/{records,fields,manage,sensitive}.ts` | `records` |
-| `directory.find` y las consultas de los agentes | `modules/people/directory.ts`, migración 0009 (`person_lookup`) | `directory` |
-| «Mi ficha» | `modules/people/my-record.ts` | `my-record` |
-| La lista cerrada de columnas de lo que se guarda de una persona | — | `person-columns` |
-| El recorte de eventos, en directo, en el historial y en la foto | `events/read.ts`, `http/event-stream.ts`, `modules/office/{departments-of,snapshot}.ts` | `event-cut` |
+| Qué                                                                                                 | Dónde (`apps/server/src/`)                                                              | Prueba (`apps/server/test/db/`) |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------- |
+| La auditoría en palabras y `listAudit`                                                              | `modules/audit`, migración 0008                                                         | `audit-words`, `audit`          |
+| Departamentos. Uno con gente, agentes, responsabilidades o documentos no se borra, y dice qué queda | `modules/org/departments.ts`, `cards.ts`                                                | `departments`                   |
+| Responsabilidades                                                                                   | `modules/people/responsibilities.ts`                                                    | `responsibilities`              |
+| Fichas: permisos, `basedOn`, texto delicado, y salir de la planta al borrarla                       | `modules/people/{records,fields,manage,sensitive}.ts`                                   | `records`                       |
+| `directory.find` y las consultas de los agentes                                                     | `modules/people/directory.ts`, migración 0009 (`person_lookup`)                         | `directory`                     |
+| «Mi ficha»                                                                                          | `modules/people/my-record.ts`                                                           | `my-record`                     |
+| La lista cerrada de columnas de lo que se guarda de una persona                                     | —                                                                                       | `person-columns`                |
+| El recorte de eventos, en directo, en el historial y en la foto                                     | `events/read.ts`, `http/event-stream.ts`, `modules/office/{departments-of,snapshot}.ts` | `event-cut`                     |
 
 ### Para quien siga
 

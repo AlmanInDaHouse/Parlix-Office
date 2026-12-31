@@ -128,6 +128,10 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Cada persona puede quitarse una responsabilidad, pero no ponérsela (31/12/2026).** Por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. La pone quien lleva el departamento.
 
+**Dar una responsabilidad pide permiso donde está esa responsabilidad (31/12/2026).** También al cambiar la ficha de otra persona. Si no, un responsable podría darle a alguien de los suyos los trabajos de otro departamento, con sus datos de clientes. Conservarla o quitarla no lo pide.
+
+**Las consultas de los agentes a una ficha duran lo que la ficha (31/12/2026).** Dicen qué han hecho los agentes, son para su dueño y nadie más las ve. Se enseñan las 200 últimas y se borran con la ficha. No se cuentan.
+
 **La nota de quien devuelve algo se usa una vez (31/12/2026).** Va al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante cuando el orquestador vuelve a planificar, pediría otra vez un cambio que ya está hecho.
 
 **Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.

@@ -7,13 +7,12 @@ import type { Materials } from '../materials/materials.ts'
 import type { Stage } from '../stage.ts'
 import { type LampMap, lampsOf, paintLamps } from './lamps.ts'
 import type { OfficeLight } from './shading.ts'
+import { turnOn } from './turnOn.ts'
 
 /** How far out of the building the light of a window is still seen, on the mat. */
 const OUTSIDE = 3
-const SCREEN_BY_DAY = 0.62
-const PILOT_BY_DAY = 1.4
 
-/** Turns the electric light on: what lamps cast around them, and the glow of the lamps themselves. */
+/** Turns the electric light on and off with the hour, and paints where the one of each lamp arrives. */
 export function Lamplight({
   stage,
   floor,
@@ -57,10 +56,7 @@ export function Lamplight({
   }, [stage, light, texture, map])
 
   useLayoutEffect(() => {
-    light.uniforms.officeLampsAmount.value = amount
-    materials.lampshade.emissiveIntensity = amount * 1.25
-    materials.screen.emissiveIntensity = SCREEN_BY_DAY + amount * 0.5
-    materials.light.emissiveIntensity = PILOT_BY_DAY + amount * 2
+    turnOn(light, materials, amount)
     stage.wake()
   }, [stage, light, materials, amount])
   return null

@@ -12,7 +12,8 @@ describe('the building of the example office', () => {
   const shell = buildShell(floor, { x: 1, z: 1 })
 
   it('is drawn in a handful of pieces, however many walls it has', () => {
-    expect(shell.floors.length + shell.solid.length).toBeLessThanOrEqual(16)
+    expect(shell.solid.map(({ material }) => material).sort()).toEqual(['oak', 'paint'])
+    expect(shell.floors.length).toBeLessThanOrEqual(new Set(floor.rooms.map((r) => r.floor)).size)
     expect(shell.glass).not.toBeNull()
     expect(shell.swings).not.toBeNull()
   })

@@ -170,8 +170,23 @@ const mailpitPidFile = join(home, 'mailpit.pid')
 const withoutItsOwn = () =>
   Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^MP_/i.test(name)))
 
+/** The server only sends to one that is called like this (`ports/mailpit.ts`). */
+const MAILPIT_LABEL = 'parlix-office'
+
+async function isOurMailpit() {
+  const settings = await fetch(`http://127.0.0.1:${ports.mailpit}/api/v1/webui`)
+    .then((response) => response.json())
+    .catch(() => null)
+  return settings?.Label === MAILPIT_LABEL
+}
+
 async function startMailpit() {
-  if (await isListening(ports.smtp)) return 'ya estaba en marcha'
+  if (await isListening(ports.smtp)) {
+    if (await isOurMailpit()) return 'ya estaba en marcha'
+    throw new Error(
+      `En el puerto ${ports.smtp} hay otro servidor de correo, o un Mailpit de antes del 31/12/2026. Páralo con «pnpm infra:down», o ciérralo si no es nuestro, y vuelve a arrancar.`,
+    )
+  }
   const binary = await mailpitBinary()
   const log = openSync(join(home, 'mailpit.log'), 'a')
   const child = spawn(
@@ -180,6 +195,7 @@ async function startMailpit() {
       `--smtp=127.0.0.1:${ports.smtp}`,
       `--listen=127.0.0.1:${ports.mailpit}`,
       `--database=${join(home, 'mailpit.db')}`,
+      `--label=${MAILPIT_LABEL}`,
       '--max=5000',
       '--disable-version-check',
     ],

@@ -1,5 +1,6 @@
 import type { Floor, FloorFinish } from '@office/contracts'
 import { type BufferGeometry, ExtrudeGeometry, Path, Shape } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Boxes } from '../geometry/boxes.ts'
 import { outlineOf } from '../geometry/outline.ts'
 import { arc, ribbon } from '../geometry/ribbon.ts'
@@ -12,13 +13,13 @@ import {
   wallParts,
 } from '../geometry/walls.ts'
 import { type FloorPoint, toWorld } from '../geometry/world.ts'
-import type { MaterialName } from '../materials/materials.ts'
+import { dress, isPaint, type PaintName } from '../materials/paints.ts'
 
-/** The building without furniture: one geometry per material. */
+/** The building without furniture. Everything painted is one body, and what is of wood another. */
 export interface ShellGeometry {
   floors: { finish: FloorFinish; geometry: BufferGeometry }[]
   /** Solid parts: they cast shadows and cover the sky. */
-  solid: { material: MaterialName; geometry: BufferGeometry }[]
+  solid: { material: 'paint' | 'oak'; geometry: BufferGeometry }[]
   glass: BufferGeometry | null
   /** The way each door swings, printed on the floor like in a plan. */
   swings: BufferGeometry | null
@@ -32,18 +33,26 @@ const RAIL = 0.045
 const WALL_MATERIAL = { plaster: 'plaster', brick: 'brick', wood: 'oak', glass: 'steel' } as const
 
 class Parts {
-  readonly #byMaterial = new Map<MaterialName, Boxes>()
+  readonly #byName = new Map<PaintName | 'oak', Boxes>()
 
-  of(material: MaterialName): Boxes {
-    const boxes = this.#byMaterial.get(material) ?? new Boxes()
-    this.#byMaterial.set(material, boxes)
+  of(name: PaintName | 'oak'): Boxes {
+    const boxes = this.#byName.get(name) ?? new Boxes()
+    this.#byName.set(name, boxes)
     return boxes
   }
 
-  build() {
-    return [...this.#byMaterial]
-      .filter(([, boxes]) => !boxes.isEmpty)
-      .map(([material, boxes]) => ({ material, geometry: boxes.build() }))
+  build(): ShellGeometry['solid'] {
+    const byMaterial = new Map<'paint' | 'oak', BufferGeometry[]>()
+    for (const [name, boxes] of this.#byName) {
+      if (boxes.isEmpty) continue
+      const material = isPaint(name) ? 'paint' : name
+      const parts = byMaterial.get(material) ?? []
+      byMaterial.set(material, [...parts, dress(boxes.build(), name)])
+    }
+    return [...byMaterial].map(([material, parts]) => ({
+      material,
+      geometry: mergeGeometries(parts),
+    }))
   }
 }
 
@@ -181,5 +190,5 @@ export function buildSlab(floor: Floor, thickness: number, ledge: number): Buffe
   const geometry = new ExtrudeGeometry(outer, { depth: thickness, bevelEnabled: false })
   geometry.rotateX(-Math.PI / 2)
   geometry.translate(0, -thickness, 0)
-  return geometry
+  return dress(geometry, 'maple')
 }

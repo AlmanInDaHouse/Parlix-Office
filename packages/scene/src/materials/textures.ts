@@ -19,21 +19,30 @@ export type Textures = Record<'oak' | 'walnut' | 'maple' | 'linen' | 'linenNorma
 const NAMES = Object.keys(FILES) as PhotoName[]
 const LINEN_METERS = 0.27
 
+const texturesOf = (photos: Photos): Textures => ({
+  oak: repeating(photos.oak, 1),
+  walnut: repeating(photos.walnut, 1),
+  maple: repeating(photos.maple, 1),
+  linen: repeating(photos.linen, LINEN_METERS),
+  linenNormal: repeating(photos.linenNormal, LINEN_METERS, { isColor: false }),
+})
+const byName = (images: readonly HTMLImageElement[]) =>
+  Object.fromEntries(NAMES.map((name, index) => [name, images[index]])) as Photos
+
+/** For whoever draws apart from the office. The images are the same files: they are not asked for twice. */
+export async function loadTextures(): Promise<Textures> {
+  const loader = new ImageLoader()
+  return texturesOf(
+    byName(await Promise.all(Object.values(FILES).map((url) => loader.loadAsync(url)))),
+  )
+}
+
 /** Suspends until every image is here, so that the office never appears half painted. */
 export function useTextures(): { photos: Photos; textures: Textures } {
   const loaded = useLoader(ImageLoader, Object.values(FILES))
   const all = useMemo(() => {
-    const photos = Object.fromEntries(
-      NAMES.map((name, index) => [name, loaded[index] as HTMLImageElement]),
-    ) as Photos
-    const textures: Textures = {
-      oak: repeating(photos.oak, 1),
-      walnut: repeating(photos.walnut, 1),
-      maple: repeating(photos.maple, 1),
-      linen: repeating(photos.linen, LINEN_METERS),
-      linenNormal: repeating(photos.linenNormal, LINEN_METERS, { isColor: false }),
-    }
-    return { photos, textures }
+    const photos = byName(loaded)
+    return { photos, textures: texturesOf(photos) }
   }, [loaded])
   useEffect(
     () => () => {

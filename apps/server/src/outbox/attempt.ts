@@ -63,8 +63,16 @@ export async function tryToSend(
   if (delivery.outcome === 'unknown') delivery = await findOut(mail, letter, triedAt)
 
   const { change, delaySeconds } = after(box, delivery, attempt, wasCut)
-  const isOurs = await insist(what, () => close(box, id, attempt, change), over)
-  if (!isOurs && delivery.outcome === 'delivered') {
+  const hasLeft = delivery.outcome === 'delivered'
+  const isOurs = await insist(what, () => close(box, id, attempt, change), over).catch((error) => {
+    if (hasLeft) {
+      console.warn(
+        `El envío ${id} ha salido y no se ha podido apuntar: lo averigua el siguiente worker.`,
+      )
+    }
+    throw error
+  })
+  if (!isOurs && hasLeft) {
     console.warn(
       `El envío ${id} ha salido, y otro worker ya lo había cerrado: puede llegar dos veces.`,
     )

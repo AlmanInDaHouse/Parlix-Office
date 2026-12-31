@@ -35,6 +35,23 @@ describe('la luz de la oficina en los materiales de Three', () => {
     }
   })
 
+  it('lee de cada esquina de qué está hecha, si el cuerpo lo dice', () => {
+    const dressed = taught(
+      litBy(createOfficeLight(), new MeshStandardMaterial(), { isDressed: true }),
+    )
+    expect(dressed.vertexShader).toContain('attribute vec4 finish')
+    expect(dressed.vertexShader).toContain('instanceColor.rgb * finish.z')
+    expect(dressed.vertexShader).not.toContain('#include <color_vertex>')
+    for (const mark of [
+      'roughnessFactor *= vOfficeFinish.x',
+      'metalnessFactor *= vOfficeFinish.y',
+      'totalEmissiveRadiance += vOfficeGlow',
+    ]) {
+      expect(dressed.fragmentShader, mark).toContain(mark)
+    }
+    expect(vertexShader).not.toContain('finish')
+  })
+
   it('no deja la sombra de Three a medias', () => {
     expect(fragmentShader).not.toContain('getShadow( directionalShadowMap')
     expect(fragmentShader).not.toContain('float getShadow( sampler2DShadow')

@@ -1,5 +1,12 @@
 import type { OfficePlan } from '@office/contracts'
-import { OfficeScene, type SceneSelection, type SceneSignal, sceneStats } from '@office/scene'
+import {
+  OfficeScene,
+  PiecePreview,
+  type SceneSelection,
+  type SceneSignal,
+  sceneStats,
+} from '@office/scene'
+import { PIECE_CATEGORIES, PIECES } from '@office/scene/catalog'
 import {
   brisaNorteScene,
   type LabScene,
@@ -41,6 +48,8 @@ interface Settings {
   mueve: string
   limpio: string
   elegido: string
+  /** Of all the pieces, as `#aa3355`. Without it, each one has the colour it was drawn with. */
+  color: string
 }
 
 /** From `agent:agente-it`, which is how it goes in the address. */
@@ -59,6 +68,18 @@ function without(plan: OfficePlan, gone: readonly SceneSelection[]): OfficePlan 
     floors: plan.floors.map((floor) => ({
       ...floor,
       objects: floor.objects.filter((object) => !isGone(object)),
+    })),
+  }
+}
+
+/** The same office with all its pieces in another colour: only the part that can take it changes. */
+function painted(plan: OfficePlan, color: string): OfficePlan {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return plan
+  return {
+    ...plan,
+    floors: plan.floors.map((floor) => ({
+      ...floor,
+      objects: floor.objects.map((object) => ({ ...object, color })),
     })),
   }
 }
@@ -92,14 +113,20 @@ export default function Lab() {
     mueve: '0',
     limpio: 'no',
     elegido: '',
+    color: '',
   })
   const { scene } = SCENES[settings.escena] ?? { scene: brisaNorteScene }
   const [agents, setAgents] = useState(scene.agents)
   const [signals, setSignals] = useState<readonly SceneSignal[]>([])
   const [gone, setGone] = useState<readonly SceneSelection[]>([])
-  const plan = useMemo(() => without(scene.plan, gone), [scene, gone])
+  const [visit, setVisit] = useState(1)
+  const plan = useMemo(
+    () => painted(without(scene.plan, gone), settings.color),
+    [scene, gone, settings.color],
+  )
   const selected = useMemo(() => selectionFrom(settings.elegido), [settings.elegido])
   const [focus, setFocus] = useState<SceneSelection | null>(null)
+  const [scale, setScale] = useState(0)
   const turn = useRef(0)
   const isDark = settings.tema === 'oscuro'
 
@@ -136,7 +163,7 @@ export default function Lab() {
 
   const model = (
     <OfficeScene
-      key={settings.escena}
+      key={`${settings.escena} ${visit}`}
       {...scene}
       plan={plan}
       agents={agents}
@@ -149,6 +176,7 @@ export default function Lab() {
       view={settings.vista === 'planta' ? 'top' : 'isometric'}
       reducedMotion={settings.quieto === 'si'}
       speed={Number(settings.velocidad)}
+      onScale={setScale}
     />
   )
   if (settings.limpio === 'si') return <div className="h-full">{model}</div>
@@ -161,7 +189,7 @@ export default function Lab() {
         className="space-y-4 overflow-y-auto border-line border-t bg-card p-4 md:border-t-0 md:border-r"
       >
         <h1 className="lettering-title text-lg">Laboratorio</h1>
-        <Stats />
+        <Stats scale={scale} />
         <Field label="Escena">
           {(id) => (
             <select
@@ -253,17 +281,19 @@ export default function Lab() {
           >
             Quitar de la planta lo elegido
           </Action>
+          <Action onClick={() => setVisit(visit + 1)}>Salir de la oficina y volver a entrar</Action>
         </div>
         <p className="text-soft text-sm" data-testid="elegido">
           {selected ? `${NAMES[selected.type]}: ${selected.id}` : 'Nada elegido'}
         </p>
+        {settings.escena === 'piezas' && <Palette />}
       </aside>
     </div>
   )
 }
 
 /** Counted from what the scene really draws. Drawing nothing when nothing changes is the good news. */
-function Stats() {
+function Stats({ scale }: { scale: number }) {
   const [{ rate, calls, triangles }, setStats] = useState({
     rate: null as number | null,
     calls: 0,
@@ -282,19 +312,40 @@ function Stats() {
     return () => clearInterval(timer)
   }, [])
   return (
-    <dl className="lettering-label grid grid-cols-3 gap-2 border-line border-y py-2 text-sm tabular-nums">
+    <dl className="lettering-label grid grid-cols-2 gap-2 border-line border-y py-2 text-sm tabular-nums">
       {[
         ['Fotogramas/s', rate?.toLocaleString('es') ?? 'en reposo'],
         ['Dibujos', calls.toLocaleString('es')],
         ['Triángulos', triangles.toLocaleString('es')],
+        ['Un metro mide', `${scale.toLocaleString('es', { maximumFractionDigits: 1 })} px`],
       ].map(([name, value]) => (
         <div key={name}>
           <dt className="text-soft text-sm">{name}</dt>
-          <dd>{value}</dd>
+          <dd title={name}>{value}</dd>
         </div>
       ))}
     </dl>
   )
+}
+
+/** Every piece as it is shown in the list to choose from. */
+function Palette() {
+  return Object.entries(PIECE_CATEGORIES).map(([category, name]) => (
+    <section key={category}>
+      <h2 className="lettering-label mb-1 text-soft text-sm">{name}</h2>
+      <ul className="grid grid-cols-3 gap-2">
+        {PIECES.filter((piece) => piece.category === category).map((piece) => (
+          <li key={piece.id} className="text-sm leading-tight">
+            <PiecePreview
+              piece={piece.id}
+              className="mb-1 block aspect-square w-full rounded-sheet"
+            />
+            {piece.name}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
 }
 
 const clock = (hour: number) =>

@@ -11,6 +11,7 @@ import {
   Vector3,
   Vector4,
 } from 'three'
+import { GLOWS } from '../materials/paints.ts'
 
 /**
  * What every surface of the model knows about light besides the sun: how much sky it sees and which
@@ -33,6 +34,8 @@ export interface OfficeLight {
     /** Tangent of the angle the sun fills: the higher, the softer the shadows. */
     officeSunSpread: IUniform<number>
     officeBounce: IUniform<Color>
+    /** What shines by itself, in the order of `GLOWS`. The first one is nothing: most things do not. */
+    officeGlows: IUniform<Color[]>
   }
 }
 
@@ -51,6 +54,7 @@ export function createOfficeLight(): OfficeLight {
       officeLampsAmount: { value: 0 },
       officeSunSpread: { value: 0.1 },
       officeBounce: { value: new Color(1, 1, 1) },
+      officeGlows: { value: ['none', ...GLOWS].map(() => new Color(0, 0, 0)) },
     },
   }
 }
@@ -67,6 +71,26 @@ vec4 officePosition = vec4( transformed, 1.0 );
   officePosition = instanceMatrix * officePosition;
 #endif
 vOfficePosition = ( modelMatrix * officePosition ).xyz;
+`
+
+const DRESSED_VERTEX_DECLARATIONS = /* glsl */ `
+attribute vec4 finish; // roughness, metalness, how much it takes of the colour of its piece, glow
+uniform vec3 officeGlows[ ${GLOWS.length + 1} ];
+varying vec2 vOfficeFinish;
+varying vec3 vOfficeGlow;
+`
+const DRESSED_VERTEX_COLOR = /* glsl */ `
+vColor = vec4( color, 1.0 );
+#ifdef USE_INSTANCING_COLOR
+  // A piece without a colour of its own says so with a negative one.
+  if ( finish.z > 0.0 && instanceColor.r >= 0.0 ) vColor.rgb = instanceColor.rgb * finish.z;
+#endif
+vOfficeFinish = finish.xy;
+vOfficeGlow = officeGlows[ int( finish.w * 255.0 + 0.5 ) ];
+`
+const DRESSED_FRAGMENT_DECLARATIONS = /* glsl */ `
+varying vec2 vOfficeFinish;
+varying vec3 vOfficeGlow;
 `
 
 const FRAGMENT_DECLARATIONS = /* glsl */ `
@@ -123,6 +147,8 @@ const FRAGMENT_LIGHT = /* glsl */ `
 
   vec2 lampAt = ( vOfficePosition.xz + officeNormal.xz * 0.1 - officeLampsMin ) / officeLampsSize;
   vec4 lamp = texture2D( officeLamps, lampAt );
+  // What stands on a table lights the table, and not the floor that is under it.
+  lamp.rgb *= 1.0 - lamp.a * ( 1.0 - smoothstep( 0.15, 0.38, vOfficePosition.y ) );
   // Lamps hang above the cut: tops get their light in full, sides at an angle, corners less of it.
   float facing = ( 0.62 + 0.38 * officeNormal.y ) * mix( 0.25, 1.0, openness );
   reflectedLight.indirectDiffuse +=
@@ -203,6 +229,8 @@ function lightsChunk() {
 export interface ShadingOptions {
   /** Rays per pixel in the edge of a shadow. */
   shadowRays?: number
+  /** Its bodies say of each corner what it is made of (see `dress`), so one material is enough. */
+  isDressed?: boolean
   /** Something printed on the surface: GLSL that changes `diffuseColor`. */
   paint?: {
     name: string
@@ -212,11 +240,25 @@ export interface ShadingOptions {
   }
 }
 
+/** Makes a shader read what each corner is made of. The material multiplies it by what it has. */
+function dressShader(shader: { vertexShader: string; fragmentShader: string }) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${DRESSED_VERTEX_DECLARATIONS}`)
+    .replace('#include <color_vertex>', DRESSED_VERTEX_COLOR)
+  const after = (chunk: string, code: string) => {
+    shader.fragmentShader = shader.fragmentShader.replace(chunk, `${chunk}\n${code}`)
+  }
+  after('#include <common>', DRESSED_FRAGMENT_DECLARATIONS)
+  after('#include <roughnessmap_fragment>', 'roughnessFactor *= vOfficeFinish.x;')
+  after('#include <metalnessmap_fragment>', 'metalnessFactor *= vOfficeFinish.y;')
+  after('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vOfficeGlow;')
+}
+
 /** Teaches a material to use the light of the office. Returns the same material. */
 export function litBy<M extends MeshStandardMaterial>(
   light: OfficeLight,
   material: M,
-  { shadowRays = 8, paint }: ShadingOptions = {},
+  { shadowRays = 8, isDressed = false, paint }: ShadingOptions = {},
 ): M {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, light.uniforms, paint?.uniforms)
@@ -232,10 +274,12 @@ export function litBy<M extends MeshStandardMaterial>(
       .replace('#include <shadowmap_pars_fragment>', shadowChunk(shadowRays))
       .replace('#include <lights_fragment_begin>', lightsChunk())
       .replace('#include <aomap_fragment>', FRAGMENT_LIGHT)
+    if (isDressed) dressShader(shader)
   }
   // Three fills the shadow map with the far side of each object, which lets a thread of light through
   // where a wall meets the floor. The rays above already start away from the surface.
   material.shadowSide = FrontSide
-  material.customProgramCacheKey = () => `office-light:${shadowRays}:${paint?.name ?? ''}`
+  material.customProgramCacheKey = () =>
+    `office-light:${shadowRays}:${isDressed}:${paint?.name ?? ''}`
   return material
 }

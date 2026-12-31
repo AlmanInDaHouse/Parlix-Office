@@ -25,3 +25,11 @@ Rust y Go no entran. Go sería candidato para un colector de inventario, más ad
 - Las versiones exactas están en el `catalog:` de `pnpm-workspace.yaml` y en los lockfiles. Subir una es un cambio aparte, con `pnpm verify` y `pnpm e2e`.
 - Node ejecuta TypeScript sin compilar, así que el servidor no tiene paso de build. A cambio no se admiten `enum`, decoradores ni propiedades en el constructor.
 - Hay varias versiones mayores recientes (AI SDK 7, DBOS 5, Hono 5, Zod 4, Tailwind 4). Antes de usar una por primera vez se lee la documentación de la versión instalada.
+
+## Enmienda
+
+Decidida por el orquestador, por delegación de Manuel · 31/12/2026
+
+- **Flujos:** fuera `@dbos-inc/vercel-ai`. Guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas, y eso choca con la ADR 006. La llamada al modelo es un paso nuestro, guardado bajo RLS.
+- **Escaneo:** OpenVINO en lugar de PyTorch y Open3D. La cámara la sitúa COLMAP, y `map-anything` queda para cuando haya una gráfica: sin ella tarda más de 3,7 horas por oficina, y con COLMAP es algo más de una.
+- **Límite de COLMAP:** lleva dentro SuiteSparse, que es GPL. Vale para usarlo aquí. Antes de instalar Parlix Office en casa de un cliente hay que compilarlo sin esa parte o cambiarlo.

@@ -40,6 +40,10 @@ const headOf = (page: Page, name: string) =>
 const between = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y)
 
+/** How many pixels a metre takes, as the scene says it. */
+const scaleOf = async (page: Page) =>
+  Number.parseFloat((await page.getByTitle('Un metro mide').innerText()).replace(',', '.'))
+
 const chosen = (page: Page) => page.getByTestId('elegido')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -61,9 +65,32 @@ async function findOne(page: Page, kind: string) {
 }
 
 /** The model without the panel beside it. */
+const MODEL = { x: 272, y: 0, width: 1168, height: 900 }
 async function picture(page: Page) {
   await rest(page)
-  return page.screenshot({ clip: { x: 272, y: 0, width: 1168, height: 900 } })
+  return page.screenshot({ clip: MODEL })
+}
+
+/** How many points of the model are not like in that picture. */
+async function changesFrom(page: Page, before: Buffer) {
+  const now = await page.screenshot({ clip: MODEL })
+  return page.evaluate(
+    async (pictures) => {
+      const [one, other] = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = new Image()
+          image.src = `data:image/png;base64,${picture}`
+          await image.decode()
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d')
+          context?.drawImage(image, 0, 0)
+          const { data } = context?.getImageData(0, 0, image.width, image.height) ?? {}
+          return new Uint32Array(data?.buffer ?? new ArrayBuffer(0))
+        }),
+      )
+      return one?.reduce((count, point, i) => count + Number(point !== other?.[i]), 0)
+    },
+    [before, now].map((picture) => picture.toString('base64')),
+  )
 }
 
 /** Two agents of the sample company, near enough to still see both from twice as close. */
@@ -138,6 +165,39 @@ test.describe('la oficina se maneja con la mano', () => {
     // On the mat there is nothing to choose.
     await page.mouse.click(NOWHERE.x, NOWHERE.y)
     await expect(chosen(page)).toHaveText('Nada elegido')
+  })
+
+  test('un arrastre que acaba fuera de la ventana no sigue al volver', async ({ page }) => {
+    await open(page, '/lab')
+    const start = await headOf(page, ONE)
+    await page.mouse.move(NOWHERE.x, NOWHERE.y)
+    await page.mouse.down()
+    await page.mouse.move(NOWHERE.x + 60, NOWHERE.y - 40, { steps: 4 })
+    // The button goes up where nobody hears it: what comes next is a mouse with nothing pressed.
+    const browser = await page.context().newCDPSession(page)
+    for (const x of [700, 900]) {
+      await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 400, buttons: 0 })
+    }
+    await rest(page)
+    const end = await headOf(page, ONE)
+    expect(between(end, { x: start.x + 60, y: start.y - 40 })).toBeLessThan(4)
+  })
+
+  test('si el navegador quita la gráfica y la devuelve, la oficina vuelve igual', async ({
+    page,
+  }) => {
+    await open(page, '/lab')
+    const before = await picture(page)
+    await page.evaluate(async () => {
+      const card = document.querySelector('canvas')?.getContext('webgl2')
+      const taken = card?.getExtension('WEBGL_lose_context')
+      taken?.loseContext()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      taken?.restoreContext()
+    })
+    await page.waitForTimeout(1000)
+    // Without touching anything: neither black, nor without shadows, nor waiting for somebody to move.
+    expect((await picture(page)).equals(before)).toBe(true)
   })
 
   test('se puede elegir de todo: agentes, personas, equipos, salas y piezas', async ({ page }) => {
@@ -240,13 +300,17 @@ test.describe('la oficina se maneja con la mano', () => {
   test('la rueda acerca hacia el cursor, y las teclas hacen lo mismo', async ({ page }) => {
     await open(page, '/lab')
     const [one, other] = [await headOf(page, ONE), await headOf(page, OTHER)]
+    const scale = await scaleOf(page)
     await page.mouse.move(one.x, one.y)
     await page.mouse.wheel(0, -240)
     await page.mouse.wheel(0, -240)
     await rest(page)
     const closer = [await headOf(page, ONE), await headOf(page, OTHER)] as const
     expect(between(closer[0], one)).toBeLessThan(6)
-    expect(between(...closer)).toBeGreaterThan(between(one, other) * 1.5)
+    const times = between(...closer) / between(one, other)
+    expect(times).toBeGreaterThan(1.5)
+    // Whoever draws a scale beside the model knows it too.
+    expect((await scaleOf(page)) / scale / times).toBeCloseTo(1, 1)
 
     await page.getByRole('region', { name: /en 3D/ }).focus()
     await page.keyboard.press('0')
@@ -346,6 +410,49 @@ test.describe('la oficina se maneja con la mano', () => {
     expect((await rest(page)) - after).toBeLessThan(20)
   })
 
+  test('un aviso que ya se vio no se repite al salir y volver a entrar', async ({ page }) => {
+    await open(page, '/lab')
+    await button(page, 'Mandar un aviso de una mesa a otra').click()
+    await rest(page)
+    await button(page, 'Salir de la oficina y volver a entrar').click()
+    const back = await frames(page)
+    // Crossing the office takes more than a hundred frames; coming in, a few.
+    expect((await rest(page)) - back).toBeLessThan(40)
+  })
+
+  test('lo que pasó con la pestaña oculta no sale de golpe al volver', async ({ page }) => {
+    await open(page, '/lab')
+    // Behind another tab the browser asks for no frames, and everything else goes on.
+    await page.evaluate(() => {
+      const ask = window.requestAnimationFrame.bind(window)
+      const waiting: FrameRequestCallback[] = []
+      window.requestAnimationFrame = (draw) => waiting.push(draw)
+      const comeBack = () => {
+        window.requestAnimationFrame = ask
+        for (const draw of waiting) ask(draw)
+      }
+      Object.assign(window, { comeBack })
+    })
+    const signal = button(page, 'Mandar un aviso de una mesa a otra')
+    for (let i = 0; i < 5; i++) await signal.dispatchEvent('click')
+    await page.waitForTimeout(4500)
+    const before = await frames(page)
+    await page.evaluate(() => (window as unknown as { comeBack: () => void }).comeBack())
+    expect((await rest(page)) - before).toBeLessThan(40)
+  })
+
+  test('con movimiento reducido un aviso no viaja: está, y luego no está', async ({ page }) => {
+    await open(page, '/lab?quieto=si')
+    const [empty, before] = [await picture(page), await frames(page)]
+    await button(page, 'Mandar un aviso de una mesa a otra').click()
+    // The whole line, from one desk to the other, and not only where it starts.
+    await expect.poll(() => changesFrom(page, empty)).toBeGreaterThan(500)
+    await expect.poll(() => changesFrom(page, empty)).toBe(0)
+    const drawn = (await rest(page)) - before
+    expect(drawn).toBeGreaterThan(1)
+    expect(drawn).toBeLessThan(20)
+  })
+
   test('con movimiento reducido nada se desplaza', async ({ page }) => {
     await open(page, '/lab?quieto=si')
     await page.evaluate(() => {
@@ -438,5 +545,19 @@ test.describe('con los dedos', () => {
     expect(Math.abs(end.y - start.y)).toBeGreaterThan(35)
     // Nothing else moves: neither the page nor its zoom.
     expect(await page.evaluate(() => [scrollY, visualViewport?.scale])).toEqual([0, 1])
+  })
+
+  test('los carteles son lo bastante grandes para el dedo, también los pequeños', async ({
+    page,
+  }) => {
+    await open(page, '/lab?escena=carga&limpio=si')
+    const sizes = await page.locator('button.office-tag:not([data-is-away])').evaluateAll((all) =>
+      all.map((node) => {
+        const { width, height } = node.getBoundingClientRect()
+        return Math.min(width, height)
+      }),
+    )
+    expect(sizes.length).toBeGreaterThan(5)
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(24)
   })
 })

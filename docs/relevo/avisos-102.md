@@ -1,10 +1,11 @@
 # Avisos de la revisión de la 102
 
-La segunda ronda la dio por buena, sin bloqueantes. Esto quedó sin arreglar, por importancia:
+Las dos rondas de la 102 y la de la rama que cerró sus tres primeros avisos la dieron por buena, sin bloqueantes. Esto quedó, por importancia:
 
-1. **Un Mailpit de otro que reenvía** (`ports/mailpit.ts`). Con `MP_SMTP_FORWARD_*` el correo sale entero, y con `MP_WEBHOOK_URL`, su resumen; `/webui` no lo cuenta y el puerto dice que ha llegado. Al nuestro no le llegan esas variables: solo pasa si alguien arranca otro en ese puerto. Arreglo: arrancarlo con `--label=parlix-office` y exigir esa etiqueta, que sale en el saludo y en `/webui`. Hay que reiniciar el que esté en marcha, y corregir el comentario de `createMailpit`, que promete de más.
-2. **Un correo doble que no se dice** (`outbox/attempt.ts`). Si el worker ya sabe que ha perdido el turno, `insist` se corta antes de `close` y nadie avisa. Hace falta un Mailpit que guarde el correo después de que el otro lo dé por perdido.
-3. **Ninguna prueba nota un aviso falso.** Si `close` avisara también de lo que guardó sin llegar a oírlo, pasarían todas.
-4. **Una fila dudosa que sí llegó.** Si otro worker la dejó dudosa y este sabe que llegó, solo lo dice la consola. Quien decide no lo ve: tenerlo en cuenta en la 305.
+1. **`hasArrived` no mira de quién es el Mailpit** (`ports/mailpit.ts`). Uno ajeno contesta «no llegó» y se le cree. Si un envío se quedó a medias, había llegado al nuestro y justo entonces hay otro en el puerto, al volver el nuestro saldría dos veces. Es deducido, no provocado. Se cierra devolviendo `null` si no es el nuestro.
+2. **`infra:up` se puede quedar colgado** (`scripts/infra.ts`, `isOurMailpit`): pregunta sin límite de tiempo.
+3. **Una fila dudosa que sí llegó.** Si otro worker la dejó dudosa y este sabe que llegó, solo lo dice la consola. Quien decide no lo ve: tenerlo en cuenta en la 305.
+4. **El aviso de «no se ha podido apuntar» puede sobrar** si se guardó, no se oyó y a la vez se perdió el turno. No duplica nada.
+5. **`infra:up` y `infra:status` solo miran la web de Mailpit**, no el saludo del correo. Y ninguna prueba cubre `scripts/infra.ts`.
 
-Sin comprobar: Mailpit en Docker, e IPv6.
+Sin comprobar: Mailpit en Docker, el workflow de GitHub e IPv6.

@@ -6,6 +6,7 @@ import type { Stage } from '../stage.ts'
 import type { Daylight } from './daylight.ts'
 import { SkyDome, towards } from './SkyDome.ts'
 import { SUN_DEPTH_METERS } from './shading.ts'
+import { useRestores } from './useRestores.ts'
 
 const SHADOW_PIXELS = 2048
 
@@ -24,8 +25,10 @@ export function Sunlight({
   const sun = useRef<DirectionalLight>(null)
   const target = useMemo(() => new Object3D(), [])
   const dome = useMemo(() => new SkyDome(renderer), [renderer])
+  const restores = useRestores()
   useEffect(() => () => dome.dispose(), [dome])
 
+  // `restores` is not used inside: it is a reason to paint the sky again, and the shadows with it.
   useLayoutEffect(() => {
     scene.environment = dome.paint(now)
     scene.environmentIntensity = now.sky.intensity
@@ -33,7 +36,7 @@ export function Sunlight({
     return () => {
       scene.environment = null
     }
-  }, [stage, scene, dome, now])
+  }, [stage, scene, dome, now, restores])
 
   // A square that holds the building from any side, so that shadows do not change with the hour.
   const reach = Math.hypot(bounds.width, bounds.depth) / 2 + 2.5

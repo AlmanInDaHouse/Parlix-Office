@@ -114,8 +114,12 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Antes de la última palabra, lo último que se mira es el turno.** Al añadir lo de cancelar se miraba después, y en ese hueco un worker que perdía el turno sin enterarse enviaba el correo que ya había enviado el otro. El revisor lo hizo con dos workers y Mailpit: dos correos iguales, y uno que constaba como descartado y había llegado. Lo que se añada a esa comprobación va siempre delante.
 
-**A Mailpit se le pregunta si tiene puesto el relevo, antes de cada correo.** Se le puede decir con una variable que mande fuera todo lo que recibe, y alguien puede tenerla puesta para otra cosa. Si lo tiene, no sale nada. Y al arrancarlo no se le pasa ninguna de sus variables. **No lo cubre todo**: hay otras dos formas, el reenvío automático y los webhooks, que Mailpit no cuenta cuando se le pregunta. Solo pasaría con uno que haya arrancado otra persona en el mismo puerto. Cómo cerrarlo está en `relevo/avisos-102.md`.
+**El correo solo sale hacia nuestro Mailpit, y se le conoce por el nombre.** A Mailpit se le puede decir, con una variable, que mande fuera todo lo que recibe, y alguien puede tenerla puesta para otra cosa. De las tres formas que tiene, solo una se nota al preguntarle. Por eso el nuestro se arranca con el nombre `parlix-office` y sin ninguna de sus variables, y el servidor no envía a uno que no se llame así. Para saltárselo hay que hacerlo a propósito. Lo encontró el revisor de la 102.
 
 **Dos pruebas tienen más tiempo que las demás.** La de los paseos por la oficina y la de los precios escritos para atascar al programa pasaban de su tope con el equipo cargado o en batería, y a solas no. Tienen 30 segundos y 10 de procesador. Lo que buscan, que algo crezca sin medida, tardaría minutos.
 
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.
+
+**Manuel delega sus decisiones (31/12/2026).** Las de producto y las ADRs las toma el orquestador, buscando lo mejor para el proyecto, y las deja escritas. No cubre gastar más de los topes, usar datos reales, escribir a personas de verdad ni borrar datos, historial o ramas remotas: eso se le sigue preguntando. Con ella se han resuelto las cuatro que esperaban, en las enmiendas de las ADRs 004, 007 y 013.
+
+**El repo sigue siendo público (Manuel, 31/12/2026).** Es por GitHub Actions. Por eso importa más que nunca la regla 9: ni claves ni datos reales en git, tampoco en una rama.

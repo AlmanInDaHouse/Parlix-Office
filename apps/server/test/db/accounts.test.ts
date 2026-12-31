@@ -1,5 +1,5 @@
 import { ApiError, endpoints, Session } from '@office/contracts/api'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createAuth, forgetExpired } from '../../src/accounts/index.ts'
 import {
@@ -171,6 +171,27 @@ describe('a password', () => {
       } finally {
         await porter.leave()
       }
+    })
+
+    it('with the new one about to be written, when the old one still opens', async () => {
+      const { email, userId } = await createAccount(test)
+      const token = await linkTo(email)
+      const admin = await test.connect('admin')
+      // Whoever writes the password has to wait, and whoever reads it does not.
+      await admin.query('BEGIN')
+      await admin.query('SELECT FROM auth.account WHERE user_id = $1 FOR SHARE', [userId])
+      const [thief, owner] = [app.browser(), app.browser()]
+      const choosing = choose(owner, token, { password: 'otra-clave-distinta' })
+      const waiting = "SELECT FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'"
+      await expect
+        .poll(async () => (await admin.query(waiting, [test.config.name])).rowCount)
+        .toBe(1)
+      expect((await thief.signIn(email)).status).toBe(200)
+      await admin.query('COMMIT')
+
+      expect((await choosing).status).toBe(200)
+      expect((await owner.call('getSession')).status).toBe(200)
+      expect((await thief.call('getSession')).status).toBe(401)
     })
 
     it('with the new one chosen, the sessions closed and all of it about to be saved', async () => {
@@ -486,7 +507,7 @@ describe('without having signed in', () => {
 
   it('explains a request that arrives broken, instead of failing', async () => {
     const send = (body: string | Uint8Array<ArrayBuffer>, type = 'application/json') =>
-      app.app.request(SIGN_IN, {
+      app.send(SIGN_IN, {
         method: 'POST',
         headers: { origin: WEB, 'content-type': type },
         body,
@@ -612,6 +633,7 @@ describe('guessing passwords', () => {
     const right = await guesser.signIn(email.toUpperCase())
     expect(right).toMatchObject({ status: 429, error: { code: 'rate_limited' } })
     expect(right.error?.message).toMatch(/15 minutos/)
+    expect(right.error?.message, 'por donde salir').toMatch(/pide un enlace/)
 
     expect((await app.browser().signIn(email)).status, 'la dueña, desde su casa').toBe(200)
     expect((await guesser.signIn(email)).status, 'y a quien adivina no le abre').toBe(429)
@@ -626,6 +648,7 @@ describe('guessing passwords', () => {
     expect((await app.browser().signIn(email)).status).toBe(200)
     const { status, error } = await app.browser().signIn(email)
     expect([status, error?.code]).toEqual([429, 'rate_limited'])
+    expect(error?.message).toMatch(/pide un enlace/)
   })
 
   it('does not use up the attempts of an account from a place that is already stopped', async () => {
@@ -686,6 +709,20 @@ describe('guessing passwords', () => {
     )
     expect(disguised.status, 'una cabecera no cambia de dónde viene').toBe(429)
   })
+
+  it('counts apart those who come through our web, which says who each one is', async () => {
+    const through = async (forwarded: string) => {
+      const browser = app.browser('127.0.0.1')
+      const body = { email: 'nadie@prueba.example', password: PASSWORD }
+      return (await browser.request('POST', SIGN_IN, body, { 'x-forwarded-for': forwarded })).status
+    }
+    const [guesser, neighbour] = ['192.168.1.33', '192.168.1.34']
+    for (let i = 0; i < 20; i++) await through(guesser)
+    expect(await through(guesser)).toBe(429)
+    expect(await through(neighbour)).toBe(401)
+    // The web writes it at the end. What was there before, anybody can have written.
+    expect(await through(`${neighbour}, ${guesser}`)).toBe(429)
+  })
 })
 
 describe('writing from another site', () => {
@@ -713,12 +750,12 @@ describe('writing from another site', () => {
   it('is refused when a cookie comes without saying where from', async () => {
     const { browser } = await app.signedIn()
     const cookie = [...browser.cookies].map(([name, value]) => `${name}=${value}`).join('; ')
-    const response = await app.app.request('/api/auth/sign-out', {
+    const response = await app.send('/api/auth/sign-out', {
       method: 'POST',
       headers: { cookie },
     })
     expect(response.status).toBe(403)
-    const crossed = await app.app.request(SIGN_IN, {
+    const crossed = await app.send(SIGN_IN, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
       body: '{}',
@@ -738,8 +775,16 @@ describe('what is over', () => {
     await db.update(session).set(past).where(eq(session.userId, gone.userId))
     await db.update(accountLink).set(past).where(eq(accountLink.email, oldAddress))
     await db.insert(attempt).values({ key: 'de-ayer', count: 3, ...past })
+    const mailsOf = async (email: string) => (await accountMails(test, email)).length
+    // Whether it left or not: nobody can use its link any more.
+    await db
+      .update(accountOutbox)
+      .set({ createdAt: new Date(Date.now() - 61 * 60 * 1000) })
+      .where(sql`message ->> 'to' = ${oldAddress}`)
+    expect(await mailsOf(oldAddress)).toBe(1)
 
     await forgetExpired(test.accounts)
+    expect([await mailsOf(oldAddress), await mailsOf(address)]).toEqual([0, 1])
     expect(await db.$count(session, eq(session.userId, gone.userId))).toBe(0)
     expect(await db.$count(accountLink, eq(accountLink.email, oldAddress))).toBe(0)
     expect(await db.$count(attempt, eq(attempt.key, 'de-ayer'))).toBe(0)

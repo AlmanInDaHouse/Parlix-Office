@@ -13,9 +13,10 @@ import {
 import type { Context } from 'hono'
 import * as z from 'zod'
 import type { Identity } from '../accounts/index.ts'
-import type { Database } from '../db/index.ts'
+import type { Database, OrgTx } from '../db/index.ts'
 import { report } from '../report.ts'
-import { BODY_LIMIT, readJson } from './body.ts'
+import { addressOf } from './address.ts'
+import { BODY_LIMIT, type BodyLimit, discardRest, readJson } from './body.ts'
 import { type OrgContext, toOrgContext } from './context.ts'
 import { ApiFailure, STATUS } from './failure.ts'
 import { explainIssue } from './issues.ts'
@@ -38,9 +39,14 @@ export interface ApiOptions {
   identify(request: Request): Promise<Identity | null>
   /**
    * What an account is in a company, read again each time. Null when it is not in it, whether that
-   * company exists or not. Without one it says where the account would start.
+   * company exists or not. Without one it says where the account would start. Inside a transaction of
+   * that company, it reads through it.
    */
-  readSession(identity: Identity, organizationId: string | null): Promise<Session | null>
+  readSession(
+    identity: Identity,
+    organizationId: string | null,
+    tx?: OrgTx,
+  ): Promise<Session | null>
   /** Where the web lives. Nothing is written from anywhere else. */
   webOrigin: string
 }
@@ -48,7 +54,7 @@ export interface ApiOptions {
 /** What the few endpoints that deal with accounts need to know about the request itself. */
 export interface Call {
   request: Request
-  /** Network address of whoever calls. From the socket, because a header can say anything. */
+  /** Network address of whoever calls. */
   address: string | null
   /** The company it says it is for, in the endpoints that admit one without needing it. */
   organizationId: string | null
@@ -59,8 +65,8 @@ export interface Call {
 export interface RouteOptions {
   /** Asked for over the whole company. When it depends on the department, the handler checks it. */
   permission?: Permission
-  /** For what does not fit in `BODY_LIMIT`. */
-  maxBytes?: number
+  /** For what does not fit in `BODY_LIMIT`: `upTo` or, if it brings a file, `withFile`. */
+  limit?: BodyLimit
 }
 
 /** `Partial`: the tests call the app without a socket behind. */
@@ -93,6 +99,10 @@ export class Api {
     })
     this.app.notFound((c) => failureResponse(c, new ApiFailure('not_found', 'Esa ruta no existe.')))
     this.app.use('/api/*', async (c, next) => {
+      await next()
+      await discardRest(c.req.raw)
+    })
+    this.app.use('/api/*', async (c, next) => {
       // Whoever sits at this computer after you sign out cannot get your company back from the cache.
       c.header('Cache-Control', 'no-store')
       // The character zero. No name nor id has it, and Postgres breaks when it finds one.
@@ -110,8 +120,8 @@ export class Api {
   }
 
   /** What an account is in a company or, without one, where it would start. */
-  async sessionOf(identity: Identity, organizationId: string | null): Promise<Session> {
-    const session = await this.#options.readSession(identity, organizationId)
+  async sessionOf(identity: Identity, organizationId: string | null, tx?: OrgTx): Promise<Session> {
+    const session = await this.#options.readSession(identity, organizationId, tx)
     if (!session) {
       throw new ApiFailure(
         'not_member',
@@ -125,7 +135,11 @@ export class Api {
    * Somebody who is right now in the company they ask for, or the failure that says why not. It never
    * looks for another one to put in its place.
    */
-  async enter(request: Request, organizationId: string | undefined): Promise<OrgContext> {
+  async enter(
+    request: Request,
+    organizationId: string | undefined,
+    tx?: OrgTx,
+  ): Promise<OrgContext> {
     const identity = await this.identify(request)
     if (!organizationId) {
       throw new ApiFailure(
@@ -133,8 +147,10 @@ export class Api {
         'La petición no dice para qué empresa es. Vuelve a cargar la página.',
       )
     }
-    const session = await this.sessionOf(identity, organizationId)
-    return toOrgContext(this.#options.database, organizationId, session)
+    const session = await this.sessionOf(identity, organizationId, tx)
+    return toOrgContext(this.#options.database, organizationId, session, (tx) =>
+      this.enter(request, organizationId, tx),
+    )
   }
 
   /** An endpoint for the people of a company, which the request says in a header. */
@@ -188,7 +204,7 @@ export class Api {
       body: options.body,
     } as const
     this.app.on(method, toRoutingPath(path), async (c) => {
-      const [{ body }, context] = await this.#admit(c, sent, options.maxBytes, () =>
+      const [{ body }, context] = await this.#admit(c, sent, options.limit, () =>
         this.#enterAllowed(c, c.req.query(ORGANIZATION_QUERY), options),
       )
       return handler(c, context, body as Parsed<Body>)
@@ -213,11 +229,11 @@ export class Api {
   async #admit<E extends Pick<Endpoint, 'access' | 'params' | 'query' | 'body'>, Admitted>(
     c: ApiContext,
     { access, params, query, body }: E,
-    maxBytes: number = BODY_LIMIT,
+    limit: BodyLimit = BODY_LIMIT,
     admit: () => Promise<Admitted>,
   ): Promise<[EndpointInput<E>, Admitted]> {
     if (body && access !== 'anyone') await this.identify(c.req.raw)
-    const sent = body && (await readJson(c.req.raw, maxBytes))
+    const sent = body && (await readJson(c.req.raw, limit))
     const admitted = await admit()
     const input = {
       params: check(params, c.req.param()),
@@ -229,7 +245,7 @@ export class Api {
 
   #register<E extends Endpoint, Admitted>(
     endpoint: E,
-    { maxBytes, company }: { maxBytes?: number; company?: 'required' | 'optional' },
+    { limit, company }: { limit?: BodyLimit; company?: 'required' | 'optional' },
     admit: (c: ApiContext) => Promise<Admitted>,
     handler: (
       input: EndpointInput<E>,
@@ -239,10 +255,10 @@ export class Api {
   ) {
     this.app.openAPIRegistry.registerPath(describe(endpoint, company))
     this.app.on(endpoint.method, toRoutingPath(endpoint.path), async (c) => {
-      const [input, admitted] = await this.#admit(c, endpoint, maxBytes, () => admit(c))
+      const [input, admitted] = await this.#admit(c, endpoint, limit, () => admit(c))
       const call: Call = {
         request: c.req.raw,
-        address: c.env?.incoming?.socket.remoteAddress ?? null,
+        address: addressOf(c.env, c.req.header('x-forwarded-for')),
         organizationId: (company && c.req.header(ORGANIZATION_HEADER)) || null,
         reply: (name, value) => c.header(name, value, { append: true }),
       }

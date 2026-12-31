@@ -1,4 +1,5 @@
 /** Flows that several tests use. What they leave behind is in the notes of errand.ts. */
+import { connect } from 'node:net'
 import { sql } from 'drizzle-orm'
 import type { OrgTx } from '../../src/db/index.ts'
 import type { Flow } from '../../src/flows/index.ts'
@@ -29,6 +30,17 @@ export const waits: Flow = {
     await flow.withOrg('start', (tx) => note(tx, `${id} waits`))
     const woken = await flow.waitForWake(id === 'nobody comes' ? 0.2 : 3600)
     await flow.withOrg('end', (tx) => note(tx, `${id} ${woken ? 'was woken' : 'got tired'}`))
+  },
+}
+
+/** Nobody is there, nobody hears that nobody is there, and it waits for an answer. */
+export const deaf: Flow = {
+  name: 'test.deaf',
+  run: async (flow) => {
+    await flow.step('dial', () => {
+      connect(1, '127.0.0.1')
+      return new Promise(() => {})
+    })
   },
 }
 

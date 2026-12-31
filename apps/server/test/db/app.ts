@@ -28,12 +28,12 @@ export const PASSWORD = 'una-clave-de-prueba'
 let passwordHash: Promise<string> | undefined
 
 /** The whole server with real accounts, as main.ts builds it, without opening a port. */
-export async function openTestApp(test: TestDatabase) {
+export async function openTestApp(test: TestDatabase, { devEntry = false } = {}) {
   const { database, accounts } = test
   const hub = await createEventHub(database)
   const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
   const storage = openMemoryStorage()
-  const app = createHttpApp({
+  const app = await createHttpApp({
     database,
     accounts,
     hub,
@@ -41,8 +41,11 @@ export async function openTestApp(test: TestDatabase) {
     storage,
     webOrigin: WEB,
     models: 'simulated',
+    devEntry,
   })
-  const browser = () => new Browser((path, init, env) => app.request(path, init, env))
+  const send: Send = (path, init, env) =>
+    app.fetch(new Request(new URL(path, 'http://localhost'), init), env)
+  const browser = (address?: string) => new Browser(send, address)
   /** An account that is already confirmed, in a company or in none, and a browser where it has entered. */
   const signedIn = async (options: AccountOptions = {}) => {
     const created = await createAccount(test, options)
@@ -54,6 +57,7 @@ export async function openTestApp(test: TestDatabase) {
 
   return {
     app,
+    send,
     hub,
     auth,
     storage,
@@ -152,7 +156,7 @@ export const linkIn = (message: OutgoingMessage | undefined) => {
 export const tokenIn = (message: OutgoingMessage | undefined) =>
   new URL(linkIn(message)).hash.slice(1)
 
-type Send = (path: string, init: RequestInit, env: object) => Response | Promise<Response>
+type Send = (path: string, init: RequestInit, env?: object) => Response | Promise<Response>
 export type Result<T = unknown> = {
   status: number
   data: T
@@ -183,18 +187,23 @@ export class Browser {
   readonly cookies: Map<string, string>
   /** Null until it is asked, and while the person is in none. */
   company: string | null = null
-  /** Each one from its own network address, so that the limits of a test do not reach the next. */
-  readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`
+  readonly address: string
   readonly #send: Send
 
-  constructor(send: Send, cookies = new Map<string, string>()) {
+  /** Each one from its own network address, so that the limits of a test do not reach the next. */
+  constructor(
+    send: Send,
+    address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`,
+    cookies = new Map<string, string>(),
+  ) {
     this.#send = send
+    this.address = address
     this.cookies = cookies
   }
 
   /** Another page of the same browser: the same person, maybe looking at another company. */
   anotherWindow() {
-    return new Browser(this.#send, this.cookies)
+    return new Browser(this.#send, this.address, this.cookies)
   }
 
   /** Starts the page again. Without saying a company, the answer is where to begin. */

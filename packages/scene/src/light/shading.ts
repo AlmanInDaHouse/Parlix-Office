@@ -147,6 +147,8 @@ const FRAGMENT_LIGHT = /* glsl */ `
 
   vec2 lampAt = ( vOfficePosition.xz + officeNormal.xz * 0.1 - officeLampsMin ) / officeLampsSize;
   vec4 lamp = texture2D( officeLamps, lampAt );
+  // What stands on a table lights the table, and not the floor that is under it.
+  lamp.rgb *= 1.0 - lamp.a * ( 1.0 - smoothstep( 0.15, 0.38, vOfficePosition.y ) );
   // Lamps hang above the cut: tops get their light in full, sides at an angle, corners less of it.
   float facing = ( 0.62 + 0.38 * officeNormal.y ) * mix( 0.25, 1.0, openness );
   reflectedLight.indirectDiffuse +=

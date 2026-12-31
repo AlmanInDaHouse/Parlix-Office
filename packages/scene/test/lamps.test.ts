@@ -47,6 +47,35 @@ describe('the light of the lamps', () => {
   })
 })
 
+describe('what stands on a table', () => {
+  const share = (piece: string, elevationMeters: number) => {
+    const floor = floorOf({
+      rooms: [room('a', [0, 0, 10, 10])],
+      objects: [object('l', piece, [5, 5], { elevationMeters })],
+    })
+    const all = lampsOf(
+      floor,
+      floor.objects.map((each) => footprintOf(each, floor, { x: 1, z: 1 })),
+    )
+    const map = paintLamps(all, floor, AREA)
+    return { here: lightAt(map, 2.5, 2.7)[3], far: lightAt(map, 0.2, 0.2)[3] }
+  }
+
+  it.each(['lamp.desk', 'device.monitor-27', 'device.laptop'])(
+    '%s lights the table, and the floor under it knows that it is not for it',
+    (piece) => {
+      expect(share(piece, 0.74).here).toBeGreaterThan(0.1)
+      expect(share(piece, 0.74).far).toBe(0)
+      expect(share(piece, 0).here).toBe(0)
+    },
+  )
+
+  it('is most of the light next to a desk lamp, and none of the one of a floor lamp', () => {
+    expect(share('lamp.desk', 0.74).here).toBeGreaterThan(0.6)
+    expect(share('lamp.floor', 0).here).toBe(0)
+  })
+})
+
 describe('at night', () => {
   const at = (hour: number) => {
     const light = createOfficeLight()

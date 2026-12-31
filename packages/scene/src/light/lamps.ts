@@ -11,6 +11,8 @@ export interface Lamp extends FloorPoint {
   reach: number
   color: Rgb
   power: number
+  /** It stands on a table, which keeps its light from the floor. */
+  isOnTable?: boolean
 }
 
 const WARM: Rgb = [1, 0.85, 0.66]
@@ -41,19 +43,20 @@ export function lampsOf(floor: Floor, footprints: readonly Footprint[]): Lamp[] 
   return [...ceiling, ...footprints.flatMap(lampOf)]
 }
 
-function lampOf({ object, x, z, rotation, d }: Footprint): Lamp[] {
+function lampOf({ object, x, z, rotation, d, bottom }: Footprint): Lamp[] {
   const { category } = specOf(object.piece)
+  const isOnTable = bottom > 0.3
   const ahead = (meters: number) => ({
     x: x + Math.sin(rotation) * meters,
     z: z + Math.cos(rotation) * meters,
   })
   if (category === 'light') {
     return object.piece === 'lamp.desk'
-      ? [{ ...ahead(0.1), height: 0.5, reach: 2.2, color: HEAD, power: 1.5 }]
+      ? [{ ...ahead(0.1), height: 0.5, reach: 2.2, color: HEAD, power: 1.5, isOnTable }]
       : [{ ...ahead(0), height: 1.3, reach: 4, color: HEAD, power: 8 }]
   }
   if (object.piece.startsWith('device.monitor') || object.piece === 'device.laptop') {
-    return [{ ...ahead(d / 2 + 0.3), height: 0.5, reach: 1.5, color: COOL, power: 0.35 }]
+    return [{ ...ahead(d / 2 + 0.3), height: 0.5, reach: 1.5, color: COOL, power: 0.35, isOnTable }]
   }
   if (object.piece === 'device.screen-65') {
     return [{ ...ahead(0.5), height: 0.9, reach: 3, color: COOL, power: 1.6 }]
@@ -107,7 +110,7 @@ export interface LampArea {
 export interface LampMap extends LampArea {
   columns: number
   rows: number
-  /** Red, green, blue and one unused, row by row from the back. */
+  /** Red, green, blue, and which part of it comes from the top of a table, row by row from the back. */
   light: Float32Array
 }
 
@@ -123,6 +126,7 @@ export function paintLamps(lamps: readonly Lamp[], floor: Floor, area: LampArea)
   const columns = Math.max(1, Math.round(area.width / CELL))
   const rows = Math.max(1, Math.round(area.depth / CELL))
   const light = new Float32Array(columns * rows * 4)
+  const total = new Float32Array(columns * rows)
   const blockers = blockersOf(floor)
   const sight = new Float32Array(DIRECTIONS)
 
@@ -147,9 +151,14 @@ export function paintLamps(lamps: readonly Lamp[], floor: Floor, area: LampArea)
         light[index] = (light[index] ?? 0) + r * amount
         light[index + 1] = (light[index + 1] ?? 0) + g * amount
         light[index + 2] = (light[index + 2] ?? 0) + b * amount
+        if (lamp.isOnTable) light[index + 3] = (light[index + 3] ?? 0) + amount
+        total[index / 4] = (total[index / 4] ?? 0) + amount
       }
     }
   }
+  total.forEach((amount, cell) => {
+    if (amount > 0) light[4 * cell + 3] = (light[4 * cell + 3] ?? 0) / amount
+  })
   return { ...area, columns, rows, light }
 }
 
@@ -188,10 +197,11 @@ function visible(sight: Float32Array, dx: number, dz: number, away: number): num
   return reaches(low) * (1 - part) + reaches(low + 1) * part
 }
 
-/** What a spot of the floor receives, in the cell where it falls. */
-export function lightAt(map: LampMap, x: number, z: number): Rgb {
+/** What a spot receives, in the cell where it falls, and which part of that the floor does not. */
+export function lightAt(map: LampMap, x: number, z: number): [...Rgb, fromTables: number] {
   const column = Math.floor((x - map.minX) / CELL)
   const row = Math.floor((z - map.minZ) / CELL)
   const index = (row * map.columns + column) * 4
-  return [map.light[index] ?? 0, map.light[index + 1] ?? 0, map.light[index + 2] ?? 0]
+  const [r = 0, g = 0, b = 0, fromTables = 0] = map.light.subarray(index, index + 4)
+  return [r, g, b, fromTables]
 }

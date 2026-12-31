@@ -8,11 +8,11 @@ De las 30 specs, 5 están en `main` (001, 101, 102, 201 y 202) y otra a medias (
 
 Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas las pruebas de navegador.
 
-| Rama                | Qué trae                                                   | Qué le falta                                                                                                |
-| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `spec/002-catalogo` | Las 49 piezas con su dibujo, y sus imágenes para el editor | Marcar los criterios uno a uno. Revisor: `relevo/revisar-002.md`                                            |
-| `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md`    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`), y el sí de Manuel a OpenVINO y COLMAP |
+| Rama                | Qué trae                                                   | Qué le falta                                                                                             |
+| ------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `spec/002-catalogo` | Las 49 piezas con su dibujo, y sus imágenes para el editor | Marcar los criterios uno a uno. Revisor: `relevo/revisar-002.md`                                         |
+| `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md` |
+| `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`)                                     |
 
 Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102, en `relevo/avisos-102.md`.
 
@@ -49,11 +49,10 @@ El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo 
 
 ## Lo que hace falta de Manuel
 
-| Qué                                                                     | Para qué                                                                |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Decidir si el repo sigue siendo público                                 | Cuanto antes: cuenta el producto entero                                 |
-| La clave de OpenRouter, en `.env.local`                                 | 206 y 306, y cerrar las fases 3 y 4                                     |
-| El sí a OpenVINO y COLMAP en lugar de PyTorch y `map-anything`          | Que la 005 entre en `main`                                              |
-| El vídeo de la oficina, con `docs/guia-grabacion.md`                    | 501 a 503. Se puede grabar ya; no se procesa hasta cerrar la privacidad |
-| El sí a quitar `@dbos-inc/vercel-ai` de la ADR 004                      | Limpieza; no bloquea                                                    |
-| El sí a probar `cdxgen` en Windows en lugar del script propio (ADR 013) | 601                                                                     |
+| Qué                                                  | Para qué                                                                |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| La clave de OpenRouter, en `.env.local`              | 206 y 306, y cerrar las fases 3 y 4                                     |
+| El vídeo de la oficina, con `docs/guia-grabacion.md` | 501 a 503. Se puede grabar ya; no se procesa hasta cerrar la privacidad |
+| Decidir si el repo pasa a privado                    | Cuanto antes: cuenta el producto entero                                 |
+
+Las decisiones de producto y las ADRs las toma el orquestador desde el 31/12/2026, por delegación de Manuel.

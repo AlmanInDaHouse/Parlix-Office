@@ -119,3 +119,5 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **Dos pruebas tienen más tiempo que las demás.** La de los paseos por la oficina y la de los precios escritos para atascar al programa pasaban de su tope con el equipo cargado o en batería, y a solas no. Tienen 30 segundos y 10 de procesador. Lo que buscan, que algo crezca sin medida, tardaría minutos.
 
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.
+
+**Manuel delega sus decisiones (31/12/2026).** Las de producto y las ADRs las toma el orquestador, buscando lo mejor para el proyecto, y las deja escritas. No cubre gastar más de los topes, usar datos reales, escribir a personas de verdad ni borrar datos, historial o ramas remotas: eso se le sigue preguntando. Con ella se han resuelto las cuatro que esperaban, en las enmiendas de las ADRs 004, 007 y 013.

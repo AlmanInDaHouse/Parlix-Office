@@ -64,7 +64,7 @@ Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27
 | ------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
 | `spec/002-catalogo` | Las 49 piezas del catálogo              | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión |
 | `spec/004-lista`    | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra. Dos fallos de privacidad, y falta el sí de Manuel                  |
+| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra hasta cerrar dos fallos de privacidad                               |
 
 La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
 
@@ -95,16 +95,15 @@ Lo medido del vídeo es del equipo anterior, de 4 núcleos y 8 GB: una sala tard
 
 ## Lo que hace falta de Manuel
 
-1. **Decidir sobre el repo, que es público.** El 26/12 por la tarde era privado y desde las 23:15 lo ve cualquiera. Se subió el 27/12, cuando Manuel lo pidió, y seguía siendo público. Lo recomendable es ponerlo en privado, porque `docs/ENCARGO.md` cuenta el producto entero.
-2. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para cerrar la fase 3. Hasta entonces, modelo simulado, y se ve en la pantalla.
-3. **El vídeo de la oficina**, cuando pueda, siguiendo `docs/guia-grabacion.md`.
-4. Opcional: `gh auth login`, si quiere que las revisiones salgan como PR en GitHub.
+El 31/12/2026 Manuel delegó en el orquestador las decisiones de producto y las ADRs. Quedan de su mano:
+
+1. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para la 206, la 306 y cerrar la fase 3. El orquestador se la pide cuando toque. Hasta entonces, modelo simulado, y se ve en la pantalla.
+2. **El vídeo de la oficina**, siguiendo `docs/guia-grabacion.md`. También se le pide cuando toque, y no antes de cerrar los dos fallos de privacidad de la 005.
+3. **Si el repo pasa a privado.** Es público, y `docs/ENCARGO.md` cuenta el producto entero. Lo recomendable es ponerlo en privado.
+
+Y se le sigue preguntando antes de gastar más de los topes, usar datos reales o escribir a alguien de verdad, y borrar datos, historial o ramas remotas.
 
 ## Dudas
 
-- **El inventario en Windows (ADR 013).** El encargo pide un script de PowerShell porque `cdxgen` no leía el hardware en Windows. Desde la versión 0.6 de su módulo `cdx-hbom`, sí. Propuesta para la fase 6: probarlo y, si va bien, ahorrarnos el script. No se cambia nada sin el sí de Manuel.
-- **Una pieza de la ADR 004 que choca con la 006.** `@dbos-inc/vercel-ai` guarda cada respuesta del modelo en la base de datos de DBOS, que no separa empresas. En su lugar, la llamada al modelo será un paso nuestro, guardado bajo RLS. Propuesta: quitarla de la ADR 004. Sigue declarada, y sin usar, hasta que Manuel diga.
-- **El vídeo, con otras piezas (ADR 004 y sección 10 del encargo).** Se pide PyTorch y `map-anything` para situar la cámara. Aquí PyTorch no carga sin actualizar Visual C++, y `map-anything` tarda 12,4 s por fotograma: más de 3,7 horas por oficina. Con OpenVINO y COLMAP es algo más de una hora, y la cámara sale a 1,5 cm en el vídeo corto. Propuesta: OpenVINO en lugar de PyTorch y Open3D en la ADR 004, y `map-anything` para cuando haya una gráfica. Sigue en su rama y no entra en `main` sin el sí de Manuel. Un dato para decidir: COLMAP lleva dentro SuiteSparse, que es GPL, y la usa al colocar las cámaras. Usarla aquí se puede; el día que esto se instale en casa de un cliente, hay que mirarlo.
-- **Los formatos siguen en `/1` (ADR 007).** La ADR pide un `/2` ante un cambio incompatible. Dos formatos han cambiado antes de salir de este ordenador, y se ha preferido no numerar borradores. Desde la primera oficina real se cumple a la letra. Si Manuel lo quiere ya, se hace.
 - **Algo que se puede deducir mirando.** Quien no puede leer una tarea ve que alguien recibe una tarjeta. Si es la única pendiente, también puede ver cuándo se contesta. Parlix no lo calcula ni lo enseña, pero no se puede ocultar sin falsear lo que hace el orquestador.
 - Lo decidido sin preguntar está en `docs/decisiones.md`.

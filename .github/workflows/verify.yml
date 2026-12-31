@@ -19,6 +19,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-retries 30
       mailpit:
         image: axllent/mailpit:v1.35.1
+        env:
+          MP_LABEL: parlix-office
         ports: ["1025:1025", "8025:8025"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

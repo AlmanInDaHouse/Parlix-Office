@@ -47,6 +47,8 @@ const [marketing, accounts, support] = [
 const nowOf = async (agentId: string) =>
   (await bench.inCompany(listAgentsLive)).find((agent) => agent.agentId === agentId)
 const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, taskId)
+const halt = (halted: boolean, scope: Parameters<typeof haltAgents>[1]['scope']) =>
+  haltAgents(bench.marta, { scope, halted, reason: null }, { resumeWork })
 
 it('cannot spend more than the company lets a task spend, and says how much that is', async () => {
   const { message } = await bench.ask(OFFER, { budgetUsd: 0.26 }).then(
@@ -229,8 +231,6 @@ it('without money it is left for a person, and its agent goes on with the rest',
 })
 
 describe('an agent that somebody stops', () => {
-  const halt = (halted: boolean, scope: Parameters<typeof haltAgents>[1]['scope']) =>
-    haltAgents(bench.marta, { scope, halted, reason: null }, { resumeWork })
   const accountant = { type: 'agent', id: accounts.id } as const
 
   it('goes no further, keeps its place, and goes on from there when it is started again', async () => {
@@ -345,6 +345,9 @@ it('has at most four of them thinking at once, and the rest wait for their turn'
     }
     return added
   })
+  // To hand them out takes up a place too: nobody begins until all five have theirs.
+  const crew = { type: 'department', id: departmentId ?? '' } as const
+  await halt(true, crew)
   const thinking = door()
   let now = 0
   let most = 0
@@ -359,6 +362,10 @@ it('has at most four of them thinking at once, and the rest wait for their turn'
   })
   const taskIds: string[] = []
   for (const index of agentIds.keys()) taskIds.push(await bench.ask(`Haz la número ${index}.`))
+  for (const taskId of taskIds) {
+    await expect.poll(() => bench.kindsOf(taskId)).toContain('work waiting')
+  }
+  await halt(false, crew)
   // All of them have begun, and the one that is left has had time to go in.
   for (const taskId of taskIds) {
     await expect.poll(() => bench.kindsOf(taskId)).toContain('work started')

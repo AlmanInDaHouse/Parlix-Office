@@ -18,6 +18,51 @@ const tooWide = (page: Page) =>
       .map((node) => `${node.tagName.toLowerCase()} «${node.textContent?.trim().slice(0, 40)}»`),
   )
 
+/** What axe finds in the page as it is now, in light and in dark. */
+async function expectNoFaults(page: Page, where: string) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
+    // little scale of what is on its way never ends, and is not waited for.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter(({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+          // What leaves the page half way does not finish either.
+          .map(({ finished }) => finished.catch(() => {})),
+      ),
+    )
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    // An open bubble of the office has no space between one word and the next, and axe reads
+    // «ITLibre», which is not in its name. It is asked for to the scene. Meanwhile it is let through
+    // only if what it shows, read as it is seen, is in its name.
+    const isBubble = (html: string) => html.includes('class="office-tag"')
+    const faults = violations
+      .map(({ id, nodes }) => [id, nodes.map(({ html }) => html)] as const)
+      .filter(([id, all]) => id !== 'label-content-name-mismatch' || !all.every(isBubble))
+    expect([...faults, ...(await misnamedBubbles(page))], `${where}, ${colorScheme}`).toEqual([])
+  }
+}
+
+/**
+ * The bubbles that show something that is not in their name, or in another order (WCAG 2.5.3). From
+ * afar they are only a drawing, and there is nothing to compare.
+ */
+const misnamedBubbles = (page: Page) =>
+  page.locator('.office-tag[aria-label]').evaluateAll((bubbles) => {
+    const words = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')
+    return bubbles
+      .map((bubble) => ({
+        name: bubble.getAttribute('aria-label') ?? '',
+        shows: [...bubble.querySelectorAll('b, span, i')]
+          .filter((part) => part.checkVisibility())
+          .map((part) => part.textContent)
+          .join(' '),
+      }))
+      .filter(({ name, shows }) => shows && !` ${words(name)} `.includes(` ${words(shows)} `))
+  })
+
 for (const [path, ready] of [
   ['/', 'main [data-agent]'],
   ['/lista', 'main table'],
@@ -37,33 +82,47 @@ for (const [path, ready] of [
     for (const size of [PHONE, DESK]) {
       await page.setViewportSize(size)
       expect(await tooWide(page)).toEqual([])
-      for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme })
-        // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
-        // little scale of what is on its way never ends, and is not waited for.
-        await page.evaluate(() =>
-          Promise.all(
-            document
-              .getAnimations()
-              .filter(
-                ({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
-              )
-              // What leaves the page half way does not finish either.
-              .map(({ finished }) => finished.catch(() => {})),
-          ),
-        )
-        const { violations } = await new AxeBuilder({ page }).analyze()
-        // What an open bubble of the office shows is in its name, but there is no space in it between
-        // one word and the next, and axe reads «ITLibre». It is asked for to the scene.
-        const isBubble = (html: string) => html.includes('class="office-tag"')
-        const ours = violations
-          .map(({ id, nodes }) => [id, nodes.map(({ html }) => html)] as const)
-          .filter(([id, all]) => id !== 'label-content-name-mismatch' || !all.every(isBubble))
-        expect(ours).toEqual([])
-      }
+      await expectNoFaults(page, `${path} a ${size.width}`)
     }
   })
 }
+
+/** In the example company everybody is free. Each state has its own colour, its words and its mark. */
+const STATES = [
+  { state: 'working', detail: 'Reparto lo que ha entrado esta mañana', slow: true },
+  { state: 'budget_stopped' },
+  { state: 'waiting_person', detail: 'Laura tiene la oferta de Clínica Sol' },
+  { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
+  { state: 'idle', halted: true },
+  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+  { state: 'done' },
+]
+test('con los agentes en todos los estados tampoco hay faltas de accesibilidad', async ({
+  page,
+}) => {
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const one = { ...office.agents.at(-1), agentId: 'uno-mas', name: 'Agente de pruebas' }
+    office.agents = [...office.agents, one].map((agent, i) => ({ ...agent, ...STATES[i] }))
+    await route.fulfill({ response, json: office })
+  })
+  for (const [path, ready] of [
+    ['/lista', 'main table'],
+    ['/organigrama', 'main h3'],
+    ['/', '.office-tag[data-size]'],
+    // The bubble of who is open says it all: its name, how it is and what it is doing.
+    ['/?ver=agent:0a000005-0000-4000-8000-000000000004', '.office-tag[data-size="full"]'],
+    ['/lista?ver=room:sala-it', 'main dl'],
+  ] as const) {
+    for (const size of [PHONE, DESK]) {
+      await page.setViewportSize(size)
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeAttached()
+      await expectNoFaults(page, `${path} a ${size.width}`)
+    }
+  }
+})
 
 test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page }) => {
   // A window of 1280 × 1024 at 400 %.

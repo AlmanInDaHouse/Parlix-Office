@@ -24,7 +24,12 @@ export function AgentStatus({ agent, className }: AgentStatusProps) {
       )}
       style={{ color: `light-dark(${light}, ${dark})` }}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="mt-0.5 size-4.5 shrink-0 fill-current">
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        // In the middle of the first line, whatever the size of the letters.
+        className="mt-[calc((1lh-1.125rem)/2)] size-4.5 shrink-0 fill-current"
+      >
         <path d={icon} fillRule="evenodd" />
       </svg>
       {label}

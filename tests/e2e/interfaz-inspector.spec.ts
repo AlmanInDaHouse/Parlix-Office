@@ -20,6 +20,17 @@ const bubble = (page: Page, name: string) =>
 
 test.use({ viewport: DESK })
 
+/**
+ * How far to a side of the middle of the drawing somebody is, from 0 to 1, which is its edge. Not up
+ * and down: what is in the middle is the agent, and its bubble goes over it.
+ */
+const offCentre = async (page: Page, name: string) => {
+  const all = await page.locator('.office-scene').boundingBox()
+  const one = await bubble(page, name).boundingBox()
+  if (!all || !one) return 1
+  return Math.abs((one.x + one.width / 2 - all.x) / all.width - 0.5) * 2
+}
+
 /** Goes on with Tab until it gets there. On the way, everything that has the keyboard can be seen. */
 async function tabTo(page: Page, target: Locator, key = 'Tab') {
   for (let i = 0; i < 60; i++) {
@@ -57,6 +68,8 @@ test('todo con el teclado: de la lista a un agente, a la oficina y al organigram
   await expect(title(page)).toBeFocused()
   await expect(sheet).toBeVisible()
   await expect(bubble(page, 'Agente de IT')).toHaveAttribute('aria-pressed', 'true')
+  // The camera goes there too: seen whole, the office has it far to the right.
+  await expect.poll(() => offCentre(page, 'Agente de IT')).toBeLessThan(0.1)
 
   await page.keyboard.press('Escape')
   await expect(panel(page, 'Agentes')).toBeVisible()

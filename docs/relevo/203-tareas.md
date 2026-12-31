@@ -6,71 +6,61 @@ Lee antes `docs/ENCARGO.md` (secciones 2, 3, 8, 12 y 13), «Cómo trabaja un age
 
 ## Por dónde va
 
-Escrito al cerrar la sesión del 31 de diciembre de 2026. Todo está en la rama `spec/203-tareas`, subida. Tiene `main` juntado, con los contratos de la 103. Trabaja en tu propia copia: `git switch spec/203-tareas`, `pnpm install --prefer-offline`, `pnpm worktree:env` y `pnpm db:reset --si`.
+Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama `spec/203-tareas`, sin subir. Trabaja en tu propia copia: `git switch spec/203-tareas`, `pnpm install --prefer-offline`, `pnpm worktree:env` y `pnpm db:reset --si`.
 
-**En una frase:** están los puntos 1 (la prueba, en rojo) y 2 (tablas y limpieza). No hay flujos, ni rutas, ni nada que se vea en la oficina.
+**En una frase:** están los puntos 1 a 5. El worker reparte, hace, revisa y cierra tareas, pero **ninguna ruta las crea todavía**: solo las pruebas. Faltan los puntos 6, 7 y 8.
 
 ### Hecho, y con qué prueba
 
-| Qué                                                                                                                             | Dónde                                                 | Prueba                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------- |
-| Tablas `task`, `task_department`, `task_step`, `task_round` y `question`. Claves de `document.task_id` y `step_context.step_id` | `migrations/0022_tasks.sql`, `modules/work/tables.ts` | `tasks-tables.test.ts`, y las de siempre de aislamiento y de columnas |
-| Nadie revisa lo suyo: lo impide la base de datos, y no se puede mentir sobre quién lo hizo                                      | la misma migración                                    | `tasks-tables.test.ts`                                                |
-| Limpieza de ficheros sin documento, cada hora, en el papel worker                                                               | `knowledge/sweep.ts`, `StoragePort.list`, `main.ts`   | `sweep-files.test.ts`, `storage.test.ts`                              |
-| Quién tiene cada responsabilidad: `listDuties`                                                                                  | `people/duties.ts`                                    | `work-support.test.ts`                                                |
-| Si un agente puede usar una herramienta ahora mismo: `mayUse`. Lo que sale de la empresa, nunca                                 | `agents/gate.ts`                                      | `work-support.test.ts`                                                |
-| `lockAgents`, `beat`, `readHeartbeats`, `costOfSteps`, `costOfTask`, `hasContext`                                               | `modules/agents`                                      | `work-support.test.ts`                                                |
+| Qué                                                                                                      | Dónde (`modules/work`)            | Prueba (`test/db`)                            |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------- |
+| Matar el proceso a mitad de un turno, entre dos pasos y esperando a una persona                          | `advance.ts`, `turn.ts`           | `tasks-crash.test.ts`                         |
+| Qué toca después, decidido en un solo sitio y sin mirar la base de datos                                 | `next.ts`                         | todas las de `tasks-*`                        |
+| La fila de cada agente, cuatro pensando a la vez, doce pasos por turno, tope de gasto                    | `turn.ts`, `slots.ts`             | `tasks.test.ts`, `unit/slots.test.ts`         |
+| Tareas hijas: paga la madre, no tienen hijas, cinco como mucho, y la madre espera y vuelve a planificar  | `tools.ts`, `open.ts`             | `tasks.test.ts`                               |
+| Plan que no vale: se dice una vez qué falla y, si insiste, se pregunta. Lo que contesta la persona manda | `plan.ts`, `ask.ts`               | `tasks-plan.test.ts`                          |
+| Revisión del orquestador con el modelo de revisor, segunda vuelta, y los problemas a la vista            | `pieces.ts`, `result.ts`          | `tasks-review.test.ts`                        |
+| El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn.ts`                         | `tasks-faults.test.ts`                        |
+| Parar, reanudar, mudar y borrar un agente con trabajo, desde sus rutas                                   | `stops.ts`, y ganchos en `agents` | `tasks.test.ts`, `tasks-faults.test.ts`       |
+| Tablas, limpieza de ficheros, `listDuties`, `mayUse`, `lockAgents` y costes                              | puntos 1 y 2                      | `tasks-tables`, `sweep-files`, `work-support` |
 
-Las pruebas que hacían contextos u ofertas con identificadores al azar crean ahora su paso o su tarea con `addStep` y `addTask` (`test/db/work.ts`).
+### Cómo está montado
 
-Pasadas al cerrar: 19 ficheros de pruebas de base de datos y `storage.test.ts`, en verde, además de los tipos y las fronteras. El resto de pruebas del servidor no se ha vuelto a pasar con la 0022. **No se ha pasado `pnpm verify`**, ni navegador, ni `pnpm dev`. De los criterios de la spec no hay ninguno marcado.
-
-### A medias
-
-- `test/db/tasks-crash.test.ts` está **en rojo a propósito**. Es la prueba del punto 1: mata el proceso con una tarea a mitad de un turno, otra en la cola de su agente, otra esperando a una persona y otra guardando su primer paso. `test/db/task-process.ts` es el worker que muere.
-- `modules/work/index.ts` solo declara lo que esa prueba necesita (`openWorkFlows`, `createTask`, `readTask`, `answerQuestion`), y lanza «Pendiente de la spec 203». Nadie más lo llama. Es lo primero que hay que sustituir.
-- De las funciones de la tabla de arriba, fuera de las pruebas no se usa ninguna todavía, salvo la limpieza.
-
-### Lo que viene, y cómo lo he pensado
-
-Esto es diseño, **sin programar ni probar**. Cámbialo si no aguanta.
-
-1. **Flujo `work.task`**, sin fila. Un bucle con un solo paso de base de datos, `advance`, que lee la tarea y sus pasos, hace lo que toca y se duerme. Todo lo que sabe está en las tablas, así que uno roto se sustituye por otro con otro `task.run_id`. El primero lleva el identificador de la tarea.
-2. **Flujo `work.turn`**, con `queue: agentId`. Su identificador es `task_step.turn_id`. Cada respuesta del modelo se guarda en `task_round` con lo que contestaron las herramientas. Si una tarea se aparca, el turno acaba, `turn_id` queda a null y la fila se libera; al seguir, otro turno lee esas rondas y no paga dos veces. Las rondas se borran al cerrar el paso.
-3. **Los pasos se crean de uno en uno**, no todos al planificar: `plan`, `assign`, `work`, `review` y `close`. `plan_step_id` y `plan_position` dicen de qué parte del plan sale cada uno; la segunda vuelta es otro paso `work` con los mismos. La revisión va detrás de cada trabajo, no al final de todos.
-4. **`assign` es la visita**: empieza cuando el orquestador va a la mesa y acaba cuando vuelve, unos segundos después. El turno del agente no espera a eso.
-5. **El estado de un agente se calcula** de sus pasos en un solo sitio (`showAgents`), que llama a `setAgentState`. Si no, dos tareas a la vez se pisarían.
-6. **Orden de bloqueos**, siempre el mismo: tareas (primero la madre), estado de los agentes con `lockAgents`, eventos, y al final `wakeFlow`. Un abrazo mortal dentro de un paso rompería el flujo para siempre.
-7. **Lo que se contesta manda**: después de validar el plan, el código pone la responsabilidad elegida en `handoffTo`, también si el modelo cierra o pregunta lo mismo otra vez. Si pide un dato, se pregunta.
-8. **Late** dentro de `flow.step`, nunca en el código suelto del flujo: ahí un temporizador seguiría latiendo después de perder el turno. Por lo mismo, la espera entre reintentos va dentro del paso. Y ahí se coge uno de los cuatro sitios del worker.
-9. **`prepareOffer` y las búsquedas** van en su `flow.withOrg` con un punto de guardado, para que una herramienta que falla llegue al modelo como `refused` sin romper el paso. Lo que diga `isOutage` se relanza.
-10. **El vigilante** mira también lo que nadie ha cogido en un minuto y los flujos rotos, no solo los latidos.
-11. **Ganchos para `agents`**, que no puede importar `work`: igual que `leavePlan`, desde `http/server.ts`. Uno despierta los turnos al reanudar una parada (también en `updateAgent`, cuando cambia de departamento); otro dice qué tarea impide borrar un agente.
-12. **Topes para que no dé vueltas**: ocho planes por tarea y cinco hijas por madre. Son números míos.
-
-Después, los puntos 3 a 8 del encargo en su orden. En `two-companies.test.ts` siguen pendientes las siete rutas de la 203.
+- **Un flujo no recuerda nada.** El de tarea mira, hace lo que toca y se duerme. El de turno hace lo mismo con `task_round`. Todo sale de las tablas, así que uno roto se sustituye por otro con otro identificador.
+- **`holdTask` va siempre lo primero** al cambiar una tarea. Bloquea la tarea y a todos sus agentes de una vez, en el orden de siempre.
+- **`show` va siempre lo último.** Recalcula cómo queda la tarea y cada agente a partir de sus pasos.
+- **Lo que se aparca** (`budget_stopped`, `stuck`) deja libre la fila: el paso vuelve a `waiting`, `turn_id` queda a null y sus rondas se guardan. **Hasta el punto 8 nadie puede seguir ni cancelar una tarea aparcada**, y su agente se queda mostrándolo.
+- **A un agente parado lo miran tres sitios**, y hacen falta los tres: al empezar, entre dos cosas, y justo antes de usar una herramienta.
 
 ### Decidido por el camino
 
-- `task_step.agent_id` no tiene clave foránea, como `step_context`: borrar un agente no cambia lo que hizo.
-- `task_department` solo crece. Una fila se va únicamente si se borra el departamento entero.
-- Lo pedido, quién lo pidió y el presupuesto de una tarea no se pueden cambiar: el servidor no tiene permiso en esas columnas. El dinero añadido va aparte, en `extra_usd`.
-- La limpieza espera una hora antes de dar un fichero por perdido. Hoy solo los documentos guardan ficheros: **quien guarde otros tiene que añadirse en `sweep.ts`, o se le borrarían**.
-- Que una tarea hija no tenga hijas lo mirará el código en `work.request`, no la base de datos.
+- Una revisión que no se entiende dos veces no para la tarea: el resultado dice que nadie lo ha revisado.
+- Si se borra a un agente antes de que empiece su parte, el orquestador vuelve a planificar.
+- Si el orquestador está parado, no se reparte nada, y tampoco se manda a revisar.
+- Lo que sale de una tarea lo puede leer también quien pidió la madre.
+- En las instrucciones del plan se añade que cada paso diga todo lo que el agente necesita: el agente no ve la petición.
+- Las que ya estaban: `task_step.agent_id` sin clave foránea; `task_department` solo crece; lo pedido y el presupuesto no se cambian; **quien guarde ficheros que no sean documentos tiene que añadirse en `sweep.ts`, o se le borrarían**.
 
-### Lo que pido
+### Lo que viene
 
-- **Resuelto: el encargo del orquestador a un agente va con `trusted: true`**, como dice `docs/arquitectura.md`. Los datos que lleve de fuera siguen contando como de fuera, también para la regla de 2. `test/db/turns.test.ts` lo pasa con `false`: se corrige aquí.
-- **Resuelto, en `main` y ya juntado aquí: el modelo simulado mira las piezas `previous`.** Si hay algo hecho y nadie tiene que recogerlo, contesta `close`, y dice qué falta si lo hay. Si lo recoge una persona, contesta `work` sin pasos y con `handoffTo`. Solo vuelve a repartir si trae una `note` que pide un cambio.
-- **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más (`docs/decisiones.md`). Si la dejas en los planes siguientes, el trabajo se repite. Las respuestas (`answer`) sí se quedan.
-- **Contratos, cambiado en `main`**: `office-event/1` rechaza `slow: true` con `waiting_person`, así que `setAgentState` lanza. El vigilante nunca se lo pone a quien espera a una persona, y tampoco a quien espera una aprobación. `AgentLive.since` es `null` en `waiting_person`.
-- **Las pruebas de base de datos van ahora hasta de cuatro en cuatro** (`apps/server/vitest.config.ts`).
+1. **Punto 6.** Lo básico está: las pruebas comparan los eventos con la base de datos. Falta quién puede leer cada evento, con la función de la 103.
+2. **Punto 7.** `beat` y `readHeartbeats` existen y no los llama nadie. El latido va dentro de `flow.step`. El vigilante mira también lo que nadie ha cogido en un minuto y los flujos rotos: hoy, un fallo que nadie espera en un paso rompe el flujo y la tarea se queda ahí.
+3. **Punto 8.** `cancelTask`, `resumeTask`, `getStepContext` y las rutas. En `two-companies.test.ts` siguen pendientes las siete de la 203.
+4. **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más.
+5. El vigilante nunca pone `slow` a quien espera a una persona: `setAgentState` lanza.
 
 ### Sin mirar
 
-- Los avisos de la 201 (`docs/relevo/avisos-201.md`): no se ha arreglado ninguno.
-- La 103 no tenía nada en su rama cuando lo miré: ni la función que decide quién lee cada evento, ni los campos nuevos de `writeAudit`.
+- **`pnpm dev` y el navegador.** Sin rutas no hay nada que pedir desde la oficina. La visita del orquestador a la mesa está comprobada en los eventos, no con los ojos.
+- **Un modelo de verdad.** Nunca se ha llamado a ninguno. En un turno de trabajo no se le obliga a usar una herramienta: si contesta con texto se le dice una vez, y a la segunda el paso falla.
+- **Un fallo que nadie espera dentro de un paso.** Rompe el flujo para siempre y la tarea se queda como estaba. Lo recoge el vigilante del punto 7.
+- **Muchas tareas a la vez.** La prueba más grande tiene cinco agentes y cinco tareas.
 - La limpieza lee primero los ficheros y después los documentos, y ese orden importa. No hay prueba de ello.
+- Los avisos de la 201 (`docs/relevo/avisos-201.md`): no se ha arreglado ninguno.
+
+### Sabotajes
+
+Se han roto a propósito 40 cosas, una a una, y todas las nota ya alguna prueba. Ocho no las notaba nadie, y por eso hay pruebas nuevas: un agente parado que sigue (tres sitios distintos), el orquestador parado que reparte, que al reanudarlo no despierten sus tareas, una herramienta que falla a medias, mandar dos veces al modelo lo que ya consultó, y que conteste a un dato quien puede leer la tarea pero no la pidió.
 
 ## Dónde
 

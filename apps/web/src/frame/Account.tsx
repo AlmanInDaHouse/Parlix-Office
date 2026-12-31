@@ -20,6 +20,7 @@ export function Account() {
     <div className="flex items-center justify-end border-line bg-card px-2 [grid-area:account] lg:border-b">
       <Menu
         label={user.name}
+        name={`Cuenta de ${user.name}`}
         icon="person"
         hidesLabel="narrow"
         kind="quiet"

@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import { cx } from './cx.ts'
+import { WHOLE_ROW } from './Field.tsx'
 
 export interface ChoiceOption<Value extends string> {
   value: Value
@@ -14,6 +15,8 @@ export interface ChoiceProps<Value extends string> {
   options: readonly ChoiceOption<Value>[]
   value: Value
   onChange: (value: Value) => void
+  /** When it is plain what the answers are about. The question is still read aloud. */
+  hidesLabel?: boolean
   className?: string
 }
 
@@ -23,6 +26,7 @@ export function Choice<Value extends string>({
   options,
   value,
   onChange,
+  hidesLabel = false,
   className,
 }: ChoiceProps<Value>) {
   const id = useId()
@@ -38,18 +42,24 @@ export function Choice<Value extends string>({
   return (
     <fieldset className={cx('min-w-0', className)}>
       {/* Floating, it is inside of the box like everything else, and not on top of its edge. */}
-      <legend className="lettering-label float-left mb-1 w-full text-sm text-soft">{label}</legend>
+      <legend
+        className={
+          hidesLabel ? 'sr-only' : 'lettering-label float-left mb-1 w-full text-sm text-soft'
+        }
+      >
+        {label}
+      </legend>
       {isList ? (
         <div className="clear-both divide-y divide-line border-line border-y">
           {options.map((option) => (
-            <div key={option.value} className="flex gap-3 py-3">
+            <div key={option.value} className="relative flex gap-3 py-3">
               <input
                 {...radio(option.value)}
                 aria-describedby={option.hint != null ? `${id}-${option.value}-hint` : undefined}
-                className="mt-0.5 size-4.5 shrink-0 accent-mat"
+                className="relative z-1 mt-0.5 size-4.5 shrink-0 accent-mat"
               />
               <div>
-                <label htmlFor={`${id}-${option.value}`} className="font-[560]">
+                <label htmlFor={`${id}-${option.value}`} className={cx('font-[560]', WHOLE_ROW)}>
                   {option.label}
                 </label>
                 {option.hint != null && (

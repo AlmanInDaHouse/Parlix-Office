@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { cx } from './cx.ts'
 
 export interface Column<Row> {
@@ -9,6 +9,8 @@ export interface Column<Row> {
   isNumber?: boolean
   /** Left out when there is no room. What it says has to be read somewhere else, or not be needed. */
   isExtra?: boolean
+  /** The part of the table that it takes, «30%», so that several of them line up. All of them or none. */
+  width?: string
 }
 
 export interface TableProps<Row> {
@@ -22,7 +24,22 @@ export interface TableProps<Row> {
   current?: string | null
 }
 
+/**
+ * For a list with one of its things open next to it, marked with `aria-current="true"`. It may have been
+ * opened from an address, and be far down: it goes to it. What is in sight already does not move.
+ */
+export function useOpenInSight<Node extends HTMLElement>(current: string | null | undefined) {
+  const list = useRef<Node>(null)
+  useEffect(() => {
+    if (!current) return
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [current])
+  return list
+}
+
 export function Table<Row>({ caption, columns, rows, rowKey, current }: TableProps<Row>) {
+  const table = useOpenInSight<HTMLTableElement>(current)
+  const isFixed = columns.some(({ width }) => width)
   const look = ({ isNumber, isExtra }: Column<Row>) =>
     cx(
       'py-3 pr-6 last:pr-3 @max-xl:pr-3',
@@ -32,7 +49,10 @@ export function Table<Row>({ caption, columns, rows, rowKey, current }: TablePro
   return (
     // As wide as it is, and not as the window: next to an open panel there is less room.
     <div className="@container overflow-x-auto">
-      <table className="w-full text-left align-top">
+      <table
+        ref={table}
+        className={cx('w-full text-left align-top', isFixed && 'wrap-break-word table-fixed')}
+      >
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-ink border-b-[1.5px]">
@@ -40,6 +60,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, current }: TablePro
               <th
                 key={column.key}
                 scope="col"
+                style={{ width: column.width }}
                 className={cx(
                   look(column),
                   'lettering-label py-2 align-bottom text-sm text-soft first:pl-3',
@@ -57,14 +78,15 @@ export function Table<Row>({ caption, columns, rows, rowKey, current }: TablePro
               <tr
                 key={key}
                 aria-current={key === current ? 'true' : undefined}
-                className="border-line border-b align-top transition-colors duration-150 hover:bg-board aria-current:bg-chosen aria-current:shadow-[inset_3px_0_0_var(--color-mat)]"
+                className="scroll-my-6 border-line border-b align-top transition-colors duration-150 hover:bg-board aria-current:bg-chosen aria-current:shadow-[inset_3px_0_0_var(--color-mat)]"
               >
                 {columns.map((column, index) =>
                   index === 0 ? (
                     <th
                       key={column.key}
                       scope="row"
-                      className={cx(look(column), 'pl-3 font-normal')}
+                      // What opens the row can take all of it: see `WHOLE_ROW`.
+                      className={cx(look(column), 'relative pl-3 font-normal [--row-width:100cqw]')}
                     >
                       {column.cell(row)}
                     </th>

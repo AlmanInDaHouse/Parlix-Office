@@ -2,18 +2,17 @@
 
 A 31/12/2026. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 6 están en `main` (001, 002, 101, 102, 201 y 202) y otra a medias (004). Dos ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
+De las 30 specs, 7 están en `main` (001, 002, 004, 101, 102, 201 y 202). La 005, la 103 y la 203 están empezadas, cada una en su rama. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
 Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas las pruebas de navegador.
 
-| Rama               | Qué trae                                | Qué le falta                                                                                             |
-| ------------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `spec/004-lista`   | El inspector, la lista y el organigrama | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md` |
-| `spec/005-escaneo` | Paredes a partir de un vídeo sintético  | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`)                                     |
+| Rama               | Qué trae                               | Qué le falta                                                         |
+| ------------------ | -------------------------------------- | -------------------------------------------------------------------- |
+| `spec/005-escaneo` | Paredes a partir de un vídeo sintético | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`) |
 
-Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102 y la 002, en `relevo/avisos-102.md` y `relevo/avisos-002.md`.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 002, la 004 y la 102, en `relevo/avisos-002.md`, `relevo/avisos-004.md` y `relevo/avisos-102.md`.
 
 ## 2. El caso guía
 

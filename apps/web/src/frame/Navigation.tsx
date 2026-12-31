@@ -23,7 +23,8 @@ export function Navigation() {
             <li key={to} className="max-lg:flex-1 lg:last:border-line lg:last:border-r">
               <Link
                 to={to}
-                activeOptions={{ exact: to === '/' }}
+                // With something open next to it, or filtered, it is still the same page.
+                activeOptions={{ exact: to === '/', includeSearch: false }}
                 className="-outline-offset-2 lettering-label flex h-full items-center justify-center text-center text-soft transition-colors duration-150 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_3px_0_var(--color-mat)] max-lg:text-sm lg:whitespace-nowrap lg:px-5 lg:aria-[current=page]:shadow-[inset_0_-3px_0_var(--color-mat)]"
               >
                 {name}

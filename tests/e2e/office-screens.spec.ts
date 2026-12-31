@@ -10,11 +10,13 @@ test('mientras llegan las texturas, la oficina dice que se está montando', asyn
     await arrived
     await route.continue()
   })
+  // On the page. After a second it is also said to the screen reader, in a text of its own.
+  const mounting = page.locator('#contenido').getByText('Montando la oficina…')
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible()
-  await expect(page.getByText('Montando la oficina…')).toBeVisible()
+  await expect(mounting).toBeVisible()
   arrive()
-  await expect(page.getByText('Montando la oficina…')).toBeHidden()
+  await expect(mounting).toBeHidden()
 })
 
 test('la oficina se ve en móvil y en escritorio, en claro y en oscuro', async ({ page }) => {

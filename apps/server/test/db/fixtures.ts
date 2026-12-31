@@ -92,9 +92,12 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx.insert(taskDepartment).values({ taskId, departmentId })
   const stepId = await addStep(tx, { taskId, kind: 'plan', agentId })
   await tx.insert(taskRound).values({ stepId, number: 1, said: [], calls: [], results: [] })
+  const questionId = randomUUID()
   await tx
     .insert(question)
-    .values({ taskId, stepId, agentId, about: 'information', text: 'Prueba' })
+    .values({ id: questionId, taskId, stepId, agentId, about: 'information', text: 'Prueba' })
+  const stuckTaskId = await addTask(tx, { status: 'stuck' })
+  await addStep(tx, { taskId: stuckTaskId, kind: 'plan', agentId, stopped: 'stuck' })
   await tx.insert(usage).values({
     agentId,
     departmentId,
@@ -180,5 +183,14 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx
     .insert(flowStep)
     .values({ flow: 'test.filled', flowId, number: 1, name: 'Prueba', result: 'dado' })
-  return { departmentId, personId, responsibilityId, agentId, taskId, stepId }
+  return {
+    departmentId,
+    personId,
+    responsibilityId,
+    agentId,
+    taskId,
+    stepId,
+    questionId,
+    stuckTaskId,
+  }
 }

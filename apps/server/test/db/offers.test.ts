@@ -43,12 +43,12 @@ let test: TestDatabase
 const kept = new Map<string, string>()
 const memory = openMemoryStorage()
 const storage: StoragePort = {
+  ...memory,
   put: async (orgId, content) => {
     const fileId = await memory.put(orgId, content)
     kept.set(fileId, new TextDecoder().decode(content))
     return fileId
   },
-  get: memory.get,
   remove: async (orgId, fileId) => {
     kept.delete(fileId)
     await memory.remove(orgId, fileId)

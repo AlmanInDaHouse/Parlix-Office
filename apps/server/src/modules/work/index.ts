@@ -1,4 +1,10 @@
-import type { Question, QuestionAnswer, TaskCard, TaskDetail, TaskRequest } from '@office/contracts/api'
+import type {
+  Question,
+  QuestionAnswer,
+  TaskCard,
+  TaskDetail,
+  TaskRequest,
+} from '@office/contracts/api'
 import type { Database } from '../../db/index.ts'
 import type { EventHub } from '../../events/index.ts'
 import type { Flow } from '../../flows/index.ts'

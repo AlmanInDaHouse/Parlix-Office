@@ -92,7 +92,9 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx.insert(taskDepartment).values({ taskId, departmentId })
   const stepId = await addStep(tx, { taskId, kind: 'plan', agentId })
   await tx.insert(taskRound).values({ stepId, number: 1, said: [], calls: [], results: [] })
-  await tx.insert(question).values({ taskId, stepId, agentId, about: 'information', text: 'Prueba' })
+  await tx
+    .insert(question)
+    .values({ taskId, stepId, agentId, about: 'information', text: 'Prueba' })
   await tx.insert(usage).values({
     agentId,
     departmentId,

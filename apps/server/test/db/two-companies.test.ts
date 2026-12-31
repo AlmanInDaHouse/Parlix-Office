@@ -201,7 +201,6 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  * attack it. The attacks on the routes of 103 are already written.
  */
 const PENDING = {
-  '103': ['getMyRecord', 'updateMyRecord'],
   '203': [
     'listTasks',
     'getTask',
@@ -509,13 +508,24 @@ const aimed = {
       await change(us, { responsibilityIds: [them.responsibilityId] }),
     ]
   },
-  updateMyRecord: async ({ member: { browser } }, { responsibilityId }) => {
+  updateMyRecord: async ({ owner, member: { browser }, responsibilityId }, them) => {
     const { departmentId: _, ...own } = record
-    // Whoever is not in the company is told nothing, not even that.
+    const change = (basedOn: string) => {
+      const body = { ...own, responsibilityIds: [them.responsibilityId], basedOn }
+      return browser.call('updateMyRecord', { body })
+    }
+    // Whoever is not in the company is told nothing, not even whether they have a record.
     const { person } = (await browser.call('getMyRecord')).data
-    const basedOn = person?.updatedAt ?? new Date().toISOString()
-    const body = { ...own, responsibilityIds: [responsibilityId], basedOn }
-    return [await browser.call('updateMyRecord', { body })]
+    if (!person) return [await change(new Date().toISOString())]
+    // Nobody gives themselves a responsibility, but they can keep the one that they have been given.
+    const given = await owner.browser.call('updatePerson', {
+      params: { personId: person.id },
+      body: { ...record, responsibilityIds: [responsibilityId], basedOn: person.updatedAt },
+    })
+    expect(given.status).toBe(200)
+    const answer = await change(given.data.updatedAt)
+    if (them.responsibilityId !== responsibilityId) expect(answer.error?.code).toBe('invalid')
+    return [answer]
   },
   deletePerson: async ({ owner }, { recordId }) => [
     await owner.browser.call('deletePerson', { params: { personId: recordId } }),

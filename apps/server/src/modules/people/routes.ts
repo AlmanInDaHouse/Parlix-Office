@@ -1,6 +1,7 @@
 import { peopleEndpoints } from '@office/contracts/api'
 import { type Api, DONE } from '../../http/api.ts'
 import { createPerson, deletePerson, updatePerson } from './manage.ts'
+import { type MyRecordDependencies, readMyRecord, updateMyRecord } from './my-record.ts'
 import { type PeopleDependencies, readPeople, readPerson, viewerOf } from './records.ts'
 import {
   createResponsibility,
@@ -12,7 +13,15 @@ import {
 /** What comes in one answer is of the same instant. */
 const READ = { isolationLevel: 'repeatable read', readOnly: true } as const
 
-export function peopleRoutes(api: Api, dependencies: PeopleDependencies) {
+export function peopleRoutes(api: Api, dependencies: PeopleDependencies & MyRecordDependencies) {
+  api.route(peopleEndpoints.getMyRecord, {}, (_input, context) =>
+    context.run((tx) => readMyRecord(tx, context.session, dependencies), READ),
+  )
+
+  api.route(peopleEndpoints.updateMyRecord, {}, ({ body }, context) =>
+    updateMyRecord(context, body, dependencies),
+  )
+
   api.route(peopleEndpoints.listResponsibilities, {}, async (_input, context) => ({
     responsibilities: await context.run(listResponsibilities, READ),
   }))

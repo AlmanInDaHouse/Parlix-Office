@@ -42,6 +42,8 @@ export async function createHttpApp(
     departments: listDepartmentCards,
     accounts: (context) => listMembers(dependencies.accounts, context),
     seats: listSeats,
+    // There are no tasks yet. Spec 203 says which of them somebody can read.
+    taskTitles: async () => new Map(),
     leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
   })
   eventStream(api, hub)

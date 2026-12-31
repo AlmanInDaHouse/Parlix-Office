@@ -4,6 +4,7 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import { person } from './tables.ts'
 import { labelOf } from './texts.ts'
 
+export { type DirectoryTurn, findInDirectory } from './directory.ts'
 export { type Duty, listDuties } from './duties.ts'
 export { peopleRoutes } from './routes.ts'
 export { labelOf, orNull, tidied } from './texts.ts'

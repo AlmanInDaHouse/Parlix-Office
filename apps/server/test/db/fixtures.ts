@@ -21,7 +21,12 @@ import { writeAudit } from '../../src/modules/audit/index.ts'
 import { document, documentPassage } from '../../src/modules/knowledge/tables.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
 import { department, departmentManager, invitationScope } from '../../src/modules/org/tables.ts'
-import { person, personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
+import {
+  person,
+  personLookup,
+  personResponsibility,
+  responsibility,
+} from '../../src/modules/people/tables.ts'
 import { enqueueOutgoing } from '../../src/outbox/index.ts'
 
 const system = { type: 'system' as const, id: null, label: 'Prueba' }
@@ -81,6 +86,9 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx.insert(personResponsibility).values({ personId, responsibilityId })
   await tx.insert(agent).values({ id: agentId, name: 'Agente', departmentId, color: '#aa5533' })
   await tx.insert(agentState).values({ agentId })
+  await tx
+    .insert(personLookup)
+    .values({ personId, agentId, agentName: 'Agente', foundBy: 'responsibility' })
   await tx.insert(agentGrant).values({ agentId, tool: 'documents.search' })
   await tx.insert(policy).values({ departmentId, forbiddenTools: ['mail.reply'] })
   await tx

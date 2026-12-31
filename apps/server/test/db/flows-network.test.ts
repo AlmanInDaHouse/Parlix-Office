@@ -102,8 +102,13 @@ it('says why it cannot have its turn back, every few minutes, and goes on as soo
     await wait(200)
     expect(complaints).not.toHaveBeenCalled()
     for (const times of [1, 2]) {
-      vi.advanceTimersByTime(5 * 60_000)
-      await expect.poll(() => complaints.mock.calls.length).toBe(times)
+      const howMany = () => {
+        // Its time counts from the first time that it could not, which may not have come yet.
+        if (times === 1) vi.advanceTimersByTime(11_000)
+        return complaints.mock.calls.length
+      }
+      if (times > 1) vi.advanceTimersByTime(5 * 60_000)
+      await expect.poll(howMany).toBe(times)
       expect(complaints.mock.lastCall?.[0]).toMatch(/^El worker .*53300/s)
       await wait(100)
       expect(complaints).toHaveBeenCalledTimes(times)

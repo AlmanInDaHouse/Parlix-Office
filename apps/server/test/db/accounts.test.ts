@@ -345,7 +345,8 @@ describe('a link', () => {
       .where(eq(accountLink.email, email))
     const minutes = ((row?.expiresAt.getTime() ?? 0) - Date.now()) / 60_000
     expect(minutes).toBeGreaterThan(58)
-    expect(minutes).toBeLessThanOrEqual(60)
+    // The clock of Postgres is not quite ours.
+    expect(minutes).toBeLessThan(60.1)
   })
 
   it('takes with it the others of that address, and of nobody else', async () => {

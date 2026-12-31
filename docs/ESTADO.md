@@ -68,10 +68,10 @@ Para cerrar la fase 1 falta el editor (003).
 
 Estas ramas tienen trabajo hecho que no está en `main`. Las dos están subidas.
 
-| Rama               | Qué trae                                                                         | Cómo está                                                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Rama               | Qué trae                                                             | Cómo está                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `spec/203-tareas`  | Las tareas y el orquestador, y la limpieza de ficheros sin documento | En marcha. Reparte, hace, revisa y cierra tareas, y aguanta que maten el proceso a mitad. Tiene sus rutas; siguen el vigilante y quién lee cada evento |
-| `spec/005-escaneo` | Paredes a partir de un vídeo                                                     | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                            |
+| `spec/005-escaneo` | Paredes a partir de un vídeo                                         | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                                               |
 
 Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
 
@@ -88,7 +88,7 @@ Acabar la 203, que está en marcha. Detrás, la 301: la puerta y las aprobacione
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 1/1/2027   | Lo que hay en `main`, con la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                  |
+| El 1/1/2027   | Lo que hay en `main`, con la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                                   |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 

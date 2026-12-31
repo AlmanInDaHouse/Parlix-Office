@@ -215,7 +215,7 @@ test.describe('el armazón', () => {
     await page.goto('/')
     await expect(page.getByRole('status')).toHaveText('En directo')
     await expect(page.locator('[data-agent]').first()).toBeVisible()
-    await expect(page.getByText('Montando la oficina…')).toBeVisible()
+    await expect(page.locator('#contenido').getByText('Montando la oficina…')).toBeVisible()
     await page.getByRole('link', { name: 'Lista', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lista')
   })

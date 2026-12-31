@@ -673,6 +673,35 @@ describe('two that are sure that it is their turn', () => {
     expect(saidIn(warnings)).toContain(`El envío ${id} ha salido`)
   })
 
+  it('say so if it left when they could no longer write it down', async () => {
+    const lost = new AbortController()
+    const losing: MailPort = {
+      ...mail,
+      async send(_letter, { confirm }) {
+        await confirm()
+        lost.abort()
+        return DELIVERED
+      },
+    }
+    await write('left too late')
+    const { id } = await rowOf('left too late')
+    const late = tryToSend(box(), id, { ...surely, mail: losing, over: lost.signal })
+    await expect(late).rejects.toThrow()
+    expect(await rowOf('left too late')).toMatchObject({ status: 'sending' })
+    expect(saidIn(warnings)).toContain(`El envío ${id} ha salido`)
+  })
+
+  it('say nothing if it was saved and only the answer was lost', async () => {
+    const deaf = whenAsked((times) => {
+      if (times === 3) throw Object.assign(new pg.DatabaseError('', 0, 'error'), { code: '57P01' })
+    })
+    await write('saved without hearing')
+    await tryToSend(deaf, (await rowOf('saved without hearing')).id, surely)
+    expect(await rowOf('saved without hearing')).toMatchObject({ status: 'sent', attempts: 1 })
+    expect(inbox('saved without hearing')).toHaveLength(1)
+    expect(saidIn(warnings)).toBe('')
+  })
+
   it('ask again if Postgres is cut just before the last word', async () => {
     const cutOnce = whenAsked((times) => {
       if (times === 2) throw Object.assign(new pg.DatabaseError('', 0, 'error'), { code: '57P01' })

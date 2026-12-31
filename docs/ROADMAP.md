@@ -14,7 +14,7 @@ Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas
 | `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md` |
 | `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`)                                     |
 
-Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102, en `relevo/avisos-102.md`.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo único de la 102, en `relevo/avisos-102.md`.
 
 ## 2. El caso guía
 

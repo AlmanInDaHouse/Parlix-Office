@@ -99,7 +99,6 @@ El 31/12/2026 Manuel delegó en el orquestador las decisiones de producto y las 
 
 1. **La clave de OpenRouter**, en `.env.local` (copia `.env.example`). Hace falta para la 206, la 306 y cerrar la fase 3. El orquestador se la pide cuando toque. Hasta entonces, modelo simulado, y se ve en la pantalla.
 2. **El vídeo de la oficina**, siguiendo `docs/guia-grabacion.md`. También se le pide cuando toque, y no antes de cerrar los dos fallos de privacidad de la 005.
-3. **Si el repo pasa a privado.** Es público, y `docs/ENCARGO.md` cuenta el producto entero. Lo recomendable es ponerlo en privado.
 
 Y se le sigue preguntando antes de gastar más de los topes, usar datos reales o escribir a alguien de verdad, y borrar datos, historial o ramas remotas.
 

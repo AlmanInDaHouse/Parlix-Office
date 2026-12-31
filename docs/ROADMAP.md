@@ -53,6 +53,5 @@ El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo 
 | ---------------------------------------------------- | ----------------------------------------------------------------------- |
 | La clave de OpenRouter, en `.env.local`              | 206 y 306, y cerrar las fases 3 y 4                                     |
 | El vídeo de la oficina, con `docs/guia-grabacion.md` | 501 a 503. Se puede grabar ya; no se procesa hasta cerrar la privacidad |
-| Decidir si el repo pasa a privado                    | Cuanto antes: cuenta el producto entero                                 |
 
 Las decisiones de producto y las ADRs las toma el orquestador desde el 31/12/2026, por delegación de Manuel.

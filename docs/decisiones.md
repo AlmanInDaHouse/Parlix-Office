@@ -121,3 +121,5 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **El modelo simulado no es una maqueta.** Lee el mismo contexto y contesta con los mismos formatos que uno de verdad, con reglas fijas. Hace el caso guía entero. No sirve para saber si un modelo real lo hará bien: para eso están las evals.
 
 **Manuel delega sus decisiones (31/12/2026).** Las de producto y las ADRs las toma el orquestador, buscando lo mejor para el proyecto, y las deja escritas. No cubre gastar más de los topes, usar datos reales, escribir a personas de verdad ni borrar datos, historial o ramas remotas: eso se le sigue preguntando. Con ella se han resuelto las cuatro que esperaban, en las enmiendas de las ADRs 004, 007 y 013.
+
+**El repo sigue siendo público (Manuel, 31/12/2026).** Es por GitHub Actions. Por eso importa más que nunca la regla 9: ni claves ni datos reales en git, tampoco en una rama.

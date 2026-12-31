@@ -60,6 +60,9 @@ const listOf = <T>({ parts }: SimulatedTurn, kind: 'agents' | 'responsibilities'
   const part = parts.findLast((candidate) => candidate.kind === kind)
   return part ? (JSON.parse(part.text) as T[]) : []
 }
+/** What the steps before this one left done. */
+const doneOf = ({ parts }: SimulatedTurn): WorkResult[] =>
+  parts.filter(({ kind }) => kind === 'previous').map(({ text }) => JSON.parse(text) as WorkResult)
 const unique = (items: string[]) => [...new Set(items)]
 const cut = (text: string, limit: number) =>
   text.length > limit ? `${text.slice(0, limit - 1)}…` : text
@@ -107,7 +110,8 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
     decision: 'ask',
     question: { about: 'responsibility', text, suggestions: [] },
   })
-  if (!chosen && /no (me toca|es mio|soy yo)|otra persona|no me encargo/.test(plain(note)))
+  const notTheirs = /no (me toca|es mio|soy yo)|otra persona|no me encargo/.test(plain(note))
+  if (!chosen && notTheirs)
     return asksWho('Traspaso devuelto', `Me lo han devuelto: «${note}» ¿A quién se lo paso?`)
 
   const intent = reading?.intent ?? intentOf(request)
@@ -138,38 +142,53 @@ function plan(turn: SimulatedTurn): OrchestratorPlan {
 
   if (needsPerson && !duty)
     return asksWho(title, 'No tengo claro quién se encarga de esto. ¿A quién se lo paso?')
+  // Only somebody who asks for a change makes it work again on what is already done.
+  const done = note && !notTheirs ? [] : doneOf(turn)
+  if (done.length > 0 && !needsPerson) {
+    const missing = unique(done.flatMap((result) => result.missing))
+    const closeReason =
+      missing.length > 0
+        ? cut(`Hecho hasta donde se ha podido. Falta: ${missing.join('; ')}`, 300)
+        : 'Ya está hecho lo que se pedía.'
+    return { ...base, title, decision: 'close', closeReason }
+  }
   if (!agent && !needsPerson)
     return asksWho(title, 'No sé qué departamento lleva esto. ¿De quién es?')
   return {
     ...base,
     title,
     decision: 'work',
-    steps: agent
-      ? [
-          {
-            agentId: agent.id,
-            title: device ? 'Consultar los equipos' : route.step || 'Hacer el encargo',
-            instruction: cut(
-              [summary, advice && `Ten en cuenta: ${advice}`].filter(Boolean).join('\n'),
-              2000,
-            ),
-          },
-        ]
-      : [],
+    steps:
+      agent && done.length === 0
+        ? [
+            {
+              agentId: agent.id,
+              title: device ? 'Consultar los equipos' : route.step || 'Hacer el encargo',
+              instruction: cut(
+                [summary, advice && `Ten en cuenta: ${advice}`].filter(Boolean).join('\n'),
+                2000,
+              ),
+            },
+          ]
+        : [],
     handoffTo: needsPerson ? (duty?.id ?? null) : null,
   }
 }
 
 function brief(turn: SimulatedTurn): HandoffBrief {
   const reading = readingOf(turn)
-  const previous = turn.parts.filter(({ kind }) => kind === 'previous')
-  const done = previous.map(({ text }) => (JSON.parse(text) as WorkResult).summary)
+  const done = doneOf(turn)
   return {
-    summary: cut([reading?.summary ?? textOf(turn.parts, 'task'), ...done].join('\n\n'), 1500),
-    missing: unique([
-      ...(reading?.missing ?? []),
-      ...previous.flatMap(({ text }) => (JSON.parse(text) as WorkResult).missing),
-    ]).slice(0, 10),
+    summary: cut(
+      [reading?.summary ?? textOf(turn.parts, 'task'), ...done.map(({ summary }) => summary)].join(
+        '\n\n',
+      ),
+      1500,
+    ),
+    missing: unique([...(reading?.missing ?? []), ...done.flatMap(({ missing }) => missing)]).slice(
+      0,
+      10,
+    ),
   }
 }
 

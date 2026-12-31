@@ -234,6 +234,64 @@ describe('the plan of the orchestrator', () => {
   })
 })
 
+/** The orchestrator plans again when the last task that came out of this one is over. */
+describe('the plan when there is work already done', () => {
+  const done = (missing: string[] = []) =>
+    previousPart({
+      stepId: 's-1',
+      title: 'Preparar la oferta',
+      result: { summary: 'He preparado la oferta por 9.000 €.', missing },
+      parts: [],
+      dataUsed: [],
+    })
+  const planOver = async (...parts: ContextPart[]) => {
+    const plan = await turn<OrchestratorPlan>('plan', [
+      agentsPart(agents),
+      responsibilitiesPart(responsibilities),
+      ...parts,
+    ])
+    expect(OrchestratorPlan.safeParse(plan).error?.issues ?? []).toEqual([])
+    return plan
+  }
+  const request = part('task', 'Prepara un presupuesto para una oficina de 40 m².')
+
+  it('closes what somebody inside asked for, instead of handing it out again', async () => {
+    expect(await planOver(request, done())).toMatchObject({ decision: 'close', steps: [] })
+  })
+
+  it('says what is still missing when it closes', async () => {
+    const plan = await planOver(request, done(['La tarifa vigente']))
+    expect(plan.closeReason).toContain('La tarifa vigente')
+  })
+
+  it('takes a client to the person in charge without doing the work twice', async () => {
+    const plan = await planFor(await readMail('venta'), [done()])
+    expect(plan).toMatchObject({ decision: 'work', steps: [] })
+    expect(plan.handoffTo).toBe(dutyNamed('Cierre de ventas')?.id)
+  })
+
+  it('goes by the answer on whose it is, and does not take it for new work', async () => {
+    const mine = part('note', 'Esto no me toca a mí.')
+    const reading = await readMail('venta')
+    expect((await planFor(reading, [done(), mine])).decision).toBe('ask')
+    const whose = answered('Seguimiento de ofertas', null)
+    for (const extra of [
+      [done(), ...whose],
+      [done(), mine, ...whose],
+    ]) {
+      const plan = await planFor(reading, extra)
+      expect(plan).toMatchObject({ decision: 'work', steps: [] })
+      expect(plan.handoffTo).toBe(dutyNamed('Seguimiento de ofertas')?.id)
+    }
+  })
+
+  it('works again when the person asks for a change in what was done', async () => {
+    const change = part('note', 'Quita la zona abierta de la oferta.')
+    const plan = await planFor(await readMail('venta'), [done(), change])
+    expect(plan.steps[0]?.instruction).toContain('Quita la zona abierta de la oferta.')
+  })
+})
+
 /** The tools of an agent over the example documents. What leaves the company only gets proposed. */
 function toolsOf(names: readonly ToolName[], documents = brisaNorteDocuments, broken?: ToolName) {
   // In parts of five lines, to see that a long one is read to the end.

@@ -1,8 +1,15 @@
 import { OfficePlan, roomContains, TILE_METERS } from '@office/contracts'
+import { type BufferGeometry, type InstancedMesh, Matrix4 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { brisaNorteScene, loadScene, nextActivity, piecesScene, statesScene } from '../lab/index.ts'
 import { PIECES, pieceSpec } from '../src/catalog/index.ts'
+import { Cast } from '../src/figures/Cast.ts'
+import { lookOfAgent } from '../src/figures/looks.ts'
+import { createFigureMaterials } from '../src/figures/materials.ts'
+import { posture } from '../src/figures/poses.ts'
 import { footprintOf } from '../src/geometry/footprint.ts'
+import { createOfficeLight } from '../src/light/shading.ts'
+import { drawingOf } from '../src/pieces/registry.ts'
 import { STATUS, statusOf } from '../src/status.ts'
 
 describe('the example office in the lab', () => {
@@ -63,6 +70,27 @@ describe('the other scenes of the lab', () => {
       )
     })
     expect(floats.map(({ object }) => object.id)).toEqual([])
+  })
+
+  it('ask for no more triangles than a laptop draws in time, with 300 pieces and 30 agents', () => {
+    const trianglesOf = ({ index }: BufferGeometry) => (index?.count ?? 0) / 3
+    const objects = loadScene.plan.floors[0]?.objects ?? []
+    const pieces = objects.filter(({ piece }) => pieceSpec(piece)?.category !== 'figure')
+    expect(pieces.length).toBeGreaterThanOrEqual(300)
+    expect(loadScene.agents).toHaveLength(30)
+    const furniture = pieces.flatMap(({ piece }) => drawingOf(piece).solids)
+    expect(furniture.reduce((sum, { geometry }) => sum + trianglesOf(geometry), 0)).toBeLessThan(
+      180_000,
+    )
+    const cast = new Cast(createFigureMaterials(createOfficeLight()))
+    const look = lookOfAgent(loadScene.agents[0])
+    cast.begin()
+    cast.draw(look, posture(look.build, { seat: null, desk: null }, 'rest'), new Matrix4(), 1)
+    cast.end()
+    const parts = cast.group.children as InstancedMesh[]
+    expect(
+      parts.reduce((sum, { geometry, count }) => sum + count * trianglesOf(geometry), 0),
+    ).toBeLessThan(3_400)
   })
 
   it('never have somebody waiting for a person next to that person', () => {

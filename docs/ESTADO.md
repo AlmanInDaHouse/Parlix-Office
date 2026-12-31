@@ -39,7 +39,9 @@ Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 
 
 **De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. La lista, el organigrama y el editor tienen su página, que dice que están pendientes.
 
-Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el catálogo (002) y el editor (003).
+**De la fase 1 · El catálogo (002), ya en `main`.** Las 49 piezas tienen su dibujo: mesas, sillas, armarios, equipos, plantas y lámparas, a su medida real y con el color que se les ponga. De noche se encienden las lámparas y las pantallas. Cada una tiene su imagen, para elegirla en el editor. Con 300 objetos y 30 agentes andando va a 60 fotogramas por segundo a 1440 × 900 y a 55 a 1920 × 1080, casi lo mismo que antes de tenerlas. Se ven todas en `/lab`, en la escena «Todas las piezas».
+
+Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), y el editor (003).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
@@ -62,11 +64,10 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12; la 002 y la 004 se están cerrando ahora.
 
-| Rama                | Qué trae                                | Comprobado hoy                                                                         |
-| ------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
-| `spec/002-catalogo` | Las 49 piezas del catálogo              | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión |
-| `spec/004-lista`    | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                    |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra hasta cerrar dos fallos de privacidad                               |
+| Rama               | Qué trae                                | Comprobado hoy                                                      |
+| ------------------ | --------------------------------------- | ------------------------------------------------------------------- |
+| `spec/004-lista`   | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector |
+| `spec/005-escaneo` | Paredes a partir de un vídeo            | Revisada: no entra hasta cerrar dos fallos de privacidad            |
 
 La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
 

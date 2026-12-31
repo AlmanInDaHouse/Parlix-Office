@@ -4,6 +4,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NeutralToneMapping } from 'three'
 import { CameraRig } from './camera/CameraRig.tsx'
+import { scaleTeller } from './camera/scale.ts'
 import { pieceSpec } from './catalog/index.ts'
 import { Crowd, topOf } from './figures/Crowd.ts'
 import { Figures } from './figures/Figures.tsx'
@@ -190,6 +191,7 @@ function Model({
   hour = NOON,
   theme = 'light',
   onReady,
+  onScale,
 }: ModelProps) {
   const { photos, textures } = useTextures()
   const light = useMemo(createOfficeLight, [])
@@ -238,7 +240,7 @@ function Model({
       <Signals {...marked} signals={signals} />
       <Occlusion light={light} bounds={bounds} tableY={-SLAB} version={floor} />
       <Focus {...marked} focus={focus} />
-      <Overlay stage={stage} onReady={onReady} />
+      <Overlay stage={stage} onReady={onReady} onScale={onScale} />
     </>
   )
 }
@@ -266,8 +268,19 @@ function Focus({
 }
 
 /** Last in the frame: what floats over the canvas moves with what has just been placed. */
-function Overlay({ stage, onReady }: { stage: Stage; onReady: OfficeSceneProps['onReady'] }) {
+function Overlay({ stage, onReady, onScale }: Pick<ModelProps, 'stage' | 'onReady' | 'onScale'>) {
   const isReady = useRef(false)
+  const latest = useRef(onScale)
+  latest.current = onScale
+  useEffect(() => {
+    const scale = scaleTeller((pixels) => latest.current?.(pixels))
+    const see = () => scale.see(stage.rig.pose.zoom)
+    stage.onDraw.add(see)
+    return () => {
+      stage.onDraw.delete(see)
+      scale.stop()
+    }
+  }, [stage])
   useFrame(() => {
     for (const draw of stage.onDraw) draw()
     if (isReady.current) return

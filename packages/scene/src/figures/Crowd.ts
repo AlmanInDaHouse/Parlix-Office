@@ -87,12 +87,15 @@ export class Crowd {
   still = false
   #floor: Floor | null = null
   #grid: NavGrid | null = null
+  /** Who has to go somewhere and has not been told the way yet. */
+  readonly #leaving = new Set<Actor>()
 
   /** Another plan is another office: everybody appears in their place. */
   setFloor(floor: Floor) {
     if (this.#floor === floor) return
     this.#floor = floor
     this.#grid = null
+    this.#leaving.clear()
     this.actors.clear()
   }
 
@@ -103,18 +106,21 @@ export class Crowd {
     const lives = new Map(agents.map((agent) => [agent.agentId, agent]))
     const present = new Set<string>()
 
-    // Whoever stays where they were keeps the place; the others find theirs around them.
+    // Nobody stands in the place of somebody else, also when they are out: they will be back. And
+    // whoever stays where they went keeps that spot; the others find theirs around them.
     const seated = floor.objects.filter((object) => object.ref && object.ref.type !== 'device')
     const isSame = (id: string) => {
       const known = this.actors.get(`agent:${id}`)
       return known?.live && samePlace(known.live, lives.get(id))
     }
-    const taken = seated.flatMap(({ ref }) => {
+    const taken: FloorPoint[] = seated.map(({ position }) => ({
+      x: toWorld(position.x),
+      z: toWorld(position.z),
+    }))
+    for (const { ref } of seated) {
       const known = ref?.type === 'agent' && isSame(ref.id) && this.actors.get(`agent:${ref.id}`)
-      return known && known.live?.place.kind !== 'desk'
-        ? [{ x: known.goal.x, z: known.goal.z }]
-        : []
-    })
+      if (known && known.live?.place.kind !== 'desk') taken.push(known.goal)
+    }
 
     for (const { ref } of [...seated].sort((a, b) => compare(a.ref?.id, b.ref?.id))) {
       if (!ref || ref.type === 'device') continue
@@ -135,26 +141,47 @@ export class Crowd {
         continue
       }
       const goal = this.#goalOf(floor, ref.id, live, taken)
-      if (live && live.place.kind !== 'desk') taken.push({ x: goal.x, z: goal.z })
+      if (live && live.place.kind !== 'desk') taken.push(goal)
       if (known) {
         this.#changeState(known, live, look)
         this.#send(known, goal)
       } else this.#appear(key, 'agent', ref.id, look, live, goal)
     }
-    for (const key of this.actors.keys()) if (!present.has(key)) this.actors.delete(key)
+    for (const [key, actor] of this.actors) {
+      if (present.has(key)) continue
+      this.actors.delete(key)
+      this.#leaving.delete(actor)
+    }
     this.#lookAtVisitors()
   }
 
   /** Lets some seconds go by. True while anything is still moving. */
   step(seconds: number): boolean {
+    this.#letOneLeave()
     let isMoving = false
     for (const actor of this.actors.values()) {
       if (!actor.isMoving) continue
       if (this.still) this.#finish(actor)
-      else this.#advance(actor, seconds)
+      else if (!this.#leaving.has(actor)) this.#advance(actor, seconds)
       isMoving ||= actor.isMoving
     }
     return isMoving
+  }
+
+  /**
+   * Finding a way across a big office takes a good part of a frame, so there is one in each. When
+   * everybody has to go at once they get up one after another, instead of the office stopping first.
+   */
+  #letOneLeave() {
+    const [actor] = this.#leaving
+    if (!actor || !this.#floor || this.still) return
+    this.#leaving.delete(actor)
+    const { goal } = actor
+    const path = findPath(this.#nav(this.#floor), actor, goal)
+    if (path) {
+      actor.way = new Way([{ x: actor.x, z: actor.z }, ...path.slice(1)])
+      actor.walked = 0
+    } else Object.assign(actor, { x: goal.x, z: goal.z, heading: goal.rotation, speed: 0 })
   }
 
   #nav(floor: Floor): NavGrid {
@@ -260,22 +287,13 @@ export class Crowd {
   }
 
   #send(actor: Actor, goal: Goal) {
-    const floor = this.#floor
     actor.goal = goal
     actor.lookAt = goal.host
     actor.way = null
-    if (!floor) return
-    const isThere = Math.hypot(goal.x - actor.x, goal.z - actor.z) < 0.01
-    const path = this.still || isThere ? null : findPath(this.#nav(floor), actor, goal)
-    if (path) {
-      actor.way = new Way([{ x: actor.x, z: actor.z }, ...path.slice(1)])
-      actor.walked = 0
-    } else {
-      actor.x = goal.x
-      actor.z = goal.z
-      actor.heading = goal.rotation
-      actor.speed = 0
-    }
+    if (Math.hypot(goal.x - actor.x, goal.z - actor.z) < 0.01) {
+      Object.assign(actor, { x: goal.x, z: goal.z, speed: 0 })
+      this.#leaving.delete(actor)
+    } else this.#leaving.add(actor)
     this.#awake(actor)
   }
 
@@ -287,6 +305,7 @@ export class Crowd {
   /** The end of every movement, without the movement. */
   #finish(actor: Actor) {
     const { goal } = actor
+    this.#leaving.delete(actor)
     Object.assign(actor, {
       x: goal.x,
       z: goal.z,

@@ -193,15 +193,21 @@ function winsCorner(one: Wall, other: Wall) {
   return isAlongX(one)
 }
 
-/** How the wall that a point has behind it is cut, looking up to half a metre in that direction. */
-export function cutBehind(
+export interface WallBehind {
+  side: WallSide
+  /** From the point to the face of the wall. Negative when the point is inside of it. */
+  gap: number
+}
+
+/** The wall that a point has behind it, looking up to half a metre in that direction. */
+export function wallBehind(
   floor: Floor,
   toCamera: FloorPoint,
   at: FloorPoint,
   behind: FloorPoint,
-): WallSide | null {
+): WallBehind | null {
   const looksAlongX = Math.abs(behind.x) > Math.abs(behind.z)
-  let found: { away: number; side: WallSide } | null = null
+  let found: (WallBehind & { away: number }) | null = null
   for (const wall of floor.walls) {
     if (isAlongX(wall) === looksAlongX) continue
     const [wallAt, along, from] = isAlongX(wall)
@@ -215,9 +221,11 @@ export function cutBehind(
     const startsAtA = isAlongX(wall) ? wall.a.x < wall.b.x : wall.a.z < wall.b.z
     const tile = Math.min(sides.length - 1, Math.floor(inside / TILE_METERS))
     const side = sides[startsAtA ? tile : sides.length - 1 - tile]
-    if (side) found = { away, side }
+    // A glass wall is thinner than it says: what hangs on it touches the posts between its sheets.
+    const half = wall.thicknessMeters / (wall.material === 'glass' ? 4 : 2)
+    if (side) found = { away, side, gap: away - half }
   }
-  return found?.side ?? null
+  return found
 }
 
 /** From a wall to the next one in front of it, looking from `at` to the side where `aside` is. */

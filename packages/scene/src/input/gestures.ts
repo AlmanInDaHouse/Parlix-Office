@@ -35,7 +35,12 @@ export class Gestures {
     this.#start = this.#fingers.size === 1 ? { x, y, slack: SLACK[kind] ?? 5 } : null
   }
 
-  move(id: number, to: Point) {
+  /**
+   * `isHeld` says whether it is still pressed. A button that goes up out of the window, or behind a
+   * dialog of the system, tells nobody: this is how one finds out when it comes back.
+   */
+  move(id: number, to: Point, isHeld = true) {
+    if (!isHeld) this.cancel(id)
     const from = this.#fingers.get(id)
     if (!from) return
     if (this.#start) {
@@ -62,7 +67,6 @@ export class Gestures {
   }
 
   cancel(id: number) {
-    this.#fingers.delete(id)
-    this.#start = null
+    if (this.#fingers.delete(id)) this.#start = null
   }
 }

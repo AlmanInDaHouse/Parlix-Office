@@ -320,7 +320,7 @@ function Palette() {
           <li key={piece.id} className="text-sm leading-tight">
             <PiecePreview
               piece={piece.id}
-              className="mb-1 block aspect-square w-full rounded-sheet bg-board"
+              className="mb-1 block aspect-square w-full rounded-sheet"
             />
             {piece.name}
           </li>

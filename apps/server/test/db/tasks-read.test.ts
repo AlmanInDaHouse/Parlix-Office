@@ -41,6 +41,15 @@ const documentCalled = (title: string) => {
 const margins = documentCalled('Márgenes y descuentos autorizados')
 const manners = documentCalled('Primera respuesta a un cliente')
 
+/** What several tests look at and none changes. It waits, so it has to be done within one of them. */
+function once<T>(make: () => Promise<T>) {
+  let made: Promise<T> | undefined
+  return () => {
+    made ??= make()
+    return made
+  }
+}
+
 type Person = Awaited<ReturnType<TestApp['signedIn']>>
 const person = (name: string, options: Parameters<TestApp['signedIn']>[0]) =>
   app.signedIn({ name, orgId: bench.orgId, ...options })
@@ -80,16 +89,15 @@ function guideCase() {
 }
 
 describe('who can read a task', () => {
-  let taskId: string
-  let byWhoAsked: string
-  let elena: Person
-  beforeAll(async () => {
+  /** The same sale twice, once for Marta and once for somebody who has nothing to do with either department. */
+  const done = once(async () => {
     guideCase()
-    elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
-    taskId = await bench.ask(SALE)
-    byWhoAsked = await askedBy(elena, SALE)
+    const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
+    const taskId = await bench.ask(SALE)
+    const byWhoAsked = await askedBy(elena, SALE)
     await bench.until(taskId, 'done')
     await bench.until(byWhoAsked, 'done')
+    return { taskId, byWhoAsked, elena }
   })
 
   it.each([
@@ -98,6 +106,7 @@ describe('who can read a task', () => {
     ['whoever works in one of them', { role: 'employee', worksIn: SUPPORT }],
     ['whoever looks at how everything is done', { role: 'auditor' }],
   ] as [string, AccountOptions][])('%s reads it whole', async (_, who) => {
+    const { taskId, byWhoAsked } = await done()
     const { browser } = await person('Alguien', who)
     const { status, data } = await getTask(browser, taskId)
     expect(status).toBe(200)
@@ -116,6 +125,7 @@ describe('who can read a task', () => {
   ] as [string, AccountOptions][])(
     'whoever %s does not get to know that there is one',
     async (_, who) => {
+      const { taskId } = await done()
       const { browser } = await person('Alguien', who)
       const invented = await getTask(browser, randomUUID())
       const { status, error } = await getTask(browser, taskId)
@@ -130,12 +140,14 @@ describe('who can read a task', () => {
   )
 
   it('whoever asked for it does, wherever they work, and only that one', async () => {
+    const { taskId, byWhoAsked, elena } = await done()
     expect((await getTask(elena.browser, byWhoAsked)).data.task.requestedBy.id).toBe(elena.userId)
     expect((await getTask(elena.browser, taskId)).status).toBe(404)
     expect(await idsOf(elena.browser)).toEqual([byWhoAsked])
   })
 
   it('and also what has come out of it, but whoever is asked by an agent with their id does not', async () => {
+    const { byWhoAsked, elena } = await done()
     const [mine, notMine] = await bench.inCompany(async (tx) => [
       await addTask(tx, { parentTaskId: byWhoAsked }),
       await addTask(tx, { requestedBy: { type: 'agent', id: elena.userId, label: 'Otro' } }),
@@ -328,7 +340,7 @@ describe('the list of tasks', () => {
       const { data }: Result<{ tasks: TaskCard[]; nextCursor: string | null }> = await browser.call(
         'listTasks',
         {
-          query: { limit: 2, ...(cursor ? { cursor } : {}) },
+          query: cursor ? { limit: 2, cursor } : { limit: 2 },
         },
       )
       expect(data.tasks.length).toBeLessThanOrEqual(2)

@@ -19,7 +19,7 @@ Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-20
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
 1. **203 Tareas y orquestador.** La pieza que más pesa. Empezada en `spec/203-tareas`: están las tablas; siguen los flujos. Encargo: `relevo/203-tareas.md`, en su rama.
-2. **103 Departamentos y fichas**, a la vez. Empezada en `spec/103-empresa`: está la auditoría; siguen los departamentos. Antes van unos cambios de contratos, ya decididos. Encargo: `relevo/103-empresa.md`, en su rama.
+2. **103 Departamentos y fichas**, a la vez. Empezada en `spec/103-empresa`: está la auditoría; siguen los departamentos. Los contratos que pedía ya están en `main`. Encargo: `relevo/103-empresa.md`, en su rama.
 3. **301 Puerta y aprobaciones.**
 4. **302 Correo con clientes** y **303 Traspasos.**
 5. **305 Bandeja y control** y **205 Pantallas de trabajo.** Sin ellas el caso guía funciona, pero no se ve.

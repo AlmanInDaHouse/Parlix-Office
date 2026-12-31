@@ -45,7 +45,9 @@ export async function saveTask(
   {
     isClosed = false,
     ...fields
-  }: Partial<Pick<TaskRow, 'title' | 'status' | 'assignee' | 'result'>> & { isClosed?: boolean },
+  }: Partial<Pick<TaskRow, 'title' | 'status' | 'assignee' | 'result' | 'runId'>> & {
+    isClosed?: boolean
+  },
 ) {
   const now = sql`clock_timestamp()`
   const [row] = await tx
@@ -73,6 +75,7 @@ export async function showAgents(tx: OrgTx, agentIds: readonly string[]) {
       stopped: taskStep.stopped,
       outcome: taskStep.outcome,
       deadlineAt: taskStep.deadlineAt,
+      late: taskStep.late,
     })
     .from(taskStep)
     .innerJoin(task, eq(task.id, taskStep.taskId))
@@ -102,7 +105,7 @@ export async function showAgents(tx: OrgTx, agentIds: readonly string[]) {
 
 type Shown = Pick<
   StepRow,
-  'taskId' | 'kind' | 'status' | 'title' | 'summary' | 'stopped' | 'outcome' | 'deadlineAt'
+  'taskId' | 'kind' | 'status' | 'title' | 'summary' | 'stopped' | 'outcome' | 'deadlineAt' | 'late'
 >
 const DESK: AgentPlace = { kind: 'desk' }
 const DETAIL_MAX = 300
@@ -114,8 +117,9 @@ function stateFrom(
   const begun = steps.filter(({ status }) => status === 'started')
   const turn = begun.find(({ kind }) => kind !== 'assign')
   if (turn) {
-    const { taskId, title, deadlineAt } = turn
-    return { state: 'working', place: DESK, taskId, detail: title, deadlineAt }
+    const { taskId, title, deadlineAt, late } = turn
+    // Nobody else is slow: of whoever waits for a person, it would tell how long that person takes.
+    return { state: 'working', place: DESK, taskId, detail: title, deadlineAt, slow: late }
   }
   const visit = begun.at(-1)
   if (visit?.outcome && 'agentId' in visit.outcome) {

@@ -107,11 +107,29 @@ export async function startFlow(
   return rowCount === 1
 }
 
+const isOpen = inArray(flow.state, ['waiting', 'running'])
+
 /** Wakes a flow when this transaction is saved, or when it next sleeps. Says whether it is still open. */
 export async function wakeFlow(tx: OrgTx, { name }: Named, id: string): Promise<boolean> {
   const { rowCount } = await tx
     .update(flow)
     .set({ wake: sql`gen_random_uuid()` })
-    .where(and(eq(flow.name, name), eq(flow.id, id), inArray(flow.state, ['waiting', 'running'])))
+    .where(and(eq(flow.name, name), eq(flow.id, id), isOpen))
   return rowCount === 1
+}
+
+/**
+ * Those of these that somebody still has to do, or is doing, and in which order they were asked for. For whoever
+ * looks after the work that they do: one that is not here has ended, has broken or never was.
+ */
+export async function readOpenFlows(
+  tx: OrgTx,
+  { name }: Named,
+  ids: readonly string[],
+): Promise<Map<string, { place: number }>> {
+  const rows = await tx
+    .select({ id: flow.id, place: flow.place })
+    .from(flow)
+    .where(and(eq(flow.name, name), inArray(flow.id, [...ids]), isOpen))
+  return new Map(rows.map(({ id, place }) => [id, { place }]))
 }

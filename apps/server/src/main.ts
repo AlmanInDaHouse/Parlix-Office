@@ -100,6 +100,19 @@ if (config.role !== 'api') {
   })
 }
 
+// In every process: somebody has to notice when the one that has died is the one that works. With its own
+// connections, because the worker cuts its own ones when it loses its turn.
+{
+  const { watchOnTime } = await import('./modules/work/index.ts')
+  const database = openDatabase(config.database)
+  const outside = openOutside(config.database)
+  const stopWatching = watchOnTime({ database, listCompanies: outside.listCompanies })
+  closing.push(async () => {
+    await stopWatching()
+    await Promise.all([database.close(), outside.close()])
+  })
+}
+
 let stopping = false
 async function shutdown() {
   if (stopping) return

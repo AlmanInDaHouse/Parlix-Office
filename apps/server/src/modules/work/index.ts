@@ -12,7 +12,7 @@ export { answerQuestion, createTask } from './ask.ts'
 export { readTask } from './read.ts'
 export { workRoutes } from './routes.ts'
 export { resumeWork, workOfAgent } from './stops.ts'
-export { openWatcher } from './watcher.ts'
+export { openWatcher, watchOnTime } from './watcher.ts'
 
 export interface WorkDependencies {
   database: Database
@@ -40,6 +40,7 @@ export function openWorkFlows({
   now = () => new Date(),
   visitMs = 8000,
   waitsMs,
+  beatMs,
 }: WorkDependencies): Flow[] {
   const callModel = openModelCalls({ database, hub, models, now })
   const slots = openSlots(THINKING_MAX)
@@ -54,6 +55,7 @@ export function openWorkFlows({
       slots,
       now,
       ...(waitsMs && { waitsMs }),
+      ...(beatMs && { beatMs }),
     }),
   ]
 }

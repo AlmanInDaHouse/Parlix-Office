@@ -13,6 +13,14 @@ export const PARLIX: EventActor = { type: 'system', id: null, label: 'Parlix Off
 /** The kinds of step that are a turn of an agent, with its model. The rest is done by code. */
 export const TURNS: readonly StepRow['kind'][] = ['plan', 'work', 'review']
 
+/** The orchestrator is still at the desk of whoever it has taken it to. */
+export const isVisit = ({ kind, status }: Pick<StepRow, 'kind' | 'status'>) =>
+  kind === 'assign' && status === 'started'
+
+/** What is left in a task that nobody goes on with, between one step and the next. See `watcher.ts`. */
+export const isStandstill = ({ kind, stopped }: Pick<StepRow, 'kind' | 'stopped'>) =>
+  kind === 'assign' && stopped !== null
+
 /** A task that nobody else can touch until the transaction ends, with whoever has something to do with it. */
 export interface HeldTask {
   row: TaskRow
@@ -21,7 +29,7 @@ export interface HeldTask {
   /** The ones that exist. */
   agents: ReadonlyMap<string, AgentNow>
   orchestrator: AgentNow
-  /** Whether any of its steps is not as it was. */
+  /** Whether any of its steps goes in another way than before. */
   hasMoved: boolean
   /** The person who is changing it, when it is one. */
   by?: EventActor
@@ -95,6 +103,7 @@ export async function changeStep(
       | 'tries'
       | 'outcome'
       | 'deadlineAt'
+      | 'late'
       | 'startedAt'
       | 'finishedAt'
     >
@@ -105,8 +114,10 @@ export async function changeStep(
   const [row] = await tx.update(taskStep).set(fields).where(eq(taskStep.id, id)).returning()
   if (!row || !before) throw new Error('Ese paso no es de esta tarea')
   held.steps[at] = row
-  held.hasMoved = true
-  if (row.status !== before.status || row.stopped !== before.stopped) await tell(tx, held, row)
+  if (row.status !== before.status || row.stopped !== before.stopped) {
+    held.hasMoved = true
+    await tell(tx, held, row)
+  }
   return row
 }
 

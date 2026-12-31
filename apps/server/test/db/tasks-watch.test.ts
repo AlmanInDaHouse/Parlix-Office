@@ -5,9 +5,12 @@ import { listAgentsLive, readHeartbeats } from '../../src/modules/agents/index.t
 import { answerQuestion, resumeWork } from '../../src/modules/work/index.ts'
 import { cancelTask, resumeTask } from '../../src/modules/work/manage.ts'
 import { addAgent } from './agents.ts'
+import { freePort, startProcess, stopProcesses } from './processes.ts'
 import { finishes, openTaskBench, plans, plansFor, type TaskBench, uses } from './task-bench.ts'
 import { door } from './waiting.ts'
 import {
+  addStep,
+  addTask,
   agentCalled,
   eventsOf,
   expectEventsTellItAll,
@@ -394,6 +397,41 @@ describe('whoever waits for a person is neither slow nor stuck, however long it 
     await cancelTask(bench.marta, poor)
   })
 })
+
+it.each([
+  ['api', 'API en '],
+  ['worker', 'Worker en marcha'],
+])(
+  'the %s, started for real, looks after it from the beginning',
+  async (role, ready) => {
+    const agentId = await newAgent()
+    await bench.stopWorking()
+    try {
+      // What it was for is not there: somebody has to be told at once.
+      const taskId = await bench.inCompany(async (tx) => {
+        const id = await addTask(tx)
+        const turnId = crypto.randomUUID()
+        await addStep(tx, { taskId: id, agentId, turnId, status: 'started', startedAt: new Date() })
+        return id
+      })
+      const env = {
+        PARLIX_ROLE: role,
+        PARLIX_DB_NAME: bench.test.config.name,
+        PARLIX_API_PORT: String(await freePort()),
+        PARLIX_AUTH_SECRET: 'secreto-'.repeat(6),
+        OPENROUTER_API_KEY: '',
+      }
+      const server = await startProcess('src/main.ts', env, ready)
+      await expect.poll(async () => (await taskOf(taskId)).status).toBe('stuck')
+      expect(server.said()).not.toContain('No se ha podido')
+      await cancelTask(bench.marta, taskId)
+    } finally {
+      await stopProcesses()
+      await bench.startWorking()
+    }
+  },
+  60_000,
+)
 
 it('when two are looking at once, it is done once', async () => {
   const { agentId, taskId, thinking } = await halfWay()

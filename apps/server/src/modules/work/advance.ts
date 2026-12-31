@@ -9,7 +9,16 @@ import { type Move, nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { resultOf, whyNot } from './result.ts'
 import { saveTask, show } from './show.ts'
-import { addStep, changeStep, type HeldTask, holdTask, partyOf, toSummary } from './steps.ts'
+import {
+  addStep,
+  changeStep,
+  type HeldTask,
+  holdTask,
+  isStandstill,
+  isVisit,
+  partyOf,
+  toSummary,
+} from './steps.ts'
 import { question, type StepRow, task, taskDepartment } from './tables.ts'
 import { line, quoted } from './words.ts'
 
@@ -49,6 +58,7 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
     daughters,
     isHere: (agentId) => held.agents.has(agentId),
   })
+  await takeUpAgain(tx, held, clock)
   await endVisits(tx, held, clock, move)
   // To hand something out is to do something: whoever stops the orchestrator stops that too.
   if (move.do !== 'wait' && !(await isHalted(tx, held.orchestrator.id))) {
@@ -70,7 +80,13 @@ const whoIsPlanned = (steps: readonly StepRow[]) => {
   return (plan?.outcome as OrchestratorPlan | null)?.steps.map(({ agentId }) => agentId) ?? []
 }
 
-const isVisit = ({ kind, finishedAt }: StepRow) => kind === 'assign' && !finishedAt
+/** Whoever looks after the task had thought that nobody was going to go on with it. */
+async function takeUpAgain(tx: OrgTx, held: HeldTask, { now }: TaskClock) {
+  for (const step of held.steps.filter(isStandstill)) {
+    await changeStep(tx, held, step, { status: 'skipped', stopped: null, finishedAt: now() })
+  }
+}
+
 const leftOf = ({ startedAt }: StepRow, { now, visitMs }: TaskClock) =>
   (startedAt?.getTime() ?? 0) + visitMs - now().getTime()
 

@@ -90,6 +90,7 @@ export const taskStep = pgTable('task_step', {
   tries: integer().notNull().default(0),
   outcome: jsonb().$type<Outcome>(),
   deadlineAt: moment('deadline_at'),
+  late: boolean().notNull().default(false),
   createdAt: moment('created_at').notNull().default(now),
   startedAt: moment('started_at'),
   finishedAt: moment('finished_at'),

@@ -9,7 +9,7 @@ import { writeAudit } from '../audit/index.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { departmentsOf, findTask, hasAskedForIt, subjectOf, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
-import { addStep, changeStep, type HeldTask, holdTask, toSummary } from './steps.ts'
+import { addStep, changeStep, type HeldTask, holdTask, isStandstill, toSummary } from './steps.ts'
 import { question, type TaskRow, task, taskRound, taskStep } from './tables.ts'
 
 // What a person does with a task that is under way: cancelling it, or going on with one that was left for them.
@@ -127,12 +127,20 @@ export function resumeTask(
     }
     if (extraBudgetUsd !== null) await giveMore(tx, context, payerId, extraBudgetUsd)
     held.by = context.actor
-    const turns: { turnId: string; agentId: string }[] = []
+    const turns: { before: string | null; turnId: string; agentId: string }[] = []
     for (const step of left) {
+      if (isStandstill(step)) {
+        const finishedAt = new Date()
+        await changeStep(tx, held, step, { status: 'skipped', stopped: null, finishedAt })
+        continue
+      }
       const turnId = randomUUID()
       await changeStep(tx, held, step, { stopped: null, summary: null, tries: 0, turnId })
-      turns.push({ turnId, agentId: step.agentId ?? '' })
+      turns.push({ before: step.turnId, turnId, agentId: step.agentId ?? '' })
     }
+    const runBefore = held.row.runId
+    const runId = randomUUID()
+    await saveTask(tx, held, { runId })
     await writeAudit(tx, {
       actor: context.actor,
       action: 'task.resumed',
@@ -141,8 +149,14 @@ export function resumeTask(
       data: { extraBudgetUsd },
     })
     await show(tx, held)
-    for (const { turnId, agentId } of turns)
+    // Others in the place of all that there were, which may have broken or have nobody to do them. If one of
+    // those is still there, it finds out that this is not up to it any more, and ends.
+    for (const { before } of turns) if (before) await wakeFlow(tx, TURN_FLOW, before)
+    await wakeFlow(tx, TASK_FLOW, runBefore)
+    for (const { turnId, agentId } of turns) {
       await startFlow(tx, TURN_FLOW, turnId, { queue: agentId })
+    }
+    await startFlow(tx, TASK_FLOW, runId)
     return toCard(tx, held.row)
   })
 }

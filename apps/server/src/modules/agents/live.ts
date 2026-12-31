@@ -50,7 +50,6 @@ export async function setAgentState(tx: OrgTx, change: AgentStateChange) {
     .update(agentState)
     .set({
       ...next,
-      heartbeatAt: sql`clock_timestamp()`,
       since: current.state === next.state ? current.since : sql`clock_timestamp()`,
     })
     .where(eq(agentState.agentId, change.agentId))
@@ -110,19 +109,21 @@ export async function lockAgents(
   return new Map(rows.map((row) => [row.id, row]))
 }
 
-/** It is alive, and still at it. It says nothing to anybody, because nothing has changed. */
+/**
+ * It is alive, and still at it. It says nothing to anybody, because nothing has changed. Only whoever is doing
+ * what the agent does calls it: if somebody else could, it would look alive with nobody there.
+ */
 export async function beat(tx: OrgTx, agentId: string, at: Date) {
   await tx.update(agentState).set({ heartbeatAt: at }).where(eq(agentState.agentId, agentId))
 }
 
-/** For whoever looks after them: when each one gave its last sign of life. */
+/** For whoever looks after them: when each one gave its last sign of life, and whether somebody has stopped it. */
 export async function readHeartbeats(tx: OrgTx) {
   const rows = await tx
     .select({
       agentId: agentState.agentId,
       at: agentState.heartbeatAt,
       halted: agentState.halted,
-      slow: agentState.slow,
     })
     .from(agentState)
   return new Map(rows.map(({ agentId, ...row }) => [agentId, row]))

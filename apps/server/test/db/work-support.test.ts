@@ -96,7 +96,7 @@ describe('the agents that somebody is going to change', () => {
     const at = new Date('2027-03-01T10:00:00Z')
     await us.inCompany((tx) => beat(tx, us.helper, at))
     const beats = await us.inCompany(readHeartbeats)
-    expect(beats.get(us.helper)).toEqual({ at, halted: false, slow: false })
+    expect(beats.get(us.helper)).toEqual({ at, halted: false })
     expect(beats.get(us.seller)?.at).toBeNull()
     const admin = await test.connect('admin')
     expect((await admin.query('SELECT FROM event')).rowCount).toBe(0)

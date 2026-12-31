@@ -12,9 +12,10 @@ import type { EventHub } from '../../events/index.ts'
 import type { Flow } from '../../flows/index.ts'
 import type { ModelPort, ModelRole } from '../../ports/model.ts'
 import type { StoragePort } from '../../ports/storage.ts'
-import { report } from '../../report.ts'
+import { complainer, report } from '../../report.ts'
 import {
   addToContext,
+  beat,
   type CallModel,
   type ContextPiece,
   compileContext,
@@ -47,6 +48,18 @@ export const GOES_MAX = 12
 /** How many times in a row it is asked again when it does not answer, and how long is waited before each. */
 const WAITS_MS = [0, 2000, 15_000, 60_000]
 
+/** How long each turn should take. Past it, whoever is at it is slow: it is not cut, because it may be about to end. */
+const MINUTE_MS = 60_000
+const LONG_MS: Partial<Record<StepRow['kind'], number>> = {
+  plan: MINUTE_MS,
+  work: 5 * MINUTE_MS,
+  review: MINUTE_MS,
+}
+const deadlineOf = ({ kind }: StepRow, at: Date) =>
+  new Date(at.getTime() + (LONG_MS[kind] ?? MINUTE_MS))
+/** How often whoever is thinking gives a sign of life. */
+const BEAT_MS = 10_000
+
 const ROLES: Partial<Record<StepRow['kind'], ModelRole>> = {
   plan: 'orchestrator',
   work: 'worker',
@@ -69,6 +82,7 @@ export interface TurnDependencies {
   slots: Slots
   now(): Date
   waitsMs?: readonly number[]
+  beatMs?: number
 }
 
 /** What a turn has to do now. It comes from what is written down, never from what the flow remembers. */
@@ -114,10 +128,14 @@ export const openTurnFlow = (dependencies: TurnDependencies): Flow => ({
 
 // Its place in the task ---------------------------------------------------------------------------
 
-/** The step that this turn is for, with its task, or null when it is not up to this turn any more. */
+/**
+ * The step that this turn is for, with its task, or null when it is not up to this turn any more. To take it is
+ * to be at it: whoever looks after it, who may have thought that there was nobody, gets to know.
+ */
 async function holdTurn(
   tx: OrgTx,
   turnId: string,
+  at: Date,
 ): Promise<{ held: HeldTask; step: StepRow } | null> {
   const [found] = await tx
     .select({ taskId: taskStep.taskId })
@@ -125,12 +143,24 @@ async function holdTurn(
     .where(eq(taskStep.turnId, turnId))
   const held = found && (await holdTask(tx, eq(task.id, found.taskId)))
   // Looked for again: until the task is ours, somebody could be taking it away.
-  const step = held?.steps.find((one) => one.turnId === turnId && !one.finishedAt)
-  return held && step ? { held, step } : null
+  let step = held?.steps.find((one) => one.turnId === turnId && !one.finishedAt)
+  if (!held || !step) return null
+  if (step.stopped) {
+    step = await changeStep(tx, held, step, {
+      status: step.startedAt ? 'started' : 'waiting',
+      stopped: null,
+      summary: null,
+      late: false,
+      deadlineAt: deadlineOf(step, at),
+    })
+    await show(tx, held)
+  }
+  await beat(tx, step.agentId ?? '', at)
+  return { held, step }
 }
 
 async function begin(tx: OrgTx, turnId: string, { models, now }: TurnDependencies): Promise<Next> {
-  const turn = await holdTurn(tx, turnId)
+  const turn = await holdTurn(tx, turnId, now())
   if (!turn) return { do: 'end' }
   const { held, step } = turn
   const agentId = step.agentId ?? ''
@@ -146,14 +176,15 @@ async function begin(tx: OrgTx, turnId: string, { models, now }: TurnDependencie
       ...(await piecesFor(tx, held, step)),
     })
   }
-  if (step.status !== 'started') {
-    await changeStep(tx, held, step, {
-      status: 'started',
-      startedAt: step.startedAt ?? now(),
-      summary: null,
-    })
-    await show(tx, held)
-  }
+  // Also when it comes back from having been stopped: that time was not its own.
+  await changeStep(tx, held, step, {
+    status: 'started',
+    startedAt: step.startedAt ?? now(),
+    summary: null,
+    late: false,
+    deadlineAt: deadlineOf(step, now()),
+  })
+  await show(tx, held)
   return goOn(tx, step)
 }
 
@@ -243,11 +274,13 @@ async function ask(
   orgId: string,
   whose: Whose,
   signal: AbortSignal,
-  { database, hub, callModel, slots, waitsMs = WAITS_MS }: TurnDependencies,
+  { database, hub, callModel, slots, now, waitsMs = WAITS_MS, beatMs = BEAT_MS }: TurnDependencies,
 ): Promise<ModelAnswer | null> {
   const isOff = async (tx: OrgTx) => (await stepOf(tx, whose)) === null
   const watching = watch({ database, hub }, orgId, isOff)
   const either = AbortSignal.any([signal, watching.signal])
+  const isAlive = () => database.withOrg(orgId, (tx) => giveSign(tx, whose, now()))
+  const stopBeating = every(beatMs, 'No se puede decir que un agente sigue con lo suyo', isAlive)
   try {
     const asked = await database.withOrg(orgId, (tx) => toAsk(tx, whose), { readOnly: true })
     if (!asked) return null
@@ -263,6 +296,33 @@ async function ask(
     return { status: 'failed', problem: `${what}.`, retry: true }
   } finally {
     watching.close()
+    await stopBeating()
+  }
+}
+
+/** It is thinking, which can take long. Whoever had given it up for dead gets to know that it is not. */
+async function giveSign(tx: OrgTx, whose: Whose, at: Date) {
+  const step = await stepOf(tx, whose)
+  if (step?.stopped) await holdTurn(tx, whose.turnId, at)
+  else if (step?.agentId) await beat(tx, step.agentId, at)
+}
+
+/** Now and every so often, never two at once. To stop it is to wait for the one that is half way. */
+function every(ms: number, whatFails: string, work: () => Promise<void>): () => Promise<void> {
+  const complain = complainer(whatFails)
+  let doing: Promise<void> | null = null
+  const start = () => {
+    doing ??= work()
+      .catch(complain)
+      .finally(() => {
+        doing = null
+      })
+  }
+  start()
+  const timer = setInterval(start, ms)
+  return async () => {
+    clearInterval(timer)
+    await doing
   }
 }
 
@@ -319,7 +379,7 @@ async function takeIn(
   answer: ModelAnswer | null,
   dependencies: TurnDependencies,
 ): Promise<Next> {
-  const turn = await holdTurn(tx, turnId)
+  const turn = await holdTurn(tx, turnId, dependencies.now())
   if (!turn || !answer) return { do: 'end' }
   const { held, step } = turn
   switch (answer.status) {
@@ -502,8 +562,8 @@ const documentIn = (result: ToolResult): string[] => {
 // What it asks for --------------------------------------------------------------------------------
 
 /** One at a time, each with what it leaves behind: repeating it is not doing it twice. */
-async function use(tx: OrgTx, turnId: string, { storage }: TurnDependencies): Promise<Next> {
-  const turn = await holdTurn(tx, turnId)
+async function use(tx: OrgTx, turnId: string, { storage, now }: TurnDependencies): Promise<Next> {
+  const turn = await holdTurn(tx, turnId, now())
   if (!turn) return { do: 'end' }
   const { held, step } = turn
   if (await isHalted(tx, step.agentId ?? '')) return { do: 'wait' }

@@ -233,15 +233,11 @@ const WHY = {
 
 /** Leaves it said, for everybody and once, however many are looking. */
 async function tell(tx: OrgTx, trouble: Trouble, at: Date): Promise<void> {
-  const { rows } = await tx.execute<{ mine: boolean }>(
-    sql`SELECT pg_try_advisory_xact_lock(hashtext('watch'), hashtext(${tx.orgId})) AS mine`,
-  )
-  // Somebody else is at it. If anything is left, it is still there the next time.
-  if (!rows[0]?.mine) return
   const { what, taskId, stepId } = trouble
   const held = await holdTask(tx, eq(task.id, taskId))
   if (!held) return
-  // Looked at again with the task in our hands: somebody may have come in the meantime.
+  // Looked at again with the task in our hands: somebody may have come in the meantime, or the watcher of
+  // another process may have told it already.
   const isSame = ({ key, mark }: Trouble) => key === trouble.key && mark === trouble.mark
   if (!(await findTroubles(tx, at, taskId)).some(isSame)) return
 

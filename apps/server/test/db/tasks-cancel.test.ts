@@ -307,6 +307,22 @@ describe('to go on with a task that was left', () => {
     await expectEventsTellItAll(bench.test.database, bench.orgId, before)
   })
 
+  it('gives it as many tries as the first time', async () => {
+    const agentId = await newAgent()
+    let failsLeft = Number.POSITIVE_INFINITY
+    bench.model(({ kind }) => {
+      if (kind === 'plan') return plansFor(agentId)
+      if (kind !== 'work') return undefined
+      if (failsLeft-- > 0) throw fault(503)
+      return finishes('Hecho.')
+    })
+    const taskId = await bench.ask(BILL)
+    await bench.until(taskId, 'stuck')
+    failsLeft = 1
+    await resume(marta, taskId)
+    await bench.until(taskId, 'done')
+  })
+
   it('tells everybody as soon as it is not stuck, also when its turn has not come yet', async () => {
     const agentId = await newAgent()
     const never = closedDoor()

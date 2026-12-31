@@ -1,8 +1,9 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import type { AgentLive } from '@office/contracts/api'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { haltAgents } from '../../src/modules/agents/halts.ts'
-import { listAgentsLive, readHeartbeats } from '../../src/modules/agents/index.ts'
-import { answerQuestion, resumeWork } from '../../src/modules/work/index.ts'
+import { beat, listAgentsLive, readHeartbeats } from '../../src/modules/agents/index.ts'
+import { answerQuestion, openWatcher, resumeWork } from '../../src/modules/work/index.ts'
 import { cancelTask, resumeTask } from '../../src/modules/work/manage.ts'
 import { addAgent } from './agents.ts'
 import { freePort, startProcess, stopProcesses } from './processes.ts'
@@ -86,6 +87,17 @@ async function hasBeat(agentId: string) {
     })
     .toBeGreaterThanOrEqual(at)
 }
+/** It is not at anything any more: what it was doing has been cut, and it has gone to sleep. */
+async function hasGoneQuiet(agentId: string) {
+  const last = async () => (await bench.inCompany(readHeartbeats)).get(agentId)?.at?.getTime()
+  await expect
+    .poll(async () => {
+      const at = await last()
+      await wait(200)
+      return at === (await last())
+    })
+    .toBe(true)
+}
 /** Everything in the company goes on as it is for that long, and somebody is looking all the time. */
 async function goBy(ms: number, everyMs = 30 * SECOND) {
   await watcher.look()
@@ -140,6 +152,22 @@ describe('an agent that takes longer than it should', () => {
     await bench.until(taskId, 'done')
     expect(await nowOf(agentId)).toMatchObject({ state: 'idle', slow: false })
     await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+  })
+
+  it('is not slow any more when it starts again after somebody had stopped it', async () => {
+    const { agentId, taskId, thinking, second } = await halfWay()
+    bench.pass(6 * MINUTE)
+    await hasBeat(agentId)
+    await watcher.look()
+    expect(await nowOf(agentId)).toMatchObject({ state: 'working', slow: true })
+    await halt(true, agentId)
+    await hasGoneQuiet(agentId)
+    await halt(false, agentId)
+    await expect.poll(() => second().length).toBe(2)
+    await watcher.look()
+    expect(await nowOf(agentId)).toMatchObject({ state: 'working', slow: false })
+    thinking.open()
+    await bench.until(taskId, 'done')
   })
 
   it('whose worker has died is stuck, until another one takes it up from where it was', async () => {
@@ -251,6 +279,24 @@ describe('what nobody begins', () => {
       'close done',
     ])
     await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+  })
+
+  it('is said of whoever goes first, and not of each one that waits behind', async () => {
+    const { agentId, taskId, thinking } = await halfWay()
+    const next = await bench.ask(BILL)
+    await expect.poll(() => bench.kindsOf(next)).toContain('work waiting')
+    await bench.stopWorking()
+    try {
+      await goBy(5 * MINUTE)
+      expect((await taskOf(taskId)).status).toBe('stuck')
+      expect((await taskOf(next)).status).toBe('working')
+      expect(await nowOf(agentId)).toMatchObject({ state: 'stuck', taskId })
+    } finally {
+      await bench.startWorking()
+    }
+    thinking.open()
+    await bench.until(taskId, 'done')
+    await bench.until(next, 'done')
   })
 
   it('waiting for its turn is not that: whoever goes first is at it', async () => {
@@ -448,6 +494,36 @@ it.each([
   },
   60_000,
 )
+
+it('when somebody comes just as it was going to be said, nothing is', async () => {
+  const { agentId, taskId, thinking } = await halfWay()
+  await bench.stopWorking()
+  try {
+    let comes = false
+    const { withOrg } = bench.test.database
+    const late = openWatcher({
+      now: bench.now,
+      listCompanies: async () => [bench.orgId],
+      database: {
+        async withOrg(orgId, run, options) {
+          const result = await withOrg(orgId, run, options)
+          if (comes) await bench.inCompany((tx) => beat(tx, agentId, bench.now()))
+          return result
+        },
+      },
+    })
+    await late.look()
+    bench.pass(MINUTE)
+    comes = true
+    await late.look()
+    expect(await nowOf(agentId)).toMatchObject({ state: 'working' })
+    expect((await taskOf(taskId)).status).toBe('working')
+  } finally {
+    await bench.startWorking()
+  }
+  thinking.open()
+  await bench.until(taskId, 'done')
+})
 
 it('when two are looking at once, it is done once', async () => {
   const { agentId, taskId, thinking } = await halfWay()

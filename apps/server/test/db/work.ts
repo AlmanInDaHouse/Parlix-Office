@@ -10,12 +10,39 @@ import { brisaNorte } from '@office/testkit'
 import type { SimulatedTurn } from '@office/testkit/model'
 import { asc, eq } from 'drizzle-orm'
 import { expect } from 'vitest'
-import type { Database } from '../../src/db/index.ts'
+import type { Database, OrgTx } from '../../src/db/index.ts'
 import { readEvents } from '../../src/events/index.ts'
 import { type OrgContext, toOrgContext } from '../../src/http/context.ts'
 import { listAgentsLive } from '../../src/modules/agents/index.ts'
 import { grantsFor } from '../../src/modules/org/grants.ts'
 import { task, taskStep } from '../../src/modules/work/tables.ts'
+
+/** A task as the database keeps it, without going through any route. */
+export async function addTask(tx: OrgTx, fields: Partial<typeof task.$inferInsert> = {}) {
+  const id = fields.id ?? randomUUID()
+  await tx.insert(task).values({
+    title: 'Prueba',
+    request: 'Prueba',
+    trusted: true,
+    origin: 'person',
+    requestedBy: { type: 'system', id: null, label: 'Prueba' },
+    budgetUsd: 0.25,
+    runId: id,
+    ...fields,
+    id,
+  })
+  return id
+}
+
+/** A step of a task, or of a new one. Without anything else, one that is waiting for its turn. */
+export async function addStep(tx: OrgTx, fields: Partial<typeof taskStep.$inferInsert> = {}) {
+  const id = fields.id ?? randomUUID()
+  const taskId = fields.taskId ?? (await addTask(tx))
+  await tx
+    .insert(taskStep)
+    .values({ index: 0, kind: 'work', status: 'waiting', title: 'Prueba', ...fields, id, taskId })
+  return id
+}
 
 /** Which call of which turn it is, whoever makes it: made twice, it says the same twice. */
 export function callOf({ parts, output, used }: SimulatedTurn) {

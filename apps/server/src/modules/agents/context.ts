@@ -16,7 +16,7 @@ import {
   ToolName,
   type WorkResult,
 } from '@office/contracts'
-import { asc, count, eq } from 'drizzle-orm'
+import { asc, count, eq, inArray } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { type ToolRun, tidy, tidyLine } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
@@ -248,6 +248,16 @@ export async function compileContext(tx: OrgTx, turn: TurnToCompile): Promise<Tu
   if (!row) throw new Error('No se ha guardado lo que se le da al agente')
   await write(tx, turn.stepId, 0, pieces)
   return toContext(row, pieces)
+}
+
+/** Whether that step has already been given what it needs. */
+export async function hasContext(tx: OrgTx, stepIds: readonly string[]): Promise<Set<string>> {
+  if (stepIds.length === 0) return new Set()
+  const rows = await tx
+    .select({ stepId: stepContext.stepId })
+    .from(stepContext)
+    .where(inArray(stepContext.stepId, [...stepIds]))
+  return new Set(rows.map(({ stepId }) => stepId))
 }
 
 /** Adds what has come up during the turn, behind what there was. Also inside `flow.withOrg`: see above. */

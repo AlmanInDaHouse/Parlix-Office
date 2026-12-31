@@ -29,6 +29,7 @@ import {
 import { agent, agentGrant, stepContext, stepContextPart } from '../../src/modules/agents/tables.ts'
 import { type AgentCompany, agentCompany, setLimits } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { addStep } from './work.ts'
 
 let test: TestDatabase
 let company: AgentCompany
@@ -98,14 +99,14 @@ const document = (fields: Partial<DataUsed> = {}) => {
   })
 }
 const compile = (turn: Partial<TurnToCompile> = {}) =>
-  company.inCompany((tx) =>
+  company.inCompany(async (tx) =>
     compileContext(tx, {
-      stepId: randomUUID(),
       agentId: company.seller,
       model: 'prueba',
       output: null,
       pieces: [task()],
       ...turn,
+      stepId: await addStep(tx, turn.stepId ? { id: turn.stepId } : {}),
     }),
   )
 const read = (stepId: string) => company.inCompany((tx) => readContext(tx, stepId))

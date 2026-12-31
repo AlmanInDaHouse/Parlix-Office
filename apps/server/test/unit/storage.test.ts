@@ -39,6 +39,20 @@ describe.each([
     expect(text(await storage.get(ours, id.toUpperCase()))).toBe('nuestro')
   })
 
+  it('can be listed, each company its own, with when they were kept', async () => {
+    const storage = open()
+    expect(await storage.list(ours)).toEqual([])
+    const before = Date.now()
+    const ids = [await storage.put(ours, bytes('uno')), await storage.put(ours, bytes('dos'))]
+    await storage.put(theirs, bytes('ajeno'))
+    const listed = await storage.list(ours)
+    expect(listed.map(({ fileId }) => fileId).toSorted()).toEqual(ids.toSorted())
+    for (const { keptAt } of listed) {
+      // Disks round their dates.
+      expect(Math.abs(keptAt.getTime() - before)).toBeLessThan(10_000)
+    }
+  })
+
   it('are gone once removed, and removing one twice is not a failure', async () => {
     const storage = open()
     const [id, kept] = [

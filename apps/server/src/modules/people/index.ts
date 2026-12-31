@@ -3,6 +3,8 @@ import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { person } from './tables.ts'
 
+export { type Duty, listDuties } from './duties.ts'
+
 export async function listPersonCards(tx: OrgTx): Promise<PersonCard[]> {
   return tx
     .select({

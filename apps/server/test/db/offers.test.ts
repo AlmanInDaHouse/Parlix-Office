@@ -36,6 +36,7 @@ import { seedCompany } from '../../src/seed/demo.ts'
 import { seedDemoDocuments } from '../../src/seed/demo-documents.ts'
 import { addDocuments, deleteWhileReading } from './documents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { addTask } from './work.ts'
 
 let test: TestDatabase
 /** What has been kept and has not been removed. */
@@ -197,7 +198,7 @@ Esta parte es para la empresa, no para el cliente.
   })
 
   it('is a document of the department, made by its agent, and its original is the same text', async () => {
-    const taskId = randomUUID()
+    const taskId = await inCompany((tx) => addTask(tx))
     const { output } = await prepare(draft(), { taskId })
     const row = await rowOf(output.documentId)
     expect(row).toMatchObject({

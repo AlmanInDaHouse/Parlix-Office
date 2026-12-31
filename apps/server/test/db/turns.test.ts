@@ -36,6 +36,7 @@ import { openMemoryStorage } from '../../src/ports/storage.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
 import { seedDemoDocuments } from '../../src/seed/demo-documents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { addStep } from './work.ts'
 
 // The guide case, turn by turn and by hand: what each agent is given comes from the compiler, what it
 // answers from the simulated model, and what its tools bring goes back to both. The flows of spec 203
@@ -81,8 +82,8 @@ type Step = { stepId: string; agent: ReturnType<typeof agentCalled> }
 /** A turn that answers with data. */
 async function answered<T extends StructuredTurn>(output: T, { agent: name, role, ...turn }: Turn) {
   const agent = agentCalled(name)
-  const stepId = randomUUID()
   const model = models.forRole(role).name
+  const stepId = await inCompany((tx) => addStep(tx, { agentId: agent.id }))
   const { pieces, tools } = await inCompany((tx) =>
     compileContext(tx, { stepId, agentId: agent.id, model, output, ...turn }),
   )
@@ -96,7 +97,7 @@ async function answered<T extends StructuredTurn>(output: T, { agent: name, role
 /** A turn that works with its tools until it says that it has finished. */
 async function worked({ agent: name, role, ...turn }: Turn) {
   const agent = agentCalled(name)
-  const step: Step = { stepId: randomUUID(), agent }
+  const step: Step = { stepId: await inCompany((tx) => addStep(tx, { agentId: agent.id })), agent }
   const model = models.forRole(role).name
   const { pieces, tools } = await inCompany((tx) =>
     compileContext(tx, { stepId: step.stepId, agentId: agent.id, model, output: null, ...turn }),

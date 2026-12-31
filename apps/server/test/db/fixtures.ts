@@ -22,7 +22,9 @@ import { document, documentPassage } from '../../src/modules/knowledge/tables.ts
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
 import { department, departmentManager, invitationScope } from '../../src/modules/org/tables.ts'
 import { person, personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
+import { question, taskDepartment, taskRound } from '../../src/modules/work/tables.ts'
 import { enqueueOutgoing } from '../../src/outbox/index.ts'
+import { addStep, addTask } from './work.ts'
 
 const system = { type: 'system' as const, id: null, label: 'Prueba' }
 
@@ -86,7 +88,11 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx
     .insert(halt)
     .values({ departmentId, level: 'organization', haltedBy: system, reason: 'Prueba' })
-  const [taskId, stepId] = [randomUUID(), randomUUID()]
+  const taskId = await addTask(tx, { status: 'waiting_person' })
+  await tx.insert(taskDepartment).values({ taskId, departmentId })
+  const stepId = await addStep(tx, { taskId, kind: 'plan', agentId })
+  await tx.insert(taskRound).values({ stepId, number: 1, said: [], calls: [], results: [] })
+  await tx.insert(question).values({ taskId, stepId, agentId, about: 'information', text: 'Prueba' })
   await tx.insert(usage).values({
     agentId,
     departmentId,
@@ -172,5 +178,5 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx
     .insert(flowStep)
     .values({ flow: 'test.filled', flowId, number: 1, name: 'Prueba', result: 'dado' })
-  return { departmentId, personId, responsibilityId, agentId }
+  return { departmentId, personId, responsibilityId, agentId, taskId, stepId }
 }

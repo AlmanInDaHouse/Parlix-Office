@@ -6,6 +6,7 @@ export {
   compileContext,
   dataOf,
   documentPiece,
+  hasContext,
   mailPiece,
   notePiece,
   previousPiece,
@@ -16,8 +17,17 @@ export {
   taskPiece,
   toolResultPiece,
 } from './context.ts'
+export { mayUse } from './gate.ts'
 export { isHalted } from './halts.ts'
-export { type AgentStateChange, listAgentsLive, setAgentState } from './live.ts'
+export {
+  type AgentNow,
+  type AgentStateChange,
+  beat,
+  listAgentsLive,
+  lockAgents,
+  readHeartbeats,
+  setAgentState,
+} from './live.ts'
 export {
   type CallableTool,
   type CallModel,
@@ -30,4 +40,6 @@ export {
 } from './model/call.ts'
 export { openModels } from './model/open.ts'
 export { createOrchestrator } from './orchestrator.ts'
+export { readPolicies } from './policy.ts'
 export { agentRoutes } from './routes.ts'
+export { costOfSteps, costOfTask } from './usage.ts'

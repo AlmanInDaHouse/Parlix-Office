@@ -72,6 +72,8 @@ if (config.role !== 'worker') {
 if (config.role !== 'api') {
   const { createMailpit } = await import('./ports/mailpit.ts')
   const { closeItsFlow, startWorker } = await import('./worker/index.ts')
+  const { sweepOnTime } = await import('./modules/knowledge/index.ts')
+  const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
   const outside = openOutside(config.database)
@@ -83,7 +85,11 @@ if (config.role !== 'api') {
     // The ones that each module exports from its index.ts.
     flows: [],
   })
+  const { listCompanies } = outside
+  const storage = openDiskStorage(filesOf(config.database))
+  const stopSweeping = sweepOnTime({ database, storage, listCompanies })
   closing.push(async () => {
+    stopSweeping()
     await worker.close()
     await Promise.all([database.close(), outside.close()])
   })

@@ -2,7 +2,7 @@
 
 Una ronda, sin bloqueantes. De 25 roturas a propósito, las pruebas notaron 23. Esto quedó, por importancia (rutas desde `apps/web/src`):
 
-1. **«Tarda más de lo normal» al esperar a una persona** (`inspector/Sheet.tsx`, `packages/scene/src/status.ts`). Mediría a esa persona. Hoy nada pone `slow`, así que no puede salir. Decidido: lo prohíbe el contrato. Está con los demás cambios de contratos, en el encargo de la 103.
+1. Arreglado: «Tarda más de lo normal» al esperar a una persona. Ya no lo admite el contrato ni lo dice la pantalla.
 2. **En el móvil, la raya verde de la fila elegida se pinta encima de la ficha** (`ui/Table.tsx`, `ui/SidePanel.tsx`). Se ve en `/lista?ver=agent:…` si la fila queda a la vista.
 3. **Una palabra muy larga** pisa el estado en la lista (`inspector/parts.tsx`) y se corta en la ficha (`ui/SidePanel.tsx`). Probado solo con una de unas 40 letras.
 4. **Un responsable sin planta ve «Dibujar la planta»** (`pages/OfficePage.tsx`), y el servidor no se lo permite. Es de la primera entrega.

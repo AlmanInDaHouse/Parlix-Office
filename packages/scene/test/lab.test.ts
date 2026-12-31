@@ -99,6 +99,7 @@ describe('the other scenes of the lab', () => {
       agents = nextActivity(loadScene, agents, turn, 7).agents
       const waiting = [...agents, ...statesScene.agents].filter((a) => a.state === 'waiting_person')
       expect(waiting.every(({ place }) => place.kind === 'desk')).toBe(true)
+      expect(waiting.every(({ since }) => since === null)).toBe(true)
     }
   })
 

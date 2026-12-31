@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { AgentLive } from '../src/api/index.ts'
+import { AgentLive } from '../src/api/index.ts'
 import {
   agentWithoutDetails,
   applyOfficeEvent,
@@ -157,6 +157,14 @@ describe('what a colleague did with what they were given (section 12)', () => {
     }
   })
 
+  it('cannot be read as an agent that goes slow: the slow one would be that person', () => {
+    const { data, ...state } = example('agent.state')
+    const slow = (value: 'waiting_person' | 'working') =>
+      OfficeEvent.safeParse({ ...state, data: { ...data, state: value, slow: true } }).success
+    expect(slow('working')).toBe(true)
+    expect(slow('waiting_person')).toBe(false)
+  })
+
   it('looks the same whoever decided an approval and whatever they decided', () => {
     const rejected: OfficeEvent = {
       ...approved,
@@ -195,18 +203,45 @@ describe('the office for somebody who cannot read the work', () => {
     since: '2026-12-26T08:00:00Z',
   }
 
+  const moves = (state: AgentLive['state'], previous: AgentLive['state'], at: string) => {
+    const event = example('agent.state')
+    const target = { type: 'agent' as const, id: agent.agentId }
+    const place = { kind: 'desk' as const }
+    return { ...event, at, target, data: { ...event.data, place, state, previous } }
+  }
+  const after = (...stream: OfficeEvent[]) =>
+    stream.reduce(applyOfficeEvent, [agent] as readonly AgentLive[])[0]
+
+  it('says to nobody since when an agent waits for a person, and again when it is over', () => {
+    const waits = moves('waiting_person', 'working', '2026-12-26T09:00:00Z')
+    const stillWaits = moves('waiting_person', 'waiting_person', '2026-12-26T09:30:00Z')
+    const works = moves('working', 'waiting_person', '2026-12-26T10:00:00Z')
+    expect(after(waits)?.since).toBeNull()
+    expect(after(waits, stillWaits)?.since).toBeNull()
+    expect(after(waits, stillWaits, works)?.since).toBe('2026-12-26T10:00:00Z')
+  })
+
+  it('is not a valid picture if it says so', () => {
+    const valid = (change: Partial<AgentLive>) =>
+      AgentLive.safeParse({ ...agent, ...change }).success
+    expect(valid({})).toBe(true)
+    expect(valid({ since: null })).toBe(false)
+    expect(valid({ state: 'waiting_person', since: null })).toBe(true)
+    expect(valid({ state: 'waiting_person' })).toBe(false)
+  })
+
   it('hides what it is working on, and nothing else', () => {
     const slow = { ...agent, deadlineAt: '2026-12-26T08:05:00Z' }
     expect(agentWithoutDetails(slow)).toEqual({ ...slow, detail: null, taskId: null })
   })
 
-  it('hides by when a person has to answer', () => {
+  it('hides by when a person has to answer, and since when they have it', () => {
     const waiting = {
       ...agent,
       state: 'waiting_person',
       deadlineAt: '2026-12-28T09:00:00Z',
     } as const
-    expect(agentWithoutDetails(waiting).deadlineAt).toBeNull()
+    expect(agentWithoutDetails(waiting)).toMatchObject({ deadlineAt: null, since: null })
   })
 
   it('is the same office, whether the events or the picture are cut', () => {

@@ -29,6 +29,12 @@ export const DepartmentInput = z.strictObject({
 })
 export type DepartmentInput = z.infer<typeof DepartmentInput>
 
+/**
+ * Findings of `checkProfileText` that the person has read and says do not apply. Without it, a text
+ * with findings is refused with `sensitive_text`. It is written to the audit log.
+ */
+const acknowledgedFindings = z.boolean().default(false)
+
 // --- Responsibilities ------------------------------------------------------------------------
 
 /** What someone is in charge of («cierre de ventas»). The only thing handoffs are routed by. */
@@ -45,8 +51,9 @@ export const ResponsibilityInput = z.strictObject({
   name: Name,
   description: ShortText.nullable(),
   departmentId: Id.nullable(),
+  acknowledgedFindings,
 })
-export type ResponsibilityInput = z.infer<typeof ResponsibilityInput>
+export type ResponsibilityInput = z.input<typeof ResponsibilityInput>
 
 // --- People ----------------------------------------------------------------------------------
 
@@ -67,21 +74,31 @@ export const ContactChannel = z.strictObject({
 })
 export type ContactChannel = z.infer<typeof ContactChannel>
 
-export const Person = z.strictObject({
-  id: Id,
-  name: Name,
-  jobTitle: ShortText.nullable(),
-  departmentId: Id.nullable(),
-  responsibilityIds: z.array(Id),
-  schedule: Schedule.nullable(),
-  channel: ContactChannel.nullable(),
-  avatar: Avatar,
-  /** A record can exist before the person has an account, or without one forever. */
-  account: z.strictObject({ userId: Id, email: z.email(), role: Role }).nullable(),
-  /** Derived from the current plan: where their desk is. */
-  seat: z.strictObject({ floorId: Id, roomId: Id.nullable(), objectId: Id }).nullable(),
-  updatedAt: IsoDateTime,
-})
+export const Person = z
+  .strictObject({
+    id: Id,
+    name: Name,
+    jobTitle: ShortText.nullable(),
+    departmentId: Id.nullable(),
+    responsibilityIds: z.array(Id),
+    schedule: Schedule.nullable(),
+    channel: ContactChannel.nullable(),
+    avatar: Avatar,
+    /** A record can exist before the person has an account, or without one forever. Everybody sees it. */
+    hasAccount: z.boolean(),
+    /**
+     * Only for whoever manages accounts, whoever can change this record and the person themselves. Null
+     * for everybody else, and when there is none.
+     */
+    account: z.strictObject({ userId: Id, email: z.email(), role: Role }).nullable(),
+    /** Derived from the current plan: where their desk is. */
+    seat: z.strictObject({ floorId: Id, roomId: Id.nullable(), objectId: Id }).nullable(),
+    updatedAt: IsoDateTime,
+  })
+  .refine(({ hasAccount, account }) => hasAccount || account === null, {
+    path: ['hasAccount'],
+    message: 'Si se enseña su cuenta, es que la tiene',
+  })
 export type Person = z.infer<typeof Person>
 
 const personFields = {
@@ -92,12 +109,6 @@ const personFields = {
   channel: ContactChannel.nullable(),
   avatar: Avatar,
 }
-/**
- * Findings of `checkProfileText` that the person has read and says do not apply. Without it, a text
- * with findings is refused with `sensitive_text`. It is written to the audit log.
- */
-const acknowledgedFindings = z.boolean().default(false)
-
 export const PersonInput = z.strictObject({
   ...personFields,
   departmentId: Id.nullable(),

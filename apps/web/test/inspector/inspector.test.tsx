@@ -73,7 +73,8 @@ describe('an agent', () => {
 
   it.each([
     ['approval', { state: 'waiting_approval' }],
-    ['somebody', { state: 'waiting_person' }],
+    ['somebody', { state: 'waiting_person', since: null }],
+    ['somebody, who is not slow either', { state: 'waiting_person', since: null, slow: true }],
     ['nothing, because somebody stopped it', { halted: true }],
   ] as const)(
     'waiting for %s, does not say since when: a person would be timed',
@@ -83,6 +84,7 @@ describe('an agent', () => {
       const sheet = await panel('Agente de IT')
       expect(sheet.textContent).not.toMatch(/desde/i)
       expect(sheet.textContent).not.toMatch(/\d:\d\d/)
+      expect(sheet.textContent).not.toMatch(/lento|tarda/i)
     },
   )
 

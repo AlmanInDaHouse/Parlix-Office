@@ -46,14 +46,16 @@ const SLOW = 'Tarda más de lo normal, pero sigue avanzando.'
 const HAS_NO_SINCE: readonly StatusKey[] = ['waiting_approval', 'waiting_person', 'halted']
 
 function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'>) {
-  const { key } = statusOf(agent)
+  const { key, slow } = statusOf(agent)
   return (
     <>
       <div className="space-y-1">
         <AgentStatus agent={agent} className="text-lg" />
-        {!HAS_NO_SINCE.includes(key) && <p className="text-soft">Desde {since(agent.since)}</p>}
+        {agent.since && !HAS_NO_SINCE.includes(key) && (
+          <p className="text-soft">Desde {since(agent.since)}</p>
+        )}
         {agent.detail && <p>{agent.detail}</p>}
-        <p className="text-soft">{agent.slow && !agent.halted ? SLOW : MEANS[key]}</p>
+        <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
       <Facts>
         {office.plan !== undefined && (

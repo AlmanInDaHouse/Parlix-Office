@@ -91,7 +91,7 @@ for (const [path, ready] of [
 const STATES = [
   { state: 'working', detail: 'Reparto lo que ha entrado esta mañana', slow: true },
   { state: 'budget_stopped' },
-  { state: 'waiting_person', detail: 'Laura tiene la oferta de Clínica Sol' },
+  { state: 'waiting_person', since: null, detail: 'Laura tiene la oferta de Clínica Sol' },
   { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
   { state: 'idle', halted: true },
   { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },

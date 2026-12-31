@@ -124,8 +124,12 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **El repo sigue siendo público (Manuel, 31/12/2026).** Es por GitHub Actions. Por eso importa más que nunca la regla 9: ni claves ni datos reales en git, tampoco en una rama.
 
-**Cuánto tarda una persona en contestar no sale en ningún sitio (31/12/2026).** Cuando un agente espera a alguien, no se dice desde cuándo ni que va lento: lo prohibirá el contrato. Los eventos conservan su hora, porque sin ella no hay repetición, pero ninguna pantalla ni consulta hace esa cuenta.
+**Cuánto tarda una persona en contestar no sale en ningún sitio (31/12/2026).** Cuando un agente espera a una persona, no se dice desde cuándo ni que va lento: lo prohíbe el contrato, para todo el mundo. Los eventos conservan su hora, porque sin ella no hay repetición, pero ninguna pantalla ni consulta hace esa cuenta.
 
 **Cada persona puede quitarse una responsabilidad, pero no ponérsela (31/12/2026).** Por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. La pone quien lleva el departamento.
+
+**La nota de quien devuelve algo se usa una vez (31/12/2026).** Va al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante cuando el orquestador vuelve a planificar, pediría otra vez un cambio que ya está hecho.
+
+**Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.
 
 **El encargo del orquestador a un agente es una orden (31/12/2026).** Va con `trusted: true`. Los datos de fuera que lleve siguen contando como de fuera.

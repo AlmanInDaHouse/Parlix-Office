@@ -37,11 +37,13 @@ Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 
 
 **De la fase 1 · La oficina en 3D (001), ya en `main`.** La maqueta de Brisa Norte con su gente, sus agentes y sus nueve estados. Se arrastra, se acerca con la rueda o con dos dedos y se maneja con el teclado. La luz sigue la hora. Los agentes andan por pasillos y puertas hasta cualquier asiento. La vista desde arriba está hecha, pero de momento solo se enciende en el laboratorio: su botón llega con la segunda entrega de la 004.
 
-**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. La lista, el organigrama y el editor tienen su página, que dice que están pendientes.
+**De la fase 1 · La interfaz (004), primera entrega, ya en `main`.** Lo que rodea a cada página: la navegación, la cuenta, el tema claro y oscuro, y la cartela con la planta, su versión y la conexión. Vale en el móvil y en el ordenador, y se maneja con el teclado. El revisor encontró cuatro bloqueantes; ya no queda ninguno. El editor tiene su página, que dice que está pendiente.
 
 **De la fase 1 · El catálogo (002), ya en `main`.** Las 49 piezas tienen su dibujo: mesas, sillas, armarios, equipos, plantas y lámparas, a su medida real y con el color que se les ponga. De noche se encienden las lámparas y las pantallas. Cada una tiene su imagen, para elegirla en el editor. Con 300 objetos y 30 agentes andando va a 60 fotogramas por segundo a 1440 × 900 y a 55 a 1920 × 1080, casi lo mismo que antes de tenerlas. Se ven todas en `/lab`, en la escena «Todas las piezas».
 
-Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), y el editor (003).
+**De la fase 1 · El inspector, la lista y el organigrama (004), ya en `main`.** Al pulsar un agente, una persona, una sala o un objeto sale su ficha, con un enlace que se puede compartir. La lista y el organigrama dicen lo mismo que la oficina y en directo, y con ellos se trabaja sin ratón y sin ver el 3D. Se prueban en `/lista` y `/organigrama`, con `pnpm demo:pulse` para ver moverse a los agentes. De una persona se dice dónde está su mesa, nunca si está. De qué se encarga cada una y quién lleva cada departamento llegan con la 104. No se ha probado con un lector de pantalla de verdad.
+
+Para cerrar la fase 1 falta el editor (003).
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
@@ -62,12 +64,11 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), y el
 
 ## A medias
 
-Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12; la 002 y la 004 se están cerrando ahora.
+Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12.
 
-| Rama               | Qué trae                                | Comprobado hoy                                                      |
-| ------------------ | --------------------------------------- | ------------------------------------------------------------------- |
-| `spec/004-lista`   | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector |
-| `spec/005-escaneo` | Paredes a partir de un vídeo            | Revisada: no entra hasta cerrar dos fallos de privacidad            |
+| Rama               | Qué trae                     | Comprobado hoy                                           |
+| ------------------ | ---------------------------- | -------------------------------------------------------- |
+| `spec/005-escaneo` | Paredes a partir de un vídeo | Revisada: no entra hasta cerrar dos fallos de privacidad |
 
 La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
 

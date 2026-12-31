@@ -77,6 +77,7 @@ export interface AgentNow {
   name: string
   departmentId: string | null
   orchestrator: boolean
+  state: AgentState
   halted: boolean
   detail: string | null
 }
@@ -97,6 +98,7 @@ export async function lockAgents(
       name: agent.name,
       departmentId: agent.departmentId,
       orchestrator: agent.orchestrator,
+      state: agentState.state,
       halted: agentState.halted,
       detail: agentState.detail,
     })

@@ -7,6 +7,7 @@ import { agentRoutes } from '../modules/agents/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import { officeRoutes, removeFromPlan } from '../modules/office/index.ts'
 import { listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
+import { resumeWork, workOfAgent } from '../modules/work/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -43,6 +44,8 @@ export async function createHttpApp(
       (await listMembers(dependencies.accounts, context)).map(({ name }) => name),
     leavePlan: (tx, { id, name }, actor) =>
       removeFromPlan(tx, { type: 'agent', id, label: name }, actor),
+    workOfAgent,
+    resumeWork,
   })
   knowledgeRoutes(api, dependencies)
 

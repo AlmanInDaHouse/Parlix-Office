@@ -58,7 +58,7 @@ export function agentRoutes(api: Api, dependencies: AgentDependencies) {
   )
 
   api.route(agentEndpoints.haltAgents, {}, async ({ body }, context) => ({
-    halts: await haltAgents(context, body),
+    halts: await haltAgents(context, body, dependencies),
   }))
 
   api.route(agentEndpoints.getPolicy, {}, (_input, context) =>

@@ -9,7 +9,14 @@ import { resumeWork, workOfAgent } from '../../src/modules/work/index.ts'
 import { task, taskRound } from '../../src/modules/work/tables.ts'
 import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
 import { door } from './waiting.ts'
-import { agentCalled, eventsOf, expectEventsTellItAll, isStep, orchestrator, stepsOf } from './work.ts'
+import {
+  agentCalled,
+  eventsOf,
+  expectEventsTellItAll,
+  isStep,
+  orchestrator,
+  stepsOf,
+} from './work.ts'
 
 // How a task goes from being asked for to being done (spec 203), with a worker and the simulated model.
 

@@ -64,8 +64,10 @@ export const taskDepartment = pgTable(
 )
 
 type StepData = OfficeEventOf<'task.step'>['data']
+/** What an agent has done, with the documents that came out of it: code writes them down, not the model. */
+export type WorkDone = WorkResult & { documentIds: string[] }
 /** What each kind of step leaves behind. */
-export type Outcome = OrchestratorPlan | WorkResult | Review | { agentId: string }
+export type Outcome = OrchestratorPlan | WorkDone | Review | { agentId: string }
 
 export const taskStep = pgTable('task_step', {
   id: uuid().primaryKey().defaultRandom(),

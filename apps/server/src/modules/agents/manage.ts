@@ -30,6 +30,10 @@ export interface AgentDependencies {
   accountNames(context: OrgContext): Promise<string[]>
   /** Takes an agent off the plan, in the same transaction that deletes it. */
   leavePlan(tx: OrgTx, agent: { id: string; name: string }, actor: EventActor): Promise<unknown>
+  /** The title of something that an agent has in its hands or in its queue. */
+  workOfAgent(tx: OrgTx, agentId: string): Promise<string | null>
+  /** Makes these agents go on with what they had, in the same transaction that starts them again. */
+  resumeWork(tx: OrgTx, agentIds: readonly string[]): Promise<void>
 }
 
 /** What is decided about an agent. The rest of its row is not up to anybody. */
@@ -68,7 +72,7 @@ export async function updateAgent(
   context: OrgContext,
   agentId: string,
   { basedOn, ...input }: AgentChange,
-  { accountNames }: AgentDependencies,
+  { accountNames, resumeWork }: AgentDependencies,
 ): Promise<Agent> {
   const staff = await accountNames(context)
   return context.run(async (tx) => {
@@ -80,14 +84,14 @@ export async function updateAgent(
       )
     }
     requirePermission(context, 'agents.edit', input.departmentId)
-    return save(tx, context, row, { basedOn, input, staff })
+    return save(tx, context, row, { basedOn, input, staff, resumeWork })
   })
 }
 
 export async function updateOrchestrator(
   context: OrgContext,
   { basedOn, ...input }: OrchestratorChange,
-  { accountNames }: AgentDependencies,
+  { accountNames, resumeWork }: AgentDependencies,
 ): Promise<Agent> {
   requirePermission(context, 'agents.edit')
   const staff = await accountNames(context)
@@ -98,7 +102,7 @@ export async function updateOrchestrator(
       .where(eq(agent.orchestrator, true))
       .for('no key update')
     if (!row) throw new Error('La empresa no tiene orquestador')
-    return save(tx, context, row, { basedOn, input, staff })
+    return save(tx, context, row, { basedOn, input, staff, resumeWork })
   })
 }
 
@@ -106,7 +110,7 @@ export async function updateOrchestrator(
 export function deleteAgent(
   context: OrgContext,
   agentId: string,
-  { leavePlan }: AgentDependencies,
+  { leavePlan, workOfAgent }: AgentDependencies,
 ): Promise<void> {
   return context.run(async (tx) => {
     const row = await findToChange(tx, context, agentId, 'update')
@@ -122,10 +126,11 @@ export function deleteAgent(
       .from(agentState)
       .where(eq(agentState.agentId, row.id))
       .for('update')
-    if (now && now.state !== 'idle' && now.state !== 'done') {
+    const work = await workOfAgent(tx, row.id)
+    if (work !== null || (now && now.state !== 'idle' && now.state !== 'done')) {
       throw new ApiFailure(
         'conflict',
-        `«${row.name}» tiene trabajo a medias. Bórralo cuando termine, o cancela antes su tarea.`,
+        `«${row.name}» tiene trabajo a medias${work ? `: «${work}»` : ''}. Bórralo cuando termine, o cancela antes su tarea.`,
       )
     }
     const fields = fieldsOf(row, await grantsOf(tx, row.id))
@@ -149,6 +154,7 @@ async function save(
     basedOn: string
     input: AgentInput | OrchestratorInput
     staff: readonly string[]
+    resumeWork: AgentDependencies['resumeWork']
   },
 ): Promise<Agent> {
   const before = fieldsOf(row, await grantsOf(tx, row.id))
@@ -175,7 +181,7 @@ async function save(
     .where(eq(agent.id, row.id))
   if (!row.orchestrator) await giveTools(tx, row.id, tools)
   // Where it goes there may be a stop, and where it was there may have been one.
-  if (isMoving) await showHalts(tx, context.actor)
+  if (isMoving) await change.resumeWork(tx, await showHalts(tx, context.actor))
   await writeAudit(tx, {
     actor: context.actor,
     action: 'agent.updated',

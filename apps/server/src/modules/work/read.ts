@@ -1,0 +1,195 @@
+import {
+  can,
+  type Question,
+  type TaskCard,
+  type TaskDetail,
+  type TaskStep,
+} from '@office/contracts/api'
+import { asc, eq } from 'drizzle-orm'
+import { isUuid, type OrgTx } from '../../db/index.ts'
+import type { OrgContext } from '../../http/context.ts'
+import { ApiFailure } from '../../http/failure.ts'
+import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
+import { documentsOfTask } from '../knowledge/index.ts'
+import { listDepartmentCards } from '../org/index.ts'
+import { listDuties } from '../people/index.ts'
+import { daughtersOf } from './open.ts'
+import { stepsOf } from './steps.ts'
+import {
+  type QuestionRow,
+  question,
+  type StepRow,
+  type TaskRow,
+  task,
+  taskDepartment,
+} from './tables.ts'
+
+/** The departments that a task has gone through, in order. */
+export async function departmentsOf(tx: OrgTx, taskId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: taskDepartment.departmentId })
+    .from(taskDepartment)
+    .where(eq(taskDepartment.taskId, taskId))
+    .orderBy(asc(taskDepartment.place))
+  return rows.map(({ id }) => id)
+}
+
+/**
+ * Whether somebody can read a task: whoever asked for it, whoever is given it and whoever may read the work of
+ * some department that it has gone through. What comes out of a task is also of whoever asked for that one:
+ * they are waiting for it, and it may be waiting for them.
+ */
+export async function canRead(
+  tx: OrgTx,
+  { session }: Pick<OrgContext, 'session'>,
+  row: TaskRow,
+): Promise<boolean> {
+  if (can(session, 'work.read') || (await hasAskedForIt(tx, { session }, row))) return true
+  const { assignee } = row
+  if (assignee?.type === 'person' && assignee.id === session.personId) return true
+  return (await departmentsOf(tx, row.id)).some((id) => can(session, 'work.read', id))
+}
+
+export async function hasAskedForIt(
+  tx: OrgTx,
+  { session }: Pick<OrgContext, 'session'>,
+  { requestedBy, parentTaskId }: TaskRow,
+): Promise<boolean> {
+  const isMe = (by: TaskRow['requestedBy']) => by.type === 'user' && by.id === session.user.id
+  if (isMe(requestedBy)) return true
+  if (!parentTaskId) return false
+  const [mother] = await tx.select().from(task).where(eq(task.id, parentTaskId))
+  return mother !== undefined && isMe(mother.requestedBy)
+}
+
+/** Whoever cannot read a task gets the same as if there were none: not even that is told. */
+export async function findTask(
+  tx: OrgTx,
+  context: Pick<OrgContext, 'session'>,
+  taskId: string,
+): Promise<TaskRow> {
+  const [row] = isUuid(taskId) ? await tx.select().from(task).where(eq(task.id, taskId)) : []
+  if (!row || !(await canRead(tx, context, row))) {
+    throw new ApiFailure('not_found', 'Esa tarea no existe, o no puedes verla.')
+  }
+  return row
+}
+
+export const toCard = (row: TaskRow, departmentIds: string[]): TaskCard => ({
+  id: row.id,
+  title: row.title,
+  status: row.status,
+  origin: row.origin,
+  requestedBy: row.requestedBy,
+  parentTaskId: row.parentTaskId,
+  assignee: row.assignee,
+  departmentIds,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+  closedAt: row.closedAt?.toISOString() ?? null,
+})
+
+export function readTask(context: OrgContext, taskId: string): Promise<TaskDetail> {
+  return context.run(
+    async (tx) => {
+      const row = await findTask(tx, context, taskId)
+      const asked = await tx
+        .select()
+        .from(question)
+        .where(eq(question.taskId, row.id))
+        .orderBy(asc(question.askedAt))
+      const questions: Question[] = []
+      for (const one of asked) questions.push(await toQuestion(tx, one))
+      return {
+        task: toCard(row, await departmentsOf(tx, row.id)),
+        budgetUsd: row.budgetUsd + row.extraUsd,
+        spentUsd: await costOfTask(tx, { id: row.id, isPayer: row.parentTaskId === null }),
+        request: { text: row.request, trusted: row.trusted },
+        steps: await readSteps(tx, await stepsOf(tx, row.id)),
+        questions,
+        // Specs 301 and 303.
+        approvalIds: [],
+        handoffIds: [],
+        childTaskIds: (await daughtersOf(tx, row.id)).map(({ id }) => id),
+        // Spec 302.
+        threadId: null,
+        documentIds: await documentsOfTask(tx, row.id),
+        result: row.result,
+      }
+    },
+    // All of it as it was at the same moment.
+    { readOnly: true, isolationLevel: 'repeatable read' },
+  )
+}
+
+async function readSteps(tx: OrgTx, steps: readonly StepRow[]): Promise<TaskStep[]> {
+  const ids = steps.map(({ id }) => id)
+  const costs = await costOfSteps(tx, ids)
+  const given = await hasContext(tx, ids)
+  return steps.map((step) => {
+    const isOfPerson = step.party?.type === 'person'
+    return {
+      id: step.id,
+      index: step.index,
+      kind: step.kind,
+      status: step.status,
+      title: step.title,
+      summary: step.summary,
+      by: step.party,
+      costUsd: costs.get(step.id) ?? 0,
+      startedAt: isOfPerson ? null : (step.startedAt?.toISOString() ?? null),
+      finishedAt: step.finishedAt?.toISOString() ?? null,
+      hasContext: given.has(step.id),
+    }
+  })
+}
+
+/** What can be answered to a question. Code makes the list each time, with what there is by then. */
+export async function optionsOf(
+  tx: OrgTx,
+  { id, about, suggestions }: QuestionRow,
+): Promise<Question['options']> {
+  switch (about) {
+    case 'responsibility': {
+      const departments = new Map(
+        (await listDepartmentCards(tx)).map(({ departmentId, name }) => [departmentId, name]),
+      )
+      // Without saying who has each one: it is about what this is, and not about people.
+      return (await listDuties(tx)).map(({ id, name, description, departmentId }) => ({
+        id,
+        label: name,
+        detail:
+          [departments.get(departmentId ?? ''), description].filter(Boolean).join(' · ') || null,
+      }))
+    }
+    case 'information':
+      return suggestions.map((label, index) => ({ id: `${id}_${index + 1}`, label, detail: null }))
+    case 'person':
+      throw new Error('Quién se encarga se pregunta con los traspasos: llega con la spec 303.')
+  }
+}
+
+export async function toQuestion(tx: OrgTx, row: QuestionRow): Promise<Question> {
+  const { answeredBy, answeredAt } = row
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    agentId: row.agentId,
+    about: row.about,
+    text: row.text,
+    // Once it is answered there is nothing to choose.
+    options: row.status === 'pending' ? await optionsOf(tx, row) : [],
+    status: row.status,
+    askedAt: row.askedAt.toISOString(),
+    answer:
+      answeredBy && answeredAt
+        ? {
+            optionId: row.answerOptionId,
+            label: row.answerLabel,
+            text: row.answerText,
+            by: answeredBy,
+            at: answeredAt.toISOString(),
+          }
+        : null,
+  }
+}

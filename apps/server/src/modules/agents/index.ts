@@ -4,6 +4,7 @@ export {
   answerPieces,
   type ContextPiece,
   compileContext,
+  correctionPiece,
   dataOf,
   documentPiece,
   hasContext,
@@ -39,7 +40,7 @@ export {
   type ToolResult,
 } from './model/call.ts'
 export { openModels } from './model/open.ts'
-export { createOrchestrator } from './orchestrator.ts'
+export { createOrchestrator, findOrchestrator } from './orchestrator.ts'
 export { readPolicies } from './policy.ts'
 export { agentRoutes } from './routes.ts'
 export { costOfSteps, costOfTask } from './usage.ts'

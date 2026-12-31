@@ -1,45 +1,54 @@
-import type {
-  Question,
-  QuestionAnswer,
-  TaskCard,
-  TaskDetail,
-  TaskRequest,
-} from '@office/contracts/api'
 import type { Database } from '../../db/index.ts'
 import type { EventHub } from '../../events/index.ts'
 import type { Flow } from '../../flows/index.ts'
-import type { OrgContext } from '../../http/context.ts'
 import type { ModelPort } from '../../ports/model.ts'
 import type { StoragePort } from '../../ports/storage.ts'
+import { openModelCalls } from '../agents/index.ts'
+import { openTaskFlow } from './advance.ts'
+import { openSlots } from './slots.ts'
+import { openTurnFlow } from './turn.ts'
 
-// Only the tables are done. What follows is what test/db/tasks-crash.test.ts asks for, which is red until it
-// exists: no route nor worker reaches it. Where it goes from here is in docs/relevo/203-tareas.md.
-const pending = (what: string) => new Error(`Pendiente de la spec 203: ${what}`)
+export { answerQuestion, createTask } from './ask.ts'
+export { readTask } from './read.ts'
+export { resumeWork, workOfAgent } from './stops.ts'
 
 export interface WorkDependencies {
   database: Database
   hub: EventHub
   models: ModelPort
   storage: StoragePort
+  now?: () => Date
+  /** How long the orchestrator stands at the desk of whoever gets the work, for everybody to see it. */
+  visitMs?: number
+  /** How long is waited before asking a model that did not answer again, each time. As many as tries. */
+  waitsMs?: readonly number[]
 }
+
+/** How many agents can be thinking at once. The rest wait: it is one small computer, and money goes fast. */
+const THINKING_MAX = 4
 
 /** The flow of a task and the flow of a turn, for the worker. */
-export function openWorkFlows(_dependencies: WorkDependencies): Flow[] {
-  throw pending('los flujos de tarea y de turno')
-}
-
-export async function createTask(_context: OrgContext, _request: TaskRequest): Promise<TaskCard> {
-  throw pending('pedir una tarea')
-}
-
-export async function readTask(_context: OrgContext, _taskId: string): Promise<TaskDetail> {
-  throw pending('leer una tarea')
-}
-
-export async function answerQuestion(
-  _context: OrgContext,
-  _questionId: string,
-  _answer: QuestionAnswer,
-): Promise<Question> {
-  throw pending('contestar una pregunta')
+export function openWorkFlows({
+  database,
+  hub,
+  models,
+  storage,
+  now = () => new Date(),
+  visitMs = 8000,
+  waitsMs,
+}: WorkDependencies): Flow[] {
+  const callModel = openModelCalls({ database, hub, models, now })
+  const slots = openSlots(THINKING_MAX)
+  return [
+    openTaskFlow({ now, visitMs }),
+    openTurnFlow({
+      database,
+      models,
+      storage,
+      callModel,
+      slots,
+      now,
+      ...(waitsMs && { waitsMs }),
+    }),
+  ]
 }

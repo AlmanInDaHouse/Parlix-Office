@@ -98,6 +98,15 @@ export const notePiece = (note: { sourceId: string; text: string }): ContextPiec
   dataUsed: [],
 })
 
+/**
+ * What was wrong with how it answered the first time, for the second. It is an order, so it is made of our
+ * words and of none of its own: it may have been repeating somebody from outside.
+ */
+export const correctionPiece = (title: string, text: string): ContextPiece => ({
+  part: { kind: 'instructions', title, text, trusted: true, sourceId: null },
+  dataUsed: [],
+})
+
 export const answerPieces = (answered: Parameters<typeof answerParts>[0]): ContextPiece[] =>
   answerParts(answered).map((part) => ({ part, dataUsed: [] }))
 

@@ -1,4 +1,10 @@
-import type { OrchestratorPlan, Review, StructuredTurn, ToolName, WorkResult } from '@office/contracts'
+import type {
+  OrchestratorPlan,
+  Review,
+  StructuredTurn,
+  ToolName,
+  WorkResult,
+} from '@office/contracts'
 import { brisaNorte } from '@office/testkit'
 import type { SimulatedAnswer, SimulatedTurn } from '@office/testkit/model'
 import { expect } from 'vitest'

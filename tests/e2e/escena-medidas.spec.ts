@@ -8,6 +8,7 @@ interface Stats {
 
 const LOAD = '/lab?escena=carga&mueve=30&limpio=si'
 const SAMPLE = '/lab?mueve=6&limpio=si'
+const STILL = '/lab?escena=carga&limpio=si'
 
 /**
  * How fast this computer draws the office of the brief: 30 agents and 300 objects, everybody moving.
@@ -29,6 +30,23 @@ test.describe('medidas de este equipo', () => {
     })
     console.info(
       `El navegador, sin nada que dibujar: ${rate.toFixed(1)} fps. Más no se puede medir`,
+    )
+  })
+
+  test('Carga, sin que se mueva nadie', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(STILL)
+    await page.waitForTimeout(8000)
+    const { opened, drawn, card } = await page.evaluate(async () => {
+      const { officeSceneStats: stats } = window as unknown as { officeSceneStats: Stats }
+      const opened = stats.frames
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+      const context = document.querySelector('canvas')?.getContext('webgl2')
+      const card = context?.getParameter(context.RENDERER)
+      return { opened, drawn: stats.frames - opened, card }
+    })
+    console.info(
+      `Carga, sin que se mueva nadie: ${drawn} fotogramas en 10 s, tras ${opened} para abrirla. ${card}`,
     )
   })
 

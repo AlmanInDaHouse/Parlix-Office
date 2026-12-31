@@ -1,6 +1,6 @@
 # Estado
 
-Al día a 27/12/2026, al cerrar la primera sesión. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
+Al día a 31/12/2026. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
 
 ## Para probarlo
 
@@ -41,11 +41,11 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 **De la fase 2 · Las cuentas (101).** Registro, invitaciones, cinco papeles y permisos por departamento. Una prueba ataca cada ruta con la sesión de otra empresa y falla si aparece una ruta sin atacar. Faltan las fichas (103) y las pantallas (104): hoy se entra por la dirección de arriba.
 
-**De las fases 3 y 4 · Los trabajos largos (102), primera parte, ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Se ha comprobado matando el proceso más de cien veces y cortando conexiones al azar. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
+**De las fases 3 y 4 · Los trabajos largos y el correo que sale (102), ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Los correos esperan en una bandeja y salen en segundos: si el proceso muere a mitad de un envío, no salen dos veces, y lo que no se puede saber se deja a una persona. Lo que se cancela o se retiene no sale. El único destino es Mailpit, en este ordenador. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
 
 **De la fase 3 · Los documentos (202), ya en `main`.** Cada departamento tiene los suyos: Markdown, texto, CSV o PDF. Al buscar sale el apartado que contesta; en 19 de 20 preguntas, entre los tres primeros. Un agente solo encuentra lo de su departamento y lo común. En una oferta, cada precio dice de qué documento sale; el código comprueba que está ahí, hace las sumas y avisa cuando no está claro si ya llevaba el IVA. Falta la pantalla (205).
 
-**De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa. Todavía puede esquivarla moviendo o borrando al agente (`docs/relevo/avisos-201.md`). Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205).
+**De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa, ni esquivarla moviendo o borrando al agente. Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205).
 
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
@@ -58,15 +58,13 @@ Para cerrar la fase 1 faltan el inspector, la lista y el organigrama (004), el c
 
 ## A medias
 
-Nadie está trabajando ahora. Estas ramas tienen trabajo hecho que no está en `main`. A ninguna la ha mirado el revisor en su versión de hoy, y en ninguna se ha pasado `pnpm verify` entero al final.
+Estas ramas tienen trabajo hecho que no está en `main`. Lo comprobado es del 27/12; la 002 y la 004 se están cerrando ahora.
 
-| Rama                | Qué trae                                                  | Comprobado hoy                                                                                                       |
-| ------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `spec/102-worker`   | La fila de cada agente y la bandeja que envía los correos | Tipos, 42 pruebas unitarias y 75 de base de datos: las de fallos, red, envíos y arranque                             |
-| `spec/002-catalogo` | Las 49 piezas del catálogo                                | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión                               |
-| `spec/004-lista`    | El inspector, la lista y el organigrama                   | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                                                  |
-| `spec/005-escaneo`  | Paredes a partir de un vídeo                              | Revisada: no entra. Dos fallos de privacidad, y falta el sí de Manuel                                                |
-| `base/203`          | La 201 y la 102 juntas, para empezar por ahí la 203       | Tipos. Se pasaron sus pruebas de arranque, límites, turnos y documentos antes de juntarle el último commit de la 102 |
+| Rama                | Qué trae                                | Comprobado hoy                                                                         |
+| ------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `spec/002-catalogo` | Las 49 piezas del catálogo              | Tipos y las 570 pruebas de la escena. No sus pruebas de navegador en la última versión |
+| `spec/004-lista`    | El inspector, la lista y el organigrama | Tipos y 26 pruebas de navegador: teclado, accesibilidad e inspector                    |
+| `spec/005-escaneo`  | Paredes a partir de un vídeo            | Revisada: no entra. Dos fallos de privacidad, y falta el sí de Manuel                  |
 
 La sesión se cayó mientras los tres carriles cerraban. No se perdió código, pero sí sus informes finales.
 
@@ -83,12 +81,17 @@ Cerrar esas ramas, de una en una y con su revisor. Después, el caso guía, empe
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
+| El 31/12      | La 102 y el arreglo de las paradas, juntos: `pnpm verify` en verde, 17 de 17, y `pnpm e2e` también: 59 pasan, ninguna falla y 22 se saltan, que son las de capturas y medidas                                                                                     |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 
 ## Este equipo
 
-Windows 11, 4 núcleos, 8 GB de RAM con unos 2 libres, Intel UHD 630 sin CUDA y 180 GB de disco. Sirve para todo menos para los modelos grandes de visión. Un vídeo de una sala tarda casi cinco veces lo que dura; la oficina entera, según lo medido, algo más de una hora. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
+Desde el 31/12 se trabaja en otro portátil: Windows 11, i5-13420H con 8 núcleos, 16 GB de RAM, Intel UHD sin CUDA y 390 GB libres. Docker no arranca: Postgres y Mailpit van nativos, con `PARLIX_INFRA=native` en `.env.local`.
+
+**Enchufado y con la pantalla encendida.** Al apagarse la pantalla, Windows entra en reposo aunque esté enchufado, y todo va hasta 50 veces más lento: las pruebas fallan por tiempo sin que haya nada roto. Con batería también se nota. Antes de una sesión larga, pon la pantalla y la suspensión en «Nunca».
+
+Lo medido del vídeo es del equipo anterior, de 4 núcleos y 8 GB: una sala tarda casi cinco veces lo que dura; la oficina entera, algo más de una hora. Aquí no se ha repetido. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
 
 ## Lo que hace falta de Manuel
 

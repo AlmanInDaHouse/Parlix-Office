@@ -114,7 +114,7 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Antes de la última palabra, lo último que se mira es el turno.** Al añadir lo de cancelar se miraba después, y en ese hueco un worker que perdía el turno sin enterarse enviaba el correo que ya había enviado el otro. El revisor lo hizo con dos workers y Mailpit: dos correos iguales, y uno que constaba como descartado y había llegado. Lo que se añada a esa comprobación va siempre delante.
 
-**A Mailpit se le pregunta si reenvía, antes de cada correo.** Se le puede decir con una variable que mande fuera todo lo que recibe, y alguien puede tenerla puesta para otra cosa. Si reenvía, no sale nada. Y al arrancarlo no se le pasa ninguna de sus variables.
+**A Mailpit se le pregunta si tiene puesto el relevo, antes de cada correo.** Se le puede decir con una variable que mande fuera todo lo que recibe, y alguien puede tenerla puesta para otra cosa. Si lo tiene, no sale nada. Y al arrancarlo no se le pasa ninguna de sus variables. **No lo cubre todo**: hay otras dos formas, el reenvío automático y los webhooks, que Mailpit no cuenta cuando se le pregunta. Solo pasaría con uno que haya arrancado otra persona en el mismo puerto. Cómo cerrarlo está en `relevo/avisos-102.md`.
 
 **Dos pruebas tienen más tiempo que las demás.** La de los paseos por la oficina y la de los precios escritos para atascar al programa pasaban de su tope con el equipo cargado o en batería, y a solas no. Tienen 30 segundos y 10 de procesador. Lo que buscan, que algo crezca sin medida, tardaría minutos.
 

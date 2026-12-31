@@ -6,7 +6,7 @@ Lee antes `docs/ENCARGO.md` (secciones 2, 3, 8, 12 y 13), «Cómo trabaja un age
 
 ## Dónde
 
-Sal de `base/203`: es la 201 con la segunda parte de la 102, y los choques resueltos. `git switch -c spec/203-tareas base/203`, `pnpm install`, `pnpm worktree:env` y `pnpm db:reset --si`. Lo que se arregle después en la 102 se junta encima.
+Sal de `main`, que ya tiene la 201 y la 102 enteras. No uses `base/203`: se quedó atrás. `git switch -c spec/203-tareas main`, `pnpm install`, `pnpm worktree:env` y `pnpm db:reset --si`.
 
 ## Lo que ya tienes hecho
 
@@ -62,7 +62,7 @@ Tuyos: `apps/server/src/modules/{agents,work}`, lo que toques de `knowledge` por
 ## Cómo se comprueba
 
 - Pruebas en rojo primero. Mientras trabajas, solo las tuyas; `pnpm verify` antes de cada informe. Las de navegador enteras las paso yo antes de juntar.
-- Lo pesado, con `pnpm exec node scripts/turn.ts --corta <orden>`. Nada fuera de ahí: el equipo tiene 8 GB para todos.
+- Lo pesado, con `pnpm exec node scripts/turn.ts --corta <orden>`. Nada fuera de ahí: el equipo tiene 16 GB para todos.
 - Rompe a propósito lo que más importa (plan con un agente inventado, revisión hecha por quien lo hizo, dos turnos del mismo agente a la vez, respuesta de la persona que el modelo ignora, tarea madre que se cierra con una hija abierta, agente parado que sigue) y di qué no notó nadie.
 - Al final, a mano y con `pnpm dev`: pide algo al orquestador por la ruta, y mira en la oficina cómo se reparte y termina. Dos capturas en `.capturas/`, y míralas.
 

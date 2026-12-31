@@ -35,4 +35,4 @@ Tuyos: `apps/server`, salvo `modules/{agents,work,approvals,comms,knowledge}` y 
 - Nada que mida a una persona: ni contadores, ni «última conexión», ni orden por actividad. La auditoría no se filtra por persona.
 - Copiar en la auditoría el texto delicado que alguien decidió dejar.
 
-El equipo tiene 8 GB para todos y va muy justo: nada pesado fuera de `pnpm exec node scripts/turn.ts`. Para cerrar un proceso, solo por el PID que tú arrancaste. Informe de 15 líneas como mucho.
+El equipo tiene 16 GB para todos los carriles: nada pesado fuera de `pnpm exec node scripts/turn.ts`. Para cerrar un proceso, solo por el PID que tú arrancaste. Informe de 15 líneas como mucho.

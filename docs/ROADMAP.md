@@ -1,8 +1,8 @@
 # Lo que queda
 
-A 27/12/2026. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
+A 31/12/2026. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 4 están en `main` (001, 101, 201 y 202) y otras 2 a medias (004 y 102). Cuatro ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
+De las 30 specs, 5 están en `main` (001, 101, 102, 201 y 202) y otra a medias (004). Tres ramas tienen trabajo hecho que no ha entrado. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
@@ -10,25 +10,17 @@ Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas
 
 | Rama                | Qué trae                                                   | Qué le falta                                                                                                |
 | ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `spec/102-worker`   | La fila de cada agente y la bandeja que envía los correos  | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-102.md`    |
 | `spec/002-catalogo` | Las 49 piezas con su dibujo, y sus imágenes para el editor | Marcar los criterios uno a uno. Revisor: `relevo/revisar-002.md`                                            |
 | `spec/004-lista`    | El inspector, la lista y el organigrama                    | Su último commit se cortó a medias, aunque pasa sus pruebas: repasarlo. Revisor: `relevo/revisar-004.md`    |
 | `spec/005-escaneo`  | Paredes a partir de un vídeo sintético                     | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`), y el sí de Manuel a OpenVINO y COLMAP |
 
-De la 201, ya en `main`, hay un aviso que va antes que la 203: un responsable puede esquivar una parada de la propietaria moviendo o borrando al agente. Está con los demás en `relevo/avisos-201.md`.
-
-De la 102 quedan, además, estas comprobaciones. Puede que parte ya esté en su último commit:
-
-- Que un fallo que no se arregla solo se diga con su código y su flujo.
-- Que la tabla obligue a que el identificador de un flujo sea un uuid.
-- Escribir en la spec dos riesgos: la memoria de los flujos que duermen, y que una restricción `DEFERRABLE` violada por un paso se reintentaría para siempre.
-- Que cancelar una tarea descarte lo que tenga sin enviar.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 102, en `relevo/avisos-102.md`.
 
 ## 2. El caso guía
 
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
-1. **203 Tareas y orquestador.** La pieza que más pesa. Encargo: `relevo/203-tareas.md`. Base: la rama `base/203`.
+1. **203 Tareas y orquestador.** La pieza que más pesa. Encargo: `relevo/203-tareas.md`. Sale de `main`.
 2. **103 Departamentos y fichas**, a la vez. Encargo: `relevo/103-empresa.md`.
 3. **301 Puerta y aprobaciones.**
 4. **302 Correo con clientes** y **303 Traspasos.**

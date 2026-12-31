@@ -60,6 +60,7 @@ Para cerrar la fase 1 falta el editor (003).
 - Brisa Norte, completa: planta amueblada, doce equipos con su inventario en CycloneDX 1.6, once documentos y cuatro correos de clientes.
 - El modelo simulado. Lee el mismo contexto que uno de verdad y hace el caso guía entero: lee el correo, pregunta lo que falta, reparte, prepara la oferta con la tarifa y escribe la tarjeta para Laura.
 - La forma de leer y cambiar datos en la web: cada pantalla se entera sola de lo que ha dejado de valer, y cada petición dice para qué empresa es. Revisada en dos rondas; ningún bloqueante pendiente.
+- Los contratos de la 103. Cuando un agente espera a una persona no se dice desde cuándo, ni que va lento: mediría a esa persona. De una ficha todos saben si tiene cuenta, y solo quien puede, cuál es.
 - Una primera planta para cualquier empresa: se le dicen los departamentos y quién hay, y sale una oficina amueblada en la que se puede llegar andando a cada asiento. La usarán el editor y el alta guiada.
 
 ## A medias
@@ -80,14 +81,14 @@ A las dos primeras no se les ha pasado `pnpm verify` ni el navegador. Por dónde
 
 ## Siguiente
 
-Los cambios de contratos que pide la 103, que ya están decididos. Después, la 203 y la 103 en paralelo, que abren el caso guía. Todo, en `docs/ROADMAP.md`.
+La 203 y la 103, en paralelo: están en marcha y abren el caso guía. Los cambios de contratos que pedía la 103 ya están en `main`. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 31/12      | Lo que hay en `main`: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas. Tras `verify` solo cambiaron dos ficheros de pruebas de navegador, y documentos                              |
+| El 31/12      | Lo que hay en `main`, con los contratos de la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                  |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
 
@@ -96,6 +97,8 @@ Los cambios de contratos que pide la 103, que ya están decididos. Después, la 
 Desde el 31/12 se trabaja en otro portátil: Windows 11, i5-13420H con 8 núcleos, 16 GB de RAM, Intel UHD sin CUDA y 390 GB libres. Docker no arranca: Postgres y Mailpit van nativos, con `PARLIX_INFRA=native` en `.env.local`.
 
 **Enchufado y con la pantalla encendida.** Al apagarse la pantalla, Windows entra en reposo aunque esté enchufado, y todo va hasta 50 veces más lento: las pruebas fallan por tiempo sin que haya nada roto. Con batería también se nota. Antes de una sesión larga, pon la pantalla y la suspensión en «Nunca».
+
+**El antivirus frena las pruebas.** Revisa cada uno de los cientos de ficheros que crea Postgres por cada base de datos: `pnpm verify` tarda entre 5 y 8 minutos, y casi todo se va ahí. Excluir la carpeta `.infra` del repo en Seguridad de Windows debería acortarlo; no se ha probado, porque es un ajuste de Manuel.
 
 Lo medido del vídeo es del equipo anterior, de 4 núcleos y 8 GB: una sala tarda casi cinco veces lo que dura; la oficina entera, algo más de una hora. Aquí no se ha repetido. No hace falta comprar nada por ahora: en el vídeo corto, ni unas distancias perfectas mejoran el resultado.
 

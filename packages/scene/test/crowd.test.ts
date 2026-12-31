@@ -1,6 +1,6 @@
 import type { AgentLive } from '@office/contracts/api'
 import { describe, expect, it } from 'vitest'
-import { pieceSpec } from '../src/catalog/index.ts'
+import { PIECES, pieceSpec } from '../src/catalog/index.ts'
 import { Crowd, poseNow } from '../src/figures/Crowd.ts'
 import { jointsOf } from '../src/figures/skeleton.ts'
 import { distanceToNearest, obstaclesOf } from '../src/nav/grid.ts'
@@ -115,6 +115,37 @@ describe('a crowd', () => {
       expect(highest('waiting_person')).toBeLessThan(0)
     })
   })
+
+  it.each(PIECES.filter(({ seat }) => seat !== null))(
+    'sits on $id as high as the catalogue says, whether it is an agent or a person',
+    ({ id, seat }) => {
+      const crowd = new Crowd()
+      crowd.setFloor(
+        floorOf({
+          rooms: [room('a', [0, 0, 10, 10])],
+          objects: [
+            object('uno-asiento', id, [3, 3]),
+            object('uno-figura', 'avatar.agent', [3, 3], { ref: { type: 'agent', id: 'uno' } }),
+            object('eva-asiento', id, [7, 7], { rotation: 90 }),
+            object('eva-figura', 'avatar.person', [7, 7], {
+              rotation: 90,
+              ref: { type: 'person', id: 'eva' },
+            }),
+          ],
+        }),
+      )
+      crowd.setPeople([], [agent('uno')])
+      for (const who of ['agent:uno', 'person:eva']) {
+        const actor = crowd.actors.get(who)
+        if (!actor) throw new Error(`${who} no está`)
+        const { hips } = jointsOf(actor.look.build, poseNow(actor))
+        expect(actor.sitting, who).toBe(1)
+        // The hip is in the middle of the body: a hand's breadth over what it sits on.
+        expect(hips[0].y - (seat ?? 0), who).toBeGreaterThan(0.05)
+        expect(hips[0].y - (seat ?? 0), who).toBeLessThan(0.12)
+      }
+    },
+  )
 
   it('walks to whoever it visits, through the door, and comes back to the same spot', () => {
     const crowd = office(agent('uno'))

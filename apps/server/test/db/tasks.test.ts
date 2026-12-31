@@ -1,0 +1,350 @@
+import type { AgentLive } from '@office/contracts/api'
+import { brisaNorteDocuments } from '@office/testkit'
+import { eq } from 'drizzle-orm'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { haltAgents } from '../../src/modules/agents/halts.ts'
+import { listAgentsLive, readContext } from '../../src/modules/agents/index.ts'
+import { usage } from '../../src/modules/agents/tables.ts'
+import { resumeWork, workOfAgent } from '../../src/modules/work/index.ts'
+import { task, taskRound } from '../../src/modules/work/tables.ts'
+import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
+import { door } from './waiting.ts'
+import { agentCalled, eventsOf, expectEventsTellItAll, isStep, orchestrator, stepsOf } from './work.ts'
+
+// How a task goes from being asked for to being done (spec 203), with a worker and the simulated model.
+
+let bench: TaskBench
+let before: AgentLive[]
+beforeAll(async () => {
+  bench = await openTaskBench()
+  before = await bench.inCompany(listAgentsLive)
+})
+afterEach(() => bench.model(() => undefined))
+afterAll(() => bench?.close())
+
+const OFFER = 'Prepara una oferta para climatizar un local de 60 m² con falso techo.'
+const BILL = 'Mira qué vencimiento tiene la factura de la tarifa.'
+const [marketing, accounts, support] = [
+  agentCalled('Agente de marketing'),
+  agentCalled('Agente de administración'),
+  agentCalled('Agente de atención'),
+]
+const nowOf = async (agentId: string) =>
+  (await bench.inCompany(listAgentsLive)).find((agent) => agent.agentId === agentId)
+const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, taskId)
+
+it('answers at once, begins within two seconds, and ends with everybody back at their desk', async () => {
+  const thinking = door()
+  bench.model(async () => void (await thinking.opened))
+  const taskId = await bench.ask(OFFER)
+  expect((await bench.read(taskId)).task).toMatchObject({ status: 'queued', title: OFFER })
+  await expect
+    .poll(async () => (await bench.read(taskId)).task.status, { timeout: 2000 })
+    .toBe('working')
+  expect(await nowOf(orchestrator.id)).toMatchObject({ state: 'working', taskId })
+  thinking.open()
+
+  const { task: card, ...detail } = await bench.until(taskId, 'done')
+  expect(await bench.kindsOf(taskId)).toEqual([
+    'plan done',
+    'assign done',
+    'work done',
+    'review done',
+    'close done',
+  ])
+  expect(card).toMatchObject({ assignee: null, departmentIds: [marketing.departmentId] })
+  expect(detail.request).toEqual({ text: OFFER, trusted: true })
+  expect(detail.result).toContain('He preparado')
+  expect(detail.documentIds).toHaveLength(1)
+  // What each step has cost, and what all of them have.
+  const calls = bench.turnsOf(taskId).length
+  expect(detail.spentUsd).toBeCloseTo(calls * 0.001, 6)
+  expect(detail.steps.reduce((sum, { costUsd }) => sum + costUsd, 0)).toBeCloseTo(calls * 0.001, 6)
+  expect(detail.steps.map(({ hasContext }) => hasContext)).toEqual([true, false, true, true, false])
+
+  const events = await eventsOf(bench.test.database, bench.orgId)
+  const ofMarketing = events.flatMap((event) =>
+    event.type === 'agent.state' && event.target.id === marketing.id ? [event.data.state] : [],
+  )
+  expect(ofMarketing).toEqual(['working', 'done', 'idle'])
+  // It takes it to the desk of whoever does it, and comes back.
+  const places = events.flatMap((event) =>
+    event.type === 'agent.state' && event.target.id === orchestrator.id ? [event.data.place] : [],
+  )
+  expect(places).toContainEqual({ kind: 'visiting', type: 'agent', id: marketing.id })
+  expect(places.at(-1)).toEqual({ kind: 'desk' })
+  expect(events.filter(isStep).at(-1)?.data).toMatchObject({ kind: 'close', status: 'done' })
+  await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+})
+
+it('two of the same agent go one after the other, and those of another one do not wait', async () => {
+  const held = door()
+  bench.model(async ({ taskId, kind }) => {
+    if (taskId === first && kind === 'work') await held.opened
+    return undefined
+  })
+  let first = ''
+  first = await bench.ask(OFFER)
+  await expect.poll(() => bench.kindsOf(first)).toContain('work started')
+  const second = await bench.ask(OFFER)
+  await expect.poll(() => bench.kindsOf(second)).toContain('work waiting')
+  const other = await bench.ask(BILL)
+  await bench.until(other, 'done')
+  expect(await bench.kindsOf(second)).toContain('work waiting')
+  expect(bench.turnsOf(second, 'work')).toEqual([])
+  held.open()
+  await bench.until(first, 'done')
+  await bench.until(second, 'done')
+})
+
+describe('a turn', () => {
+  it('has twelve goes, and if it does not finish by then it fails and says so', async () => {
+    bench.model(({ kind }) =>
+      kind === 'work' ? uses('documents.search', { query: 'tarifa' }) : undefined,
+    )
+    const taskId = await bench.ask(OFFER)
+    const { task: card, result } = await bench.until(taskId, 'failed')
+    expect(bench.turnsOf(taskId, 'work')).toHaveLength(12)
+    expect(await bench.kindsOf(taskId)).toContain('work failed')
+    expect((await steps(taskId)).find(({ kind }) => kind === 'work')?.summary).toContain('12')
+    expect(result).toContain('12')
+    expect(card.closedAt).not.toBeNull()
+    expect(await nowOf(marketing.id)).toMatchObject({ state: 'idle' })
+  })
+
+  it('is told once that it has to finish, and does not go on talking for ever', async () => {
+    bench.model(({ kind }) => (kind === 'work' ? says('Ya lo miro.') : undefined))
+    const taskId = await bench.ask(OFFER)
+    await bench.until(taskId, 'failed')
+    expect(bench.turnsOf(taskId, 'work')).toHaveLength(2)
+  })
+
+  it('does not finish at the same time as it asks for something: it has not seen the answer', async () => {
+    bench.model(({ kind, used }) =>
+      kind === 'work' && used.length === 0
+        ? {
+            kind: 'tools',
+            calls: [
+              { tool: 'documents.search', input: { query: 'tarifa' } },
+              { tool: 'work.finish', input: { summary: 'Hecho a ciegas.', missing: [] } },
+            ],
+          }
+        : kind === 'work'
+          ? finishes('Hecho.')
+          : undefined,
+    )
+    const taskId = await bench.ask(OFFER)
+    const { result } = await bench.until(taskId, 'done')
+    expect(result).not.toContain('a ciegas')
+    const [, last] = bench.turnsOf(taskId, 'work')
+    expect(last?.used.map(({ tool, failed }) => [tool, failed !== null])).toEqual([
+      ['documents.search', false],
+      ['work.finish', true],
+    ])
+  })
+
+  it('uses only what the agent may use, and nothing that leaves the company', async () => {
+    bench.model(({ kind, used }) => {
+      if (kind === 'plan') return plansFor(support.id)
+      if (kind !== 'work') return undefined
+      if (used.length > 0) return finishes('No he podido.')
+      const threadId = crypto.randomUUID()
+      return uses('mail.reply', { threadId, body: 'Hola', reason: 'Por probar' })
+    })
+    const taskId = await bench.ask('Contesta al cliente.')
+    await bench.until(taskId, 'done')
+    const [, last] = bench.turnsOf(taskId, 'work')
+    expect(last?.used[0]?.failed).toContain('hace falta que una persona lo apruebe')
+  })
+
+  it('goes on when a tool fails, with the reason', async () => {
+    const documentId = brisaNorteDocuments[0]?.id ?? ''
+    bench.model(({ kind, used }) => {
+      if (kind !== 'work') return undefined
+      return used.length > 0 ? finishes('Hecho.') : uses('documents.read', { documentId, part: 99 })
+    })
+    const taskId = await bench.ask(OFFER)
+    await bench.until(taskId, 'done')
+    const [, last] = bench.turnsOf(taskId, 'work')
+    expect(last?.used[0]?.failed).toMatch(/no tiene parte 99|no existe/)
+    // It is on record, like what goes well.
+    const work = (await steps(taskId)).find(({ kind }) => kind === 'work')
+    const context = await bench.inCompany((tx) => readContext(tx, work?.id ?? ''))
+    expect(context?.pieces.map(({ part }) => part.kind)).toContain('tool_result')
+  })
+})
+
+it('without money it is left for a person, and its agent goes on with the rest', async () => {
+  const poor = await bench.ask(OFFER, { budgetUsd: 0.0025 })
+  const { task: card } = await bench.until(poor, 'budget_stopped')
+  expect(card.closedAt).toBeNull()
+  expect(await bench.kindsOf(poor)).toContain('work waiting')
+  expect(await nowOf(marketing.id)).toMatchObject({
+    state: 'budget_stopped',
+    taskId: poor,
+    detail: expect.stringContaining('tope'),
+  })
+  // What it had paid for is kept, for whoever goes on with it.
+  const work = (await steps(poor)).find(({ kind }) => kind === 'work')
+  expect(work).toMatchObject({ stopped: 'budget_stopped', turnId: null, finishedAt: null })
+  const kept = await bench.inCompany((tx) =>
+    tx
+      .select()
+      .from(taskRound)
+      .where(eq(taskRound.stepId, work?.id ?? '')),
+  )
+  expect(kept).toHaveLength(1)
+
+  await bench.until(await bench.ask(OFFER), 'done')
+  expect(await nowOf(marketing.id)).toMatchObject({ state: 'budget_stopped', taskId: poor })
+  await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+})
+
+describe('an agent that somebody stops', () => {
+  const halt = (halted: boolean, scope: Parameters<typeof haltAgents>[1]['scope']) =>
+    haltAgents(bench.marta, { scope, halted, reason: null }, { resumeWork })
+  const accountant = { type: 'agent', id: accounts.id } as const
+
+  it('goes no further, keeps its place, and goes on from there when it is started again', async () => {
+    bench.model(async ({ taskId, kind, used }) => {
+      if (taskId === stopped && kind === 'work' && used.length === 0) await halt(true, accountant)
+      return undefined
+    })
+    let stopped = ''
+    stopped = await bench.ask(BILL)
+    await expect.poll(async () => (await nowOf(accounts.id))?.halted).toBe(true)
+    const behind = await bench.ask(BILL)
+    // The others go on meanwhile.
+    await bench.until(await bench.ask(OFFER), 'done')
+    await expect.poll(() => bench.kindsOf(behind)).toContain('work waiting')
+    expect(await bench.kindsOf(stopped)).toContain('work started')
+    const calls = bench.turnsOf(stopped, 'work').length
+    expect(calls).toBe(1)
+
+    await halt(false, accountant)
+    await bench.until(stopped, 'done')
+    await bench.until(behind, 'done')
+  })
+
+  it('if it is the orchestrator, hands out nothing', async () => {
+    const chief = { type: 'agent', id: orchestrator.id } as const
+    bench.model(async ({ kind }) => {
+      if (kind === 'plan') await halt(true, chief)
+      return undefined
+    })
+    const taskId = await bench.ask(BILL)
+    await expect.poll(async () => (await nowOf(orchestrator.id))?.halted).toBe(true)
+    await bench.until(taskId, 'working')
+    bench.model(() => undefined)
+    expect(await bench.kindsOf(taskId)).not.toContain('assign started')
+    await halt(false, chief)
+    await bench.until(taskId, 'done')
+  })
+})
+
+it('says what an agent has in its hands, so that nobody deletes it meanwhile', async () => {
+  const held = door()
+  bench.model(async ({ kind }) => void (kind === 'work' && (await held.opened)))
+  const taskId = await bench.ask(BILL)
+  await expect.poll(() => bench.kindsOf(taskId)).toContain('work started')
+  expect(await bench.inCompany((tx) => workOfAgent(tx, accounts.id))).toBe(BILL)
+  held.open()
+  await bench.until(taskId, 'done')
+  expect(await bench.inCompany((tx) => workOfAgent(tx, accounts.id))).toBeNull()
+})
+
+describe('what an agent needs from another department', () => {
+  const NEED = 'Mira qué vencimiento tiene la factura del proveedor.'
+  /** Marketing asks for it, and says what it is waiting for. */
+  const askForIt = (mother: () => string) =>
+    bench.model(({ taskId, kind, used }) => {
+      if (taskId !== mother() || kind !== 'work') return undefined
+      return used.length > 0
+        ? finishes('Mi parte está.', ['El vencimiento'])
+        : uses('work.request', { text: NEED })
+    })
+
+  it('is another task, which the first one pays for and waits for', async () => {
+    let mother = ''
+    askForIt(() => mother)
+    mother = await bench.ask(OFFER)
+    const { childTaskIds } = await bench.until(mother, 'done')
+    expect(childTaskIds).toHaveLength(1)
+    const [child = ''] = childTaskIds
+    const detail = await bench.read(child)
+    expect(detail.task).toMatchObject({
+      status: 'done',
+      origin: 'agent',
+      parentTaskId: mother,
+      requestedBy: { type: 'agent', id: marketing.id, label: marketing.name },
+    })
+    expect(detail.request.text).toBe(NEED)
+
+    // The orchestrator plans again with what both have left, and only then it is over.
+    expect(await bench.kindsOf(mother)).toEqual([
+      'plan done',
+      'assign done',
+      'work done',
+      'review done',
+      'plan done',
+      'close done',
+    ])
+    const [, again] = bench.turnsOf(mother, 'plan')
+    const previous = again?.parts.filter(({ kind }) => kind === 'previous') ?? []
+    expect(previous.map(({ sourceId }) => sourceId)).toContain(child)
+    const [motherRow, childRow] = await Promise.all(
+      [mother, child].map(async (id) => {
+        const [row] = await bench.inCompany((tx) => tx.select().from(task).where(eq(task.id, id)))
+        return row
+      }),
+    )
+    expect(motherRow?.closedAt?.getTime()).toBeGreaterThan(childRow?.closedAt?.getTime() ?? 0)
+    const payers = await bench.inCompany((tx) =>
+      tx.select({ payer: usage.budgetTaskId }).from(usage).where(eq(usage.taskId, child)),
+    )
+    expect(new Set(payers.map(({ payer }) => payer))).toEqual(new Set([mother]))
+  })
+
+  it('cannot ask for something else in turn', async () => {
+    const refused: (string | null)[] = []
+    bench.model(({ taskId, kind, used, agent }) => {
+      if (kind !== 'work') return undefined
+      const [first] = used
+      if (first) {
+        if (taskId !== mother) refused.push(first.failed)
+        return finishes('Hecho.')
+      }
+      return uses('work.request', { text: agent === marketing.name ? NEED : OFFER })
+    })
+    let mother = ''
+    mother = await bench.ask(OFFER)
+    const { childTaskIds } = await bench.until(mother, 'done')
+    expect(childTaskIds).toHaveLength(1)
+    expect((await bench.read(childTaskIds[0] ?? '')).childTaskIds).toEqual([])
+    expect(refused).toEqual([expect.stringContaining('ya salió de otra')])
+  })
+
+  it('is as little to be trusted as what the agent had read, and says what it was', async () => {
+    const leaflet = brisaNorteDocuments.find(({ trusted }) => !trusted)
+    const documentId = leaflet?.id ?? ''
+    let mother = ''
+    bench.model(({ taskId, kind, used }) => {
+      if (taskId !== mother || kind !== 'work') return undefined
+      if (used.length === 0) return uses('documents.read', { documentId, part: 1 })
+      if (used.length === 1) return uses('work.request', { text: NEED })
+      return finishes('Mi parte está.')
+    })
+    mother = await bench.ask(OFFER)
+    const { childTaskIds } = await bench.until(mother, 'done')
+    const [child] = await bench.inCompany((tx) =>
+      tx
+        .select()
+        .from(task)
+        .where(eq(task.id, childTaskIds[0] ?? '')),
+    )
+    expect(child).toMatchObject({ trusted: false, dataUsed: [{ id: documentId, trusted: false }] })
+    // And whoever plans it is told so.
+    const [plan] = bench.turnsOf(child?.id ?? '', 'plan')
+    expect(plan?.parts.find(({ kind }) => kind === 'task')?.trusted).toBe(false)
+  })
+})

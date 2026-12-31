@@ -18,7 +18,7 @@ import { noSuchAgent, readAgent } from './agents.ts'
 import { changesBetween } from './changes.ts'
 import { nameOfDepartment } from './departments.ts'
 import { invalid, refused } from './failures.ts'
-import { isHalted, lockHalts, showHalts } from './halts.ts'
+import { isHalted, leaveNoHaltBehind, lockHalts, showHalts } from './halts.ts'
 import { above, beyond, inOrder, toolsOf } from './limits.ts'
 import { personCalled } from './names.ts'
 import { type AgentRow, grantsOf, readPolicies } from './policy.ts'
@@ -113,6 +113,9 @@ export function deleteAgent(
     if (row.orchestrator) {
       throw new ApiFailure('conflict', 'El orquestador no se borra: es quien reparte el trabajo.')
     }
+    // Before its state, which is the order of whoever stops somebody.
+    await lockHalts(tx)
+    await leaveNoHaltBehind(tx, context, row, 'delete')
     // Locked, so that nobody gives it work between looking and deleting it.
     const [now] = await tx
       .select({ state: agentState.state })
@@ -161,7 +164,10 @@ async function save(
   await check(tx, after, before, change.staff)
   if (!changes) return readAgent(tx, row.id)
   const isMoving = after.departmentId !== before.departmentId
-  if (isMoving) await lockHalts(tx)
+  if (isMoving) {
+    await lockHalts(tx)
+    await leaveNoHaltBehind(tx, context, row, 'move')
+  }
   const { tools, ...values } = after
   await tx
     .update(agent)

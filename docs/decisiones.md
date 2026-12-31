@@ -100,6 +100,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Lo que para quien lleva la empresa no lo reanuda un responsable.** Si los dos paran al mismo agente, hay dos paradas, y cada uno quita la suya. Quien lleva la empresa puede quitar las dos. El revisor paró a un agente como propietaria y un responsable lo puso otra vez en marcha sin saberlo.
 
+**Tampoco la esquiva moviendo o borrando al agente.** Mientras dure, eso solo lo hace quien puede parar toda la empresa. Lo que un responsable sí puede es crear otro agente parecido: prohibirlo le dejaría sin poder montar su departamento. El parado sigue a la vista, con su parada y su motivo, y la auditoría dice quién creó el otro.
+
 **Quien lleva un departamento ve lo gastado hoy en toda la empresa.** El tope diario para a todos, y si se llega tiene que poder saber por qué se ha parado lo suyo. Es dinero de agentes: no dice nada de ninguna persona.
 
 **Lo que cuesta una tarea se ve al abrirla, no en la lista.** En una lista, al lado de quién pidió cada una, bastaría un vistazo para saber cuánto gasta cada persona, y eso no se mide.

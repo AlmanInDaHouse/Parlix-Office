@@ -137,6 +137,41 @@ async function lift(
   return tx.delete(halt).where(inArray(halt.id, ids)).returning()
 }
 
+/**
+ * Refuses to do to an agent what would leave behind a stop that whoever asks cannot lift: it would start
+ * again, or somebody would put another one like it in its place, and nobody would have lifted anything. To
+ * move it leaves behind the stop of its department; to delete it, its own too. The one of the whole company
+ * goes on reaching everybody. Whoever calls this has `lockHalts`, so that no stop gets in afterwards.
+ */
+export async function leaveNoHaltBehind(
+  tx: OrgTx,
+  { session }: Pick<OrgContext, 'session'>,
+  { id, name, departmentId }: Pick<typeof agent.$inferSelect, 'id' | 'name' | 'departmentId'>,
+  what: 'move' | 'delete',
+): Promise<void> {
+  if (can(session, 'agents.halt') || departmentId === null) return
+  const ofDepartment = eq(halt.departmentId, departmentId)
+  const [left] = await tx
+    .select()
+    .from(halt)
+    .where(
+      and(
+        eq(halt.level, 'organization'),
+        what === 'move' ? ofDepartment : or(ofDepartment, eq(halt.agentId, id)),
+      ),
+    )
+    // Its own first: it is the one that whoever looks at the agent sees.
+    .orderBy(asc(halt.agentId))
+    .limit(1)
+  if (!left) return
+  const stopped = left.agentId ? `a «${name}»` : `el departamento de «${name}»`
+  const act = what === 'move' ? 'cambiarlo de departamento' : 'borrarlo'
+  throw new ApiFailure(
+    'forbidden',
+    `${left.haltedBy.label} ha parado ${stopped}. Mientras siga así, solo puede ${act} quien puede parar toda la empresa.`,
+  )
+}
+
 /** Two people stopping and starting at once would leave the office showing half of each. */
 export const lockHalts = (tx: OrgTx) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('halt'), hashtext(${tx.orgId}))`)

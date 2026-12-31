@@ -1,14 +1,8 @@
 # Avisos de la revisión de la 201
 
-La segunda ronda la dio por buena, sin bloqueantes. Esto quedó sin arreglar. El primero va antes que la 203; los demás, cuando se toque cada fichero.
+La segunda ronda la dio por buena, sin bloqueantes. Esto quedó sin arreglar. Cada cosa, cuando se toque su fichero. El 1, que un responsable esquivara una parada moviendo o borrando al agente, ya está arreglado.
 
-**1. Un responsable puede esquivar una parada de la propietaria sin quitarla.** Reproducido por la API. Rutas de `apps/server/src/modules/agents`.
-
-- Mover: ella para Ventas; quien lleva Ventas y Soporte mueve al agente a Soporte y deja de estar parado (`manage.ts`, `save`).
-- Borrar: ella para a un agente; el responsable lo borra y crea otro igual, que no está parado.
-- Arreglo posible: con una parada de nivel `organization` encima, mover o borrar exige poder pararlo todo.
-
-Los demás, por importancia:
+Por importancia:
 
 2. Dos formas de estar sin red siguen contando como gasto (`model/call.ts`): un certificado que no vale, y varias direcciones donde la primera no contesta y la última rechaza.
 3. `agents.resumed` se apunta en la auditoría aunque el agente siga parado por otra parada.

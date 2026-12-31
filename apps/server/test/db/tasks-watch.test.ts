@@ -48,7 +48,6 @@ afterAll(async () => {
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-const DAY = 24 * 60 * MINUTE
 const BILL = 'Mira qué vencimiento tiene la factura de la tarifa.'
 const support = agentCalled('Agente de atención').departmentId
 
@@ -175,6 +174,23 @@ describe('an agent that takes longer than it should', () => {
     expect(firstCalls(taskId)).toHaveLength(1)
     expect(second()).toHaveLength(2)
     await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+  })
+
+  it('is not dead because the computer has been asleep: it has the usual time to say that it is there', async () => {
+    const { agentId, taskId, thinking } = await halfWay()
+    await bench.stopWorking()
+    try {
+      await watcher.look()
+      bench.pass(60 * MINUTE)
+      await watcher.look()
+      expect(await nowOf(agentId)).toMatchObject({ state: 'working' })
+      await goBy(MINUTE)
+      expect(await nowOf(agentId)).toMatchObject({ state: 'stuck' })
+    } finally {
+      await bench.startWorking()
+    }
+    thinking.open()
+    await bench.until(taskId, 'done')
   })
 
   it('that somebody starts again while it is dead goes on once, and not twice', async () => {
@@ -358,7 +374,7 @@ describe('whoever waits for a person is neither slow nor stuck, however long it 
     await expect.poll(async () => (await nowOf(orchestrator.id))?.state).toBe('waiting_person')
 
     const seen = await bench.inCompany(listAgentsLive)
-    await goBy(3 * DAY, 6 * 60 * MINUTE)
+    await goBy(2 * 60 * MINUTE, MINUTE)
     expect(await bench.inCompany(listAgentsLive)).toEqual(seen)
     expect((await taskOf(mother)).status).toBe('working')
     expect((await taskOf(daughter)).status).toBe('waiting_person')
@@ -375,7 +391,7 @@ describe('whoever waits for a person is neither slow nor stuck, however long it 
     await halt(true, orchestrator.id)
     const asked = await bench.ask(BILL)
     await expect.poll(async () => (await bench.inCompany(listAgentsLive)).length).toBeGreaterThan(0)
-    await goBy(DAY, 60 * MINUTE)
+    await goBy(2 * 60 * MINUTE, MINUTE)
     expect(await nowOf(agentId)).toMatchObject({ state: 'working', slow: false, halted: true })
     expect((await taskOf(taskId)).status).toBe('working')
     expect((await taskOf(asked)).status).toBe('queued')
@@ -392,7 +408,7 @@ describe('whoever waits for a person is neither slow nor stuck, however long it 
     bench.model(({ kind }) => (kind === 'plan' ? plansFor(agentId) : undefined))
     const poor = await bench.ask(BILL, { budgetUsd: 0.001 })
     await bench.until(poor, 'budget_stopped')
-    await goBy(DAY, 60 * MINUTE)
+    await goBy(2 * 60 * MINUTE, MINUTE)
     expect((await taskOf(poor)).status).toBe('budget_stopped')
     await cancelTask(bench.marta, poor)
   })

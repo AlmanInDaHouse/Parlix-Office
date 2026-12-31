@@ -6,9 +6,9 @@ Lee antes `docs/ENCARGO.md` (secciones 2, 3, 8, 12 y 13), «Cómo trabaja un age
 
 ## Por dónde va
 
-Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama `spec/203-tareas`, sin subir. Trabaja en tu propia copia: `git switch spec/203-tareas`, `pnpm install --prefer-offline`, `pnpm worktree:env` y `pnpm db:reset --si`.
+Escrito el 1 de enero de 2027, al acabar los puntos 8 y 7. Todo está en la rama `spec/203-tareas`, sin subir. Trabaja en tu propia copia: `git switch spec/203-tareas`, `pnpm install --prefer-offline`, `pnpm worktree:env` y `pnpm db:reset --si`.
 
-**En una frase:** están los puntos 1 a 5. El worker reparte, hace, revisa y cierra tareas, pero **ninguna ruta las crea todavía**: solo las pruebas. Faltan los puntos 6, 7 y 8.
+**En una frase:** está todo menos el punto 6, que espera a que la 103 entre en `main`, y la prueba a mano en la oficina. Se piden, se leen, se cancelan y se siguen tareas por sus rutas, y un vigilante avisa de lo que se queda parado.
 
 ### Hecho, y con qué prueba
 
@@ -22,6 +22,10 @@ Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama 
 | Revisión del orquestador con el modelo de revisor, segunda vuelta, y los problemas a la vista            | `pieces.ts`, `result.ts`          | `tasks-review.test.ts`                        |
 | El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn.ts`                         | `tasks-faults.test.ts`                        |
 | Parar, reanudar, mudar y borrar un agente con trabajo, desde sus rutas                                   | `stops.ts`, y ganchos en `agents` | `tasks.test.ts`, `tasks-faults.test.ts`       |
+| Quién lee una tarea, en una sola condición (`readableBy`), y la lista, la ficha y sus rutas              | `read.ts`, `list.ts`, `routes.ts` | `tasks-read.test.ts`, `two-companies`         |
+| Qué sabía cada agente, sin lo que quien mira no podría abrir por su cuenta                               | `knew.ts`                         | `tasks-read.test.ts`                          |
+| Cancelar, con las hijas y cortando la llamada en marcha; y seguir sin pagar dos veces                    | `manage.ts`, `agents/watch.ts`    | `tasks-cancel.test.ts`                        |
+| Latido, plazos y vigilante en los dos papeles                                                            | `watcher.ts`, `turn.ts`           | `tasks-watch.test.ts`                         |
 | Tablas, limpieza de ficheros, `listDuties`, `mayUse`, `lockAgents` y costes                              | puntos 1 y 2                      | `tasks-tables`, `sweep-files`, `work-support` |
 
 ### Cómo está montado
@@ -29,7 +33,14 @@ Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama 
 - **Un flujo no recuerda nada.** El de tarea mira, hace lo que toca y se duerme. El de turno hace lo mismo con `task_round`. Todo sale de las tablas, así que uno roto se sustituye por otro con otro identificador.
 - **`holdTask` va siempre lo primero** al cambiar una tarea. Bloquea la tarea y a todos sus agentes de una vez, en el orden de siempre.
 - **`show` va siempre lo último.** Recalcula cómo queda la tarea y cada agente a partir de sus pasos.
-- **Lo que se aparca** (`budget_stopped`, `stuck`) deja libre la fila: el paso vuelve a `waiting`, `turn_id` queda a null y sus rondas se guardan. **Hasta el punto 8 nadie puede seguir ni cancelar una tarea aparcada**, y su agente se queda mostrándolo.
+- **Lo que se aparca** (`budget_stopped`, `stuck`) deja libre la fila: el paso vuelve a `waiting`, `turn_id` queda a null y sus rondas se guardan. Su agente se queda mostrándolo hasta que alguien sigue o cancela.
+- **El vigilante no hace ni reinicia nada: avisa.** Lo que está mal sale de las tablas en `findTroubles`, y se vuelve a mirar con la tarea en la mano antes de decirlo.
+  - Lento: pasado el plazo (un minuto para el plan y la revisión, cinco para el trabajo) y con latido. No se corta.
+  - Atascado: 45 segundos sin latido, 75 sin que nadie lo coja, o un flujo roto, que se dice en cuanto se ve.
+  - Si el flujo sigue vivo, el paso conserva su `turn_id` y al volver el worker sigue solo. Si está roto, lo queda a null y hace falta `resumeTask`.
+  - Cuando nadie sigue con la tarea entre dos pasos, queda un paso `assign` «Seguir con la tarea». Se cierra solo si el flujo vuelve.
+- **Solo late quien está con el turno.** Cambiar de estado a un agente ya no toca `heartbeat_at`: si lo hiciera, el vigilante haría parecer vivo a uno muerto.
+- **`resumeTask` pone flujos nuevos** en el lugar de los que hubiera, el de tarea y los de turno. Los viejos, si vuelven, ven que ya no les toca y acaban.
 - **A un agente parado lo miran tres sitios**, y hacen falta los tres: al empezar, entre dos cosas, y justo antes de usar una herramienta.
 
 ### Decidido por el camino
@@ -37,6 +48,10 @@ Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama 
 - Una revisión que no se entiende dos veces no para la tarea: el resultado dice que nadie lo ha revisado.
 - Si se borra a un agente antes de que empiece su parte, el orquestador vuelve a planificar.
 - Si el orquestador está parado, no se reparte nada, y tampoco se manda a revisar.
+- Dar más dinero pide `budget.edit` en toda la empresa, o en **todos** los departamentos por los que han pasado la tarea que paga y sus hijas.
+- `listTasks` suma `status` y `view`, y `view` vale `open` si no se dice: `status=done` a solas no devuelve nada.
+- Una pieza del contexto se tapa si algo de lo que lleva no se puede abrir, aunque el resumen del paso sí se lea en la tarea. Quien lee toda la empresa la ve también cuando el documento se ha borrado.
+- Al cancelar queda un paso `close` que dice quién lo ha hecho.
 - Lo que sale de una tarea lo puede leer también quien pidió la madre.
 - En las instrucciones del plan se añade que cada paso diga todo lo que el agente necesita: el agente no ve la petición.
 - Las que ya estaban: `task_step.agent_id` sin clave foránea; `task_department` solo crece; lo pedido y el presupuesto no se cambian; **quien guarde ficheros que no sean documentos tiene que añadirse en `sweep.ts`, o se le borrarían**.
@@ -49,16 +64,14 @@ Escrito el 31 de diciembre de 2026, al acabar el punto 5. Todo está en la rama 
    - `agent.state`: solo el departamento del agente, aunque lleve `taskId`. Si no, la foto y los eventos no coincidirían.
    - La prueba: un agente de Ventas hace una tarea y se muda a IT. Quien lleva IT no lee sus eventos enteros, y quien lleva Ventas los sigue leyendo.
    - Al juntar `main`, dejarlo escrito en la spec 203 y en `docs/arquitectura.md`.
-2. **Punto 7.** `beat` y `readHeartbeats` existen y no los llama nadie. El latido va dentro de `flow.step`. El vigilante mira también lo que nadie ha cogido en un minuto y los flujos rotos: hoy, un fallo que nadie espera en un paso rompe el flujo y la tarea se queda ahí.
-3. **Punto 8.** `cancelTask`, `resumeTask`, `getStepContext` y las rutas. En `two-companies.test.ts` siguen pendientes las siete de la 203.
-4. **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más.
-5. El vigilante nunca pone `slow` a quien espera a una persona: `setAgentState` lanza.
+2. **A mano, con `pnpm dev`:** pedir algo al orquestador por la ruta, ver en la oficina cómo se reparte y termina, y dejar dos capturas en `.capturas/`.
+3. **La nota se usa una vez**: va al plan o al turno que sale de ella, y a ninguno más.
+4. El vigilante nunca pone `slow` a quien espera a una persona: `setAgentState` lanza.
 
 ### Sin mirar
 
-- **`pnpm dev` y el navegador.** Sin rutas no hay nada que pedir desde la oficina. La visita del orquestador a la mesa está comprobada en los eventos, no con los ojos.
+- **`pnpm dev` y el navegador.** Las rutas están probadas por HTTP, no desde la oficina. La visita del orquestador a la mesa está comprobada en los eventos, no con los ojos.
 - **Un modelo de verdad.** Nunca se ha llamado a ninguno. En un turno de trabajo no se le obliga a usar una herramienta: si contesta con texto se le dice una vez, y a la segunda el paso falla.
-- **Un fallo que nadie espera dentro de un paso.** Rompe el flujo para siempre y la tarea se queda como estaba. Lo recoge el vigilante del punto 7.
 - **Muchas tareas a la vez.** La prueba más grande tiene cinco agentes y cinco tareas.
 - La limpieza lee primero los ficheros y después los documentos, y ese orden importa. No hay prueba de ello.
 - Los avisos de la 201 (`docs/relevo/avisos-201.md`): no se ha arreglado ninguno.

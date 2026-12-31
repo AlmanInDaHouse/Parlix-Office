@@ -18,6 +18,8 @@ const SILENCE_MS = 45_000
 /** The worker takes up what is asked for at once, and looks everywhere every minute in case a call got lost. */
 const UNTOUCHED_MS = 75_000
 const LOOK_EVERY_MS = 30_000
+/** Nobody has been looking for this long: the computer was asleep, and so were all those who work in it. */
+const ASLEEP_MS = 120_000
 
 export interface WatcherDependencies {
   database: Pick<Database, 'withOrg'>
@@ -44,15 +46,18 @@ interface Trouble {
 
 /**
  * It runs in every process, so that somebody notices when the one that has died is the one that works. How long
- * something has been like that it counts by itself, since it first saw it: neither a clock that jumps nor a
- * process that has just started make anybody look dead.
+ * something has been like that it counts by itself, since it first saw it, and only while it has been looking:
+ * neither a process that has just started nor a computer that wakes up make anybody look dead.
  */
 export function openWatcher({
   database,
   listCompanies,
   now = () => new Date(),
 }: WatcherDependencies): Watcher {
-  const companies = new Map<string, Map<string, { mark: string; since: number }>>()
+  const companies = new Map<
+    string,
+    { at: number; seen: Map<string, { mark: string; since: number }> }
+  >()
 
   async function lookAt(orgId: string) {
     const at = now()
@@ -60,7 +65,8 @@ export function openWatcher({
       readOnly: true,
       isolationLevel: 'repeatable read',
     })
-    const before = companies.get(orgId)
+    const last = companies.get(orgId)
+    const before = last && at.getTime() - last.at < ASLEEP_MS ? last.seen : null
     // Whatever is not there any more is forgotten.
     const seen = new Map(
       troubles.map(({ key, mark }) => {
@@ -68,11 +74,14 @@ export function openWatcher({
         return [key, known?.mark === mark ? known : { mark, since: at.getTime() }]
       }),
     )
-    companies.set(orgId, seen)
+    companies.set(orgId, { at: at.getTime(), seen })
     for (const trouble of troubles) {
       const since = seen.get(trouble.key)?.since ?? at.getTime()
       if (at.getTime() - since < trouble.patienceMs) continue
-      await database.withOrg(orgId, (tx) => tell(tx, trouble, at))
+      // One that cannot be told does not leave the rest without telling.
+      await database
+        .withOrg(orgId, (tx) => tell(tx, trouble, at))
+        .catch((error) => report(`No se ha podido avisar de la tarea ${trouble.taskId}`, error))
     }
   }
 

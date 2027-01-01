@@ -16,13 +16,13 @@ El módulo `work`: una petición se convierte en tarea, el orquestador la repart
 - [x] Sin responsable claro, el orquestador pregunta y espera. `Question.about` dice para qué es la respuesta, y la lista de opciones la hace el código. **Lo que se contesta manda**: la responsabilidad elegida entra en el plan aunque el modelo diga otra, y hay una prueba con un modelo que se empeña.
 - [x] Contesta quien tiene `tasks.request` y puede leer la tarea; si solo se pregunta un dato, también quien la pidió.
 - [x] La revisión la hace otro agente con el modelo de revisor. Lo garantiza una restricción en la base de datos. Si no la pasa, una segunda vuelta; si tampoco, sigue y los problemas quedan a la vista.
-- [ ] Se ve en la oficina: el orquestador va a la mesa de quien recibe el trabajo, el agente trabaja, termina y se queda libre. Cada movimiento sale de un evento.
-- [x] **Lento no es atascado.** Con latido y fuera de plazo, lento. Sin latido, atascado y en «te esperan». Las pruebas usan un reloj falso.
+- [x] Se ve en la oficina: el orquestador va a la mesa de quien recibe el trabajo, el agente trabaja, termina y se queda libre. Cada movimiento sale de un evento.
+- [ ] **Lento no es atascado.** Con latido y fuera de plazo, lento. Sin latido, atascado y en «te esperan». Las pruebas usan un reloj falso. _Hecho, menos «te esperan»: esa lista es `listWaiting`, de la 301. Hasta entonces lo atascado se ve en la tarea y en el agente._
 - [x] `cancelTask` corta en dos segundos y retira lo que esperaba a alguien. `resumeTask` sigue desde el último paso terminado, sin repetir llamadas ya pagadas. Puede hacerlo quien pidió la tarea, o quien tiene `tasks.request` y puede leerla; darle más dinero pide `budget.edit`.
 - [x] **Matar el proceso a mitad** de un turno, entre dos pasos y mientras espera: al volver termina la tarea, sin repetir la llamada al modelo ni duplicar pasos o eventos.
 - [x] `getStepContext` enseña palabra por palabra lo que se le dio, menos lo que quien mira no podría abrir por su cuenta: esas piezas van con `withheldPart`. Para saberlo, cada pieza guarda de qué datos sale. La prueba: Sofía, de Atención, lee la tarea de la venta, también si la pide ella, y no ve «Márgenes y descuentos autorizados», que es solo de Ventas.
-- [ ] Aplicar todos los eventos da el mismo estado que la base de datos.
-- [ ] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no. Tampoco si después se muda a IT el agente que la hizo, y Ventas la sigue leyendo.
+- [x] Aplicar todos los eventos da el mismo estado que la base de datos.
+- [x] La tarea guarda por qué departamentos ha pasado, y la lista solo crece. La leen quien la pidió, quien la recibe y quien tiene `work.read` en alguno; los demás reciben sus eventos con `withoutDetails`. La prueba sigue el caso guía: Nuria y Laura la leen entera, alguien de IT no. Tampoco si después se muda a IT el agente que la hizo, y Ventas la sigue leyendo.
 
 ## Fuera de alcance
 

@@ -97,7 +97,7 @@ Antes de cada llamada se reserva lo máximo que puede costar, bloqueando la fila
 
 Todo el mundo ve moverse la oficina. Una tarea, con su hilo y los textos de sus eventos, la lee quien la pidió, quien la recibe y quien tiene `work.read` en alguno de los departamentos por los que ha pasado. Esa lista solo crece y se mira al leer, no al escribir: cuando la tarea llega a marketing, marketing la puede leer desde el principio.
 
-En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente.
+En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente. Y cómo está un agente (`agent.state`), siempre por el suyo de hoy, también mientras trabaja en una tarea: si no, la foto de la oficina y los eventos no coincidirían.
 
 Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabía cuando lo hizo», cada pieza pasa además el filtro de lo que trae: un documento que quien mira no podría abrir va sin título ni texto, y se dice que estaba.
 

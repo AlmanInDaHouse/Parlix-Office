@@ -19,7 +19,7 @@ Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-20
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
 1. **301 Puerta y aprobaciones.** En marcha en `spec/301-puerta`. Encargo: `relevo/301-puerta.md`.
-2. **302 Correo con clientes** y **303 Traspasos.**
+2. **302 Correo con clientes**, con su encargo en `relevo/302-correo.md`, y **303 Traspasos.** La 302 ya sale de la rama de la 301 mientras la revisan; la 303, detrás, porque tocan los mismos ficheros.
 3. **205 Pantallas de trabajo** y **305 Bandeja y control.** La 205 va a la vez que la 301, porque no comparten ficheros; sin el chat, que es la 204. Encargo: `relevo/205-pantallas.md`. Sin ellas el caso guía funciona, pero no se ve.
 4. **304 Repetición y transparencia.**
 5. **206 Elección de modelos** y **306 Evals.** Necesitan la clave de OpenRouter.

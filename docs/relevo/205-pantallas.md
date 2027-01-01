@@ -59,3 +59,13 @@ El chat no: es la 204. Donde iría, se dice que está pendiente, como ahora.
 Tuyos: `apps/web`, salvo `office3d`, `api` y `live`, y tus pruebas. El carril agentes hace la 301 a la vez en `apps/server`: no lo toques.
 
 Commit cada media hora, ni push ni merge. Para cerrar un proceso, solo por el PID que tú arrancaste. Informe de 15 líneas como mucho.
+
+## Contratos para la segunda entrega
+
+Los pone el orquestador, con su parte del servidor, cuando la 301 y la primera entrega estén en `main`:
+
+1. **Por qué se paró por dinero**: de quién era el tope (la tarea, el agente, el departamento o el día), cuánto era y cuánto se llevaba. Sin eso, la pantalla dice «ha llegado a su tope» junto a «gastado 0,00 $», y no sabe si basta con añadir dinero.
+2. **Abrir lo que sale de lo que uno pide** (`docs/decisiones.md`), y los títulos de documentos y tareas hijas en `TaskDetail`, para no pedirlos uno a uno.
+3. **El documento de cada precio** de una oferta, con su nombre.
+
+Con la 303: en la pregunta sobre una persona, de qué responsabilidad se trata y quién la tiene ya declarada.

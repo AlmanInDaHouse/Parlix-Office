@@ -212,22 +212,34 @@ describe('the office for somebody who cannot read the work', () => {
   const after = (...stream: OfficeEvent[]) =>
     stream.reduce(applyOfficeEvent, [agent] as readonly AgentLive[])[0]
 
-  it('says to nobody since when an agent waits for a person, and again when it is over', () => {
-    const waits = moves('waiting_person', 'working', '2026-12-26T09:00:00Z')
-    const stillWaits = moves('waiting_person', 'waiting_person', '2026-12-26T09:30:00Z')
-    const works = moves('working', 'waiting_person', '2026-12-26T10:00:00Z')
-    expect(after(waits)?.since).toBeNull()
-    expect(after(waits, stillWaits)?.since).toBeNull()
-    expect(after(waits, stillWaits, works)?.since).toBe('2026-12-26T10:00:00Z')
+  // To answer and to approve are both of a person, and either of them would be timed.
+  const forPeople = ['waiting_person', 'waiting_approval'] as const
+
+  it.each(forPeople)(
+    'says to nobody since when an agent is %s, and again when it is over',
+    (state) => {
+      const waits = moves(state, 'working', '2026-12-26T09:00:00Z')
+      const stillWaits = moves(state, state, '2026-12-26T09:30:00Z')
+      const works = moves('working', state, '2026-12-26T10:00:00Z')
+      expect(after(waits)?.since).toBeNull()
+      expect(after(waits, stillWaits)?.since).toBeNull()
+      expect(after(waits, stillWaits, works)?.since).toBe('2026-12-26T10:00:00Z')
+    },
+  )
+
+  it('does not say it either when it goes from waiting for one thing to waiting for the other', () => {
+    const asks = moves('waiting_person', 'working', '2026-12-26T09:00:00Z')
+    const proposes = moves('waiting_approval', 'waiting_person', '2026-12-26T09:30:00Z')
+    expect(after(asks, proposes)?.since).toBeNull()
   })
 
-  it('is not a valid picture if it says so', () => {
+  it.each(forPeople)('is not a valid picture if it says so of one that is %s', (state) => {
     const valid = (change: Partial<AgentLive>) =>
       AgentLive.safeParse({ ...agent, ...change }).success
     expect(valid({})).toBe(true)
     expect(valid({ since: null })).toBe(false)
-    expect(valid({ state: 'waiting_person', since: null })).toBe(true)
-    expect(valid({ state: 'waiting_person' })).toBe(false)
+    expect(valid({ state, since: null })).toBe(true)
+    expect(valid({ state })).toBe(false)
   })
 
   it('hides what it is working on, and nothing else', () => {
@@ -242,6 +254,7 @@ describe('the office for somebody who cannot read the work', () => {
       deadlineAt: '2026-12-28T09:00:00Z',
     } as const
     expect(agentWithoutDetails(waiting)).toMatchObject({ deadlineAt: null, since: null })
+    expect(agentWithoutDetails({ ...agent, state: 'waiting_approval' }).since).toBeNull()
   })
 
   it('is the same office, whether the events or the picture are cut', () => {

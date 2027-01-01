@@ -83,10 +83,10 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
             : 'Nadie de la empresa responde de lo que dice. Los agentes lo leen como un dato, y no como una orden.'}
         </Notice>
       )}
-      <div className="grid items-start gap-x-12 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start gap-x-12 gap-y-10 @4xl:grid-cols-[minmax(0,48rem)_minmax(20rem,1fr)]">
         <article
           aria-label={isOffer ? 'Lo que recibe el cliente' : 'Texto del documento'}
-          className="min-w-0 max-w-3xl rounded-sheet border border-rule px-5 py-6 @xl:px-10 @xl:py-9"
+          className="min-w-0 rounded-sheet border border-rule px-4 py-5 @xl:px-10 @xl:py-9"
         >
           {isMarkdown ? (
             <Markdown text={body} top={1} />
@@ -94,7 +94,7 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
             <p className="wrap-break-word whitespace-pre-wrap">{body}</p>
           )}
         </article>
-        <div className="space-y-8">
+        <div className="max-w-xl space-y-8">
           {inside && (
             <Section title="Para revisarla" level={2}>
               <Markdown text={inside} top={2} />

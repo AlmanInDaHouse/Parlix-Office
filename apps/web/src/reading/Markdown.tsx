@@ -14,7 +14,7 @@ export function Markdown({
   top: number
 }) {
   return (
-    <div className="wrap-break-word space-y-4">
+    <div className="wrap-break-word @container space-y-4">
       <Blocks blocks={parseMarkdown(text)} top={top} />
     </div>
   )
@@ -50,7 +50,7 @@ function One({ block, top }: { block: Block; top: number }) {
           start={block.isOrdered ? block.start : undefined}
           className={cx(
             'space-y-1.5 pl-6 marker:text-soft',
-            block.isOrdered ? 'list-decimal' : "list-['–_']",
+            block.isOrdered ? 'list-decimal' : "list-['–__']",
           )}
         >
           {block.items.map((item, at) => {
@@ -98,12 +98,12 @@ function Rows({ header, rows }: Pick<Extract<Block, { type: 'table' }>, 'header'
   })
   const look = (column: number) =>
     cx(
-      'py-2 pr-4 align-top last:pr-0',
+      'py-2 pr-4 align-top last:pr-0 @max-md:pr-2.5',
       areFigures[column] && 'whitespace-nowrap text-right tabular-nums',
     )
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left">
+      <table className="w-full text-left @max-md:text-sm">
         <thead>
           <tr className="border-ink border-b-[1.5px]">
             {header.map((cell, column) => (

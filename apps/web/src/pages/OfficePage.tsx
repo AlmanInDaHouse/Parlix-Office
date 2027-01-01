@@ -49,7 +49,7 @@ export function OfficePage() {
               <SidePanel title={can(session, 'tasks.request') ? 'Pedir algo' : 'Agentes'}>
                 {gone}
                 {can(session, 'tasks.request') && (
-                  <div className="mb-8 space-y-4">
+                  <div className="mb-2 space-y-4">
                     <Ask
                       onAsked={({ id }) =>
                         // Next to the office: what has been asked for starts moving right there.

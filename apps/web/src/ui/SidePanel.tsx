@@ -106,7 +106,7 @@ export function SidePanel({ title, kind, onClose, isUnsaved, footer, children }:
       {footer && (
         <div
           ref={foot}
-          className="bottom-0 flex shrink-0 flex-wrap gap-3 border-line border-t bg-card px-6 py-4 roomy:sticky"
+          className="bottom-0 z-10 flex shrink-0 flex-wrap gap-3 border-line border-t bg-card px-6 py-4 roomy:sticky"
         >
           {footer}
         </div>

@@ -40,7 +40,7 @@ const MEANS: Record<StatusKey, string> = {
   idle: 'No tiene nada pendiente.',
   working: 'Está con una tarea.',
   waiting_approval: 'Quiere hacer algo y no lo hará hasta que una persona lo apruebe.',
-  waiting_person: 'Ha dejado algo a una persona y espera su respuesta.',
+  waiting_person: 'No sigue con esto hasta que una persona le conteste.',
   stuck: 'No consigue avanzar. Alguien tiene que mirar qué le pasa.',
   budget_stopped: 'Ha gastado todo lo que podía. No sigue hasta que tenga más presupuesto.',
   done: 'Ha terminado lo que tenía que hacer.',
@@ -65,7 +65,7 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
       </div>
       <Facts>
         {/* The server only says which one it is to whoever can read it. */}
-        {agent.taskId && (
+        {agent.taskId && !(agent.orchestrator && key === 'waiting_person') && (
           <Fact name="Tarea">
             <TaskOf taskId={agent.taskId} />
           </Fact>

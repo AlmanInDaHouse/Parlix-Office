@@ -36,7 +36,7 @@ export function Choice<Value extends string>({
   className,
 }: ChoiceProps<Value>) {
   const id = useId()
-  const isList = options.some(({ hint }) => hint != null)
+  const isList = isQuestion || options.some(({ hint }) => hint != null)
   const radio = (option: Value) => ({
     type: 'radio',
     id: `${id}-${option}`,
@@ -47,7 +47,7 @@ export function Choice<Value extends string>({
   })
   return (
     <fieldset
-      className={cx('min-w-0', className)}
+      className={cx('min-w-0', isQuestion && '@container', className)}
       aria-describedby={error ? `${id}-error` : undefined}
     >
       {/* Floating, it is inside of the box like everything else, and not on top of its edge. */}
@@ -64,9 +64,15 @@ export function Choice<Value extends string>({
         {label}
       </legend>
       {isList ? (
-        <div className="clear-both divide-y divide-line border-line border-y">
+        <div
+          className={cx(
+            'clear-both border-line border-t',
+            // Somebody's question may come with many answers: with room for it, all of them in sight.
+            isQuestion && '@2xl:grid @2xl:grid-cols-2 @2xl:gap-x-8',
+          )}
+        >
           {options.map((option) => (
-            <div key={option.value} className="relative flex gap-3 py-3">
+            <div key={option.value} className="relative flex gap-3 border-line border-b py-3">
               <input
                 {...radio(option.value)}
                 aria-describedby={option.hint != null ? `${id}-${option.value}-hint` : undefined}

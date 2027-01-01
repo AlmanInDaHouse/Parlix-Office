@@ -1,6 +1,6 @@
 import { can, type TaskCard, type TaskStatus } from '@office/contracts/api'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { TasksSearch } from '../address.ts'
 import { when } from '../format.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
@@ -77,6 +77,10 @@ function Tasks({ session, canAsk }: { session: OpenSession; canAsk: boolean }) {
     void navigate({ to: '.', search: (now) => ({ ...now, ...change }), replace: true })
   const { snapshot } = useOffice()
   const { tasks, filter: asked, isOld, failure, hasMore, isBringing, bringMore } = useTasks(search)
+  const isNarrowed = Boolean(estado || departamento || agente)
+  const [showsAll, setShowsAll] = useState(false)
+  /** On a phone, the tasks come before the ways of looking for one. */
+  const extra = showsAll || isNarrowed ? undefined : '@max-md:hidden'
   const isFiltered = Boolean(cuales || estado || departamento || agente)
   const none = isFiltered ? 'Ninguna tarea así.' : 'No hay ninguna tarea abierta.'
   useResultAloud(
@@ -103,7 +107,15 @@ function Tasks({ session, canAsk }: { session: OpenSession; canAsk: boolean }) {
               filter({ ...change, ...(!fits && { estado: undefined }) })
             }}
           />
+          {!isNarrowed && (
+            <div className="@md:hidden">
+              <Button kind="quiet" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
+                {showsAll ? 'Menos filtros' : 'Más filtros'}
+              </Button>
+            </div>
+          )}
           <SelectField
+            className={extra}
             label="Cómo va"
             value={estado ?? ''}
             onChange={({ target }) =>
@@ -118,6 +130,7 @@ function Tasks({ session, canAsk }: { session: OpenSession; canAsk: boolean }) {
             ))}
           </SelectField>
           <SelectField
+            className={extra}
             label="Departamento"
             value={departamento ?? ''}
             onChange={({ target }) => filter({ departamento: target.value || undefined })}
@@ -130,6 +143,7 @@ function Tasks({ session, canAsk }: { session: OpenSession; canAsk: boolean }) {
             ))}
           </SelectField>
           <SelectField
+            className={extra}
             label="Agente"
             value={agente ?? ''}
             onChange={({ target }) => filter({ agente: target.value || undefined })}
@@ -221,10 +235,13 @@ const columns = (session: OpenSession): Column<TaskCard>[] => [
     key: 'title',
     title: 'Tarea',
     width: '36%',
-    cell: ({ id, title }) => (
-      <TaskLink taskId={id} isBeside={false} fills>
-        {title}
-      </TaskLink>
+    cell: ({ id, title, createdAt }) => (
+      <>
+        <TaskLink taskId={id} isBeside={false} fills>
+          {title}
+        </TaskLink>
+        <p className="text-sm text-soft">Pedida {when(createdAt)}</p>
+      </>
     ),
   },
   {
@@ -248,21 +265,18 @@ const columns = (session: OpenSession): Column<TaskCard>[] => [
     title: 'Departamento',
     width: '20%',
     isExtra: true,
-    cell: ({ departmentIds, createdAt }) => (
-      <>
-        {departmentIds.map((id) => (
-          <DepartmentName key={id} id={id} />
-        ))}
-        <span className="block text-sm text-soft">Pedida {when(createdAt)}</span>
-      </>
-    ),
+    cell: ({ departmentIds }) => departmentIds.map((id) => <DepartmentName key={id} id={id} />),
   },
 ]
 
 function State({ task, isMine }: { task: TaskCard; isMine: boolean }): ReactNode {
   return (
-    <div data-mine={isMine || undefined}>
-      <TaskMark status={task.status} waits={isMine} />
+    // A stroke of the red pencil in the margin: what it says stays in line with all the others.
+    <div
+      data-mine={isMine || undefined}
+      className="data-mine:-ml-2.5 data-mine:border-pencil data-mine:border-l-3 data-mine:pl-[7px]"
+    >
+      <TaskMark status={task.status} />
       {isMine && <p className="text-pencil text-sm">Te espera a ti</p>}
     </div>
   )

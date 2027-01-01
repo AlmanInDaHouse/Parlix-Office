@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 /** The page before this one. None when the app opens: there the keyboard stays where it is. */
 let last: string | null = null
@@ -13,7 +13,8 @@ let last: string | null = null
  */
 export function useArrival(page: string | undefined, tab: string) {
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
+  // At once, and not a moment later: whoever hears where they are hears also what the window is called.
+  useLayoutEffect(() => {
     document.title = tab
   }, [tab])
   // Before anything else of the page takes it, and before it is given to what is around.

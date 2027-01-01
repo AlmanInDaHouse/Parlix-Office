@@ -50,6 +50,8 @@ test('se pide una oferta desde la oficina, se ve cómo se hace, se lee y se mira
   await page.goto('/')
   await expect(page.getByRole('status')).toHaveText('En directo')
   await expect(page.locator('.office-tag').first()).toBeAttached()
+  // While it is drawn for the first time nothing else is attended to, and all of the work would fit in there.
+  await rest(page)
   // Who gets to be marked in the office. The simulated model answers so soon that looking now and then
   // would miss somebody.
   await page.evaluate(() => {

@@ -203,7 +203,7 @@ describe('a turn', () => {
     const taskId = await bench.ask('Contesta al cliente.')
     await bench.until(taskId, 'done')
     const [, last] = bench.turnsOf(taskId, 'work')
-    expect(last?.used[0]?.failed).toContain('hace falta que una persona lo apruebe')
+    expect(last?.used[0]?.failed).toContain('todavía no está hecho en Parlix')
   })
 
   it('goes on when a tool fails, with the reason', async () => {

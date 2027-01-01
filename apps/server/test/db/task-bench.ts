@@ -13,6 +13,7 @@ import { type OrgTx, openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import type { OrgContext } from '../../src/http/context.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
+import type { OutsideTools } from '../../src/modules/approvals/index.ts'
 import { createTask, openWatcher, openWorkFlows, readTask } from '../../src/modules/work/index.ts'
 import type { ModelPort } from '../../src/ports/model.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
@@ -36,7 +37,13 @@ type Answer = (
 export const USD_PER_CALL = 0.001
 
 /** The example company with a worker that does its tasks, and a model that each test can put words into. */
-export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] } = {}) {
+export async function openTaskBench({
+  waitsMs,
+  outside: outsideTools = {},
+}: {
+  waitsMs?: readonly number[]
+  outside?: OutsideTools
+} = {}) {
   const test = await createTestDatabase({ flows: true })
   const orgId = brisaNorte.id
   await seedCompany(test.config, test.database, brisaNorte)
@@ -100,6 +107,7 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
         hub,
         models,
         storage,
+        outside: outsideTools,
         now,
         beatMs: 25,
         ...(waitsMs && { waitsMs }),

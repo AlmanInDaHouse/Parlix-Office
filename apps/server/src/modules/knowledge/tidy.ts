@@ -19,3 +19,7 @@ export const tidy = (text: string) =>
 
 /** For what goes in one line, such as a title. */
 export const tidyLine = (text: string) => tidy(text).replace(/\s+/g, ' ').trim()
+
+/** Cut where it has to be, without leaving half a letter behind. */
+export const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).toWellFormed()}…` : text

@@ -5,6 +5,7 @@ import type { ModelPort } from '../../ports/model.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import { openSlots } from '../../slots.ts'
 import { openModelCalls } from '../agents/index.ts'
+import type { OutsideTools } from '../approvals/index.ts'
 import { openTaskFlow } from './advance.ts'
 import { openTurnFlow } from './turn.ts'
 
@@ -20,6 +21,8 @@ export interface WorkDependencies {
   hub: EventHub
   models: ModelPort
   storage: StoragePort
+  /** How each tool that reaches outside the company is done. */
+  outside: OutsideTools
   now?: () => Date
   /** How long the orchestrator stands at the desk of whoever gets the work, for everybody to see it. */
   visitMs?: number
@@ -38,6 +41,7 @@ export function openWorkFlows({
   hub,
   models,
   storage,
+  outside,
   now = () => new Date(),
   visitMs = 8000,
   waitsMs,
@@ -52,6 +56,7 @@ export function openWorkFlows({
       hub,
       models,
       storage,
+      outside,
       callModel,
       slots,
       now,

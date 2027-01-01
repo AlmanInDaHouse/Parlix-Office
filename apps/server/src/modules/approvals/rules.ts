@@ -44,7 +44,8 @@ const RULES: readonly ((asked: Asked) => Verdict)[] = [
   ({ isGranted }) => (isGranted ? ALLOW : refuse('permission')),
   ({ effect, dataUsed, answering }) =>
     breaksRuleOfTwo(effect, dataUsed, answering) ? ask('rule_of_two') : ALLOW,
-  ({ effect, usd, leftUsd }) => (effect !== 'spend' || fits(usd, leftUsd) ? ALLOW : refuse('budget')),
+  ({ effect, usd, leftUsd }) =>
+    effect !== 'spend' || fits(usd, leftUsd) ? ALLOW : refuse('budget'),
   ({ effect, autonomy, isNew }) => {
     switch (AUTONOMY_RULES[autonomy][effect]) {
       case 'allow':

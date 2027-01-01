@@ -3,6 +3,7 @@ import { loadConfig, loadEnvFile } from './config.ts'
 import { openAccounts } from './db/accounts.ts'
 import { openDatabase, openOutside } from './db/index.ts'
 import { openModels } from './modules/agents/index.ts'
+import type { OutsideTools } from './modules/approvals/index.ts'
 import { report } from './report.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
@@ -13,6 +14,8 @@ const models = openModels({
   apiKey: config.openRouterKey,
   atOnce: process.env.PARLIX_E2E === '1',
 })
+/** How each tool that reaches outside the company is done. Spec 302 brings the first one: `mail.reply`. */
+const outsideTools: OutsideTools = {}
 const closing: (() => Promise<unknown>)[] = []
 
 /** What cannot be left for later when something fails that nobody expected. */
@@ -88,7 +91,7 @@ if (config.role !== 'api') {
     outside,
     mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     // The ones that each module exports from its index.ts.
-    flows: [...openWorkFlows({ database, hub, models, storage })],
+    flows: [...openWorkFlows({ database, hub, models, storage, outside: outsideTools })],
   })
   const { listCompanies } = outside
   const stopSweeping = sweepOnTime({ database, storage, listCompanies })

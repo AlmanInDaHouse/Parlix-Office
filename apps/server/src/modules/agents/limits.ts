@@ -46,10 +46,15 @@ export const toolsOf = (
 export const lowest = (first: number, ...others: (number | null | undefined)[]) =>
   others.reduce<number>((low, limit) => Math.min(low, limit ?? low), first)
 
+/** What nobody below may use, whatever they have been given. */
+export const forbiddenIn = ({ organization, department }: Levels): Set<ToolName> =>
+  new Set([...organization.forbiddenTools, ...(department?.forbiddenTools ?? [])])
+
 /** Limits go down and only cut: whatever is written further down never gives more than what is above. */
-export function effectiveLimits({ organization, department, agent }: Levels): Agent['effective'] {
+export function effectiveLimits(levels: Levels): Agent['effective'] {
+  const { organization, department, agent } = levels
   const above = department ? [organization, department] : [organization]
-  const forbidden = new Set(above.flatMap(({ forbiddenTools }) => forbiddenTools))
+  const forbidden = forbiddenIn(levels)
   return {
     autonomy: effectiveAutonomy([...above, { autonomy: agent.autonomy, ceiling: null }]),
     perTaskUsd: lowest(organization.perTaskUsd, department?.perTaskUsd, agent.perTaskUsd),

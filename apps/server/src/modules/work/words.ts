@@ -1,8 +1,6 @@
-import { tidy, tidyLine } from '../knowledge/index.ts'
+import { cut, tidy, tidyLine } from '../knowledge/index.ts'
 
-/** Cut where it has to be, without leaving half a letter behind. */
-export const cut = (text: string, max: number) =>
-  text.length > max ? `${text.slice(0, max - 1).toWellFormed()}…` : text
+export { cut }
 
 /** What goes in one line, like a title. Whoever wrote it may have left it empty, or with nothing to see. */
 export const line = (text: string, max: number, otherwise = 'Sin título') =>

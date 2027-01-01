@@ -29,6 +29,7 @@ await startWorker({
     hub: await createEventHub(database),
     models,
     storage: openMemoryStorage(),
+    outside: {},
   }),
   askEveryMs: 200,
   checkEveryMs: 600_000,

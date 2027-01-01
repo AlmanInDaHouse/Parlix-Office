@@ -5,6 +5,7 @@ import type { OrgContext } from '../../src/http/context.ts'
 import { listAgentsLive, readContext } from '../../src/modules/agents/index.ts'
 import { personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
 import { answerQuestion, createTask } from '../../src/modules/work/index.ts'
+import { cancelTask } from '../../src/modules/work/manage.ts'
 import { openTaskBench, plans, plansFor, says, type TaskBench, textsOf } from './task-bench.ts'
 import { untilWaiting } from './waiting.ts'
 import { agentCalled, dutyCalled, orchestrator, personIn, stepsOf } from './work.ts'
@@ -198,6 +199,21 @@ it('two people who answer at the same time do not both get it', async () => {
   const { questions } = await bench.until(taskId, 'done')
   const first = how[0] === 'ok' ? devices : closing
   expect(questions).toMatchObject([{ answer: { optionId: first.id } }])
+})
+
+it('says since when it has been asking until somebody answers, and from then on only when they did', async () => {
+  const { taskId, question } = await doubt()
+  expect(question.askedAt).not.toBeNull()
+  const answer = { optionId: devices.id, text: null }
+  const given = await answerQuestion(bench.marta, question.id, answer)
+  // With both, it would say how long somebody took.
+  expect(given).toMatchObject({ askedAt: null, answer: { at: expect.any(String) } })
+  expect((await bench.until(taskId, 'done')).questions).toEqual([given])
+
+  const left = await doubt()
+  await cancelTask(bench.marta, left.taskId)
+  const { questions } = await bench.read(left.taskId)
+  expect(questions).toMatchObject([{ status: 'withdrawn', askedAt: left.question.askedAt }])
 })
 
 it('says who would get it when nobody or several have it, and leaves nobody out', async () => {

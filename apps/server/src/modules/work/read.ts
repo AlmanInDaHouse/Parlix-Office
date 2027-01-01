@@ -244,6 +244,7 @@ export async function askedAs(
 
 export async function toQuestion(tx: OrgTx, row: QuestionRow): Promise<Question> {
   const { answeredBy, answeredAt } = row
+  const isAnswered = answeredBy !== null && answeredAt !== null
   return {
     id: row.id,
     taskId: row.taskId,
@@ -251,16 +252,16 @@ export async function toQuestion(tx: OrgTx, row: QuestionRow): Promise<Question>
     ...(await askedAs(tx, row)),
     text: row.text,
     status: row.status,
-    askedAt: row.askedAt.toISOString(),
-    answer:
-      answeredBy && answeredAt
-        ? {
-            optionId: row.answerOptionId,
-            label: row.answerLabel,
-            text: row.answerText,
-            by: answeredBy,
-            at: answeredAt.toISOString(),
-          }
-        : null,
+    // With both times, it would say how long somebody took.
+    askedAt: isAnswered ? null : row.askedAt.toISOString(),
+    answer: isAnswered
+      ? {
+          optionId: row.answerOptionId,
+          label: row.answerLabel,
+          text: row.answerText,
+          by: answeredBy,
+          at: answeredAt.toISOString(),
+        }
+      : null,
   }
 }

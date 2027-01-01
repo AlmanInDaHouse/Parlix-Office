@@ -45,7 +45,7 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
   - Si el flujo sigue vivo, el paso conserva su `turn_id` y al volver el worker sigue solo. Si está roto, lo queda a null y hace falta `resumeTask`.
   - Cuando nadie sigue con la tarea entre dos pasos, queda un paso `assign` «Seguir con la tarea». Se cierra solo si el flujo vuelve.
 - **Solo late quien está con el turno.** Cambiar de estado a un agente ya no toca `heartbeat_at`: si lo hiciera, el vigilante haría parecer vivo a uno muerto.
-- **`resumeTask` pone flujos nuevos** en el lugar de los que hubiera, el de tarea y los de turno. Los viejos, si vuelven, ven que ya no les toca y acaban.
+- **`resumeTask` pone un flujo de tarea nuevo** en el lugar del que hubiera. El viejo, si vuelve, ve que ya no le toca y acaba. El del turno se conserva mientras siga abierto.
 - **A un agente parado lo miran tres sitios**, y hacen falta los tres: al empezar, entre dos cosas, y justo antes de usar una herramienta.
 
 ### Decidido por el camino
@@ -57,7 +57,11 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
 - `listTasks` suma `status` y `view`, y `view` vale `open` si no se dice: `status=done` a solas no devuelve nada.
 - Una pieza del contexto se tapa si algo de lo que lleva no se puede abrir, aunque el resumen del paso sí se lea en la tarea. Quien lee toda la empresa la ve también cuando el documento se ha borrado.
 - Al cancelar queda un paso `close` que dice quién lo ha hecho.
-- En la auditoría, de una tarea queda el principio de su título, hasta la primera palabra delicada. De una pregunta, que se contestó; ni la pregunta ni la respuesta.
+- En la auditoría, de una tarea queda qué se hizo y con cuál, nunca cómo se llama. De una pregunta, que se contestó; ni la pregunta ni la respuesta.
+- **Seguir con una tarea no abre otro turno si el suyo sigue abierto.** Una respuesta que nadie ha recogido solo la tiene el turno que la pidió: con otro, se pagaría dos veces. Otro nuevo, solo si el suyo está roto o ha terminado.
+- **Una tarea apunta el departamento del agente dos veces**: al repartir y al empezar el turno, que es cuando se junta lo que se le da. Entre una y otra lo pueden haber mudado.
+- Ningún mensaje de error dice cómo se llama una tarea que quien lo lee no puede abrir, ni `childTaskIds` que existe. De esas solo se dice cuántas son, y solo al ir a borrar a su agente.
+- **Solo late quien espera al modelo**, que es lo único que puede tardar. Usar herramientas no late.
 - Lo que un agente consultó de una ficha lo puede leer quien lee la tarea, porque las fichas las ve toda la empresa. Si la ficha se borra, se borra con ella.
 - Al borrar una ficha, el turno que la tenía delante vuelve a la cola de su agente y sigue en otro flujo. Lo que había pedido y no estaba hecho no se hace: lo pidió con esos datos.
 - Lo que sale de una tarea lo puede leer también quien pidió la madre.

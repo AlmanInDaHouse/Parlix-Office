@@ -71,13 +71,13 @@ Cuando algo no está claro se pregunta, y la pregunta dice para qué es la respu
 | Quién se encarga          | Nadie la tiene declarada, la tienen varias personas o se acabó el plazo | Va a esa persona. Si no la tenía, queda apuntada en su ficha: un traspaso sale siempre de algo declarado, y ella lo ve |
 | Qué dato falta            | Hace falta algo para seguir y alguien de la empresa puede saberlo       | Entra en el siguiente plan                                                                                             |
 
-La lista de las dos primeras la hace el código cada vez que se lee. El modelo no pregunta nunca por personas.
+La lista de las dos primeras la hace el código cada vez que se lee. El modelo no pregunta nunca por personas. Si la empresa no ha declarado ninguna responsabilidad, la primera se pregunta como un dato y se contesta con palabras: una lista vacía no tiene salida.
 
 ### Estado en la oficina
 
 Sale siempre de la base de datos, por prioridad: trabajando › esperando aprobación › esperando a una persona › terminado › libre. «Atascado» y «parado por presupuesto» los pone el código cuando pasan y se van cuando alguien los resuelve.
 
-Mientras dura un turno, el worker late cada diez segundos. Pasado el plazo y con latido, va lento. Sin latido, está atascado. El vigilante corre en los dos papeles, con un cerrojo de Postgres, para que también se note cuando lo que ha caído es el worker.
+Mientras el modelo piensa, el worker late cada diez segundos. Pasado el plazo y con latido, va lento. Sin latido, está atascado. El vigilante corre en los dos papeles, para que también se note cuando lo que ha caído es el worker. No hay turno entre ellos: antes de avisar, cada uno vuelve a mirar con la tarea en la mano, y solo avisa el primero.
 
 ### Qué sale y qué no
 

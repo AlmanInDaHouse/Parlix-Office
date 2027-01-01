@@ -10,8 +10,10 @@ import { task, taskDepartment, taskRound } from '../../src/modules/work/tables.t
 import { addAgent } from './agents.ts'
 import { type AccountOptions, type Browser, openTestApp, type TestApp } from './app.ts'
 import { finishes, openTaskBench, plans, plansFor, type TaskBench, uses } from './task-bench.ts'
-import { door } from './waiting.ts'
+import { door, untilWaiting } from './waiting.ts'
 import {
+  addStep,
+  addTask,
   agentCalled,
   dutyCalled,
   eventsOf,
@@ -120,13 +122,16 @@ describe('to cancel a task', () => {
     const agentId = await newAgent()
     const never = closedDoor()
     let cut = ''
-    bench.model(async ({ kind, taskId }) => {
+    bench.model(async ({ kind, taskId, used }) => {
       if (kind === 'plan') return plansFor(agentId)
-      if (kind === 'work' && taskId === cut) await never.opened
-      return kind === 'work' ? finishes('Hecho.') : undefined
+      if (kind !== 'work') return undefined
+      // It has already done something, and keeps it to go on.
+      if (taskId === cut && used.length === 0) return uses('documents.search', { query: 'factura' })
+      if (taskId === cut) await never.opened
+      return finishes('Hecho.')
     })
     cut = await bench.ask(BILL)
-    await expect.poll(() => bench.turnsOf(cut, 'work').length).toBe(1)
+    await expect.poll(() => bench.turnsOf(cut, 'work').length).toBe(2)
     // It has another one behind, which was waiting for this one.
     const next = await bench.ask(BILL)
     await expect.poll(() => bench.kindsOf(next)).toContain('work waiting')
@@ -171,6 +176,26 @@ describe('to cancel a task', () => {
     expect(await recordOf('task.cancelled', taskId)).toMatchObject([
       { actor: { id: marta.userId }, departmentId: support },
     ])
+  })
+
+  it('tells who did it, and not for how long they have been at it', async () => {
+    const agentId = await newAgent()
+    bench.model(({ kind }) => {
+      if (kind === 'work') throw fault(401)
+      return kind === 'plan' ? plansFor(agentId) : undefined
+    })
+    const who: AccountOptions = { role: 'manager', manages: [support], worksIn: support }
+    const nuria = await person('Nuria Campos', who)
+    const taskId = await bench.ask(BILL)
+    await bench.until(taskId, 'stuck')
+    await cancel(nuria, taskId)
+    const { steps: told } = await bench.read(taskId)
+    expect(told.at(-1)).toMatchObject({
+      by: { type: 'person', id: nuria.personId },
+      startedAt: null,
+      finishedAt: expect.any(String),
+    })
+    expect(told.find(({ kind }) => kind === 'plan')?.startedAt).not.toBeNull()
   })
 
   it('takes back what was waiting for somebody', async () => {
@@ -267,9 +292,32 @@ describe('to cancel a task', () => {
       expect(result).toContain('Sin lo otro no hay más que hacer.')
       const last = bench.turnsOf(mother, 'plan').at(-1)
       expect(JSON.stringify(last?.parts)).toContain('No ha llegado a hacerse.')
+      expect(JSON.stringify(last?.parts)).toContain('Esto no ha salido.')
       never.open()
     })
   })
+})
+
+it('somebody cancels a task while somebody else goes on with what came out of it, and both can', async () => {
+  const agentId = await newAgent()
+  const [mother, daughter] = await bench.inCompany(async (tx) => {
+    const mother = await addTask(tx)
+    const daughter = await addTask(tx, { parentTaskId: mother })
+    await addStep(tx, { taskId: daughter, agentId, stopped: 'budget_stopped' })
+    return [mother, daughter]
+  })
+  const admin = await bench.test.connect('admin')
+  await admin.query('BEGIN')
+  await admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [daughter])
+  // It gives more money to the mother, which is the one that pays.
+  const resumed = resume(marta, daughter, 0.05)
+  await untilWaiting(bench.test, 1, resumed)
+  const cancelled = cancel(marta, mother)
+  await untilWaiting(bench.test, 2, cancelled)
+  await admin.query('ROLLBACK')
+  await admin.end()
+  expect([(await resumed).status, (await cancelled).status]).toEqual([200, 200])
+  expect((await bench.read(daughter)).task.status).toBe('cancelled')
 })
 
 const fault = (statusCode: number) =>
@@ -404,6 +452,16 @@ describe('to go on with a task that was left', () => {
         await bench.until(taskId, 'budget_stopped')
       },
     )
+
+    it('nor whoever runs a department, when nobody knows yet of which one it is', async () => {
+      const nuria = await person('Nuria Campos', { role: 'manager', manages: [support] })
+      const taskId = await askedBy(nuria, 0.0005)
+      const { task: card } = await bench.until(taskId, 'budget_stopped')
+      expect(card.departmentIds).toEqual([])
+      expect(refusal(await resume(nuria, taskId, 1))).toEqual([403, 'forbidden'])
+      expect((await bench.read(taskId)).budgetUsd).toBe(0.0005)
+      await cancel(nuria, taskId)
+    })
 
     it('twice at once gives it once', async () => {
       const { taskId } = await runsOut()

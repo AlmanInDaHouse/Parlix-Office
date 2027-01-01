@@ -31,6 +31,7 @@ import {
   toolResultPiece,
   watch,
 } from '../agents/index.ts'
+import { listDuties } from '../people/index.ts'
 import { wakeTask } from './advance.ts'
 import { A_DAY_S, TURN_FLOW } from './flows.ts'
 import { piecesFor } from './pieces.ts'
@@ -38,7 +39,7 @@ import { chosenDuty, settlePlan, whatIsWrong } from './plan.ts'
 import { payerOf } from './read.ts'
 import { saveTask, show } from './show.ts'
 import type { Slots } from './slots.ts'
-import { changeStep, type HeldTask, holdTask, partyOf, toSummary } from './steps.ts'
+import { changeStep, type HeldTask, holdTask, partyOf, passThrough, toSummary } from './steps.ts'
 import { type Outcome, question, type StepRow, task, taskRound, taskStep } from './tables.ts'
 import { useTool } from './tools.ts'
 import { line, words } from './words.ts'
@@ -145,7 +146,7 @@ async function holdTurn(
   // Looked for again: until the task is ours, somebody could be taking it away.
   let step = held?.steps.find((one) => one.turnId === turnId && !one.finishedAt)
   if (!held || !step) return null
-  if (step.stopped) {
+  if (isLeft(step)) {
     step = await changeStep(tx, held, step, {
       status: step.startedAt ? 'started' : 'waiting',
       stopped: null,
@@ -155,9 +156,12 @@ async function holdTurn(
     })
     await show(tx, held)
   }
-  await beat(tx, step.agentId ?? '', at)
   return { held, step }
 }
+
+/** Nobody was at it, by what everybody sees: it was given up for dead, and maybe somebody has made it go on. */
+const isLeft = ({ stopped, status, startedAt }: StepRow) =>
+  stopped !== null || (status === 'waiting' && startedAt !== null)
 
 async function begin(tx: OrgTx, turnId: string, { models, now }: TurnDependencies): Promise<Next> {
   const turn = await holdTurn(tx, turnId, now())
@@ -169,6 +173,8 @@ async function begin(tx: OrgTx, turnId: string, { models, now }: TurnDependencie
   }
   if (await isHalted(tx, agentId)) return { do: 'wait' }
   if (!(await hasContext(tx, [step.id])).has(step.id)) {
+    // It may have been moved since it was handed out to it, and what it is given is what it can read from there.
+    await passThrough(tx, held.row.id, held.agents.get(agentId)?.departmentId)
     await compileContext(tx, {
       stepId: step.id,
       agentId,
@@ -300,11 +306,11 @@ async function ask(
   }
 }
 
-/** It is thinking, which can take long. Whoever had given it up for dead gets to know that it is not. */
+/** It is thinking, which is the only thing that can take long. Whoever had given it up for dead gets to know that it is not. */
 async function giveSign(tx: OrgTx, whose: Whose, at: Date) {
   const step = await stepOf(tx, whose)
-  if (step?.stopped) await holdTurn(tx, whose.turnId, at)
-  else if (step?.agentId) await beat(tx, step.agentId, at)
+  if (step && isLeft(step)) await holdTurn(tx, whose.turnId, at)
+  if (step?.agentId) await beat(tx, step.agentId, at)
 }
 
 /** Now and every so often, never two at once. To stop it is to wait for the one that is half way. */
@@ -482,7 +488,8 @@ async function decide(
   at: Date,
 ): Promise<Next> {
   const { id: taskId, title } = held.row
-  const plan = settlePlan(proposed, await chosenDuty(tx, taskId), title)
+  const duties = { chosen: await chosenDuty(tx, taskId), isAny: (await listDuties(tx)).length > 0 }
+  const plan = settlePlan(proposed, duties, title)
   if (plan.question) {
     await tx.insert(question).values({
       ...plan.question,

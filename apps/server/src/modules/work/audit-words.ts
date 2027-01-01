@@ -1,32 +1,26 @@
 import type { AuditEntry, Question } from '@office/contracts/api'
 import type { AuditRecord } from '../audit/index.ts'
-import { labelOf } from '../people/index.ts'
 import type { TaskRow } from './tables.ts'
-import { line, quoted } from './words.ts'
 
 type Told = Pick<AuditRecord, 'topic' | 'text' | 'details' | 'subject' | 'taskId'>
 
-/** Enough to know which one it was. */
-const NAME_MAX = 60
-
 /**
- * What has been done with a task. Of what it is called stays only the beginning, and up to the first word that
- * tells something about somebody: people write in it whatever they need, and nothing can be taken out of the log.
+ * What has been done with a task, and not what it is called: people write in it whatever they need, names and
+ * salaries too, and nothing can be taken out of the log. Whoever can read the task opens it from there.
  */
 export function toldOf(
-  { id, title }: Pick<TaskRow, 'id' | 'title'>,
+  { id }: Pick<TaskRow, 'id'>,
   what: 'requested' | 'answered' | 'resumed' | 'cancelled',
   details: AuditEntry['details'] = [],
 ): Told {
-  const label = labelOf(line(title, NAME_MAX), 'Una tarea')
-  const text = `${DONE[what]} ${quoted(label)}`
-  return { topic: 'work', text, details, subject: { type: 'task', id, label }, taskId: id }
+  const subject = { type: 'task', id, label: 'Una tarea' }
+  return { topic: 'work', text: DONE[what], details, subject, taskId: id }
 }
 const DONE = {
-  requested: 'ha pedido la tarea',
-  answered: 'ha contestado a una pregunta de la tarea',
-  resumed: 'ha hecho seguir la tarea',
-  cancelled: 'ha cancelado la tarea',
+  requested: 'ha pedido una tarea',
+  answered: 'ha contestado a una pregunta de una tarea',
+  resumed: 'ha hecho seguir una tarea',
+  cancelled: 'ha cancelado una tarea',
 }
 
 /** What was asked for. Neither how, nor what the answer was: that is in the task, where it can be deleted. */

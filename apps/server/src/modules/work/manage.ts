@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { can, type TaskCard } from '@office/contracts/api'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
-import { startFlow, wakeFlow } from '../../flows/index.ts'
+import { readOpenFlows, startFlow, wakeFlow } from '../../flows/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { dollars } from '../agents/index.ts'
@@ -98,7 +98,8 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
 
 /**
  * Goes on with what was left for a person, from the last thing that was done: what it was given and what it had
- * already been answered are still there, so nobody pays twice for the same.
+ * already been answered are still there, so nobody pays twice for the same. An answer that nobody has taken in yet
+ * is only in the turn that asked for it, so while that one is open, it is the one that goes on.
  */
 export function resumeTask(
   context: OrgContext,
@@ -119,16 +120,23 @@ export function resumeTask(
     }
     if (extraBudgetUsd !== null) await giveMore(tx, context, payerId, extraBudgetUsd)
     held.by = context.actor
-    const turns: { before: string | null; turnId: string; agentId: string }[] = []
+    const open = await readOpenFlows(
+      tx,
+      TURN_FLOW,
+      left.flatMap(({ turnId }) => turnId ?? []),
+    )
+    const [kept, started]: [string[], { turnId: string; agentId: string }[]] = [[], []]
     for (const step of left) {
       if (isStandstill(step)) {
         const finishedAt = new Date()
         await changeStep(tx, held, step, { status: 'skipped', stopped: null, finishedAt })
         continue
       }
-      const turnId = randomUUID()
+      const isOpen = step.turnId !== null && open.has(step.turnId)
+      const turnId = isOpen && step.turnId ? step.turnId : randomUUID()
       await changeStep(tx, held, step, { stopped: null, summary: null, tries: 0, turnId })
-      turns.push({ before: step.turnId, turnId, agentId: step.agentId ?? '' })
+      if (isOpen) kept.push(turnId)
+      else started.push({ turnId, agentId: step.agentId ?? '' })
     }
     const runBefore = held.row.runId
     const runId = randomUUID()
@@ -145,11 +153,11 @@ export function resumeTask(
       data: { extraBudgetUsd },
     })
     await show(tx, held)
-    // Others in the place of all that there were, which may have broken or have nobody to do them. If one of
-    // those is still there, it finds out that this is not up to it any more, and ends.
-    for (const { before } of turns) if (before) await wakeFlow(tx, TURN_FLOW, before)
+    for (const turnId of kept) await wakeFlow(tx, TURN_FLOW, turnId)
+    // Another one in the place of the one that there was, which may have broken. If it is still there, it finds
+    // out that this is not up to it any more, and ends.
     await wakeFlow(tx, TASK_FLOW, runBefore)
-    for (const { turnId, agentId } of turns) {
+    for (const { turnId, agentId } of started) {
       await startFlow(tx, TURN_FLOW, turnId, { queue: agentId })
     }
     await startFlow(tx, TASK_FLOW, runId)

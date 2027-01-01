@@ -6,19 +6,29 @@ import { listAgentsLive } from '../../src/modules/agents/index.ts'
 import { taskRound } from '../../src/modules/work/tables.ts'
 import { addAgent, lastChange } from './agents.ts'
 import { type Browser, openTestApp, type TestApp } from './app.ts'
-import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
+import {
+  finishes,
+  openTaskBench,
+  plans,
+  plansFor,
+  says,
+  type TaskBench,
+  uses,
+} from './task-bench.ts'
 import { door } from './waiting.ts'
 import { agentCalled, expectEventsTellItAll, stepsOf } from './work.ts'
 
 // What happens to a task when something around it goes wrong or changes: the model that does not answer, the
 // agent that somebody stops, moves or deletes from the screen.
 
+/** How long is waited before each time that a model is asked again. */
+const waitsMs = [0, 20, 20, 20]
 let bench: TaskBench
 let app: TestApp
 let marta: Browser
 let before: AgentLive[]
 beforeAll(async () => {
-  bench = await openTaskBench({ waitsMs: [0, 20, 20, 20] })
+  bench = await openTaskBench({ waitsMs })
   before = await bench.inCompany(listAgentsLive)
   app = await openTestApp(bench.test)
   marta = (await app.signedIn({ name: 'Marta', orgId: bench.orgId, role: 'owner' })).browser
@@ -36,6 +46,15 @@ const nowOf = async (agentId: string) =>
   (await bench.inCompany(listAgentsLive)).find((agent) => agent.agentId === agentId)
 const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, taskId)
 const workOf = async (taskId: string) => (await steps(taskId)).find(({ kind }) => kind === 'work')
+/** Of support, and with nothing left from other tests. */
+const newAgent = (name = 'Agente') =>
+  bench.inCompany((tx) =>
+    addAgent(tx, {
+      name: `${name} ${crypto.randomUUID().slice(0, 6)}`,
+      departmentId: support.departmentId,
+      tools: ['documents.search', 'work.request'],
+    }),
+  )
 const roundsOf = (stepId: string) =>
   bench.inCompany((tx) => tx.select().from(taskRound).where(eq(taskRound.stepId, stepId)))
 
@@ -114,6 +133,32 @@ describe('a model that does not answer', () => {
   })
 })
 
+it('whoever waits to ask again does not take the place of whoever could be thinking', async () => {
+  const before = [...waitsMs]
+  waitsMs.fill(60_000, 1)
+  try {
+    const failing = await Promise.all([1, 2, 3, 4].map(() => newAgent('Falla')))
+    const other = await newAgent()
+    bench.model(({ kind, agent, parts }) => {
+      const { text = '' } = parts.find((part) => part.kind === 'task') ?? {}
+      if (kind === 'plan') return plansFor(failing[Number(text)] ?? other)
+      if (kind === 'work' && agent.startsWith('Falla')) throw fault(503)
+      return kind === 'work' ? finishes('Hecho.') : undefined
+    })
+    const left: string[] = []
+    for (const index of failing.keys()) left.push(await bench.ask(String(index)))
+    for (const taskId of left) {
+      await expect.poll(async () => (await workOf(taskId))?.tries).toBe(1)
+    }
+    await bench.until(await bench.ask(BILL), 'done')
+    for (const taskId of left) {
+      expect((await marta.call('cancelTask', { params: { taskId } })).status).toBe(200)
+    }
+  } finally {
+    waitsMs.splice(0, before.length, ...before)
+  }
+})
+
 describe('a model that does not answer what it is asked', () => {
   it('when it reviews, the work goes on and says that nobody has looked at it', async () => {
     bench.model(({ kind }) => {
@@ -166,18 +211,54 @@ it('a tool that breaks half way spoils nothing else, and nobody gets to see with
   }
 })
 
+it('when it is the database that has no room, it is done again later, and nobody is told that it failed', async () => {
+  const admin = await bench.test.connect('admin')
+  const written = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await admin.query(`
+    CREATE SEQUENCE no_room_times;
+    CREATE FUNCTION no_room() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS
+      $$ BEGIN PERFORM nextval('no_room_times'); RAISE EXCEPTION 'no room' USING ERRCODE = '53100'; END $$;
+    CREATE TRIGGER no_room BEFORE INSERT ON task FOR EACH ROW
+      WHEN (NEW.origin = 'agent') EXECUTE FUNCTION no_room()`)
+  try {
+    const failures: (string | null)[] = []
+    const agentId = await newAgent()
+    bench.model(({ kind, used, parts }) => {
+      const isBack = parts.some((part) => part.kind === 'previous')
+      const isDaughter = parts.some(({ text }) => text === 'Mira qué equipo falla.')
+      if (kind === 'plan') {
+        return isBack || isDaughter
+          ? plans({ decision: 'close', closeReason: 'Ya.' })
+          : plansFor(agentId)
+      }
+      if (kind !== 'work') return undefined
+      if (used.length === 0) return uses('work.request', { text: 'Mira qué equipo falla.' })
+      failures.push(...used.map(({ failed }) => failed))
+      return finishes('Pedido.')
+    })
+    const taskId = await bench.ask(BILL)
+    // What has been undone does not leave anything behind, except for this.
+    const times = 'SELECT FROM no_room_times WHERE last_value > 1'
+    await expect.poll(async () => (await admin.query(times)).rowCount).toBe(1)
+    expect(failures).toEqual([])
+    await admin.query('DROP TRIGGER no_room ON task')
+    const { childTaskIds } = await bench.until(taskId, 'done')
+    expect(childTaskIds).toHaveLength(1)
+    expect(failures).toEqual([null])
+  } finally {
+    await admin.query('DROP FUNCTION no_room CASCADE')
+    await admin.query('DROP SEQUENCE no_room_times')
+    written.mockRestore()
+    await admin.end()
+  }
+})
+
 describe('what somebody does with an agent from the screen', () => {
   const halt = async (halted: boolean, scope: { type: 'agent' | 'department'; id: string }) => {
     const { status } = await marta.call('haltAgents', { body: { scope, halted, reason: null } })
     expect(status).toBe(200)
   }
   /** One of its own, to do with it whatever is needed. */
-  const newAgent = (departmentId: string | null = support.departmentId) => {
-    const name = `Agente ${crypto.randomUUID().slice(0, 6)}`
-    return bench.inCompany((tx) =>
-      addAgent(tx, { name, departmentId, tools: ['documents.search'] }),
-    )
-  }
   /** It asks for something, is stopped meanwhile, and only ends if it can go on. */
   const stoppedHalfWay = async (agentId: string, stop: () => Promise<unknown>) => {
     bench.model(async ({ kind, used }) => {
@@ -240,6 +321,43 @@ describe('what somebody does with an agent from the screen', () => {
     thinking.open()
     await bench.until(taskId, 'done')
     expect((await remove()).status).toBe(200)
+  })
+
+  it('and if something that was asked for is still on its way, it goes into the plan that comes after it', async () => {
+    const [first, gone, other] = [await newAgent(), await newAgent(), await newAgent()]
+    const never = door()
+    let mother = ''
+    bench.model(async ({ kind, taskId, used, parts }) => {
+      const isMother = taskId === mother
+      if (kind === 'plan') {
+        if (!isMother) return plansFor(other)
+        return parts.some((part) => part.kind === 'previous')
+          ? plans({ decision: 'close', closeReason: 'No hay más que hacer.' })
+          : plansFor(first, gone)
+      }
+      if (kind !== 'work') return undefined
+      if (!isMother) {
+        await never.opened
+        return finishes('Falla el servidor de copias.')
+      }
+      if (used.length === 0) return uses('work.request', { text: 'Mira qué equipo falla.' })
+      const { status } = await marta.call('deleteAgent', { params: { agentId: gone } })
+      expect(status).toBe(200)
+      return finishes('Lo he pedido.')
+    })
+    mother = await bench.ask(BILL)
+    try {
+      await expect.poll(() => bench.turnsOf(mother, 'plan').length).toBe(2)
+      await expect.poll(async () => (await bench.kindsOf(mother)).at(-1)).toBe('plan done')
+    } finally {
+      never.open()
+    }
+    await bench.until(mother, 'done')
+    const said = bench.turnsOf(mother, 'plan').map(({ parts }) => JSON.stringify(parts))
+    const isThere = said.map((text) => text.includes('Falla el servidor de copias.'))
+    expect(isThere).toEqual([false, false, true])
+    // Of what is still being done nothing can be told, and least of all that it has not been done.
+    expect(said[1]).not.toContain('No ha llegado a hacerse.')
   })
 
   it('if it is gone before its part begins, the orchestrator plans again', async () => {

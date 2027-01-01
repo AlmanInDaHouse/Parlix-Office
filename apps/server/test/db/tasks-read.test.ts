@@ -3,7 +3,8 @@ import { type TaskCard, withheldPart } from '@office/contracts/api'
 import { brisaNorteDocuments } from '@office/testkit'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { readContext } from '../../src/modules/agents/index.ts'
+import { mailPiece } from '../../src/modules/agents/context.ts'
+import { compileContext, readContext } from '../../src/modules/agents/index.ts'
 import { openTask } from '../../src/modules/work/open.ts'
 import { task, taskDepartment } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
@@ -158,6 +159,20 @@ describe('who can read a task', () => {
     expect((await idsOf(elena.browser)).toSorted()).toEqual([byWhoAsked, mine].toSorted())
   })
 
+  it('and does not get to know that something has come out of it that they cannot read', async () => {
+    const { taskId } = await done()
+    const daughter = await bench.inCompany(async (tx) => {
+      const id = await addTask(tx, { parentTaskId: taskId })
+      await tx.insert(taskDepartment).values({ taskId: id, departmentId: IT })
+      return id
+    })
+    const nuria = await person('Nuria Campos', { role: 'manager', manages: [SUPPORT] })
+    const omar = await person('Omar Haddad', { role: 'manager', manages: [SUPPORT, IT] })
+    const childrenFor = async ({ browser }: Person) =>
+      (await getTask(browser, taskId)).data.childTaskIds
+    expect([await childrenFor(nuria), await childrenFor(omar)]).toEqual([[], [daughter]])
+  })
+
   it('and so does whoever has it in their hands', async () => {
     const omar = await person('Omar Haddad', { role: 'employee', worksIn: IT })
     const { personId } = omar
@@ -277,6 +292,33 @@ describe('what an agent knew when it did it', () => {
     expect(await read(sofia.browser)).not.toContain('Falla el servidor de copias.')
     const marta = await person('Marta Quiroga', { role: 'owner' })
     expect(await read(marta.browser)).toContain('Falla el servidor de copias.')
+  })
+
+  it('does not open a mail, nor what came out of reading it, until somebody says who can read them', async () => {
+    const from = { name: 'Rosalía Ibáñez', email: 'rosalia@cliente.example' }
+    const mail = mailPiece({ threadId: randomUUID(), from, subject: 'Presupuesto', text: 'Hola.' })
+    const reading = { ...mail, part: { ...mail.part, kind: 'reading' as const } }
+    const taskId = await bench.inCompany(async (tx) => {
+      const id = await addTask(tx)
+      await tx.insert(taskDepartment).values({ taskId: id, departmentId: SUPPORT })
+      const step = { taskId: id, agentId: support.id, kind: 'work' as const }
+      const stepId = await addStep(tx, step)
+      await compileContext(tx, {
+        stepId,
+        agentId: support.id,
+        model: 'prueba',
+        // The only kind of turn that can have one in front.
+        output: 'mail_reading',
+        // Also when whoever brought it forgot to say where it came from.
+        pieces: [mail, reading].flatMap((piece) => [piece, { ...piece, dataUsed: [] }]),
+      })
+      return id
+    })
+    const nuria = await person('Nuria Campos', { role: 'manager', manages: [SUPPORT] })
+    const { parts, text } = await contextOf(nuria.browser, taskId, support.id)
+    const kept = parts.filter(({ part: { kind } }) => kind === 'mail' || kind === 'reading')
+    expect(kept.map(({ withheld }) => withheld)).toEqual([true, true, true, true])
+    expect(text).not.toMatch(/Rosalía|rosalia|Hola/)
   })
 
   it('does not tell whoever sees some of the agents how the rest are set up', async () => {

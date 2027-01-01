@@ -9,7 +9,15 @@ import { usage } from '../../src/modules/agents/tables.ts'
 import { resumeWork, workOfAgent } from '../../src/modules/work/index.ts'
 import { task, taskRound } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
-import { finishes, openTaskBench, plansFor, says, type TaskBench, uses } from './task-bench.ts'
+import {
+  finishes,
+  openTaskBench,
+  plansFor,
+  says,
+  type TaskBench,
+  USD_PER_CALL,
+  uses,
+} from './task-bench.ts'
 import { door, untilWaiting } from './waiting.ts'
 import {
   agentCalled,
@@ -171,6 +179,19 @@ describe('a turn', () => {
     })
   })
 
+  it('nor when what it asked for at the same time could not even be understood', async () => {
+    bench.model(({ kind, used }) => {
+      if (kind !== 'work') return undefined
+      if (used.length > 0) return finishes('Hecho.')
+      const finish = { tool: 'work.finish' as const, input: { summary: 'A ciegas.', missing: [] } }
+      return { kind: 'tools', calls: [{ tool: 'documents.read', input: { part: 'dos' } }, finish] }
+    })
+    const taskId = await bench.ask(OFFER)
+    const { result } = await bench.until(taskId, 'done')
+    expect(result).not.toContain('A ciegas')
+    expect(bench.turnsOf(taskId, 'work')).toHaveLength(2)
+  })
+
   it('uses only what the agent may use, and nothing that leaves the company', async () => {
     bench.model(({ kind, used }) => {
       if (kind === 'plan') return plansFor(support.id)
@@ -217,6 +238,8 @@ it('without money it is left for a person, and its agent goes on with the rest',
   // What it had paid for is kept, for whoever goes on with it.
   const work = (await steps(poor)).find(({ kind }) => kind === 'work')
   expect(work).toMatchObject({ stopped: 'budget_stopped', turnId: null, finishedAt: null })
+  // Which limit it was, or nobody would know what to do about it.
+  expect(work?.summary).toMatch(/^Esta tarea ha llegado a su tope: 0,0025/)
   const kept = await bench.inCompany((tx) =>
     tx
       .select()
@@ -382,10 +405,11 @@ it('says what an agent has in its hands, so that nobody deletes it meanwhile', a
   bench.model(async ({ kind }) => void (kind === 'work' && (await held.opened)))
   const taskId = await bench.ask(BILL)
   await expect.poll(() => bench.kindsOf(taskId)).toContain('work started')
-  expect(await bench.inCompany((tx) => workOfAgent(tx, accounts.id))).toBe(BILL)
+  const left = () => bench.inCompany((tx) => workOfAgent(tx, bench.marta.session, accounts.id))
+  expect(await left()).toEqual({ titles: [BILL], others: 0 })
   held.open()
   await bench.until(taskId, 'done')
-  expect(await bench.inCompany((tx) => workOfAgent(tx, accounts.id))).toBeNull()
+  expect(await left()).toEqual({ titles: [], others: 0 })
 })
 
 describe('what an agent needs from another department', () => {
@@ -438,6 +462,11 @@ describe('what an agent needs from another department', () => {
       tx.select({ payer: usage.budgetTaskId }).from(usage).where(eq(usage.taskId, child)),
     )
     expect(new Set(payers.map(({ payer }) => payer))).toEqual(new Set([mother]))
+    // Each says what has been spent by it and by what has come out of it, whoever pays.
+    const costOf = (...ids: string[]) =>
+      ids.flatMap((id) => bench.turnsOf(id)).length * USD_PER_CALL
+    expect(detail.spentUsd).toBeCloseTo(costOf(child), 6)
+    expect((await bench.read(mother)).spentUsd).toBeCloseTo(costOf(mother, child), 6)
   })
 
   it('cannot ask for something else in turn', async () => {

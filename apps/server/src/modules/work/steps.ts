@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
 import { type AgentNow, costOfSteps, findOrchestrator, lockAgents } from '../agents/index.ts'
-import { type StepRow, type TaskRow, task, taskStep } from './tables.ts'
+import { type StepRow, type TaskRow, task, taskDepartment, taskStep } from './tables.ts'
 import { cut } from './words.ts'
 
 export const PARLIX: EventActor = { type: 'system', id: null, label: 'Parlix Office' }
@@ -20,6 +20,17 @@ export const isVisit = ({ kind, status }: Pick<StepRow, 'kind' | 'status'>) =>
 /** What is left in a task that nobody goes on with, between one step and the next. See `watcher.ts`. */
 export const isStandstill = ({ kind, stopped }: Pick<StepRow, 'kind' | 'stopped'>) =>
   kind === 'assign' && stopped !== null
+
+/** From here on, whoever reads the work of that department reads this task too. */
+export async function passThrough(
+  tx: OrgTx,
+  taskId: string,
+  departmentId: string | null | undefined,
+): Promise<void> {
+  if (departmentId) {
+    await tx.insert(taskDepartment).values({ taskId, departmentId }).onConflictDoNothing()
+  }
+}
 
 /** A task that nobody else can touch until the transaction ends, with whoever has something to do with it. */
 export interface HeldTask {

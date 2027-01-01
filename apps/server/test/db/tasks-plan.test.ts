@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { OrgContext } from '../../src/http/context.ts'
 import { listAgentsLive, readContext } from '../../src/modules/agents/index.ts'
-import { personResponsibility } from '../../src/modules/people/tables.ts'
-import { answerQuestion } from '../../src/modules/work/index.ts'
-import { openTaskBench, plans, plansFor, type TaskBench, textsOf } from './task-bench.ts'
+import { personResponsibility, responsibility } from '../../src/modules/people/tables.ts'
+import { answerQuestion, createTask } from '../../src/modules/work/index.ts'
+import { openTaskBench, plans, plansFor, says, type TaskBench, textsOf } from './task-bench.ts'
+import { untilWaiting } from './waiting.ts'
 import { agentCalled, dutyCalled, orchestrator, personIn, stepsOf } from './work.ts'
 
 // The plan of the orchestrator, what it asks and what people answer, which rules over the model (spec 203).
@@ -64,6 +65,17 @@ describe('a plan with somebody who was not on the list', () => {
     const [plan] = await stepsOf(bench.test.database, bench.orgId, taskId)
     const context = await bench.inCompany((tx) => readContext(tx, plan?.id ?? ''))
     expect(context?.pieces.map(({ part }) => part.title)).toContain('Tu plan no valía')
+  })
+
+  it('is told once what was wrong, although it is not the same the second time', async () => {
+    bench.model(({ kind, parts }) => {
+      if (kind !== 'plan') return undefined
+      const isTold = parts.some(({ title }) => title === 'Lo que has contestado no se entiende')
+      return isTold ? plansFor(invented) : says('Que lo haga quien pueda.')
+    })
+    const { taskId, question } = await doubt()
+    expect(question.about).toBe('responsibility')
+    expect(bench.turnsOf(taskId, 'plan')).toHaveLength(2)
   })
 
   it.each([
@@ -169,6 +181,25 @@ describe('what a person chooses', () => {
   })
 })
 
+it('two people who answer at the same time do not both get it', async () => {
+  const { taskId, question } = await doubt()
+  const admin = await bench.test.connect('admin')
+  await admin.query('BEGIN')
+  await admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [taskId])
+  const say = ({ id }: { id: string }) =>
+    failure(answerQuestion(bench.marta, question.id, { optionId: id, text: null }))
+  // Both have seen it without an answer.
+  const both = [say(devices), say(closing)]
+  await untilWaiting(bench.test, 2, Promise.all(both))
+  await admin.query('ROLLBACK')
+  await admin.end()
+  const how = await Promise.all(both)
+  expect(how.toSorted()).toEqual(['conflict', 'ok'])
+  const { questions } = await bench.until(taskId, 'done')
+  const first = how[0] === 'ok' ? devices : closing
+  expect(questions).toMatchObject([{ answer: { optionId: first.id } }])
+})
+
 it('says who would get it when nobody or several have it, and leaves nobody out', async () => {
   const marta = bench.marta.session.personId ?? ''
   const ofBills = eq(personResponsibility.responsibilityId, bills.id)
@@ -227,6 +258,33 @@ describe('a piece of information that is missing', () => {
   })
 })
 
+it('what somebody writes has to fit once it is clean, which may be longer than it was', async () => {
+  // One letter that is kept as three.
+  const letter = '\uFB2C'
+  bench.model(({ kind, parts }) => {
+    if (kind !== 'plan') return undefined
+    return parts.some((part) => part.kind === 'answer')
+      ? closes('Ya se sabe.')
+      : asks('information', '¿Cuál?')
+  })
+  const { question, taskId } = await doubt()
+  const say = (text: string) => answerQuestion(bench.marta, question.id, { optionId: null, text })
+  await expect(say(letter.repeat(900))).rejects.toMatchObject({
+    code: 'invalid',
+    issues: [{ path: ['text'] }],
+  })
+  await say(letter.repeat(300))
+  await bench.until(taskId, 'done')
+
+  const ask = (text: string) => createTask(bench.marta, { text, budgetUsd: null })
+  await expect(ask(letter.repeat(3000))).rejects.toMatchObject({
+    code: 'invalid',
+    issues: [{ path: ['text'] }],
+  })
+  const { id } = await ask(letter.repeat(2000))
+  await bench.until(id, 'waiting_person')
+})
+
 describe('who can say of what responsibility it is', () => {
   it('is whoever may ask for tasks and can read this one', async () => {
     const before = personIn(bench.test.database, 'Nuria Campos', 'manager')
@@ -274,5 +332,45 @@ it('the work of an agent is an order of the orchestrator, with the data it comes
     title: 'Mirar la factura',
     trusted: true,
     sourceId: taskId,
+  })
+})
+
+// The last one: from here on this company has none.
+describe('in a company where nobody has said who takes care of what', () => {
+  const text = 'Que lo mire quien lleva las facturas.'
+  const isTold = (parts: readonly { kind: string }[]) => parts.some(({ kind }) => kind === 'answer')
+  const forgetDuties = () => bench.inCompany((tx) => tx.delete(responsibility))
+  const isOpenQuestion = { about: 'information', options: [], status: 'pending' }
+
+  it('a question that had a list, and has none any more, can still be answered', async () => {
+    bench.model(({ kind, parts }) => {
+      if (kind !== 'plan') return undefined
+      return isTold(parts) ? closes('Ya se sabe.') : asks('responsibility', '¿De quién es esto?')
+    })
+    const { taskId, question } = await doubt()
+    expect(question.about).toBe('responsibility')
+    expect(question.options.length).toBeGreaterThan(0)
+    await forgetDuties()
+    expect((await bench.read(taskId)).questions).toMatchObject([isOpenQuestion])
+    await answerQuestion(bench.marta, question.id, { optionId: null, text })
+    const { questions } = await bench.until(taskId, 'done')
+    expect(questions).toMatchObject([{ answer: { optionId: null, label: null, text } }])
+  })
+
+  it.each([
+    ['the orchestrator asks whose it is', () => asks('responsibility', '¿De quién es esto?')],
+    ['it does not manage to plan', () => plansFor(crypto.randomUUID())],
+  ])('when %s, it is asked as anything else, in words', async (_, answer) => {
+    await forgetDuties()
+    bench.model(({ kind, parts }) => {
+      if (kind !== 'plan') return undefined
+      return isTold(parts) ? closes('Ya se sabe.') : answer()
+    })
+    const { taskId, question } = await doubt()
+    expect(question).toMatchObject(isOpenQuestion)
+    await answerQuestion(bench.marta, question.id, { optionId: null, text })
+    await bench.until(taskId, 'done')
+    const last = bench.turnsOf(taskId, 'plan').at(-1)
+    expect(last && textsOf(last, 'answer')).toEqual([text])
   })
 })

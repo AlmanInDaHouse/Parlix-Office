@@ -5,7 +5,7 @@ import { openTask } from '../../src/modules/work/open.ts'
 import { addAgent, lastChange } from './agents.ts'
 import { type AccountOptions, type Browser, listen, openTestApp, type TestApp } from './app.ts'
 import { eventsIn } from './events.ts'
-import { finishes, openTaskBench, plansFor, type TaskBench } from './task-bench.ts'
+import { finishes, openTaskBench, plans, plansFor, type TaskBench } from './task-bench.ts'
 import { door } from './waiting.ts'
 import { addTask, agentCalled, eventsOf } from './work.ts'
 
@@ -213,6 +213,54 @@ it('do not tell what an agent is doing unless one reads both its department and 
   }
   expect((await told()).map(({ before }) => before)).toEqual([[], [repair]])
   expect(streams.map((stream) => toldOf(eventsIn(stream.text()), agentId))).toEqual([[], [repair]])
+})
+
+it('nor does it come out when somebody tries to delete an agent that is still at it', async () => {
+  const agentId = await bench.inCompany((tx) =>
+    addAgent(tx, { name: 'Agente que se muda', departmentId: SALES }),
+  )
+  const working = door()
+  bench.model(async ({ kind, parts }) => {
+    const { text = '' } = parts.find((part) => part.kind === 'task') ?? {}
+    if (kind === 'plan') {
+      const step = { agentId, title: 'Hacerlo', instruction: 'Hazlo.' }
+      return plans({ title: text, steps: [step] })
+    }
+    if (kind !== 'work') return undefined
+    await working.opened
+    return finishes('Hecho.')
+  })
+  const omar = await person('Omar Haddad', { role: 'manager', manages: [IT] })
+  const marta = await person('Marta Quiroga', { role: 'owner' })
+  const refusal = async ({ browser }: Person) => {
+    const { status, error } = await browser.call('deleteAgent', { params: { agentId } })
+    expect([status, error?.code]).toEqual([409, 'conflict'])
+    return error?.message
+  }
+  const [one, two, repair] = ['Venta a Ibáñez', 'Venta a Soler', 'El ordenador de recepción']
+  const first = await bench.ask(one)
+  await expect.poll(() => bench.kindsOf(first)).toContain('work started')
+  const second = await bench.ask(two)
+  await expect.poll(() => bench.kindsOf(second)).toContain('work waiting')
+  await moveTo(agentId, IT)
+  expect(await refusal(omar)).toBe(
+    '«Agente que se muda» tiene 2 tareas a medias, que no puedes ver. Bórralo cuando termine, o cancela antes lo que tiene.',
+  )
+  const third = await bench.ask(repair)
+  await expect.poll(() => bench.kindsOf(third)).toContain('work waiting')
+  expect(await refusal(omar)).toBe(
+    `«Agente que se muda» tiene trabajo a medias: «${repair}» y otras 2 tareas. Bórralo cuando termine, o cancela antes lo que tiene.`,
+  )
+  expect(await refusal(marta)).toBe(
+    `«Agente que se muda» tiene trabajo a medias: «${one}», «${two}» y «${repair}». Bórralo cuando termine, o cancela antes lo que tiene.`,
+  )
+  working.open()
+  for (const taskId of [first, second, third]) await bench.until(taskId, 'done')
+  // 6: whoever gets the agent reads what it does there, although it was handed out to it somewhere else.
+  const departmentsOf = async (taskId: string) => (await bench.read(taskId)).task.departmentIds
+  expect(await departmentsOf(first), 'lo que ya estaba haciendo').toEqual([SALES])
+  expect(await departmentsOf(second), 'lo que tenía en cola').toEqual([SALES, IT])
+  expect(await getsOf(omar.browser, second)).toBe('whole')
 })
 
 it('are whole for whoever the task has been given to, of whatever department', async () => {

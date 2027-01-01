@@ -17,9 +17,10 @@ import {
   isStandstill,
   isVisit,
   partyOf,
+  passThrough,
   toSummary,
 } from './steps.ts'
-import { question, type StepRow, task, taskDepartment } from './tables.ts'
+import { question, type StepRow, task } from './tables.ts'
 import { line, quoted } from './words.ts'
 
 export interface TaskClock {
@@ -144,12 +145,7 @@ async function make(
           startedAt: now(),
         })
       }
-      if (agent.departmentId) {
-        await tx
-          .insert(taskDepartment)
-          .values({ taskId: held.row.id, departmentId: agent.departmentId })
-          .onConflictDoNothing()
-      }
+      await passThrough(tx, held.row.id, agent.departmentId)
       await startTurn(tx, held, {
         kind: 'work',
         title: part.title,

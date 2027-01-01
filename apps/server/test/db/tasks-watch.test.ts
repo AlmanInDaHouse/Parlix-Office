@@ -5,6 +5,7 @@ import { haltAgents } from '../../src/modules/agents/halts.ts'
 import { beat, listAgentsLive, readHeartbeats } from '../../src/modules/agents/index.ts'
 import { answerQuestion, openWatcher, resumeWork } from '../../src/modules/work/index.ts'
 import { cancelTask, resumeTask } from '../../src/modules/work/manage.ts'
+import { taskRound } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
 import { freePort, startProcess, stopProcesses } from './processes.ts'
 import { finishes, openTaskBench, plans, plansFor, type TaskBench, uses } from './task-bench.ts'
@@ -221,6 +222,24 @@ describe('an agent that takes longer than it should', () => {
     await bench.until(taskId, 'done')
   })
 
+  it('that somebody starts again is seen at it as soon as there is who does it', async () => {
+    const { agentId, taskId, thinking, second } = await halfWay()
+    await bench.stopWorking()
+    try {
+      await goBy(MINUTE)
+      await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
+      expect(await workOf(taskId)).toMatchObject({ status: 'waiting', stopped: null })
+    } finally {
+      await bench.startWorking()
+    }
+    await expect.poll(() => second().length).toBe(2)
+    await expect.poll(async () => (await workOf(taskId))?.status).toBe('started')
+    expect(await nowOf(agentId)).toMatchObject({ state: 'working', slow: false, taskId })
+    thinking.open()
+    await bench.until(taskId, 'done')
+    await expectEventsTellItAll(bench.test.database, bench.orgId, before)
+  })
+
   it('that somebody starts again while it is dead goes on once, and not twice', async () => {
     const { agentId, taskId, thinking, second } = await halfWay()
     await bench.stopWorking()
@@ -239,6 +258,53 @@ describe('an agent that takes longer than it should', () => {
     await bench.until(taskId, 'done')
     expect([firstCalls(taskId).length, second().length]).toEqual([1, 2])
   })
+})
+
+it('what the model had already answered when everything died is not paid for twice, whoever starts it again', async () => {
+  const agentId = await newAgent()
+  const [answered, thinking] = [closedDoor(), closedDoor()]
+  bench.model(async ({ kind, used }) => {
+    if (kind === 'plan') return plansFor(agentId)
+    if (kind !== 'work') return undefined
+    if (used.length > 0) await thinking.opened
+    else await answered.opened
+    return used.length > 0 ? finishes('Hecho.') : uses('documents.search', { query: 'factura' })
+  })
+  const taskId = await bench.ask(BILL)
+  await expect.poll(() => firstCalls(taskId).length).toBe(1)
+  const { turnId } = (await workOf(taskId)) ?? {}
+  // It answers, and what it says is saved. The worker dies just before taking it in.
+  await admin.query('BEGIN')
+  await admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [taskId])
+  answered.open()
+  const saved = "SELECT FROM flow_step WHERE flow_id = $1 AND name = 'ask the model'"
+  await expect.poll(async () => (await admin.query(saved, [turnId])).rowCount).toBe(1)
+  const dying = bench.stopWorking()
+  await admin.query(
+    `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+     WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+  )
+  await dying
+  await admin.query('ROLLBACK')
+  try {
+    expect((await bench.inCompany((tx) => tx.select().from(taskRound))).length).toBe(0)
+    await goBy(MINUTE)
+    expect((await taskOf(taskId)).status).toBe('stuck')
+    await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
+    expect((await taskOf(taskId)).status).toBe('working')
+    expect(await workOf(taskId)).toMatchObject({ turnId, stopped: null, summary: null })
+  } finally {
+    await bench.startWorking()
+  }
+  await expect.poll(() => bench.turnsOf(taskId, 'work').length).toBe(2)
+  // It is at it again, and everybody sees it.
+  expect(await workOf(taskId)).toMatchObject({ status: 'started' })
+  expect(await nowOf(agentId)).toMatchObject({ state: 'working' })
+  thinking.open()
+  await bench.until(taskId, 'done')
+  expect(firstCalls(taskId)).toHaveLength(1)
+  expect(bench.turnsOf(taskId, 'work')).toHaveLength(2)
+  await expectEventsTellItAll(bench.test.database, bench.orgId, before)
 })
 
 describe('what nobody begins', () => {

@@ -141,6 +141,8 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         .where(eq(question.taskId, row.id))
         .orderBy(asc(question.askedAt))
       const payer = await payerOf(tx, row)
+      const daughters = (await daughtersOf(tx, row.id)).map(({ id }) => id)
+      const readable = await readableTitles(tx, context.session, daughters)
       const questions: Question[] = []
       for (const one of asked) questions.push(await toQuestion(tx, one))
       return {
@@ -154,7 +156,8 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         // Specs 301 and 303.
         approvalIds: [],
         handoffIds: [],
-        childTaskIds: (await daughtersOf(tx, row.id)).map(({ id }) => id),
+        // Whoever cannot read one does not get to know that there is one.
+        childTaskIds: daughters.filter((id) => readable.has(id)),
         // Spec 302.
         threadId: null,
         documentIds: await documentsOfTask(tx, row.id),
@@ -197,7 +200,7 @@ async function readSteps(tx: OrgTx, steps: readonly StepRow[]): Promise<TaskStep
 }
 
 /** What can be answered to a question. Code makes the list each time, with what there is by then. */
-export async function optionsOf(
+async function optionsOf(
   tx: OrgTx,
   { id, about, suggestions }: QuestionRow,
 ): Promise<Question['options']> {
@@ -221,16 +224,32 @@ export async function optionsOf(
   }
 }
 
+/**
+ * What is asked and what can be chosen, as things are now. Of what responsibility it is cannot be chosen when there
+ * is none any more, and then it is asked as anything else: in words.
+ */
+export async function askedAs(
+  tx: OrgTx,
+  row: QuestionRow,
+): Promise<Pick<Question, 'about' | 'options'>> {
+  const isPending = row.status === 'pending'
+  // Once it is answered there is nothing to choose.
+  const options = isPending ? await optionsOf(tx, row) : []
+  const isInWords = isPending
+    ? options.length === 0
+    : row.answerText !== null && !row.answerOptionId
+  const about = row.about === 'responsibility' && isInWords ? 'information' : row.about
+  return { about, options }
+}
+
 export async function toQuestion(tx: OrgTx, row: QuestionRow): Promise<Question> {
   const { answeredBy, answeredAt } = row
   return {
     id: row.id,
     taskId: row.taskId,
     agentId: row.agentId,
-    about: row.about,
+    ...(await askedAs(tx, row)),
     text: row.text,
-    // Once it is answered there is nothing to choose.
-    options: row.status === 'pending' ? await optionsOf(tx, row) : [],
     status: row.status,
     askedAt: row.askedAt.toISOString(),
     answer:

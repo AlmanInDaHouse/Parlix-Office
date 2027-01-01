@@ -33,7 +33,7 @@ type Answer = (
   turn: AskedTurn,
 ) => SimulatedAnswer | undefined | Promise<SimulatedAnswer | undefined>
 
-const USD_PER_CALL = 0.001
+export const USD_PER_CALL = 0.001
 
 /** The example company with a worker that does its tasks, and a model that each test can put words into. */
 export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] } = {}) {

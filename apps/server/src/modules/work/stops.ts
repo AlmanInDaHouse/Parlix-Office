@@ -1,8 +1,10 @@
+import type { Session } from '@office/contracts/api'
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { wakeFlow } from '../../flows/index.ts'
 import { findOrchestrator } from '../agents/index.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { readableTitles } from './read.ts'
 import { task, taskStep } from './tables.ts'
 
 // What `agents` needs to know about their work. It cannot ask for it, because work is done with it, so
@@ -33,14 +35,23 @@ export async function resumeWork(tx: OrgTx, agentIds: readonly string[]): Promis
   for (const { runId } of open) await wakeFlow(tx, TASK_FLOW, runId)
 }
 
-/** The title of something that an agent has in its hands or in its queue, or null when it has nothing. */
-export async function workOfAgent(tx: OrgTx, agentId: string): Promise<string | null> {
-  const [found] = await tx
-    .select({ title: task.title })
+/**
+ * The tasks for which an agent has something in its hands or in its queue, the oldest first: what they are called,
+ * of those that somebody can read, and how many more there are.
+ */
+export async function workOfAgent(
+  tx: OrgTx,
+  session: Session,
+  agentId: string,
+): Promise<{ titles: string[]; others: number }> {
+  const rows = await tx
+    .select({ taskId: taskStep.taskId })
     .from(taskStep)
     .innerJoin(task, eq(task.id, taskStep.taskId))
     .where(and(eq(taskStep.agentId, agentId), isNull(taskStep.finishedAt), isNull(task.closedAt)))
     .orderBy(asc(taskStep.createdAt))
-    .limit(1)
-  return found?.title ?? null
+  const taskIds = [...new Set(rows.map(({ taskId }) => taskId))]
+  const readable = await readableTitles(tx, session, taskIds)
+  const titles = taskIds.flatMap((id) => readable.get(id) ?? [])
+  return { titles, others: taskIds.length - titles.length }
 }

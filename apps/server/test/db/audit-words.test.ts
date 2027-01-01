@@ -226,7 +226,7 @@ async function doEverything(company: TestCompany) {
   // Tasks. Nobody does them here: how each one is has been put by hand.
   const ask = async (text: string) =>
     (await done(browser.call('createTask', { body: { text, budgetUsd: 0.1 } }))) as { id: string }
-  const { id: taskId } = await ask('Mira si Rosa sigue de baja por la espalda y quién hace lo suyo')
+  const { id: taskId } = await ask('Llama a Ana Ferrer, 600 11 22 33, que gana 21.000 €')
   const questionId = randomUUID()
   await test.database.withOrg(orgId, async (tx) => {
     const agentId = await findOrchestrator(tx)
@@ -313,10 +313,10 @@ it('says what each person has done as somebody would tell it, with the names of 
       "people: ha borrado la ficha de Rosa Gil · Departamento: Soporte",
       "people: ha borrado la responsabilidad «Cierre»",
       "people: ha borrado el departamento «Taller central»",
-      "work: ha pedido la tarea «Mira si Rosa sigue» · Presupuesto: 0,10 $",
-      "work: ha contestado a una pregunta de la tarea «Mira si Rosa sigue» · Qué se preguntaba: un dato",
-      "work: ha hecho seguir la tarea «Mira si Rosa sigue» · Presupuesto que se añade: 0,50 $",
-      "work: ha cancelado la tarea «Mira si Rosa sigue»",
+      "work: ha pedido una tarea · Presupuesto: 0,10 $",
+      "work: ha contestado a una pregunta de una tarea · Qué se preguntaba: un dato",
+      "work: ha hecho seguir una tarea · Presupuesto que se añade: 0,50 $",
+      "work: ha cancelado una tarea",
     ]
   `)
 

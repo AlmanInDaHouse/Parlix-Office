@@ -1,9 +1,9 @@
 import {
   can,
   type Question,
-  type QuestionAnswer,
+  QuestionAnswer,
   type TaskCard,
-  type TaskRequest,
+  TaskRequest,
 } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid } from '../../db/index.ts'
@@ -16,7 +16,7 @@ import { tidy } from '../knowledge/index.ts'
 import { wakeTask } from './advance.ts'
 import { askedInWords, toldOf } from './audit-words.ts'
 import { openTask } from './open.ts'
-import { departmentsOf, findTask, hasAskedForIt, optionsOf, toCard, toQuestion } from './read.ts'
+import { askedAs, departmentsOf, findTask, hasAskedForIt, toCard, toQuestion } from './read.ts'
 import { show } from './show.ts'
 import { holdTask } from './steps.ts'
 import { question, task } from './tables.ts'
@@ -33,6 +33,7 @@ export function createTask(
       const message = 'Escribe qué necesitas.'
       throw new ApiFailure('invalid', message, [{ path: ['text'], message }])
     }
+    checkItFits(request, TaskRequest.shape.text)
     const { perTaskUsd } = (await readPolicies(tx)).organization
     if (budgetUsd !== null && budgetUsd > perTaskUsd) {
       const message = `Como mucho, ${dollars(perTaskUsd)}: es el tope de la empresa por tarea.`
@@ -72,22 +73,21 @@ export function answerQuestion(
     const row = await findTask(tx, context, asked.taskId).catch((error) => {
       throw error instanceof ApiFailure && error.code === 'not_found' ? noSuchQuestion() : error
     })
-    const mayAnswer =
-      can(context.session, 'tasks.request') ||
-      (asked.about === 'information' && (await hasAskedForIt(tx, context, row)))
-    if (!mayAnswer) throw new ApiFailure('forbidden', 'No tienes permiso para contestar a esto.')
 
     const held = await holdTask(tx, eq(task.id, row.id))
-    const [now] = await tx.select().from(question).where(isIt)
-    if (!held || now?.status !== 'pending') {
+    const [now = asked] = await tx.select().from(question).where(isIt)
+    const { about, options } = await askedAs(tx, now)
+    const mayAnswer =
+      can(context.session, 'tasks.request') ||
+      (about === 'information' && (await hasAskedForIt(tx, context, row)))
+    if (!mayAnswer) throw new ApiFailure('forbidden', 'No tienes permiso para contestar a esto.')
+    if (!held || now.status !== 'pending') {
       const message =
-        now?.status === 'answered'
-          ? 'Ya la ha contestado alguien.'
-          : 'Ya no hace falta contestarla.'
+        now.status === 'answered' ? 'Ya la ha contestado alguien.' : 'Ya no hace falta contestarla.'
       throw new ApiFailure('conflict', message)
     }
-    const option = optionId && (await optionsOf(tx, now)).find(({ id }) => id === optionId)
-    if (optionId ? !option : now.about !== 'information') {
+    const option = optionId && options.find(({ id }) => id === optionId)
+    if (optionId ? !option : about !== 'information') {
       const message = optionId ? 'Eso ya no está en la lista.' : 'Elige una de la lista.'
       throw new ApiFailure('invalid', message, [{ path: ['optionId'], message }])
     }
@@ -96,6 +96,7 @@ export function answerQuestion(
       const message = 'Escribe una respuesta.'
       throw new ApiFailure('invalid', message, [{ path: ['text'], message }])
     }
+    if (said) checkItFits(said, QuestionAnswer.shape.text)
     const label = option ? option.label : null
     const [saved] = await tx
       .update(question)
@@ -113,7 +114,7 @@ export function answerQuestion(
     await writeAudit(tx, {
       actor: context.actor,
       action: 'question.answered',
-      ...toldOf(held.row, 'answered', askedInWords(saved.about)),
+      ...toldOf(held.row, 'answered', askedInWords(about)),
       departmentId: (await departmentsOf(tx, [row.id])).get(row.id)?.[0] ?? null,
       data: { questionId: saved.id },
     })
@@ -122,6 +123,15 @@ export function answerQuestion(
     await wakeTask(tx, row.id)
     return toQuestion(tx, saved)
   })
+}
+
+/** Clean, it can be longer than it was: some letters are written with two. */
+function checkItFits(
+  text: string,
+  limit: typeof TaskRequest.shape.text | typeof QuestionAnswer.shape.text,
+) {
+  const message = limit.safeParse(text).error?.issues[0]?.message
+  if (message) throw new ApiFailure('invalid', message, [{ path: ['text'], message }])
 }
 
 const noSuchQuestion = () =>

@@ -21,7 +21,7 @@ Colócate: `git switch -c spec/205-trabajo main`, `pnpm install --prefer-offline
 
 ## Por este orden
 
-**Primera entrega**, lo que hace falta para el caso guía. Infórmame al acabarla: la reviso y la junto antes de que sigas.
+**La primera entrega está en `main`** desde el 1/1/2027, con sus avisos en `relevo/avisos-205.md`. Era lo que hace falta para el caso guía:
 
 1. **Pedir**, desde la oficina y desde `/tareas`, para quien tiene `tasks.request`. Al enviarlo se ve la tarea, y la oficina se mueve detrás.
 2. **La lista y la tarea**: lo que se pidió, los pasos según pasan, quién hizo cada uno, qué costó, el resultado, los documentos que salieron y las tareas hijas. Cancelar y seguir, con más dinero si se paró por eso y se tiene `budget.edit`.
@@ -30,7 +30,7 @@ Colócate: `git switch -c spec/205-trabajo main`, `pnpm install --prefer-offline
 5. **Leer un documento**: la oferta que sale de una tarea se abre y se lee, con de dónde sale cada precio.
 6. Desde la ficha de un agente, en la oficina y en la lista, lo que está haciendo lleva a su tarea, si quien mira puede leerla.
 
-**Segunda entrega**: agentes, límites y documentos (subir, clasificar, probar).
+**Queda la segunda**: agentes, límites y documentos (subir, clasificar, probar). Va detrás de la primera mitad de la 305.
 
 El chat no: es la 204. Donde iría, se dice que está pendiente, como ahora.
 

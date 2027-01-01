@@ -2,11 +2,11 @@
 
 Haces la spec 305 (`docs/specs/305-bandeja-y-control.md`): lo que una persona necesita para mandar sobre los agentes. Lee antes `docs/ENCARGO.md` (secciones 3, 8, 9 y 12), `docs/direccion-visual.md`, «Cómo trabaja un agente» en `docs/arquitectura.md` y los avisos de la 205, la 301 y la 302 en `docs/relevo/`.
 
-Colócate: `git switch -c spec/305-bandeja main`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
+Sale de `spec/205-contratos`, que lleva dentro la 301 y la 205 mientras acaban de entrar; te aviso para juntar `main`. Colócate: `git switch -c spec/305-bandeja spec/205-contratos`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
 
 ## Dos entregas
 
-**Primera**, en cuanto la 301 y la primera de la 205 estén en `main`. Va antes que la segunda de la 205: sin aprobar no hay caso guía.
+**Primera.** Va antes que la segunda de la 205: sin aprobar no hay caso guía. Empieza por los avisos 2 y 3 de la 205, que son de estas mismas pantallas, y léete «Cómo está montado» en ese fichero.
 
 1. **«Te esperan N cosas»**, siempre a la vista, con `listWaiting`. Cada una lleva a la mesa que la pide, y desde ahí se resuelve. En la vista de lista, a su fila.
 2. **Aprobación**, en la mesa y en `/aprobaciones/<id>`: qué se va a hacer, por qué, con qué datos y qué regla lo pide. Aprobar, rechazar con motivo y cambiar el texto.

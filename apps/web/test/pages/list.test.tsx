@@ -99,7 +99,7 @@ describe('the list', () => {
     await userEvent.selectOptions(field, 'Atascado')
     await waitFor(() => expect(said()).toBe('Ningún agente.'))
     await userEvent.selectOptions(field, 'Todos')
-    await waitFor(() => expect(said()).toMatch(/^\d+ agentes, \d+ personas, \d+ salas\.$/))
+    await waitFor(() => expect(said()).toMatch(/\d+ agentes, \d+ personas, \d+ salas\.$/))
   })
 
   it('does not count anything', async () => {

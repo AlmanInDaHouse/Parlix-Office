@@ -48,6 +48,8 @@ it('carries out what reaches outside from one place, which is the flow of an act
     'modules/approvals/carry-out.ts': 1,
     'modules/approvals/open.ts': 1,
     'modules/approvals/propose.ts': 1,
+    // What a person has changed waits for a person, as what it takes the place of.
+    'modules/approvals/revise.ts': 1,
   })
 })
 

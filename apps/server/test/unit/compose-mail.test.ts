@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeMail } from '../../src/outbox/index.ts'
+import { composeMail, composeSubject } from '../../src/outbox/index.ts'
 
 const mail = (over: Partial<Parameters<typeof composeMail>[0]> = {}) =>
   composeMail({
@@ -33,6 +33,20 @@ describe('composeMail', () => {
   it('leaves no subject that whoever gets it would read as another one', () => {
     const { subject } = mail({ subject: 'Oferta =?utf-8?B?SG9sYQ==?= y =?=?' })
     expect(subject).toBe('Oferta = ?utf-8?B?SG9sYQ== ?= y = ?= ?')
+  })
+
+  it('leaves as it is a subject that is already composed: somebody has approved it like that', () => {
+    for (const subject of [
+      'Oferta =?utf-8?B?SG9sYQ==?= y =?=?',
+      '  Hola\r\n\u202Eadiós  ',
+      `${'a'.repeat(149)} b`,
+      `${'a'.repeat(149)}😀`,
+      `${'a'.repeat(149)}=?`,
+    ]) {
+      const once = composeSubject(subject)
+      expect(mail({ subject: once }).subject).toBe(once)
+      expect(once.isWellFormed()).toBe(true)
+    }
   })
 
   it('keeps the subject in one line: a line break would add headers to the message', () => {

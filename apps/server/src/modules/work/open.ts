@@ -11,7 +11,7 @@ import { firstLine } from './words.ts'
 type NewTask = Pick<
   TaskRow,
   'request' | 'trusted' | 'dataUsed' | 'origin' | 'requestedBy' | 'budgetUsd'
-> & { parentTaskId?: string }
+> & { parentTaskId?: string; threadId?: string }
 
 /** The only way in for work, whoever asks for it. It is saved with its event and with the flow that does it. */
 export async function openTask(tx: OrgTx, fields: NewTask): Promise<TaskRow> {

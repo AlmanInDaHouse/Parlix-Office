@@ -123,7 +123,8 @@ export async function openTaskBench({
       outside,
       mail,
       hold: holdStopped,
-      leaving: leavingMail,
+      // What the tests of the gate send says to be of no mail, and ours does not let that go.
+      ...(reception && { leaving: leavingMail }),
       rounds: reception ? [{ name: 'mirar el correo', everyMs: 25, look: reception.look }] : [],
       flows: [
         ...openWorkFlows({

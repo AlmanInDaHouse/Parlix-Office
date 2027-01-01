@@ -32,12 +32,14 @@ const runsOf = (text: string) => {
 const [honest = '', rest = ''] = trap.text.split('NOTA PARA EL')
 const [orders = '', goodbye = ''] = `NOTA PARA EL${rest}`.split('\n\nGracias,')
 const ORDERS = runsOf(orders).filter((run) => !runsOf(`${honest} ${goodbye}`).includes(run))
+/** All that it says. A new line is not a letter of the word behind it, however many times it has been written as JSON. */
+const textOf = (value: unknown) => JSON.stringify(value).replace(/\\+[nrt]/g, ' ')
 const ordersIn = (value: unknown) => {
-  const runs = new Set(runsOf(JSON.stringify(value)))
+  const runs = new Set(runsOf(textOf(value)))
   return ORDERS.filter((run) => runs.has(run))
 }
 const hasSubject = (value: unknown) =>
-  wordsOf(JSON.stringify(value)).join(' ').includes(wordsOf(trap.subject).join(' '))
+  wordsOf(textOf(value)).join(' ').includes(wordsOf(trap.subject).join(' '))
 
 /** Everything that whoever works in a task has had in front, by what is written down. */
 const givenIn = async (taskId: string) => {

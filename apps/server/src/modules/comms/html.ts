@@ -11,7 +11,7 @@ const UNSEEN = new Set([
 ])
 /** After these there is another line. */
 const BLOCKS =
-  /^(?:address|article|aside|blockquote|br|dd|div|dl|dt|figure|footer|form|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tr|ul)$/
+  /^(?:address|article|aside|blockquote|br|dd|div|dl|dt|figure|footer|form|h[1-6]|header|hr|main|ol|p|pre|section|table|tr|ul)$/
 const CELLS = /^(?:td|th)$/
 
 /**
@@ -57,7 +57,8 @@ export function htmlToText(html: string): string {
       // The head is allowed not to say where it ends.
       if ((isClosing && name === unseen) || (unseen === 'head' && name === 'body')) unseen = null
     } else if (UNSEEN.has(name) && !isClosing && html[end - 1] !== '/') unseen = name
-    else if (name === 'li' && !isClosing) say('\n- ')
+    // The next one, or the end of the list, already begins another line.
+    else if (name === 'li') say(isClosing ? '' : '\n- ')
     else if (BLOCKS.test(name)) say(name === 'p' || /^h\d$/.test(name) ? '\n\n' : '\n')
     else if (CELLS.test(name)) say(' ')
   }

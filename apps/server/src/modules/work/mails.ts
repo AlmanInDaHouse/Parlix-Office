@@ -1,13 +1,6 @@
 import type { MailReading } from '@office/contracts'
 import type { OrgTx } from '../../db/index.ts'
-import {
-  findReader,
-  hasTooMany,
-  mailsOfTask,
-  type Reader,
-  type TasksOfMail,
-  TOO_MANY,
-} from '../comms/index.ts'
+import { findReader, hasTooMany, mailsOfTask, type Reader, TOO_MANY } from '../comms/index.ts'
 import { type MailInTask, NO_MAIL } from './next.ts'
 import type { TaskRow } from './tables.ts'
 import { line, words } from './words.ts'
@@ -29,12 +22,6 @@ export async function mailIn(
     nobody: reader ? reader.problem : NOBODY_READS,
     enough: (await hasTooMany(tx, threadId)) ? TOO_MANY : null,
   }
-}
-
-export const tasksOfMail: TasksOfMail = {
-  async take() {
-    throw new Error('Todavía no')
-  },
 }
 
 /** As each kind of matter is called in the title of its task, until the orchestrator gives it a better one. */

@@ -12,7 +12,7 @@ const ANSWER_MS = 10_000
 export class NotMailpit extends Error {}
 
 export const notOurs = (port: number) =>
-  `En el puerto ${port} no contesta el Mailpit de Parlix Office, y el correo solo pasa por él. Arráncalo con «pnpm infra:up».`
+  `En el puerto ${port} no contesta el Mailpit de Parlix Office, y el correo solo sale por él. Arráncalo con «pnpm infra:up».`
 
 const Settings = z.object({
   Label: z.string(),

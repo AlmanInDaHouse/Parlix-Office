@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { settle } from './helpers/faults.ts'
 
 const run = promisify(execFile)
 const [IT, SUPPORT, LAURA] = [
@@ -225,20 +226,17 @@ test('en un móvil, la fila elegida no se pinta encima de la ficha que la tapa',
   await page.goto('/lista?ver=agent:0a000005-0000-4000-8000-000000000003')
   const sheet = page.getByRole('region', { name: 'Agente de marketing' })
   await expect(sheet).toBeVisible()
-  // What is on top is also what gets the finger: where the row draws its line, and all along its edge.
-  const isCovered = () =>
-    page.evaluate(() => {
-      const row = document.querySelector('tr[aria-current="true"]')?.getBoundingClientRect()
-      const ids = [0.1, 0.5, 0.9].map((part) =>
-        row ? document.elementFromPoint(row.x + 1, row.y + row.height * part) : null,
-      )
-      const box = document.querySelector('.beside')
-      return ids.every((node) => node !== null && box?.contains(node))
-    })
-  await expect.poll(isCovered).toBe(true)
-  const layer = (selector: string) =>
-    page.locator(selector).evaluate((node) => getComputedStyle(node).position)
-  expect(await layer('.beside')).toBe('relative')
+  // The browser paints the line of a chosen row also when the row cannot be seen. So it is looked at in the
+  // picture: where the line would be, taking the mark away changes nothing.
+  const row = page.locator('tr[aria-current="true"]')
+  const box = await row.boundingBox()
+  if (!box) throw new Error('La fila elegida no está en la página')
+  const edge = { x: box.x, y: box.y, width: 6, height: Math.min(box.height, 40) }
+  await settle(page)
+  const before = await page.screenshot({ clip: edge })
+  await row.evaluate((node) => node.removeAttribute('aria-current'))
+  await settle(page)
+  expect((await page.screenshot({ clip: edge })).equals(before)).toBe(true)
 })
 
 test('un nombre larguísimo y sin espacios no pisa su estado ni se corta en su ficha', async ({

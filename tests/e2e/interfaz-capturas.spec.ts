@@ -90,7 +90,7 @@ test('con la cartela abierta y con el menú de la cuenta', async ({ page }) => {
   await model(page)
   await page.getByRole('button', { name: 'Datos de la planta' }).click()
   await shoot(page, 'cartela')
-  await page.getByRole('banner').getByRole('button').click()
+  await page.getByRole('button', { name: /^Cuenta de/ }).click()
   await shoot(page, 'cuenta')
 })
 

@@ -65,7 +65,9 @@ test.describe('el armazón', () => {
     for (const piece of [
       bar.getByText(company),
       ...PAGES.map(([, name]) => bar.getByRole('link', { name, exact: true })),
-      bar.getByRole('button'),
+      bar.getByRole('button', { name: /espera/ }),
+      bar.getByRole('button', { name: /^Parar agentes/ }),
+      bar.getByRole('button', { name: /^Cuenta de/ }),
     ]) {
       await expect(piece).toBeInViewport({ ratio: 1 })
       const box = await piece.boundingBox()
@@ -81,7 +83,7 @@ test.describe('el armazón', () => {
     expect(await background(page)).toBe(DARK)
 
     // By keyboard, from the account menu.
-    const account = page.getByRole('banner').getByRole('button')
+    const account = page.getByRole('button', { name: /^Cuenta de/ })
     await account.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('group', { name: 'Aspecto' })).toBeVisible()

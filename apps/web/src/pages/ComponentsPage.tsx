@@ -14,6 +14,7 @@ import {
   Confirm,
   Dialog,
   Failure,
+  Flyout,
   IconButton,
   Loading,
   Menu,
@@ -72,6 +73,12 @@ const PARTS: { id: string; name: string; when: string; show: () => ReactNode }[]
     name: 'Menú',
     when: 'Varias acciones sobre una misma cosa.',
     show: Menus,
+  },
+  {
+    id: 'hoja',
+    name: 'Hoja a mano',
+    when: 'Algo que se consulta desde cualquier página sin salir de ella. Para actuar sobre una sola cosa, un menú.',
+    show: Sheets,
   },
   {
     id: 'dialogo',
@@ -469,6 +476,19 @@ function Menus() {
         </Confirm>
       )}
     </>
+  )
+}
+
+function Sheets() {
+  return (
+    <Case name="Se cierra con Escape, al pulsar fuera y al seguir un enlace de dentro">
+      <Flyout label="Te esperan 2 cosas" title="Lo que te espera">
+        <ul className="mt-4 divide-y divide-line border-line border-y">
+          <li className="py-3">Responder a un cliente</li>
+          <li className="py-3">¿De quién es esto?</li>
+        </ul>
+      </Flyout>
+    </Case>
   )
 }
 

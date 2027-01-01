@@ -112,7 +112,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
   }
-  await page.getByRole('banner').getByRole('button').click()
+  await page.getByRole('button', { name: /^Cuenta de/ }).click()
   // The menu is taller than the window, so it has to scroll: from its first line to its last one.
   const lines = page.locator(':popover-open p')
   for (const end of [lines.first(), lines.last(), page.locator('[data-agent]').last()]) {

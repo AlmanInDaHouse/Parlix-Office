@@ -32,7 +32,8 @@ export function Unsent({
       title={isUnsure ? unsure : failed}
       action={isUnsure ? action : undefined}
     >
-      <p>{error.message}</p>
+      {/* It may be back already, and then it would not be true that there is no connection. */}
+      <p>{error.code === 'offline' ? 'Se ha cortado la conexión.' : error.message}</p>
       {isUnsure && <p>{children}</p>}
     </Notice>
   )

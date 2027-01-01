@@ -38,6 +38,7 @@ export default function TasksPage() {
         {canAsk ? (
           <div className="space-y-4">
             <Ask
+              isByList
               onAsked={({ id }) => void navigate({ to: '/tareas/$taskId', params: { taskId: id } })}
             />
             <Simulated />

@@ -70,7 +70,8 @@ export function Questions({
   useLayoutEffect(() => {
     if (!wasInside.current) return
     wasInside.current = false
-    if (left.current) left.current.focus({ preventScroll: true })
+    // To write it they may have gone down a good way, and it is above: they are taken to where it can be seen.
+    if (left.current) left.current.focus()
     else onAdrift()
   })
   return (

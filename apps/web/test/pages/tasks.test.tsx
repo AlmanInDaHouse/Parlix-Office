@@ -344,6 +344,8 @@ describe('asking for something', () => {
     await rows()
     // There they still know that it may be twice, and what they had written is still theirs.
     expect(screen.getByText('No se sabe si se ha pedido')).toBeTruthy()
+    // It is already where it was going to be sent to look.
+    expect(screen.queryByRole('link', { name: 'Ver las tareas abiertas' })).toBeNull()
     expect(await field()).toHaveProperty('value', 'Una cosa larga')
     await userEvent.clear(await field())
     expect(screen.queryByText('No se sabe si se ha pedido')).toBeNull()

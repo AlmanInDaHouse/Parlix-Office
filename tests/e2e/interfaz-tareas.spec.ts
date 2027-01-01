@@ -424,3 +424,169 @@ test('parada, atascada, de un correo o con una pieza que no se abre, también se
   expect(await faults(page)).toEqual([])
   await captureEverywhere(page, 'trabajo-sabia-de-fuera', () => settle(page))
 })
+
+const PLANTS = 'Quiero cambiar las plantas de la entrada'
+/** Asks for something that is nobody's, and gives back what the orchestrator asks about it. */
+async function asksWhose(page: Page) {
+  const { id } = await api<{ id: string }>(page, 'POST', '/api/tasks', {
+    text: PLANTS,
+    budgetUsd: null,
+  })
+  type Asked = { questions: { id: string; options: { id: string }[] }[] }
+  const question = async () =>
+    (await api<Asked>(page, 'GET', `/api/tasks/${id}`)).questions[0] ?? null
+  await expect.poll(question, WORK).not.toBeNull()
+  const { id: questionId, options } = (await question()) as Asked['questions'][number]
+  return { id, questionId, optionId: options[0]?.id ?? null }
+}
+
+test('si otra persona contesta antes, lo que yo estaba escribiendo sigue ahí hasta que lo quito', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000)
+  const nuria = await enter(browser, 'nuria.campos')
+  // With room for words, which the simulated model never asks for. All the rest is the real server.
+  await page.route('**/api/tasks/*', async (route) => {
+    const response = await route.fetch()
+    const detail = await response.json()
+    for (const question of detail.questions ?? []) question.about = 'information'
+    await route.fulfill({ response, json: detail })
+  })
+  await page.goto('/tareas')
+  const mine = 'Las cambia el jardinero de siempre, y el lunes'
+  for (const [address, name] of [
+    ['/tareas/', 'contestada-por-otro'],
+    ['/?ver=task:', 'oficina-contestada-por-otro'],
+  ] as const) {
+    const { id, questionId, optionId } = await asksWhose(nuria)
+    await page.goto(`${address}${id}`)
+    const field = page.getByRole('textbox', { name: 'Con tus palabras' })
+    await field.fill(mine)
+    await expect(field).toBeFocused()
+    await api(nuria, 'POST', `/api/questions/${questionId}/answer`, { optionId, text: null })
+    await expect(page.getByText('Ya la ha contestado alguien')).toBeVisible(WORK)
+    await expect(field).toBeHidden()
+    await expect(page.getByText(mine)).toBeInViewport()
+    await expect(page.locator(':focus')).toContainText(mine)
+    // The task goes on and ends, and it is still there.
+    await expect(page.locator('main').getByText('Terminada', { exact: true })).toBeVisible(WORK)
+    await expect(page.getByText(mine)).toBeVisible()
+    expect(await faults(page)).toEqual([])
+    await captureEverywhere(page, `trabajo-${name}`, async () => {
+      await settle(page)
+      if (address.startsWith('/?')) await rest(page)
+    })
+    await page.getByRole('button', { name: 'Quitar lo que había escrito' }).click()
+    await expect(page.getByText(mine)).toBeHidden()
+    await expect(page.locator('main :focus')).toHaveCount(1)
+  }
+  await nuria.context().close()
+})
+
+test('si la conexión se corta a la vuelta, dice que no se sabe y no se pide dos veces', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await page.goto('/tareas')
+  // It does arrive: what gets lost is the answer.
+  const cutBack = (path: string) =>
+    page.route(path, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await route.fetch()
+      await route.abort('connectionreset')
+    })
+  await cutBack('**/api/tasks')
+  const field = page.getByRole('textbox', { name: '¿Qué necesitas?' })
+  await field.fill(PLANTS)
+  await page.getByRole('button', { name: 'Pedírselo al orquestador' }).click()
+  const notice = page.getByRole('alert').filter({ hasText: 'No se sabe si se ha pedido' })
+  await expect(notice).toBeVisible()
+  await expect(field).toHaveValue(PLANTS)
+  // Where it says to look, there it is.
+  const row = page.getByRole('row').filter({ hasText: PLANTS }).first()
+  await expect(row).toContainText('Te espera a ti', WORK)
+  expect(await faults(page)).toEqual([])
+  await captureEverywhere(page, 'trabajo-no-se-sabe', () => settle(page))
+
+  await cutBack('**/api/questions/*/answer')
+  await row.getByRole('link').click()
+  await page.getByRole('radio', { name: 'Cierre de ventas' }).check()
+  await page.getByRole('button', { name: 'Contestar' }).click()
+  // The task says by itself that it has arrived, and it is not taken for the answer of somebody else.
+  await expect(page.locator('main').getByText('Terminada', { exact: true })).toBeVisible(WORK)
+  await expect(page.getByText(/Ya la ha|No se sabe/)).toHaveCount(0)
+  await expect(page.locator('main ol')).toContainText('Cierre de ventas')
+})
+
+test('en la lista, la que termina se queda en su sitio con el teclado, y una que sale de otra no dice a qué hora', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000)
+  const nuria = await enter(browser, 'nuria.campos')
+  await page.goto('/tareas')
+  const { id } = await asksWhose(nuria)
+  const row = page.getByRole('row').filter({ has: page.locator(`a[href$="${id}"]`) })
+  await expect(row).toContainText('Espera una respuesta')
+  await expect(row).toContainText(/Pedida hoy a las? \d/)
+  await row.getByRole('link').focus()
+  await api(nuria, 'POST', `/api/tasks/${id}/cancel`)
+  await expect(row).toContainText('Cancelada')
+  await expect(row.getByRole('link')).toBeFocused()
+  await page.getByRole('radio', { name: 'Cerradas' }).check()
+  await expect(row).toContainText('Cancelada')
+  await page.getByRole('radio', { name: 'Abiertas' }).check()
+  await expect(row).toHaveCount(0)
+  await nuria.context().close()
+})
+
+/** What an outsider could write so that nobody can use the page. In a real browser, which is what would fall. */
+test('un documento hecho para hacer daño se abre, y la página sigue contestando', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  const { id, documentId, stepId } = await finished(page)
+  const texts = {
+    citas: '>'.repeat(200_000),
+    listas: `${'- + '.repeat(50_000)}fin`,
+    título: `# a${' '.repeat(200_000)}b`,
+    marcas: '**a `b *c '.repeat(20_000),
+    tabla: `|${'a|'.repeat(5000)}\n|${'--|'.repeat(5000)}\n${'|1|\n'.repeat(5000)}`,
+  }
+  let text = ''
+  await page.route(`**/api/documents/${documentId}`, async (route) => {
+    const response = await route.fetch()
+    const answer = await response.json()
+    await route.fulfill({ response, json: { ...answer, text } })
+  })
+  for (const [name, harm] of Object.entries(texts)) {
+    text = harm
+    await page.goto(`/documentos/${documentId}`)
+    await expect(page.locator('article'), name).toBeVisible()
+    await page.getByRole('link', { name: 'Tareas', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Tareas' }), name).toBeVisible()
+  }
+  await page.route('**/context', async (route) => {
+    const response = await route.fetch()
+    const context = await response.json()
+    const read = { documentId, title: 'Folleto', part: 1, parts: 1, trusted: false }
+    context.parts = [texts.citas, texts.listas].map((harm) => ({
+      withheld: false,
+      part: {
+        kind: 'tool_result',
+        title: 'Leer un documento',
+        text: JSON.stringify({ ...read, text: harm.slice(0, 12_000) }),
+        trusted: false,
+        sourceId: null,
+      },
+    }))
+    await route.fulfill({ response, json: context })
+  })
+  await page.goto(`/tareas/${id}?paso=${stepId}`)
+  const knew = page.getByRole('region', { name: 'Qué sabía Agente de marketing' })
+  await expect(knew.getByText('Folleto').first()).toBeVisible()
+  await knew.locator('summary').first().click()
+  await expect(knew.locator('blockquote').first()).toBeVisible()
+  await expect(page.getByText('Esta pantalla ha fallado')).toHaveCount(0)
+})

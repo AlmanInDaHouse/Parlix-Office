@@ -143,14 +143,19 @@ function Rows({ header, rows }: Pick<Extract<Block, { type: 'table' }>, 'header'
     )
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left @max-md:text-sm">
+      {/* Each cell has its own line. With lines that two rows share, the browser goes through the whole grid, also
+          where nothing is written, and a few thousand columns would leave the page without answering. */}
+      <table className="w-full border-separate border-spacing-0 text-left @max-md:text-sm">
         <thead>
-          <tr className="border-ink border-b-[1.5px]">
+          <tr>
             {header.map((cell, column) => (
               <th
                 key={column}
                 scope="col"
-                className={cx(look(column), 'lettering-label align-bottom text-sm text-soft')}
+                className={cx(
+                  look(column),
+                  'lettering-label border-ink border-b-[1.5px] align-bottom text-sm text-soft',
+                )}
               >
                 <Words text={cell} />
               </th>
@@ -159,13 +164,15 @@ function Rows({ header, rows }: Pick<Extract<Block, { type: 'table' }>, 'header'
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={index} className="border-line border-b">
+            <tr key={index}>
               {row.slice(0, header.length).map((cell, column) => (
-                <td key={column} className={look(column)}>
+                <td key={column} className={cx(look(column), 'border-line border-b')}>
                   <Words text={cell} />
                 </td>
               ))}
-              {row.length < header.length && <td colSpan={header.length - row.length} />}
+              {row.length < header.length && (
+                <td colSpan={header.length - row.length} className="border-line border-b" />
+              )}
             </tr>
           ))}
         </tbody>

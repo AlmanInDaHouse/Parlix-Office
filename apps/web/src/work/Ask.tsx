@@ -10,7 +10,14 @@ import { useDraft } from './draft.ts'
 import { Unsent } from './Unsent.tsx'
 
 /** What one needs, in one's own words. Who does it is up to the orchestrator. */
-export function Ask({ onAsked }: { onAsked: (task: TaskCard) => void }) {
+export function Ask({
+  onAsked,
+  isByList = false,
+}: {
+  onAsked: (task: TaskCard) => void
+  /** The open tasks are already next to it. */
+  isByList?: boolean
+}) {
   const { models } = useSession()
   const queries = useQueryClient()
   const { text, isSending, failure } = useDraft()
@@ -77,12 +84,14 @@ export function Ask({ onAsked }: { onAsked: (task: TaskCard) => void }) {
           failed="No se ha podido pedir"
           unsure="No se sabe si se ha pedido"
           action={
-            <Link to="/tareas" className={buttonLook()}>
-              Ver las tareas abiertas
-            </Link>
+            !isByList && (
+              <Link to="/tareas" className={buttonLook()}>
+                Ver las tareas abiertas
+              </Link>
+            )
           }
         >
-          Antes de repetirlo, mira si ya está entre las tareas abiertas: si no, se haría dos veces.
+          Mira si ya está entre las tareas abiertas. Si está, no lo repitas: se haría dos veces.
         </Unsent>
       )}
       <Button type="submit" kind="primary" busy={isSending && 'Pidiéndoselo…'}>

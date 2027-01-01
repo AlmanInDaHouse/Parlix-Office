@@ -2,7 +2,7 @@ import { type Room, roomAreaSquareMeters } from '@office/contracts'
 import type { AgentLive, PersonCard } from '@office/contracts/api'
 import { STATUS, type StatusKey, statusOf } from '@office/scene/status'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { type ListSearch, NO_DEPARTMENT, writeThing } from '../address.ts'
 import { area } from '../format.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
@@ -19,6 +19,7 @@ import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
 import {
   AgentStatus,
+  announce,
   Button,
   type Column,
   Failure,
@@ -87,6 +88,16 @@ function Lists({
   )
   const people = snapshot.people.filter(isIn)
   const rooms = (plan?.floors.flatMap((floor) => floor.rooms) ?? []).filter(isIn).sort(byName)
+  useResultAloud(
+    `${department ?? ''} ${estado ?? ''}`,
+    estado
+      ? some(agents.length, 'ningún', 'agente', 'agentes')
+      : [
+          some(agents.length, 'ningún', 'agente', 'agentes'),
+          some(people.length, 'ninguna', 'persona', 'personas'),
+          some(rooms.length, 'ninguna', 'sala', 'salas'),
+        ].join(', '),
+  )
   const isAlone = [...snapshot.agents, ...snapshot.people].some((who) => !who.departmentId)
   /** Without the plan nobody knows where anything is. */
   const known = <Row,>(columns: Column<Row>[]) =>
@@ -182,6 +193,19 @@ function Lists({
       )}
     </>
   )
+}
+
+const some = (count: number, none: string, one: string, many: string) =>
+  count === 0 ? `${none} ${one}` : `${count} ${count === 1 ? one : many}`
+
+/** What has come out of a filter, for whoever cannot see that the tables are others. */
+function useResultAloud(filter: string, result: string) {
+  const last = useRef(filter)
+  useEffect(() => {
+    if (last.current === filter) return
+    last.current = filter
+    announce(`${result.charAt(0).toUpperCase()}${result.slice(1)}.`)
+  }, [filter, result])
 }
 
 function Section<Row>({

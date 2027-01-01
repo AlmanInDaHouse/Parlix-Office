@@ -1,8 +1,13 @@
 import { type PlanSubject, roomAreaSquareMeters } from '@office/contracts'
+import { can } from '@office/contracts/api'
 import { pieceSpec } from '@office/scene/catalog'
 import { type StatusKey, statusOf } from '@office/scene/status'
-import { area, meters, since, size } from '../format.ts'
+import { useQuery } from '@tanstack/react-query'
+import { read } from '../api/queries.ts'
+import { area, meters, size } from '../format.ts'
+import { canSomewhere, useSession } from '../frame/session.ts'
 import { AgentStatus, Fact, Facts, Pending } from '../ui/index.ts'
+import { TaskLink } from '../work/links.tsx'
 import type { Found } from './find.ts'
 import { KeyPlan } from './KeyPlan.tsx'
 import { AgentName, DepartmentName, Part, PlaceText, ROOM_KINDS, ThingLink } from './parts.tsx'
@@ -35,29 +40,35 @@ const MEANS: Record<StatusKey, string> = {
   idle: 'No tiene nada pendiente.',
   working: 'Está con una tarea.',
   waiting_approval: 'Quiere hacer algo y no lo hará hasta que una persona lo apruebe.',
-  waiting_person: 'Ha dejado algo a una persona y espera su respuesta.',
+  waiting_person: 'No sigue con esto hasta que una persona le conteste.',
   stuck: 'No consigue avanzar. Alguien tiene que mirar qué le pasa.',
   budget_stopped: 'Ha gastado todo lo que podía. No sigue hasta que tenga más presupuesto.',
   done: 'Ha terminado lo que tenía que hacer.',
   halted: 'Una persona lo ha parado. No hace nada hasta que lo vuelvan a poner en marcha.',
 }
 const SLOW = 'Tarda más de lo normal, pero sigue avanzando.'
-/** Since when these are so is how long somebody has gone without answering (section 12). */
-const HAS_NO_SINCE: readonly StatusKey[] = ['waiting_approval', 'waiting_person', 'halted']
-
+/**
+ * Since when it is so is not here, whatever it is doing. What is waiting for somebody would say how long they have
+ * gone without answering; and what has started again right after they answered, next to when its task was asked
+ * for, how long they took (section 12).
+ */
 function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'>) {
   const { key, slow } = statusOf(agent)
+  const session = useSession()
   return (
     <>
       <div className="space-y-1">
         <AgentStatus agent={agent} className="text-lg" />
-        {agent.since && !HAS_NO_SINCE.includes(key) && (
-          <p className="text-soft">Desde {since(agent.since)}</p>
-        )}
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
       <Facts>
+        {/* The server only says which one it is to whoever can read it. */}
+        {agent.taskId && !(agent.orchestrator && key === 'waiting_person') && (
+          <Fact name="Tarea">
+            <TaskOf taskId={agent.taskId} />
+          </Fact>
+        )}
         {office.plan !== undefined && (
           <Fact name="Dónde está">
             <PlaceText place={place} how={how} />
@@ -70,9 +81,45 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
           )}
         </Fact>
       </Facts>
+      {agent.orchestrator && <Unanswered />}
       {place && <KeyPlan place={place} />}
-      <Pending phase={3}>Ver qué tarea tiene y qué puede hacer, y hablar con él.</Pending>
+      <Pending phase={3}>
+        {can(session, 'agents.chat', agent.departmentId)
+          ? 'Ver qué puede hacer, y hablar con él.'
+          : 'Ver qué puede hacer.'}
+      </Pending>
     </>
+  )
+}
+
+function TaskOf({ taskId }: { taskId: string }) {
+  const { data, error } = useQuery(read('getTask', { params: { taskId } }))
+  return (
+    <TaskLink taskId={taskId} isBeside>
+      {(!error && data?.task.title) || 'Ver la tarea'}
+    </TaskLink>
+  )
+}
+
+/** What the orchestrator has asked and nobody has answered, of what whoever is looking can read. */
+function Unanswered() {
+  const session = useSession()
+  const canRead = canSomewhere(session, 'work.read') || can(session, 'tasks.request')
+  const { data } = useQuery({
+    ...read('listTasks', { query: { status: 'waiting_person', limit: 20 } }),
+    enabled: canRead,
+  })
+  if (!data || data.tasks.length === 0) return null
+  return (
+    <Part title="Ha preguntado, y espera respuesta" none="">
+      {data.tasks.map(({ id, title }) => (
+        <li key={id} className="wrap-break-word relative py-3">
+          <TaskLink taskId={id} isBeside fills>
+            {title}
+          </TaskLink>
+        </li>
+      ))}
+    </Part>
   )
 }
 

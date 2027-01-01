@@ -65,9 +65,12 @@ export function AgentName({ agent }: { agent: AgentLive }) {
   return (
     <span className="flex gap-2">
       <Mark color={agent.color} className="mt-1.5 size-3" />
-      <ThingLink thing={{ type: 'agent', id: agent.agentId }} fills>
-        {agent.name}
-      </ThingLink>
+      {/* As wide as what is left: a very long word goes on in the next line, and not over its state. */}
+      <span className="wrap-break-word min-w-0">
+        <ThingLink thing={{ type: 'agent', id: agent.agentId }} fills>
+          {agent.name}
+        </ThingLink>
+      </span>
     </span>
   )
 }

@@ -88,7 +88,7 @@ Nada más en esta spec, salvo lo que diga la revisión. Para las que siguen:
 
 ### Sabotajes
 
-Se han roto a propósito 92 cosas, una a una, y todas las nota ya alguna prueba. Las 40 primeras se rompieron al acabar el punto 5 y no se han repetido. Otra más no la notaba nadie porque sobraba: un segundo cerrojo del vigilante, que se ha quitado. Doce no las notaba nadie, y por eso hay pruebas nuevas. De los puntos 3 a 5: un agente parado que sigue (tres sitios distintos), el orquestador parado que reparte, que al reanudarlo no despierten sus tareas, una herramienta que falla a medias, mandar dos veces al modelo lo que ya consultó, y que conteste a un dato quien puede leer la tarea pero no la pidió. De los puntos 7 y 8: los intentos que no se cuentan de nuevo al seguir, avisar de toda la fila y no solo del primero, avisar cuando alguien acaba de llegar, y un agente que seguía lento después de pararlo y reanudarlo.
+Se han roto a propósito 93 cosas, una a una, y todas las nota ya alguna prueba. Las 40 primeras se rompieron al acabar el punto 5 y no se han repetido. Otra más no la notaba nadie porque sobraba: un segundo cerrojo del vigilante, que se ha quitado. Doce no las notaba nadie, y por eso hay pruebas nuevas. De los puntos 3 a 5: un agente parado que sigue (tres sitios distintos), el orquestador parado que reparte, que al reanudarlo no despierten sus tareas, una herramienta que falla a medias, mandar dos veces al modelo lo que ya consultó, y que conteste a un dato quien puede leer la tarea pero no la pidió. De los puntos 7 y 8: los intentos que no se cuentan de nuevo al seguir, avisar de toda la fila y no solo del primero, avisar cuando alguien acaba de llegar, y un agente que seguía lento después de pararlo y reanudarlo.
 
 ## Dónde
 

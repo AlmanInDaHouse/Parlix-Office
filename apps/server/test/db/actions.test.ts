@@ -111,6 +111,8 @@ async function meanwhile(change: () => Promise<unknown>) {
 describe('one that somebody has to approve', () => {
   it('leaves the task waiting, and everybody can see for what', async () => {
     const { taskId, row } = await ask()
+    // It only waits when there is nothing else to do: it has been reviewed as well.
+    expect((await bench.kindsOf(taskId)).at(-1)).toBe('review done')
     const { task, ...detail } = await bench.read(taskId)
     expect(detail.approvalIds).toEqual([row.id])
     expect(task.assignee).toMatchObject({ id: support.id })
@@ -297,6 +299,22 @@ describe('whoever decides', () => {
     expect(
       (await auditOf(row.id)).filter(({ action }) => action.startsWith('approval.')),
     ).toHaveLength(1)
+  })
+
+  it('waits for whoever has it in their hands, and finds it as they leave it', async () => {
+    const { taskId, row } = await ask()
+    await admin.query('BEGIN')
+    await admin.query(
+      `UPDATE action SET status = 'withdrawn', decided_at = now(),
+         decided_by = '{"type":"system","id":null,"label":"Prueba"}' WHERE id = $1`,
+      [row.id],
+    )
+    const decided = decide(row).catch((error) => error.code)
+    await untilWaiting(bench.test, 1, decided)
+    await admin.query('COMMIT')
+    expect(await decided).toBe('conflict')
+    expect(await ofTask(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
+    expect(await mailsOf(row.id)).toEqual([])
   })
 
   it('has no say any more if it was taken away while they waited', async () => {

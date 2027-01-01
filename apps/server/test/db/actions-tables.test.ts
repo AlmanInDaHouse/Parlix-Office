@@ -84,7 +84,7 @@ describe('nothing is carried out', () => {
   })
 
   it('that was approved too late', async () => {
-    const expiresAt = new Date(Date.now() - 1000)
+    const expiresAt = new Date(at.decidedAt.getTime() - 1000)
     expect(await changing(approved, { expiresAt })).toBe('action_is_approved_in_time')
     expect(await changing({ expiresAt: new Date() })).toBe(NOT_ALLOWED)
   })

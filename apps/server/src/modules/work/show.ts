@@ -4,6 +4,8 @@ import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { type AgentStateChange, setAgentState } from '../agents/index.ts'
 import { type ActionSoFar, actionsOf, ofTask, pendingOf } from '../approvals/index.ts'
+import { nextMove, type TaskSoFar } from './next.ts'
+import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
 import { type HeldTask, PARLIX, partyOf, TURNS } from './steps.ts'
 import { question, type StepRow, type TaskRow, task, taskStep } from './tables.ts'
@@ -24,17 +26,28 @@ async function showTask(tx: OrgTx, held: HeldTask) {
   const actions = await actionsOf(tx, ofTask(held.row.id))
   const proposed = actions.find(({ state }) => state === 'pending')
   const doing = held.steps.find(({ kind, finishedAt }) => TURNS.includes(kind) && !finishedAt)
-  const status = statusOf(held.steps, {
-    isAsking: asking.length > 0,
-    // While somebody goes on with something else, that is how it goes.
-    isApproving: proposed !== undefined && !doing,
-  })
-  const waiting = proposed && partyOf({ id: proposed.agentId, name: proposed.agentName })
+  const isAsking = asking.length > 0
+  // While there is something else to go on with, that is how it goes: it is not waiting for anybody yet.
+  const isApproving =
+    proposed !== undefined && !doing && (await isStill(tx, held, { isAsking, actions }))
+  const status = statusOf(held.steps, { isAsking, isApproving })
+  const waiting = isApproving && partyOf({ id: proposed.agentId, name: proposed.agentName })
   await saveTask(tx, held, {
     status,
     // Whatever nobody is doing is in the hands of the orchestrator.
-    assignee: status === 'queued' ? null : (doing?.party ?? waiting ?? partyOf(held.orchestrator)),
+    assignee:
+      status === 'queued' ? null : (doing?.party ?? (waiting || partyOf(held.orchestrator))),
   })
+}
+
+/** Whether nobody has anything to do in it until somebody decides. */
+async function isStill(
+  tx: OrgTx,
+  { row, steps }: HeldTask,
+  soFar: Pick<TaskSoFar, 'isAsking' | 'actions'>,
+) {
+  const daughters = await daughtersOf(tx, row.id)
+  return nextMove({ ...soFar, steps, daughters, isHere: () => true }).do === 'wait'
 }
 
 function statusOf(

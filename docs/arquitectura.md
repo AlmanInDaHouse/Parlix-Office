@@ -109,7 +109,7 @@ A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nom
 
 Lo que no se puede evitar: quien esté mirando la oficina ve que alguien recibe una tarjeta y que, más tarde, el orquestador deja de esperar o se pone a trabajar otra vez. Si era la única tarjeta pendiente, puede deducir cuándo contestó esa persona. Parlix no lo calcula ni lo enseña en ningún sitio.
 
-Tampoco a quien sí puede leer el trabajo. Cuando un agente espera a una persona, `since` va vacío para todo el mundo y el contrato no admite que vaya lento: con cualquiera de los dos se sabría cuánto tarda en contestar. Los eventos conservan su hora, también en el historial, porque sin ella no hay repetición (R8). A cambio, ninguna pantalla, consulta ni herramienta hace esa cuenta.
+Tampoco a quien sí puede leer el trabajo. Cuando un agente espera a una persona, `since` va vacío para todo el mundo y el contrato no admite que vaya lento: con cualquiera de los dos se sabría cuánto tarda en contestar. Una pregunta, una aprobación o una tarjeta dicen desde cuándo esperan mientras esperan; contestadas, solo cuándo se contestaron. Los eventos y los pasos de los agentes conservan su hora, también en el historial, porque sin ella no hay repetición (R8): quien puede leer un trabajo aún podría deducirlo de ahí. A cambio, ninguna pantalla, consulta ni herramienta hace esa cuenta.
 
 Una conversación con un agente es de quien la tiene: ni su responsable la lee.
 

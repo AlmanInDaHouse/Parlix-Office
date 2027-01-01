@@ -77,38 +77,44 @@ export const TaskStep = z
 export type TaskStep = z.infer<typeof TaskStep>
 
 /** When nobody is clearly in charge, the orchestrator asks instead of guessing. */
-export const Question = z.strictObject({
-  id: Id,
-  taskId: Id,
-  agentId: Id,
-  /**
-   * What the answer is for. `responsibility`: which one this belongs to; it holds for this task.
-   * `person`: who is in charge of a responsibility that nobody has declared, or more than one
-   * person has, or whose handoff has run out of time. Whoever did not have it gets it on their
-   * record, so a handoff always goes by what is declared (R18). `information`: something needed to
-   * go on.
-   */
-  about: z.enum(['responsibility', 'person', 'information']),
-  text: z.string(),
-  /**
-   * For a responsibility or a person, code makes the list each time it is read, with what whoever
-   * asks may choose. For information, they are only suggestions.
-   */
-  options: z.array(z.strictObject({ id: Id, label: z.string(), detail: z.string().nullable() })),
-  /** `withdrawn`: the task was cancelled before anybody answered. */
-  status: z.enum(['pending', 'answered', 'withdrawn']),
-  askedAt: IsoDateTime,
-  answer: z
-    .strictObject({
-      optionId: Id.nullable(),
-      /** The option as it read when it was chosen. */
-      label: z.string().nullable(),
-      text: z.string().nullable(),
-      by: EventActor,
-      at: IsoDateTime,
-    })
-    .nullable(),
-})
+export const Question = z
+  .strictObject({
+    id: Id,
+    taskId: Id,
+    agentId: Id,
+    /**
+     * What the answer is for. `responsibility`: which one this belongs to; it holds for this task.
+     * `person`: who is in charge of a responsibility that nobody has declared, or more than one
+     * person has, or whose handoff has run out of time. Whoever did not have it gets it on their
+     * record, so a handoff always goes by what is declared (R18). `information`: something needed to
+     * go on.
+     */
+    about: z.enum(['responsibility', 'person', 'information']),
+    text: z.string(),
+    /**
+     * For a responsibility or a person, code makes the list each time it is read, with what whoever
+     * asks may choose. For information, they are only suggestions.
+     */
+    options: z.array(z.strictObject({ id: Id, label: z.string(), detail: z.string().nullable() })),
+    /** `withdrawn`: the task was cancelled before anybody answered. */
+    status: z.enum(['pending', 'answered', 'withdrawn']),
+    /** Null once somebody has answered: with both times, it would say how long they took (section 12). */
+    askedAt: IsoDateTime.nullable(),
+    answer: z
+      .strictObject({
+        optionId: Id.nullable(),
+        /** The option as it read when it was chosen. */
+        label: z.string().nullable(),
+        text: z.string().nullable(),
+        by: EventActor,
+        at: IsoDateTime,
+      })
+      .nullable(),
+  })
+  .refine(({ askedAt, answer }) => (askedAt === null) === (answer !== null), {
+    path: ['askedAt'],
+    message: 'Cuándo se preguntó se dice hasta que alguien contesta, y después no',
+  })
 export type Question = z.infer<typeof Question>
 
 export const QuestionAnswer = z

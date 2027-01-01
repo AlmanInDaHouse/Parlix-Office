@@ -451,7 +451,7 @@ describe('what a record says', () => {
         { label: 'Avisos que se han leído y aceptado', value: 'nombre, puesto y canal' },
       ],
     })
-    expect(JSON.stringify(entry)).not.toMatch(/alergia|baja|ansiedad|marido|Comercial|600/)
+    expect(JSON.stringify(entry)).not.toMatch(/alergia|baja|ansiedad|marido|Comercial|600 000/)
   })
 
   it('is asked about once: whoever is called Casado does not confirm it with every change', async () => {

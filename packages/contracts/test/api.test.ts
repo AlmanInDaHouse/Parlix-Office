@@ -1,12 +1,16 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as z from 'zod'
 import {
+  Approval,
   ApprovalDecision,
   DepartmentInput,
   type Endpoint,
   endpoints,
+  HandoffCard,
   inOrganization,
   MailParty,
+  Question,
   QuestionAnswer,
   Scan,
   StepContextPart,
@@ -93,6 +97,93 @@ describe('the API described in the contracts', () => {
     expect(TaskStep.safeParse(step).success).toBe(true)
     expect(TaskStep.safeParse({ ...step, startedAt }).success).toBe(false)
     expect(TaskStep.safeParse({ ...step, startedAt, by: agent }).success).toBe(true)
+  })
+
+  const asked = '2026-12-21T09:00:00Z'
+  const by = { type: 'person', id: 'p-1', label: 'Nuria Campos' }
+  const at = '2026-12-21T09:00:03Z'
+
+  it('forgets when a question was asked as soon as somebody answers it', () => {
+    const question = {
+      id: 'q-1',
+      taskId: 't-1',
+      agentId: 'a-1',
+      about: 'information',
+      text: '¿Cuántos metros son?',
+      options: [],
+      status: 'pending',
+      askedAt: asked,
+      answer: null,
+    }
+    const answer = { optionId: null, label: null, text: 'Noventa', by, at }
+    const isValid = (change: object) => Question.safeParse({ ...question, ...change }).success
+    expect(isValid({})).toBe(true)
+    expect(isValid({ askedAt: null })).toBe(false)
+    expect(isValid({ status: 'withdrawn' })).toBe(true)
+    expect(isValid({ status: 'answered', answer })).toBe(false)
+    expect(isValid({ status: 'answered', answer, askedAt: null })).toBe(true)
+  })
+
+  it('forgets when an approval was asked for, and until when, as soon as it is decided', () => {
+    const approval = {
+      id: 'ap-1',
+      status: 'pending',
+      agentId: 'a-1',
+      agentName: 'Agente de marketing',
+      departmentId: null,
+      taskId: null,
+      taskTitle: null,
+      action: {
+        schema: 'action/1',
+        tool: 'mail.reply',
+        args: {},
+        resolved: {},
+        effect: 'external',
+        reason: 'Pide una oferta.',
+        dataUsed: [],
+      },
+      contentHash: 'a'.repeat(64),
+      rule: 'autonomy',
+      ruleText: 'Este agente pregunta antes de escribir a alguien.',
+      requestedAt: asked,
+      expiresAt: '2026-12-28T09:00:00Z',
+      decided: null,
+      supersededBy: null,
+    }
+    const decided = { status: 'approved', decided: { by, at, note: null } }
+    const isValid = (change: object) => Approval.safeParse({ ...approval, ...change }).success
+    expect(isValid({})).toBe(true)
+    expect(isValid({ requestedAt: null })).toBe(false)
+    expect(isValid(decided)).toBe(false)
+    // It lasts for a number of days that everybody knows, so this says the same.
+    expect(isValid({ ...decided, requestedAt: null })).toBe(false)
+    expect(isValid({ ...decided, requestedAt: null, expiresAt: null })).toBe(true)
+  })
+
+  it('forgets when a handoff was made as soon as it is answered', () => {
+    const card = {
+      id: 'h-1',
+      status: 'pending',
+      taskId: 't-1',
+      taskTitle: 'Oferta',
+      fromAgentId: 'a-1',
+      fromAgentName: 'Orquestador',
+      person: { id: 'p-1', name: 'Laura Benítez' },
+      responsibility: 'Cierre de ventas',
+      handoff: JSON.parse(
+        readFileSync(new URL('../examples/handoff.json', import.meta.url), 'utf8'),
+      ).valid[0].document,
+      correction: null,
+      requestedAt: asked,
+      resolved: null,
+      supersededBy: null,
+    }
+    const resolved = { status: 'accepted', resolved: { by, at, note: null } }
+    const isValid = (change: object) => HandoffCard.safeParse({ ...card, ...change }).success
+    expect(isValid({})).toBe(true)
+    expect(isValid({ requestedAt: null })).toBe(false)
+    expect(isValid(resolved)).toBe(false)
+    expect(isValid({ ...resolved, requestedAt: null })).toBe(true)
   })
 })
 

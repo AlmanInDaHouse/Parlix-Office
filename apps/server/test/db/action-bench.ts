@@ -159,6 +159,17 @@ export async function openActionBench() {
       await change()
       await expect.poll(() => looksAt(id)).toBeGreaterThan(before)
     },
+    /** Comes back when its task has looked at how it is because of this. */
+    async advancesAfter(taskId: string, change: () => Promise<unknown>) {
+      const advances = async () => {
+        const text = `SELECT FROM flow_step JOIN task ON task.run_id = flow_id
+          WHERE task.id = $1 AND flow_step.name = 'advance'`
+        return (await admin.query(text, [taskId])).rowCount ?? 0
+      }
+      const before = await advances()
+      await change()
+      await expect.poll(advances).toBeGreaterThan(before)
+    },
     /** As when its alarm rings: whoever waits for days looks again. */
     wakeAction: (id: string) =>
       bench.inCompany((tx) => wakeFlow(tx, { name: 'approvals.action' }, id)),

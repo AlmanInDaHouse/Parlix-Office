@@ -350,6 +350,45 @@ describe('the list of approvals', () => {
   })
 })
 
+describe('one approval', () => {
+  const by = () => ({ type: 'user', id: marta.session.user.id, label: 'Marta Quiroga' }) as const
+  const now = () => new Date()
+  const outcomeOf = async (fields: Partial<typeof action.$inferInsert>) => {
+    const { id } = await propose(fields)
+    return (await readApproval(marta, id, tasksOfActions)).outcome
+  }
+
+  it('says whether what was approved has been done, or why not', async () => {
+    const approved = { status: 'approved', decidedBy: by(), decidedAt: now() } as const
+    expect(await outcomeOf({})).toBeNull()
+    expect(await outcomeOf(approved)).toBeNull()
+    expect(await outcomeOf({ ...approved, outcome: 'done', carriedOutAt: now() })).toEqual({
+      status: 'done',
+      detail: null,
+    })
+    const failed = { outcome: 'failed', detail: 'Ya no se puede.', carriedOutAt: now() } as const
+    expect(await outcomeOf({ ...approved, ...failed })).toEqual({
+      status: 'failed',
+      detail: 'Ya no se puede.',
+    })
+  })
+
+  it('is not turned down without saying why', async () => {
+    const { id, taskId } = await propose()
+    const { browser } = await app.signedIn({ orgId: brisaNorte.id, role: 'owner' })
+    const params = { approvalId: id }
+    const { contentHash } = (await browser.call('getApproval', { params })).data
+    for (const note of [null, '', '   ']) {
+      const body = { decision: 'rejected', contentHash, note } as never
+      expect((await browser.call('decideApproval', { params, body })).error?.code).toBe('invalid')
+    }
+    expect((await readApproval(marta, id, tasksOfActions)).status).toBe('pending')
+    const body = { decision: 'rejected', contentHash, note: 'No es verdad.' } as const
+    const { data } = await browser.call('decideApproval', { params, body })
+    expect(data).toMatchObject({ status: 'rejected', taskId, decided: { note: 'No es verdad.' } })
+  })
+})
+
 describe('what was in front of the agent', () => {
   const used = (fields: Partial<DataUsed>): DataUsed => ({
     kind: 'document',

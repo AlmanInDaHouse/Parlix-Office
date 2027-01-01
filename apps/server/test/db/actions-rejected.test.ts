@@ -162,9 +162,9 @@ describe('what somebody turns down', () => {
     const [first, second] = await bench.actionsOf(taskId)
     if (!first || !second) throw new Error('Faltan acciones')
     // It waits for both to be decided: nobody does a part again for half of it.
-    await reject(second)
-    await bench.looksAfter(first.id, () => bench.wakeAction(first.id))
-    expect(goesOf(taskId)).toHaveLength(1)
+    await bench.advancesAfter(taskId, () => reject(second))
+    const works = (await bench.kindsOf(taskId)).filter((kind) => kind.startsWith('work'))
+    expect(works).toEqual(['work done'])
     await bench.decide(first)
     await bench.decide(await pendingIn(taskId))
     await bench.until(taskId, 'done')

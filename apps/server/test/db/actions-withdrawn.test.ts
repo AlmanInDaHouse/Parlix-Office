@@ -65,6 +65,29 @@ describe('when its task is cancelled', () => {
     await cancel(taskId)
   })
 
+  it('so is what had been asked for in a task that came out of it', async () => {
+    const daughters = new Set<string>()
+    bench.model(({ kind, used, parts, taskId }) => {
+      // It is only said in its plan: whoever does it gets what the plan says.
+      if (parts.some(({ text }) => text.includes('Contesta tú a Inés.'))) daughters.add(taskId)
+      if (kind === 'plan') return plansFor(support.id)
+      if (kind !== 'work') return undefined
+      if (used.length > 0) return finishes('Hecho.')
+      return daughters.has(taskId)
+        ? uses('mail.reply', reply())
+        : uses('work.request', { text: 'Contesta tú a Inés.' })
+    })
+    const taskId = await bench.ask('Que alguien conteste a Inés.')
+    await expect.poll(async () => (await bench.read(taskId)).childTaskIds).toHaveLength(1)
+    const [daughterId = ''] = (await bench.read(taskId)).childTaskIds
+    await bench.until(daughterId, 'waiting_approval')
+    const row = await bench.actionOf(daughterId)
+    await cancel(taskId)
+    expect(await bench.actionOf(daughterId)).toMatchObject({ status: 'withdrawn', outcome: null })
+    await expect(bench.decide(row)).rejects.toMatchObject({ code: 'conflict' })
+    await expect.poll(() => flowOf(row.id)).toBe('finished')
+  })
+
   it('what was approved and waits for its agent to be let go is taken back too', async () => {
     const to = bench.newClient()
     const { taskId, row } = await bench.proposed()
@@ -76,6 +99,41 @@ describe('when its task is cancelled', () => {
     expect(await bench.actionOf(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
     expect(await bench.mailsOf(row.id)).toEqual([])
     expect(bench.inbox(to)).toEqual([])
+  })
+
+  it('nothing is decided nor done for a task that is closed, whoever forgot to take it back', async () => {
+    const close = (taskId: string) =>
+      bench.admin.query("UPDATE task SET status = 'failed', closed_at = now() WHERE id = $1", [
+        taskId,
+      ])
+    const waiting = await bench.proposed()
+    await close(waiting.taskId)
+    await expect(bench.decide(waiting.row)).rejects.toMatchObject({ code: 'conflict' })
+    expect(await bench.actionOf(waiting.taskId)).toMatchObject({ status: 'pending' })
+
+    const { taskId, row } = await bench.proposed()
+    await bench.halt(true)
+    await bench.looksAfter(row.id, () => bench.decide(row))
+    await close(taskId)
+    await bench.halt(false)
+    await expect.poll(() => flowOf(row.id)).toBe('finished')
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
+    expect(await bench.mailsOf(row.id)).toEqual([])
+  })
+
+  it('waits for whoever has it in their hands, and does not undo what they have done', async () => {
+    const { taskId, row } = await bench.proposed()
+    await bench.admin.query('BEGIN')
+    await bench.admin.query(
+      `UPDATE action SET status = 'approved', decided_at = now(), carried_out_at = now(), outcome = 'done',
+         decided_by = '{"type":"user","id":"1","label":"Prueba"}' WHERE id = $1`,
+      [row.id],
+    )
+    const cancelled = cancel(taskId)
+    await untilWaiting(bench.test, 1, cancelled)
+    await bench.admin.query('COMMIT')
+    await cancelled
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'approved', outcome: 'done' })
   })
 
   it('what was done and is still in the outbox does not leave', async () => {

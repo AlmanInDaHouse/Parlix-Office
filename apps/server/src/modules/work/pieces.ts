@@ -216,7 +216,7 @@ async function instructionPieces(tx: OrgTx, { row }: HeldTask, step: StepRow, mo
   const { title } = step
   const text = step.instruction ?? row.request
   const dataUsed = plan ? dataOf(plan.pieces) : row.dataUsed
-  if (row || dataUsed.every(({ trusted }) => trusted)) {
+  if (row.trusted && dataUsed.every(({ trusted }) => trusted)) {
     return [taskPiece({ id: row.id, title, text: `${text}${more}`, trusted: true, dataUsed })]
   }
   return [

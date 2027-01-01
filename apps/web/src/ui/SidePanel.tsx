@@ -91,7 +91,12 @@ export function SidePanel({ title, kind, onClose, isUnsaved, footer, children }:
       >
         <div className="min-w-0 flex-1">
           {kind && <p className="lettering-label text-sm text-soft">{kind}</p>}
-          <h2 ref={heading} id={id} tabIndex={-1} className="lettering-title text-lg outline-none">
+          <h2
+            ref={heading}
+            id={id}
+            tabIndex={-1}
+            className="lettering-title wrap-break-word text-lg outline-none"
+          >
             {title}
           </h2>
         </div>
@@ -118,11 +123,14 @@ export function SidePanel({ title, kind, onClose, isUnsaved, footer, children }:
 export function WithPanel({
   panel,
   covers = false,
+  isWide = false,
   children,
 }: {
   panel: ReactNode
   /** On a phone it goes on top. For a list: half of the screen is too little for either of them. */
   covers?: boolean
+  /** For something to be read, and not only looked up: it gets almost half of the desk. */
+  isWide?: boolean
   children: ReactNode
 }) {
   const hasPanel = Boolean(panel)
@@ -130,7 +138,10 @@ export function WithPanel({
     <div
       className={cx(
         'grid h-full grid-rows-[minmax(0,1fr)]',
-        hasPanel && 'lg:grid-cols-[minmax(0,1fr)_22.5rem]',
+        hasPanel &&
+          (isWide
+            ? 'lg:grid-cols-[minmax(0,1fr)_minmax(22.5rem,45%)]'
+            : 'lg:grid-cols-[minmax(0,1fr)_22.5rem]'),
         hasPanel && !covers && 'max-lg:grid-rows-[minmax(12rem,45%)_minmax(0,1fr)]',
       )}
     >
@@ -144,7 +155,10 @@ export function WithPanel({
         {children}
       </div>
       {hasPanel && (
-        <div className={cx('beside min-h-0', covers && 'max-lg:[grid-area:1/1]')}>{panel}</div>
+        // On top of what it covers: a chosen row goes on drawing its mark although nobody can see the row.
+        <div className={cx('beside relative min-h-0', covers && 'max-lg:[grid-area:1/1]')}>
+          {panel}
+        </div>
       )}
     </div>
   )

@@ -6,6 +6,7 @@ const PLACES = [
   { to: '/', name: 'Oficina', needs: null },
   { to: '/lista', name: 'Lista', needs: null },
   { to: '/organigrama', name: 'Organigrama', needs: null },
+  { to: '/tareas', name: 'Tareas', needs: null },
   { to: '/editor', name: 'Editar planta', needs: 'office.edit' },
 ] as const
 

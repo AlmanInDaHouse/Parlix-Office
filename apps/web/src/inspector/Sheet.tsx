@@ -1,8 +1,13 @@
 import { type PlanSubject, roomAreaSquareMeters } from '@office/contracts'
+import { can } from '@office/contracts/api'
 import { pieceSpec } from '@office/scene/catalog'
 import { type StatusKey, statusOf } from '@office/scene/status'
+import { useQuery } from '@tanstack/react-query'
+import { read } from '../api/queries.ts'
 import { area, meters, since, size } from '../format.ts'
+import { canSomewhere, useSession } from '../frame/session.ts'
 import { AgentStatus, Fact, Facts, Pending } from '../ui/index.ts'
+import { TaskLink } from '../work/links.tsx'
 import type { Found } from './find.ts'
 import { KeyPlan } from './KeyPlan.tsx'
 import { AgentName, DepartmentName, Part, PlaceText, ROOM_KINDS, ThingLink } from './parts.tsx'
@@ -47,6 +52,7 @@ const HAS_NO_SINCE: readonly StatusKey[] = ['waiting_approval', 'waiting_person'
 
 function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'>) {
   const { key, slow } = statusOf(agent)
+  const session = useSession()
   return (
     <>
       <div className="space-y-1">
@@ -58,6 +64,12 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
       <Facts>
+        {/* The server only says which one it is to whoever can read it. */}
+        {agent.taskId && (
+          <Fact name="Tarea">
+            <TaskOf taskId={agent.taskId} />
+          </Fact>
+        )}
         {office.plan !== undefined && (
           <Fact name="Dónde está">
             <PlaceText place={place} how={how} />
@@ -70,9 +82,45 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
           )}
         </Fact>
       </Facts>
+      {agent.orchestrator && <Unanswered />}
       {place && <KeyPlan place={place} />}
-      <Pending phase={3}>Ver qué tarea tiene y qué puede hacer, y hablar con él.</Pending>
+      <Pending phase={3}>
+        {can(session, 'agents.chat', agent.departmentId)
+          ? 'Ver qué puede hacer, y hablar con él.'
+          : 'Ver qué puede hacer.'}
+      </Pending>
     </>
+  )
+}
+
+function TaskOf({ taskId }: { taskId: string }) {
+  const { data, error } = useQuery(read('getTask', { params: { taskId } }))
+  return (
+    <TaskLink taskId={taskId} isBeside>
+      {(!error && data?.task.title) || 'Ver la tarea'}
+    </TaskLink>
+  )
+}
+
+/** What the orchestrator has asked and nobody has answered, of what whoever is looking can read. */
+function Unanswered() {
+  const session = useSession()
+  const canRead = canSomewhere(session, 'work.read') || can(session, 'tasks.request')
+  const { data } = useQuery({
+    ...read('listTasks', { query: { status: 'waiting_person', limit: 20 } }),
+    enabled: canRead,
+  })
+  if (!data || data.tasks.length === 0) return null
+  return (
+    <Part title="Ha preguntado, y espera respuesta" none="">
+      {data.tasks.map(({ id, title }) => (
+        <li key={id} className="wrap-break-word relative py-3">
+          <TaskLink taskId={id} isBeside fills>
+            {title}
+          </TaskLink>
+        </li>
+      ))}
+    </Part>
   )
 }
 

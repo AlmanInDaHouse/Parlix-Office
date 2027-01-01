@@ -17,6 +17,10 @@ export interface ChoiceProps<Value extends string> {
   onChange: (value: Value) => void
   /** When it is plain what the answers are about. The question is still read aloud. */
   hidesLabel?: boolean
+  /** When it is a question that somebody asks, and not the name of a setting. */
+  isQuestion?: boolean
+  /** What is wrong and how to put it right. */
+  error?: string | null | undefined
   className?: string
 }
 
@@ -27,6 +31,8 @@ export function Choice<Value extends string>({
   value,
   onChange,
   hidesLabel = false,
+  isQuestion = false,
+  error,
   className,
 }: ChoiceProps<Value>) {
   const id = useId()
@@ -40,11 +46,19 @@ export function Choice<Value extends string>({
     onChange: () => onChange(option),
   })
   return (
-    <fieldset className={cx('min-w-0', className)}>
+    <fieldset
+      className={cx('min-w-0', className)}
+      aria-describedby={error ? `${id}-error` : undefined}
+    >
       {/* Floating, it is inside of the box like everything else, and not on top of its edge. */}
       <legend
         className={
-          hidesLabel ? 'sr-only' : 'lettering-label float-left mb-1 w-full text-sm text-soft'
+          hidesLabel
+            ? 'sr-only'
+            : cx(
+                'float-left w-full',
+                isQuestion ? 'mb-3 font-[560] text-lg' : 'lettering-label mb-1 text-sm text-soft',
+              )
         }
       >
         {label}
@@ -87,6 +101,11 @@ export function Choice<Value extends string>({
             </div>
           ))}
         </div>
+      )}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-2 text-pencil text-sm">
+          {error}
+        </p>
       )}
     </fieldset>
   )

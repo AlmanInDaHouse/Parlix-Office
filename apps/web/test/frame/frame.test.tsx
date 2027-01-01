@@ -81,7 +81,7 @@ afterEach(() => {
 describe('what is around every page', () => {
   it('says whose office it is, where one is and who is looking', async () => {
     open('/lista')
-    expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama', 'Editar planta'])
+    expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama', 'Tareas', 'Editar planta'])
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Lista')
     expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Lista')
     const account = screen.getByRole('button', { name: 'Cuenta de Marta Quiroga' })
@@ -140,7 +140,6 @@ describe('what is around every page', () => {
   })
 
   it.each([
-    ['/', 'Pedirles algo y ver sus tareas.', 3],
     ['/', 'Salir y cambiar de empresa.', 2],
     ['/organigrama', 'Quién lleva cada departamento.', 2],
   ])('in %s, says that it is not done yet: %s', async (path, what, phase) => {
@@ -156,7 +155,7 @@ describe('what is around every page', () => {
 
   it('does not offer it to whoever cannot use it, and by its address says who can', async () => {
     open('/editor', { role: 'employee', grants: [allows('agents.chat')] })
-    expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama'])
+    expect(await places()).toEqual(['Oficina', 'Lista', 'Organigrama', 'Tareas'])
     expect(await screen.findByText('No puedes cambiar la planta')).toBeTruthy()
   })
 })

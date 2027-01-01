@@ -3,7 +3,7 @@ import { cancelTask } from '../../src/modules/work/manage.ts'
 import { composeMail, enqueueOutgoing, wakeOutgoing } from '../../src/outbox/index.ts'
 import { type ActionBench, openActionBench, support } from './action-bench.ts'
 import { addAction, reply } from './actions.ts'
-import { finishes, plansFor, uses } from './task-bench.ts'
+import { finishes, plansFor, reviews, uses } from './task-bench.ts'
 import { untilWaiting } from './waiting.ts'
 import { addTask, agentCalled } from './work.ts'
 
@@ -443,6 +443,32 @@ describe('when its part is done again because it does not pass its review', () =
     expect(await bench.actionsOf(taskId)).toHaveLength(1)
     expect(await bench.actionOf(taskId)).toMatchObject({ status: 'allowed', outcome: 'done' })
     expect(bench.inbox(to)).toHaveLength(1)
+  })
+
+  it('nor write to somebody else instead: what was wrong may be that it was for them', async () => {
+    await bench.autonomy('autonomous')
+    const [ines, luis] = [bench.newClient(), bench.newClient()]
+    bench.world.writers.set('hilo-ines', ines).set('hilo-luis', luis)
+    let looks = 0
+    bench.model(async ({ kind, used, taskId }) => {
+      if (kind === 'plan') return plansFor(support.id)
+      if (kind === 'review') {
+        await expect.poll(() => bench.inbox(ines)).toHaveLength(1)
+        looks += 1
+        return looks === 1 ? reviews('Era para Luis.') : reviews()
+      }
+      const goes = bench.turnsOf(taskId, 'work').filter((turn) => turn.used.length === 0)
+      const threadId = goes.length === 1 ? 'hilo-ines' : 'hilo-luis'
+      return used.length === 0
+        ? uses('mail.reply', reply('Hola.', { threadId }))
+        : finishes('Hecho.')
+    })
+    const taskId = await bench.ask('Contesta a Luis.')
+    await bench.until(taskId, 'done')
+    expect(lastUse(taskId)?.failed).toContain('ya está hecho')
+    expect(await bench.actionsOf(taskId)).toHaveLength(1)
+    await anotherLeaves()
+    expect(bench.inbox(luis)).toEqual([])
   })
 
   it('nor if it is leaving right now, whatever happens to it in the end', async () => {

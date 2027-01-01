@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation } from '@tanstack/react-router'
 import { sessionQuery } from '../api/queries.ts'
+import { AllStopped } from '../halts/AllStopped.tsx'
+import { Halts } from '../halts/Halts.tsx'
 import { useLive } from '../live/store.ts'
 import { useLiveOffice } from '../live/useLiveOffice.ts'
 import { SignedOut } from '../pages/SignedOut.tsx'
@@ -66,11 +68,15 @@ function Inside({ session }: { session: OpenSession }) {
           <Navigation />
           <div className="flex items-center justify-end border-line bg-card px-2 [grid-area:account] lg:border-b">
             <Waiting />
+            <Halts />
             <Account />
           </div>
         </header>
         <Cartela floats={isOffice} />
-        {lostAt !== null && <Lost at={lostAt} />}
+        <div className="[grid-area:warning]">
+          {lostAt !== null && <Lost at={lostAt} />}
+          <AllStopped />
+        </div>
         <main
           id="contenido"
           tabIndex={-1}

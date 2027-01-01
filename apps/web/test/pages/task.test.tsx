@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { when } from '../../src/format.ts'
 import { useAnswers } from '../../src/work/draft.ts'
 import { changed, open, serve, session, snapshot, who, withAgents } from '../brisa-norte.tsx'
+import { approval, BOSS } from '../waiting/items.ts'
 import {
   ALL,
   as,
@@ -294,6 +295,104 @@ describe('a task', () => {
     expect(
       await screen.findByText(/La tiene Agente de marketing, parado por una persona/),
     ).toBeTruthy()
+  })
+})
+
+describe('what its agents ask permission for, and what is written down of it', () => {
+  const asks = (more: Parameters<typeof look>[1] = {}, at = '/tareas/t-1') =>
+    look(
+      detail({ task: { status: 'waiting_approval' }, approvalIds: ['a-0', 'a-1'] }),
+      {
+        '/api/approvals/a-1': () => Response.json(approval()),
+        '/api/approvals/a-0': () =>
+          Response.json(
+            approval({
+              id: 'a-0',
+              status: 'rejected',
+              decided: { by: SOMEBODY, at: '2027-01-01T11:47:00Z', note: 'No' },
+            }),
+          ),
+        ...more,
+      },
+      { at },
+    )
+
+  it('leads to what it waits for, above everything, and in red only for whoever decides', async () => {
+    me = BOSS
+    asks()
+    const link = await screen.findByRole('link', { name: 'Ver qué quiere hacer' })
+    expect(link.getAttribute('href')).toBe('/aprobaciones/a-1')
+    expect(link.closest('[data-mine]')?.textContent).toContain(
+      'Agente de atención espera tu permiso para «Responder a un cliente»',
+    )
+    cleanup()
+    asks({}, '/lista?ver=task:t-1')
+    const beside = await screen.findByRole('link', { name: 'Ver qué quiere hacer' })
+    expect(beside.getAttribute('href')).toBe('/lista?ver=approval:a-1')
+    cleanup()
+    me = as([{ permission: 'work.read', departmentIds: null }])
+    asks()
+    await screen.findByRole('link', { name: 'Ver qué quiere hacer' })
+    expect(main().querySelector('.cloud, [data-mine]')).toBeNull()
+    expect(main().textContent).toMatch(/Puede dárselo quien lleva.*Atención al cliente/)
+  })
+
+  it('has all of them, with who decided and what, and still a single hour on the page', async () => {
+    me = BOSS
+    asks()
+    const list = await screen.findByRole('region', { name: 'Permisos que ha pedido' })
+    await within(list).findByText('Rechazado')
+    const [no, pending] = within(list).getAllByRole('listitem')
+    expect(no?.textContent).toContain('Lo decidió Nuria Campos')
+    expect(pending?.textContent).toContain('Espera tu permiso')
+    expect(hoursIn(main().textContent)).toEqual(hoursIn(when('2027-01-01T09:00:00Z')))
+  })
+
+  it('says of one that cannot be read that it is there', async () => {
+    asks({ '/api/approvals/a-0': NO })
+    expect(await screen.findByText('Un permiso que no puedes ver')).toBeTruthy()
+  })
+
+  it('has its audit log for whoever can read it, asked for when it is opened, without the hours', async () => {
+    me = BOSS
+    const urls: string[] = []
+    const entry = {
+      id: 'e-1',
+      at: '2027-01-01T11:47:00Z',
+      topic: 'work',
+      actor: SOMEBODY,
+      text: 'ha rechazado «Responder a un cliente»',
+      details: [{ label: 'Motivo', value: 'No' }],
+      subject: { type: 'approval', id: 'a-0', label: 'Responder a un cliente' },
+      departmentId: null,
+      taskId: 't-1',
+      costUsd: null,
+      approvedBy: null,
+    }
+    asks({
+      '/api/audit': (_request, url) => {
+        urls.push(url)
+        return Response.json({ entries: [entry], nextCursor: null })
+      },
+    })
+    await title('Oferta para 90 m²')
+    expect(urls).toEqual([])
+    const details = screen.getByText('Ver quién hizo qué en esta tarea').closest('details')
+    // The browser of the tests does not open it by itself.
+    await act(async () => {
+      details?.setAttribute('open', '')
+      details?.dispatchEvent(new Event('toggle'))
+    })
+    const list = await screen.findByRole('list', { name: 'Lo que quedó apuntado' })
+    expect(list.textContent).toContain('Nuria Campos ha rechazado «Responder a un cliente»')
+    expect(list.textContent).toContain('Motivo: No')
+    expect(urls[0]).toContain('taskId=t-1')
+    expect(hoursIn(main().textContent)).toEqual(hoursIn(when('2027-01-01T09:00:00Z')))
+    cleanup()
+    me = as([{ permission: 'work.read', departmentIds: null }])
+    asks()
+    await title('Oferta para 90 m²')
+    expect(screen.queryByText(/quién hizo qué/)).toBeNull()
   })
 })
 

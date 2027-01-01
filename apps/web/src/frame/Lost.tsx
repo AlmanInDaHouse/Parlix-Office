@@ -22,7 +22,7 @@ export function useLostAt() {
 export function Lost({ at }: { at: number }) {
   const hasSomething = useLive((state) => state.snapshot !== null)
   return (
-    <div className="grid grid-cols-[1rem_minmax(0,1fr)] border-line border-b bg-card [grid-area:warning]">
+    <div className="grid grid-cols-[1rem_minmax(0,1fr)] border-line border-b bg-card">
       <div aria-hidden="true" className="hatch" />
       <p className="px-4 py-2">
         <b className="font-[620]">Sin conexión desde las {time(at)}.</b>{' '}

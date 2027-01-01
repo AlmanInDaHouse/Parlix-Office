@@ -5,6 +5,8 @@ import { cx } from './cx.ts'
 export interface FlyoutProps {
   /** What the button says. It changes with what there is inside, and the panel goes on being the same one. */
   label: ReactNode
+  /** What it is called, for whoever hears it, when what is seen is not enough. */
+  name?: string
   /** The title of what opens, which does not change. */
   title: string
   /** Only while it is open: until then nobody has asked for it. */
@@ -19,7 +21,7 @@ export interface FlyoutProps {
  * and pressing outside close it, and so does following a link that is inside, because it would be on top of where
  * it leads. What goes inside is more than a menu: lists, fields and buttons, and each one is reached with Tab.
  */
-export function Flyout({ label, title, children, look, className }: FlyoutProps) {
+export function Flyout({ label, name, title, children, look, className }: FlyoutProps) {
   const id = useId()
   const anchor = `--flyout-${id}`
   const sheet = useRef<HTMLElement>(null)
@@ -28,6 +30,7 @@ export function Flyout({ label, title, children, look, className }: FlyoutProps)
     <div className={className}>
       <button
         type="button"
+        aria-label={name}
         popoverTarget={id}
         style={{ anchorName: anchor }}
         className={look ?? buttonLook('quiet')}

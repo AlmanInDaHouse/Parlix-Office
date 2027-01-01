@@ -1,12 +1,14 @@
 import type { TaskDetail } from '@office/contracts/api'
 import { can } from '@office/contracts/api'
 import { useEffect, useId, useRef } from 'react'
+import { AsksPermission, PermissionsOfTask } from '../approvals/OfTask.tsx'
 import { money } from '../format.ts'
 import { useSession } from '../frame/session.ts'
 import { DepartmentName } from '../inspector/parts.tsx'
 import { useLive } from '../live/store.ts'
 import { Markdown } from '../reading/Markdown.tsx'
-import { Fact, Facts, Pending } from '../ui/index.ts'
+import { Fact, Facts } from '../ui/index.ts'
+import { Audit } from './Audit.tsx'
 import { Cancel } from './Cancel.tsx'
 import { DocumentLink, PartyLink, TaskLink } from './links.tsx'
 import { Outside } from './Outside.tsx'
@@ -95,7 +97,7 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
               />
             )}
             {status === 'waiting_approval' && (
-              <Pending phase={3}>Ver qué quiere hacer, y darle permiso o no.</Pending>
+              <AsksPermission approvalIds={detail.approvalIds} isBeside={isBeside} />
             )}
           </div>
 
@@ -130,6 +132,8 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
             <Steps detail={detail} labelledBy={stepsId} />
           </Section>
 
+          <PermissionsOfTask approvalIds={detail.approvalIds} isBeside={isBeside} level={level} />
+
           {children.length > 0 && (
             <Section title="Tareas que han salido de esta" level={level}>
               <ul className="divide-y divide-line border-line border-b">
@@ -146,6 +150,8 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
               </ul>
             </Section>
           )}
+
+          <Audit taskId={task.id} level={level} />
         </div>
 
         <div className="space-y-6">

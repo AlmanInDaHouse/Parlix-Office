@@ -9,6 +9,7 @@ import { ApprovalLink } from '../approvals/links.tsx'
 import { titleOf } from '../approvals/words.ts'
 import { area, meters, size } from '../format.ts'
 import { canSomewhere, useSession } from '../frame/session.ts'
+import { HaltOfAgent, HaltOfDepartment } from '../halts/HaltOf.tsx'
 import { AgentStatus, cx, Fact, Facts, Pending, WHOLE_ROW } from '../ui/index.ts'
 import { atDesk, useWaiting } from '../waiting/useWaiting.ts'
 import { addressOf, WaitingList } from '../waiting/Waiting.tsx'
@@ -67,6 +68,7 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
+      <HaltOfAgent agent={agent} />
       <Asks agent={agent} />
       <Facts>
         {/* The server only says which one it is to whoever can read it. */}
@@ -221,6 +223,11 @@ function RoomSheet({ found: { room, floor, place }, office }: SheetProps<'room'>
         <Fact name="Superficie">{area(roomAreaSquareMeters(room))}</Fact>
         {(office.plan?.floors.length ?? 0) > 1 && <Fact name="Planta">{floor.name}</Fact>}
       </Facts>
+      {room.kind === 'department' &&
+        room.departmentId &&
+        office.snapshot.agents.some(({ departmentId }) => departmentId === room.departmentId) && (
+          <HaltOfDepartment id={room.departmentId} />
+        )}
       {place && <KeyPlan place={place} />}
       <Part title="Agentes que están ahora" none="Ninguno.">
         {agents.map((agent) => (

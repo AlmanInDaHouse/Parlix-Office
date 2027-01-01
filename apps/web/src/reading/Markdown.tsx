@@ -1,18 +1,27 @@
 import type { JSX } from 'react'
 import { cx } from '../ui/index.ts'
 import { type Block, parseMarkdown, piecesOf } from './markdown.ts'
+import { Safely } from './Safely.tsx'
+
+interface MarkdownProps {
+  text: string
+  /** The level of its first title. */
+  top: number
+}
 
 /**
  * A document as it is read. All of it is made of our own elements, with its text inside as text: nothing that is
- * written in it can become a part of the page, whoever wrote it.
+ * written in it can become a part of the page, whoever wrote it, and if it cannot be drawn only it is left undrawn.
  */
-export function Markdown({
-  text,
-  top,
-}: {
-  text: string /** The level of its first title. */
-  top: number
-}) {
+export function Markdown(props: MarkdownProps) {
+  return (
+    <Safely text={props.text}>
+      <Drawn {...props} />
+    </Safely>
+  )
+}
+
+function Drawn({ text, top }: MarkdownProps) {
   return (
     <div className="wrap-break-word @container space-y-4">
       <Blocks blocks={leveled(parseMarkdown(text), top)} />
@@ -25,12 +34,24 @@ export function Markdown({
  * go right under the title above them, and none is skipped: that is how a screen reader tells what is in what.
  */
 function leveled(blocks: readonly Block[], top: number): Block[] {
-  const highest = Math.min(...blocks.map((block) => (block.type === 'heading' ? block.level : 6)))
+  let highest = 6
+  each(blocks, (level) => {
+    highest = Math.min(highest, level)
+    return level
+  })
   let last = top - 1
+  return each(blocks, (level) => {
+    last = Math.min(level - highest + top, last + 1, 6)
+    return last
+  })
+}
+/** The level of every title, also of those that are inside of a quote or of a list, in the order they are read. */
+function each(blocks: readonly Block[], levelOf: (level: number) => number): Block[] {
   return blocks.map((block) => {
-    if (block.type !== 'heading') return block
-    last = Math.min(block.level - highest + top, last + 1, 6)
-    return { ...block, level: last }
+    if (block.type === 'heading') return { ...block, level: levelOf(block.level) }
+    if (block.type === 'quote') return { ...block, blocks: each(block.blocks, levelOf) }
+    if (block.type !== 'list') return block
+    return { ...block, items: block.items.map((item) => each(item, levelOf)) }
   })
 }
 
@@ -97,6 +118,8 @@ function One({ block }: { block: Block }) {
       )
     case 'code':
       return <pre className="whitespace-pre-wrap text-sm">{block.text}</pre>
+    case 'plain':
+      return <p className="whitespace-pre-wrap">{block.text}</p>
     case 'line':
       return <hr className="border-line" />
   }
@@ -106,10 +129,13 @@ function One({ block }: { block: Block }) {
 const FIGURE = /^-?\d[\d.,]*(?:\s?[€$%]|\s[\p{L}²³]{1,4}\.?)?$/u
 
 function Rows({ header, rows }: Pick<Extract<Block, { type: 'table' }>, 'header' | 'rows'>) {
-  const areFigures = header.map((_, column) => {
-    const cells = rows.map((row) => row[column] ?? '').filter(Boolean)
-    return cells.length > 0 && cells.every((cell) => FIGURE.test(cell))
-  })
+  // By what is written and not by rows and columns: with many of both there would be millions of empty cells.
+  const areFigures: (boolean | undefined)[] = []
+  for (const row of rows) {
+    row.slice(0, header.length).forEach((cell, column) => {
+      if (cell) areFigures[column] = areFigures[column] !== false && FIGURE.test(cell)
+    })
+  }
   const look = (column: number) =>
     cx(
       'py-2 pr-4 align-top last:pr-0 @max-md:pr-2.5',
@@ -134,11 +160,12 @@ function Rows({ header, rows }: Pick<Extract<Block, { type: 'table' }>, 'header'
         <tbody>
           {rows.map((row, index) => (
             <tr key={index} className="border-line border-b">
-              {header.map((_, column) => (
+              {row.slice(0, header.length).map((cell, column) => (
                 <td key={column} className={look(column)}>
-                  <Words text={row[column] ?? ''} />
+                  <Words text={cell} />
                 </td>
               ))}
+              {row.length < header.length && <td colSpan={header.length - row.length} />}
             </tr>
           ))}
         </tbody>

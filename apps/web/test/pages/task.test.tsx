@@ -541,6 +541,36 @@ describe('what an agent knew when it did a step', () => {
     expect(panel.querySelector('img')).toBeNull()
   })
 
+  it('stands a leaflet written to break it, and one that cannot be drawn leaves the rest as it was', async () => {
+    const leaflet = (text: string) => ({
+      part: {
+        kind: 'tool_result' as const,
+        title: 'Leer un documento',
+        text: JSON.stringify({
+          documentId: 'd-1',
+          title: 'Folleto',
+          part: 1,
+          parts: 1,
+          text,
+          trusted: false,
+        }),
+        trusted: false,
+        sourceId: null,
+      },
+      withheld: false,
+    })
+    const task = {
+      part: { kind: 'task', title: 'La oferta', text: 'De 90 m².', trusted: true, sourceId: 't-1' },
+      withheld: false,
+    } as const
+    open2([leaflet('>'.repeat(6000)), leaflet(`${'- + '.repeat(500)}fin`), task])
+    const panel = await sheet()
+    expect(panel.textContent).toContain('De 90 m².')
+    expect(panel.textContent).toContain('>>>')
+    expect(panel.textContent).toContain('fin')
+    expect(document.body.textContent).not.toContain('Esta pantalla ha fallado')
+  })
+
   it('shows that there was something that cannot be opened, in its place', async () => {
     me = as([{ permission: 'work.read', departmentIds: ['d-1'] }])
     open2([

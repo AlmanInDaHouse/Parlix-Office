@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { read } from '../api/queries.ts'
 import { useSession } from '../frame/session.ts'
 import { Markdown } from '../reading/Markdown.tsx'
+import { Safely } from '../reading/Safely.tsx'
 import { Fact, Facts, Failure, Loading, Notice, SidePanel } from '../ui/index.ts'
 import { type Block, readPart, toolNames } from './knew.ts'
 import { DocumentLink } from './links.tsx'
@@ -48,7 +49,13 @@ function Context({ context: { parts, model, tools } }: { context: StepContext })
       <ul className="divide-y divide-line border-line border-y">
         {together(parts).map((piece, index) => (
           <li key={index}>
-            {typeof piece === 'number' ? <Withheld count={piece} /> : <Piece part={piece.part} />}
+            {typeof piece === 'number' ? (
+              <Withheld count={piece} />
+            ) : (
+              <Safely text={piece.part.text}>
+                <Piece part={piece.part} />
+              </Safely>
+            )}
           </li>
         ))}
       </ul>

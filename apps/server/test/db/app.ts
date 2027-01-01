@@ -21,7 +21,7 @@ import type { OutsideTools } from '../../src/modules/approvals/index.ts'
 import { department, departmentManager } from '../../src/modules/org/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
 import type { OutgoingMessage } from '../../src/outbox/index.ts'
-import { openMemoryStorage } from '../../src/ports/storage.ts'
+import { openMemoryStorage, type StoragePort } from '../../src/ports/storage.ts'
 import { openFakeReply } from './actions.ts'
 import type { TestDatabase } from './harness.ts'
 
@@ -35,12 +35,12 @@ export async function openTestApp(
   {
     devEntry = false,
     outside = openFakeReply().outside,
-  }: { devEntry?: boolean; outside?: OutsideTools } = {},
+    storage = openMemoryStorage(),
+  }: { devEntry?: boolean; outside?: OutsideTools; storage?: StoragePort } = {},
 ) {
   const { database, accounts } = test
   const hub = await createEventHub(database)
   const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
-  const storage = openMemoryStorage()
   const app = await createHttpApp({
     database,
     accounts,

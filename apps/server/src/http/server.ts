@@ -19,6 +19,7 @@ import {
 import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { peopleRoutes } from '../modules/people/index.ts'
 import {
+  askedForTask,
   forgetPerson,
   readableTitles,
   resumeWork,
@@ -79,7 +80,7 @@ export async function createHttpApp(
     workOfAgent,
     resumeWork,
   })
-  knowledgeRoutes(api, dependencies)
+  knowledgeRoutes(api, { ...dependencies, askedFor: askedForTask })
   workRoutes(api)
   approvalRoutes(api, {
     tasks: tasksOfActions,

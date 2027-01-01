@@ -12,6 +12,7 @@ import {
   toModelToolName,
   turnOutputs,
 } from '@office/contracts'
+import type { BudgetStop } from '@office/contracts/api'
 import {
   APICallError,
   generateText,
@@ -30,7 +31,7 @@ import type { Database } from '../../../db/index.ts'
 import type { EventHub } from '../../../events/index.ts'
 import type { ModelPort, ModelRole, RoleModel } from '../../../ports/model.ts'
 import { reasonsOf, report } from '../../../report.ts'
-import { type BudgetStop, reserve, settle, type TurnRef } from '../budget.ts'
+import { reserve, settle, type TurnRef } from '../budget.ts'
 import { isHalted } from '../halts.ts'
 import { type Watch, watch } from '../watch.ts'
 

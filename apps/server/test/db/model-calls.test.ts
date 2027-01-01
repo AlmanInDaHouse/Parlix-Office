@@ -325,7 +325,7 @@ interface LimitCase {
   /** Who had spent it, and in which task. */
   by: (us: AgentCompany) => { agentId: string; departmentId: string | null }
   inTask: boolean
-  stop: { scope: string; limitUsd: number }
+  stop: { scope: string; period: string; limitUsd: number }
   target: (us: AgentCompany) => { type: string; id: string }
   detail: string
 }
@@ -340,7 +340,7 @@ const LIMITS: Record<string, LimitCase> = {
     company: { perDayUsd: 0.25 },
     by: support,
     inTask: false,
-    stop: { scope: 'day', limitUsd: 0.25 },
+    stop: { scope: 'day', period: 'day', limitUsd: 0.25 },
     target: (us) => ({ type: 'organization', id: us.orgId }),
     detail: 'La empresa ha llegado a su tope de hoy: 0,25 $',
   },
@@ -348,7 +348,7 @@ const LIMITS: Record<string, LimitCase> = {
     department: { perDayUsd: 0.25 },
     by: colleague,
     inTask: false,
-    stop: { scope: 'department', limitUsd: 0.25 },
+    stop: { scope: 'department', period: 'day', limitUsd: 0.25 },
     target: theDepartment,
     detail: 'Su departamento ha llegado a su tope de hoy: 0,25 $',
   },
@@ -356,14 +356,14 @@ const LIMITS: Record<string, LimitCase> = {
     own: { perDayUsd: 0.25 },
     by: seller,
     inTask: false,
-    stop: { scope: 'agent', limitUsd: 0.25 },
+    stop: { scope: 'agent', period: 'day', limitUsd: 0.25 },
     target: theSeller,
     detail: 'Ha llegado a su tope de hoy: 0,25 $',
   },
   'the task': {
     by: support,
     inTask: true,
-    stop: { scope: 'task', limitUsd: 0.25 },
+    stop: { scope: 'task', period: 'task', limitUsd: 0.25 },
     target: theSeller,
     detail: 'Esta tarea ha llegado a su tope: 0,25 $',
   },
@@ -371,7 +371,7 @@ const LIMITS: Record<string, LimitCase> = {
     company: { perTaskUsd: 0.22 },
     by: support,
     inTask: true,
-    stop: { scope: 'task', limitUsd: 0.22 },
+    stop: { scope: 'task', period: 'task', limitUsd: 0.22 },
     target: theSeller,
     detail: 'Esta tarea ha llegado a su tope: 0,22 $',
   },
@@ -380,7 +380,7 @@ const LIMITS: Record<string, LimitCase> = {
     department: { perTaskUsd: 0.21 },
     by: colleague,
     inTask: true,
-    stop: { scope: 'department', limitUsd: 0.21 },
+    stop: { scope: 'department', period: 'task', limitUsd: 0.21 },
     target: theDepartment,
     detail: 'Su departamento ha llegado a su tope en esta tarea: 0,21 $',
   },
@@ -389,7 +389,7 @@ const LIMITS: Record<string, LimitCase> = {
     own: { perTaskUsd: 0.21 },
     by: seller,
     inTask: true,
-    stop: { scope: 'agent', limitUsd: 0.21 },
+    stop: { scope: 'agent', period: 'task', limitUsd: 0.21 },
     target: theSeller,
     detail: 'Ha llegado a su tope en esta tarea: 0,21 $',
   },
@@ -418,13 +418,14 @@ describe('each limit', () => {
     const turn = await prepare(limit)
     const intercept = vi.fn()
     const call = open({ usdPerCall: 0.1, intercept })
-    const stop = { ...limit.stop, spentUsd: 0.2 }
+    const stop = { ...limit.stop, spentUsd: 0.2, neededUsd: 0.1 }
+    const { scope, limitUsd, spentUsd } = stop
     expect(await call(us.orgId, turn, ask())).toEqual({ status: 'over_budget', ...stop })
     const [warning, ...more] = await budgetStops()
     expect(warning).toMatchObject({
       target: limit.target(us),
       taskId: turn.task?.id,
-      data: stop,
+      data: { scope, limitUsd, spentUsd },
     })
     expect(more).toEqual([])
     // The step of a flow may be done again: it is the same stop, not another one.
@@ -458,7 +459,7 @@ describe('each limit', () => {
     const spend = (agentId: string) => call(us.orgId, turnOf(agentId), ask())
     expect(await spend(colleague)).toMatchObject({ status: 'done' })
     const full = { status: 'over_budget', scope: 'department', limitUsd: 0.15, spentUsd: 0.1 }
-    expect(await spend(us.seller)).toEqual(full)
+    expect(await spend(us.seller)).toMatchObject(full)
     expect(await spend(us.helper)).toMatchObject({ status: 'done' })
   })
 
@@ -468,7 +469,7 @@ describe('each limit', () => {
       call(us.orgId, turnOf(agentId, { budgetTaskId: first }), ask())
     expect(await spend(us.seller)).toMatchObject({ status: 'done' })
     const full = { status: 'over_budget', scope: 'task', limitUsd: 0.25, spentUsd: 0.15 }
-    expect(await spend(us.helper)).toEqual(full)
+    expect(await spend(us.helper)).toMatchObject(full)
   })
 
   it('does not count what others spend in other things, nor what was spent yesterday', async () => {

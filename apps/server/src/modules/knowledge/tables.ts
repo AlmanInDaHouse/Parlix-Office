@@ -29,6 +29,7 @@ export const document = pgTable('document', {
   titleSearch: tsvector('title_search').notNull(),
   createdBy: jsonb('created_by').$type<EventActor>().notNull(),
   taskId: uuid('task_id'),
+  sourceIds: uuid('source_ids').array().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })

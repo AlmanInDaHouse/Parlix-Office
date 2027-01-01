@@ -20,6 +20,7 @@ import { seedCompany } from '../../src/seed/demo.ts'
 import { home, support } from './action-bench.ts'
 import { addAction } from './actions.ts'
 import { openTestApp, type TestApp } from './app.ts'
+import { addDocuments } from './documents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { createPerson } from './people.ts'
 import { addStep, addTask, orchestrator, personIn } from './work.ts'
@@ -431,6 +432,25 @@ describe('what was in front of the agent', () => {
     expect(about).toHaveLength(1)
     expect(JSON.stringify(about)).not.toContain(name)
     expect(JSON.stringify(about)).toContain(gone.id)
+  })
+
+  it('is told by its name to whoever asked for it, when it is what came out of it', async () => {
+    const elena = personIn(test.database, 'Elena Rivas', 'employee')
+    const taskId = await newTask({ status: 'waiting_approval' }, { by: elena })
+    const [offer, prices] = await inCompany((tx) =>
+      addDocuments(tx, [
+        { title: 'Oferta para Elena', departmentId: home, kind: 'offer', taskId },
+        { title: 'Tarifa', departmentId: home },
+      ]),
+    )
+    const { id } = await propose({
+      taskId,
+      dataUsed: [
+        used({ id: offer?.id ?? '', label: 'Oferta para Elena' }),
+        used({ id: prices?.id ?? '' }),
+      ],
+    })
+    expect(await labelsFor(elena, id)).toEqual(['Oferta para Elena', CLOSED])
   })
 
   it('is told without its name to whoever could not open it, whatever it is', async () => {

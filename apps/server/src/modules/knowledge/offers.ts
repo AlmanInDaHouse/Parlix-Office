@@ -69,6 +69,7 @@ export async function prepareOffer(
         fileId,
         createdBy: { type: 'agent', id: agent.id, label: agent.name },
         taskId,
+        sourceIds: documents.map(({ id }) => id),
       },
       splitText(text, DOCUMENT_PART_MAX),
     )

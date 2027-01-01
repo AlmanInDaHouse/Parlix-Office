@@ -1,4 +1,5 @@
 import type { EventActor, OfficeEventOf } from '@office/contracts'
+import type { BudgetStop } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
@@ -25,9 +26,6 @@ export interface TurnRef {
   } | null
 }
 
-/** Which limit has been reached, how much it is and how much of it was already spent. */
-export type BudgetStop = OfficeEventOf<'budget.stopped'>['data']
-
 const PARLIX: EventActor = { type: 'system', id: null, label: 'Parlix Office' }
 
 /**
@@ -51,8 +49,8 @@ export async function reserve(
   const full = limitsOf(turn, levels, spent).find((limit) => !fits(limit))
   if (full) {
     if (turn.task) await park(tx, agent, turn.task.id, full)
-    const { scope, limitUsd, spentUsd } = full
-    return { stop: { scope, limitUsd, spentUsd } }
+    const { said: _, ...stop } = full
+    return { stop: { ...stop, neededUsd: amount } }
   }
   const [row] = await tx
     .insert(usage)
@@ -95,7 +93,7 @@ export async function settle(
 const believable = (tokens: number) =>
   Number.isInteger(tokens) && tokens >= 0 && tokens < 2 ** 31 ? tokens : 0
 
-interface Limit extends BudgetStop {
+interface Limit extends Omit<BudgetStop, 'neededUsd'> {
   /** What the bubble of the agent says, without the amount. */
   said: string
 }
@@ -112,18 +110,21 @@ function limitsOf(
   const limits: (Omit<Limit, 'limitUsd'> & { limitUsd: number | null | undefined })[] = [
     {
       scope: 'day',
+      period: 'day',
       said: 'La empresa ha llegado a su tope de hoy',
       limitUsd: organization.perDayUsd,
       spentUsd: spent.today,
     },
     {
       scope: 'department',
+      period: 'day',
       said: 'Su departamento ha llegado a su tope de hoy',
       limitUsd: department?.perDayUsd,
       spentUsd: spent.departmentToday,
     },
     {
       scope: 'agent',
+      period: 'day',
       said: 'Ha llegado a su tope de hoy',
       limitUsd: agent.perDayUsd,
       spentUsd: spent.agentToday,
@@ -135,6 +136,7 @@ function limitsOf(
     limits.push(
       {
         scope: 'task',
+        period: 'task',
         said: 'Esta tarea ha llegado a su tope',
         // What the company gives today counts too: it may have been cut since the task was created.
         limitUsd: withExtra(lowest(task.budgetUsd, organization.perTaskUsd)),
@@ -142,12 +144,14 @@ function limitsOf(
       },
       {
         scope: 'department',
+        period: 'task',
         said: 'Su departamento ha llegado a su tope en esta tarea',
         limitUsd: withExtra(department?.perTaskUsd),
         spentUsd: spent.departmentInTask,
       },
       {
         scope: 'agent',
+        period: 'task',
         said: 'Ha llegado a su tope en esta tarea',
         limitUsd: withExtra(agent.perTaskUsd),
         spentUsd: spent.agentInTask,
@@ -160,8 +164,12 @@ function limitsOf(
 }
 
 /** The agent stops and everybody sees why. Asking again for the same does not say it twice. */
-async function park(tx: OrgTx, agent: AgentRow, taskId: string, { said, ...stop }: Limit) {
-  const { scope, limitUsd, spentUsd } = stop
+async function park(
+  tx: OrgTx,
+  agent: AgentRow,
+  taskId: string,
+  { said, scope, limitUsd, spentUsd }: Limit,
+) {
   const changed = await setAgentState(tx, {
     agentId: agent.id,
     state: 'budget_stopped',

@@ -30,7 +30,7 @@ const steps = (taskId: string) => stepsOf(bench.test.database, bench.orgId, task
 
 it('is done by the orchestrator with the model of whoever reviews, with what was made in front', async () => {
   const taskId = await bench.ask(OFFER)
-  const { documentIds } = await bench.until(taskId, 'done')
+  const { documents } = await bench.until(taskId, 'done')
   const all = await steps(taskId)
   const [work, review] = [
     all.find(({ kind }) => kind === 'work'),
@@ -50,7 +50,7 @@ it('is done by the orchestrator with the model of whoever reviews, with what was
   // The offer itself, what the agent says about it, what was asked and what it looked up.
   const [turn] = bench.turnsOf(taskId, 'review')
   const offer = turn?.parts.find(({ kind }) => kind === 'document')
-  expect(offer?.sourceId).toBe(documentIds[0])
+  expect(offer?.sourceId).toBe(documents[0]?.id)
   expect(offer?.text).toContain('Total sin IVA')
   expect(turn && textsOf(turn, 'previous')).toEqual([expect.stringContaining('He preparado')])
   expect(turn && textsOf(turn, 'task')).toEqual([expect.stringContaining('60 m²')])

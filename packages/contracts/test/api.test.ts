@@ -4,6 +4,7 @@ import * as z from 'zod'
 import {
   Approval,
   ApprovalDecision,
+  BudgetStop,
   DepartmentInput,
   type Endpoint,
   endpoints,
@@ -197,6 +198,20 @@ describe('the API described in the contracts', () => {
     expect(isValid({ requestedAt: null })).toBe(false)
     expect(isValid(resolved)).toBe(false)
     expect(isValid({ ...resolved, requestedAt: null })).toBe(true)
+  })
+})
+
+describe('a task that stops for money', () => {
+  const stop = { scope: 'task', period: 'task', limitUsd: 0.25, spentUsd: 0.2, neededUsd: 0.1 }
+  const isValid = (change: object) => BudgetStop.safeParse({ ...stop, ...change }).success
+
+  it('says which limit it was, and whether more money for the task is enough', () => {
+    expect(isValid({})).toBe(true)
+    expect(isValid({ scope: 'agent' })).toBe(true)
+    expect(isValid({ scope: 'agent', period: 'day' })).toBe(true)
+    expect(isValid({ scope: 'day', period: 'day' })).toBe(true)
+    expect(isValid({ scope: 'day' })).toBe(false)
+    expect(isValid({ period: 'day' })).toBe(false)
   })
 })
 

@@ -110,7 +110,7 @@ describe('uploading a document', () => {
       excerpt: null,
     })
     const read = await seller.browser.call('getDocument', { params: { documentId: data.id } })
-    expect(read.data).toEqual({ document: data, text: table })
+    expect(read.data).toEqual({ document: data, text: table, sources: [] })
     const file = await original(seller.browser, data.id)
     expect(Buffer.from(await file.arrayBuffer()).equals(csv)).toBe(true)
     expect(await foundBy(company.sales, 'precios de invierno')).toEqual(['Precios de invierno'])

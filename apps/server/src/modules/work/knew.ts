@@ -7,7 +7,7 @@ import { ApiFailure } from '../../http/failure.ts'
 import { agentsSeenBy, type ContextPiece, readContext } from '../agents/index.ts'
 import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
-import { findTask, readableBy } from './read.ts'
+import { askedForTask, findTask, readableBy } from './read.ts'
 import { stepsOf } from './steps.ts'
 import { task } from './tables.ts'
 
@@ -62,6 +62,7 @@ async function whatCanOpen(
     tx,
     context,
     used.filter(({ kind }) => kind === 'document').map(({ id }) => id),
+    askedForTask,
   )
   const agents = await agentsSeenBy(tx, context)
   const others = await tasksClosedTo(tx, context, pieces)

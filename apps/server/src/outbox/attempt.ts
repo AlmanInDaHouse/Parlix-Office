@@ -46,13 +46,17 @@ export async function tryToSend(
   const { letter, attempt, triedAt, wasCut } = taken
 
   let delivery: Delivery = { outcome: 'unknown' }
+  /** Why it was held back at the last moment, if it was. */
+  let heldBack: string | null = null
   if (!wasCut) {
     const signal = AbortSignal.any([over, AbortSignal.timeout(tryMs)])
     delivery = await mail.send(letter, {
       signal,
       async confirm() {
-        const isLate = await insist(what, () => isUnwanted(box, id), signal)
-        if (isLate) throw new Error('Se ha cancelado mientras salía')
+        const last = await insist(what, () => lookAgain(box, id), signal)
+        if (last.isUnwanted) throw new Error('Se ha cancelado mientras salía')
+        heldBack = last.whyWait
+        if (heldBack) throw new Error('Se ha retenido mientras salía')
         // The last thing of all, always: whatever were asked after it would give time to lose the turn, and
         // the other one would send it as well.
         await check()
@@ -62,8 +66,11 @@ export async function tryToSend(
   }
   if (delivery.outcome === 'unknown') delivery = await findOut(mail, letter, triedAt)
 
-  const { change, delaySeconds } = after(box, delivery, attempt, wasCut)
   const hasLeft = delivery.outcome === 'delivered'
+  const { change, delaySeconds } =
+    heldBack !== null && delivery.outcome === 'postponed'
+      ? keptBack(heldBack)
+      : after(box, delivery, attempt, wasCut)
   const isOurs = await insist(what, () => close(box, id, attempt, change), over).catch((error) => {
     if (hasLeft) {
       console.warn(
@@ -86,14 +93,26 @@ async function findOut(mail: MailPort, { messageId }: Letter, triedAt: Date): Pr
   return hasArrived ? { outcome: 'delivered' } : CUT_BEFORE_LEAVING
 }
 
-/** Looked at when it is about to leave. If somebody cancels it later than that, it says that it has left. */
-const isUnwanted = (box: OutgoingBox, id: string) =>
-  box.within(async (tx) => {
+/**
+ * Looked at when it is about to leave: a try lasts up to a minute, and meanwhile somebody may have cancelled it, or
+ * stopped whoever it is from. If they do it later than that, it says that it has left.
+ */
+const lookAgain = (box: OutgoingBox, id: string) =>
+  box.within(async (tx, whyWait) => {
     const { rowCount } = await tx.execute(
       sql`SELECT FROM ${box.table} WHERE id = ${id} AND ${box.isUnwanted}`,
     )
-    return rowCount === 1
+    return { isUnwanted: rowCount === 1, whyWait: await whyWait(id) }
   })
+
+/**
+ * Back to where it was, as if it had been held back from the start: that try does not count, and nobody waits for
+ * any time. Whoever lets it go wakes the outbox, also if that is before this is saved.
+ */
+const keptBack = (reason: string) => ({
+  change: sql`status = 'pending', attempts = attempts - 1, detail = left(${reason}, 500), not_before = NULL`,
+  delaySeconds: null,
+})
 
 const DELAY = sql`coalesce(greatest(extract(epoch FROM not_before - now()), 0), 0)::float8`
 

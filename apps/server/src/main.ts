@@ -77,7 +77,7 @@ if (config.role !== 'api') {
   const { closeItsFlow, startWorker } = await import('./worker/index.ts')
   const { createEventHub } = await import('./events/index.ts')
   const { sweepOnTime } = await import('./modules/knowledge/index.ts')
-  const { openActionFlow } = await import('./modules/approvals/index.ts')
+  const { holdStopped, openActionFlow } = await import('./modules/approvals/index.ts')
   const { openWorkFlows, tasksOfActions } = await import('./modules/work/index.ts')
   const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   beforeEnding = closeItsFlow
@@ -91,6 +91,7 @@ if (config.role !== 'api') {
     database,
     outside,
     mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
+    hold: holdStopped,
     // The ones that each module exports from its index.ts.
     flows: [
       ...openWorkFlows({ database, hub, models, storage, outside: outsideTools }),

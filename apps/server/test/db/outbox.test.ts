@@ -10,7 +10,9 @@ import {
   type OutgoingMessage,
 } from '../../src/outbox/index.ts'
 import { outbox } from '../../src/outbox/tables.ts'
+import { addAction } from './actions.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { addTask } from './work.ts'
 
 let test: TestDatabase
 beforeAll(async () => {
@@ -30,6 +32,8 @@ async function newCompany() {
   const id = randomUUID()
   await ensureOrganization(test.config, { id, name: id, slug: id })
   return {
+    newAction: () =>
+      test.database.withOrg(id, async (tx) => addAction(tx, { taskId: await addTask(tx) })),
     send: (key: string, message = mail(), actionId?: string) =>
       test.database.withOrg(id, (tx) => enqueueOutgoing(tx, key, message, { actionId })),
     waiting: () => test.database.withOrg(id, (tx) => tx.select().from(outbox)),
@@ -54,10 +58,19 @@ describe('enqueueOutgoing', () => {
   })
 
   it('says which action it comes from, when it comes from one', async () => {
-    const { send, waiting } = await newCompany()
-    const actionId = randomUUID()
+    const { newAction, send, waiting } = await newCompany()
+    const actionId = await newAction()
     await send('respuesta', mail(), actionId)
     expect(await waiting()).toMatchObject([{ actionId, attempts: 0, detail: null }])
+  })
+
+  it('comes from an action that exists, and that is of the same company', async () => {
+    const { send, waiting } = await newCompany()
+    const nobodys = { cause: { code: '23503' } }
+    await expect(send('de nadie', mail(), randomUUID())).rejects.toMatchObject(nobodys)
+    const theirs = await (await newCompany()).newAction()
+    await expect(send('de otra', mail(), theirs)).rejects.toMatchObject(nobodys)
+    expect(await waiting()).toEqual([])
   })
 
   it('adds nothing when the same key comes again, one after another or at the same time', async () => {
@@ -76,12 +89,12 @@ describe('enqueueOutgoing', () => {
   })
 
   it('stays as it was written: a person may have approved exactly that', async () => {
-    const { run, send, waiting } = await newCompany()
-    const actionId = randomUUID()
+    const { newAction, run, send, waiting } = await newCompany()
+    const actionId = await newAction()
     await send('respuesta', mail(), actionId)
     const changes: Partial<typeof outbox.$inferInsert>[] = [
       { message: mail('Otra cosa') },
-      { actionId: randomUUID() },
+      { actionId: await newAction() },
       { actionId: null },
       { idempotencyKey: 'otra' },
     ]

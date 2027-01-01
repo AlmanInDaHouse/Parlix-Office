@@ -104,6 +104,7 @@ export async function toApprovals(
       requestedAt: isDecided ? null : row.requestedAt.toISOString(),
       expiresAt: isDecided ? null : row.expiresAt.toISOString(),
       decided: isDecided ? { by: decidedBy, at: decidedAt.toISOString(), note: row.note } : null,
+      outcome: row.outcome && { status: row.outcome, detail: row.detail },
       supersededBy: row.supersededBy,
     }
   })

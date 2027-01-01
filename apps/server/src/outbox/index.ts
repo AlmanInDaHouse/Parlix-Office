@@ -28,11 +28,9 @@ export type { OutgoingMessage } from './message.ts'
  * way is never sent again unless it is certain that it did not get there: if nobody can tell, it is
  * `doubtful` and a person decides, with `resolveOutgoing`. We would rather ask than write twice.
  *
- * To hold something back, the worker is given a `Hold` in main.ts. It is asked about each message right before
- * sending it, and what it holds stays `pending`, with the reason where people see it:
- *
- *   export const holdStopped: Hold = async (tx, { actionId }) =>
- *     actionId && (await isStopped(tx, actionId)) ? 'El agente está parado.' : null
+ * To hold something back, the worker is given a `Hold` in main.ts: `holdStopped`, in `approvals`. It is asked about
+ * each message right before sending it and again right before its last word, and what it holds stays `pending`, with
+ * the reason where people see it.
  *
  * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it. And whoever cancels what
  * was going to be sent calls `discardOutgoing` in the one that cancels it.

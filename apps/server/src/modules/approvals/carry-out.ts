@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { isOutage, type OrgTx } from '../../db/index.ts'
 import { type Flow, wakeFlow } from '../../flows/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
+import { wakeOutgoing } from '../../outbox/index.ts'
 import { report } from '../../report.ts'
 import { costOfSteps, isHalted, lockAgents } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
@@ -188,9 +189,13 @@ async function close(tx: OrgTx, row: ActionRow, why: string | null) {
   })
 }
 
-/** Whoever starts these agents again calls it in the same transaction, and what had been let goes out. */
+/**
+ * Whoever starts these agents again calls it in the same transaction, and what had been let goes out: also what was
+ * already in the outbox, which `holdStopped` was holding back.
+ */
 export async function resumeActions(tx: OrgTx, agentIds: readonly string[]): Promise<void> {
   if (agentIds.length === 0) return
+  await wakeOutgoing(tx)
   const rows = await tx
     .select({ id: action.id })
     .from(action)

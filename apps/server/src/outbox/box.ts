@@ -5,7 +5,8 @@ import { outbox } from './tables.ts'
 
 /**
  * Says why a message cannot leave yet, in Spanish for people, or null if it can. The worker asks right before
- * each try, in the transaction that takes the message, and if this throws the message waits as well.
+ * each try, in the transaction that takes the message, and once more when all that is missing is its last word. If
+ * this throws the message waits as well.
  *
  * `actionId` is the approved action that it carries out, as whoever wrote the message said, or null when
  * it does not come from any, like an invitation.

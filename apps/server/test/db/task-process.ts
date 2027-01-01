@@ -3,7 +3,7 @@ import { loadConfig } from '../../src/config.ts'
 import { openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
-import { openActionFlow } from '../../src/modules/approvals/index.ts'
+import { holdStopped, openActionFlow } from '../../src/modules/approvals/index.ts'
 import { openWorkFlows, tasksOfActions } from '../../src/modules/work/index.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
@@ -28,6 +28,7 @@ await startWorker({
   database,
   outside: openOutside(config),
   mail: createSimulatedMail(),
+  hold: holdStopped,
   flows: [
     ...openWorkFlows({
       database,

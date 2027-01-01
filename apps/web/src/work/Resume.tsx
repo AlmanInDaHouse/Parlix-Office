@@ -3,6 +3,7 @@ import { type SubmitEvent, useState } from 'react'
 import { write } from '../api/queries.ts'
 import { readMoney } from '../format.ts'
 import { Button, Notice, TextField } from '../ui/index.ts'
+import { UnsentAbout } from './Unsent.tsx'
 
 /** The most that the server takes at once. */
 const MOST_USD = 100
@@ -14,7 +15,7 @@ export function Resume({
   isForMoney,
   hasSay,
   mayGiveMore,
-  onSent,
+  onActing,
 }: {
   taskId: string
   /** In the words of whoever left it. */
@@ -22,7 +23,7 @@ export function Resume({
   isForMoney: boolean
   hasSay: boolean
   mayGiveMore: boolean
-  onSent: () => void
+  onActing: (isActing: boolean) => void
 }) {
   const resume = useMutation(write('resumeTask'))
   const [extra, setExtra] = useState('')
@@ -41,8 +42,11 @@ export function Resume({
           : null
     setError(wrong)
     if (wrong) return
-    onSent()
-    resume.mutate({ params: { taskId }, body: { extraBudgetUsd: more } })
+    onActing(true)
+    resume.mutate(
+      { params: { taskId }, body: { extraBudgetUsd: more } },
+      { onError: () => onActing(false) },
+    )
   }
   if (!hasSay) {
     return (
@@ -83,9 +87,17 @@ export function Resume({
           ' Darle más dinero es cosa de quien lleva los topes de gasto. Sin eso, volverá a pararse enseguida.'}
       </p>
       {resume.error && (
-        <Notice tone="problem" isNews title="No ha podido seguir">
-          {resume.error.message}
-        </Notice>
+        <UnsentAbout
+          error={resume.error}
+          taskId={taskId}
+          failed="No ha podido seguir"
+          unsure="No se sabe si ha vuelto a ponerse en marcha"
+          never="No se ha vuelto a poner en marcha"
+          look="Mirar cómo está"
+        >
+          Míralo antes de repetirlo
+          {extra.trim() && ': el dinero que le añades se sumaría dos veces'}.
+        </UnsentAbout>
       )}
       <Button
         type="submit"

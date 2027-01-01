@@ -3,6 +3,7 @@ import type { Session, TaskDetail } from '@office/contracts/api'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAnswers } from '../../src/work/draft.ts'
 import { changed, open, serve, session, who, withAgents } from '../brisa-norte.tsx'
 import {
   ALL,
@@ -36,6 +37,7 @@ let sent: { to: string; body: unknown }[]
 beforeEach(() => {
   me = { ...session, grants: ALL }
   sent = []
+  useAnswers.setState({}, true)
 })
 afterEach(() => {
   cleanup()
@@ -327,19 +329,158 @@ describe('what the orchestrator asks', () => {
     expect(document.querySelector('.cloud, [data-mine]')).toBeNull()
   })
 
-  it('keeps what was written when somebody else gets there first, and says it', async () => {
+  const open_ = { about: 'information' as const, text: '¿Tiene falso techo?', options: [] }
+  const by = (who: typeof SOMEBODY | typeof MARTA, text: string) =>
+    question({
+      ...open_,
+      status: 'answered',
+      askedAt: null,
+      answer: { optionId: null, label: null, text, by: who, at: '2027-01-01T11:47:00Z' },
+    })
+  const goesOn = (...questions: TaskDetail['questions']) => detail({ steps: [step()], questions })
+  const mine = () => screen.queryByText(/Mi respuesta, a medias/)
+  const write = async (text = 'Mi respuesta, a medias') =>
+    userEvent.type(await screen.findByRole('textbox'), text)
+
+  it.each(['/tareas/t-1', '/lista?ver=task:t-1', '/?ver=task:t-1'])(
+    'keeps in sight what was being written when somebody else answers, until it is taken away: %s',
+    async (at) => {
+      look(asking(open_), {}, { at })
+      await write()
+      await becomes(goesOn(by(SOMEBODY, 'Sí')))
+      const notice = (await screen.findByText('Ya la ha contestado alguien')).closest('[role]')
+      expect(notice?.textContent).toContain('¿Tiene falso techo?')
+      expect(mine()).toBeTruthy()
+      // Whoever was writing is taken to what they had written, and not to the top of the page.
+      expect(document.activeElement?.textContent).toContain('Mi respuesta, a medias')
+      await becomes({ ...goesOn(by(SOMEBODY, 'Sí')), result: 'Otra cosa' })
+      expect(mine()).toBeTruthy()
+      await userEvent.click(screen.getByRole('button', { name: 'Quitar lo que había escrito' }))
+      expect(mine()).toBeNull()
+      expect(screen.queryByText('Ya la ha contestado alguien')).toBeNull()
+      expect(document.activeElement).not.toBe(document.body)
+    },
+  )
+
+  it('keeps it also when the orchestrator asks something else after that, and does not mix them', async () => {
+    look(asking(open_))
+    await write()
+    const other = question({ ...open_, id: 'q-2', text: '¿Qué planta es?' })
+    await becomes({
+      ...goesOn(by(SOMEBODY, 'Sí'), other),
+      task: card({ status: 'waiting_person' }),
+    })
+    await screen.findByText('¿Qué planta es?')
+    expect(mine()).toBeTruthy()
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '')
+    await write('La baja')
+    expect(mine()).toBeTruthy()
+  })
+
+  it('says it also to whoever had only chosen, and when nobody has to answer any more', async () => {
+    look(asking())
+    await userEvent.click(await screen.findByRole('radio', { name: 'Cierre de ventas' }))
+    // Once it is over, a question does not say any more what there was to choose from.
+    await becomes(
+      detail({
+        task: { status: 'cancelled', closedAt: '2027-01-01T10:00:00Z' },
+        questions: [question({ status: 'withdrawn', options: [] })],
+      }),
+    )
+    const notice = (await screen.findByText('Ya no hace falta contestarla')).closest('[role]')
+    expect(notice?.textContent).toContain('Habías elegido: «Cierre de ventas»')
+  })
+
+  it('shows what was written when it is turned down because somebody got there first', async () => {
     look(
-      asking({ about: 'information', options: [] }),
-      post('/api/questions/q-1/answer', () =>
-        Response.json(
+      asking(open_),
+      post('/api/questions/q-1/answer', () => {
+        task = goesOn(by(SOMEBODY, 'Sí'))
+        return Response.json(
           { error: { code: 'conflict', message: 'Ya la ha contestado alguien.' } },
           { status: 409 },
-        ),
-      ),
+        )
+      }),
     )
-    await userEvent.type(await screen.findByRole('textbox'), 'Lo mío')
+    await write()
     await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
-    expect(await screen.findByText('Ya la ha contestado alguien.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(mine()).toBeTruthy()
+    expect(screen.getAllByText(/Ya la ha contestado alguien/)).toHaveLength(1)
+  })
+
+  it('does not take its own answer for that of somebody else when the news comes before', async () => {
+    let arrive = () => {}
+    const slow = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    look(asking(open_), {
+      'POST /api/questions/q-1/answer': async () => {
+        await slow
+        return Response.json(by(MARTA, 'Mi respuesta, a medias'))
+      },
+    })
+    await write()
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    await becomes(goesOn(by(MARTA, 'Mi respuesta, a medias')))
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(screen.queryByText(/Ya la ha/)).toBeNull()
+    arrive()
+    await act(() => slow)
+    expect(screen.queryByText(/Ya la ha/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull()
+  })
+
+  it('is still half written on coming back, by a link or after closing its panel', async () => {
+    look(asking(open_), {
+      '/api/tasks': () => Response.json({ tasks: [task.task], nextCursor: null }),
+    })
+    await write()
+    await userEvent.click(screen.getByRole('link', { name: 'Todas las tareas' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Oferta para 90 m²' }))
+    await title('Oferta para 90 m²')
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Mi respuesta, a medias')
+    cleanup()
+    look(asking(open_), {}, { at: '/lista?ver=task:t-1' })
+    const panel = await screen.findByRole('region', { name: 'Oferta para 90 m²' })
+    await userEvent.click(within(panel).getByRole('button', { name: 'Cerrar' }))
+    // It is not lost, so there is nothing to ask.
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    cleanup()
+    look(asking(open_))
+    expect(await screen.findByRole('textbox')).toHaveProperty('value', 'Mi respuesta, a medias')
+  })
+
+  const cut = () => {
+    throw new TypeError('Failed to fetch')
+  }
+
+  it('when the connection is cut, says that nobody knows whether it arrived, and where to look', async () => {
+    look(asking(open_), post('/api/questions/q-1/answer', cut))
+    await write()
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain('No se sabe si tu respuesta ha llegado')
+    expect(notice.textContent).not.toContain('no se ha enviado')
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Mi respuesta, a medias')
+    await userEvent.click(within(notice).getByRole('button', { name: 'Mirar si ha llegado' }))
+    await screen.findByText('Tu respuesta no ha llegado')
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Mi respuesta, a medias')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('and if it had arrived, it is found out on looking: it is not left as something of somebody else', async () => {
+    look(asking(open_), post('/api/questions/q-1/answer', cut))
+    await write()
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    await screen.findByText('No se sabe si tu respuesta ha llegado')
+    task = goesOn(by(MARTA, 'Mi respuesta, a medias'))
+    await userEvent.click(screen.getByRole('button', { name: 'Mirar si ha llegado' }))
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(screen.queryByText(/Ya la ha|No se sabe/)).toBeNull()
+    expect(said()).toContain('Tu respuesta ha llegado.')
+    expect(document.activeElement).not.toBe(document.body)
   })
 })
 
@@ -348,6 +489,20 @@ describe('one that has stopped', () => {
   const broke = detail({
     task: { status: 'budget_stopped', requestedBy: MARTA },
     steps: [step({ status: 'waiting', summary: why })],
+  })
+
+  it('when the connection is cut, says that it is not known whether it goes on: the money would be added twice', async () => {
+    look(broke, {
+      'POST /api/tasks/t-1/resume': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    await userEvent.type(await screen.findByRole('textbox', { name: /Dinero/ }), '0,5')
+    await userEvent.click(screen.getByRole('button', { name: 'Seguir con la tarea' }))
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain('No se sabe si ha vuelto a ponerse en marcha')
+    expect(notice.textContent).toContain('dos veces')
+    expect(screen.getByRole('textbox', { name: /Dinero/ })).toHaveProperty('value', '0,5')
   })
 
   it('for money, says why and goes on with more', async () => {
@@ -453,6 +608,67 @@ describe('cancelling', () => {
       }),
     )
     await waitFor(() => expect(sent).toHaveLength(1))
+  })
+
+  const press = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar la tarea' }))
+    const question = await screen.findByRole('alertdialog')
+    const text = question.textContent
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancelar la tarea' }))
+    return text
+  }
+
+  it('tells before that what has come out of it goes too, and only when there is some left', async () => {
+    const daughter = (status: 'working' | 'done') => ({
+      ...post('/api/tasks/t-1/cancel', () => Response.json(card({ status: 'cancelled' }))),
+      '/api/tasks/t-2': () =>
+        Response.json(
+          detail({
+            task: {
+              id: 't-2',
+              title: 'Mirar los equipos',
+              status,
+              closedAt: status === 'done' ? '2027-01-01T10:00:00Z' : null,
+            },
+          }),
+        ),
+    })
+    look(detail({ childTaskIds: ['t-2'] }), daughter('working'))
+    await screen.findByRole('link', { name: 'Mirar los equipos' })
+    expect(await press()).toContain('ni con las que han salido de ella')
+    cleanup()
+    look(detail({ childTaskIds: ['t-2'] }), daughter('done'))
+    await screen.findByRole('link', { name: 'Mirar los equipos' })
+    expect(await press()).not.toContain('han salido de ella')
+  })
+
+  it('says it when it has not been possible, and why', async () => {
+    look(
+      detail(),
+      post('/api/tasks/t-1/cancel', () =>
+        Response.json(
+          { error: { code: 'conflict', message: 'Esta tarea ya se ha cerrado.' } },
+          { status: 409 },
+        ),
+      ),
+    )
+    await press()
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain('No se ha cancelado')
+    expect(notice.textContent).toContain('Esta tarea ya se ha cerrado.')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('when the connection is cut, says that nobody knows', async () => {
+    look(detail(), {
+      'POST /api/tasks/t-1/cancel': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    await press()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'No se sabe si se ha cancelado',
+    )
   })
 
   it('is not there when it has ended, nor for whoever has no say', async () => {

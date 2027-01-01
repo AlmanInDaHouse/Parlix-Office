@@ -2,17 +2,18 @@ import type { TaskCard } from '@office/contracts/api'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { write } from '../api/queries.ts'
-import { Button, Confirm, Notice } from '../ui/index.ts'
+import { Button, Confirm } from '../ui/index.ts'
+import { UnsentAbout } from './Unsent.tsx'
 
 export function Cancel({
   task: { id, title },
   hasDaughters,
-  onSent,
+  onActing,
 }: {
   task: TaskCard
   /** Some that have come out of it are still open. */
   hasDaughters: boolean
-  onSent: () => void
+  onActing: (isActing: boolean) => void
 }) {
   const [isAsking, setAsking] = useState(false)
   const cancel = useMutation(write('cancelTask'))
@@ -27,8 +28,11 @@ export function Cancel({
           busy={cancel.isPending && 'Cancelándola…'}
           onNo={() => setAsking(false)}
           onYes={() => {
-            onSent()
-            cancel.mutate({ params: { taskId: id } }, { onSettled: () => setAsking(false) })
+            onActing(true)
+            cancel.mutate(
+              { params: { taskId: id } },
+              { onSettled: () => setAsking(false), onError: () => onActing(false) },
+            )
           }}
         >
           Nadie seguirá con ella{hasDaughters && ', ni con las que han salido de ella'}. Lo que ya
@@ -36,9 +40,16 @@ export function Cancel({
         </Confirm>
       )}
       {cancel.error && (
-        <Notice tone="problem" isNews title="No se ha cancelado">
-          {cancel.error.message}
-        </Notice>
+        <UnsentAbout
+          error={cancel.error}
+          taskId={id}
+          failed="No se ha cancelado"
+          unsure="No se sabe si se ha cancelado"
+          never="No se ha cancelado"
+          look="Mirar cómo está"
+        >
+          Míralo antes de repetirlo.
+        </UnsentAbout>
       )}
     </div>
   )

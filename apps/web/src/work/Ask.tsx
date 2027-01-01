@@ -1,16 +1,19 @@
 import type { TaskCard } from '@office/contracts/api'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { type SubmitEvent, useState } from 'react'
 import { write } from '../api/queries.ts'
 import { useSession } from '../frame/session.ts'
 import { useLive } from '../live/store.ts'
-import { Button, Notice, TextArea } from '../ui/index.ts'
+import { Button, buttonLook, Notice, TextArea } from '../ui/index.ts'
 import { useDraft } from './draft.ts'
+import { Unsent } from './Unsent.tsx'
 
 /** What one needs, in one's own words. Who does it is up to the orchestrator. */
 export function Ask({ onAsked }: { onAsked: (task: TaskCard) => void }) {
   const { models } = useSession()
-  const text = useDraft((draft) => draft.text)
+  const queries = useQueryClient()
+  const { text, isSending, failure } = useDraft()
   const ask = useMutation(write('createTask'))
   const [isEmpty, setEmpty] = useState(false)
   const isHalted = useLive(
@@ -19,16 +22,25 @@ export function Ask({ onAsked }: { onAsked: (task: TaskCard) => void }) {
 
   const send = (event: SubmitEvent) => {
     event.preventDefault()
-    if (ask.isPending) return
+    if (isSending) return
     const asked = text.trim()
     setEmpty(!asked)
     if (!asked) return
+    useDraft.setState({ isSending: true, failure: null })
     ask
       .mutateAsync({ body: { text: asked, budgetUsd: null } }, { onSuccess: onAsked })
       // Also if they have gone somewhere else meanwhile: what has been asked for is no draft any more.
       .then(
-        () => useDraft.setState((now) => (now.text.trim() === asked ? { text: '' } : now)),
-        () => {},
+        () =>
+          useDraft.setState((now) => ({
+            isSending: false,
+            text: now.text.trim() === asked ? '' : now.text,
+          })),
+        (failure) => {
+          useDraft.setState({ isSending: false, failure })
+          // If it did arrive, it is in the list: that is where they are going to be told to look.
+          void queries.invalidateQueries({ queryKey: ['listTasks'] })
+        },
       )
   }
   return (
@@ -58,12 +70,22 @@ export function Ask({ onAsked }: { onAsked: (task: TaskCard) => void }) {
           vuelva a poner en marcha.
         </Notice>
       )}
-      {ask.error && (
-        <Notice tone="problem" isNews title="No se ha podido pedir">
-          {ask.error.message}
-        </Notice>
+      {/* Without anything written there is nothing to repeat. */}
+      {failure && text.trim() && (
+        <Unsent
+          error={failure}
+          failed="No se ha podido pedir"
+          unsure="No se sabe si se ha pedido"
+          action={
+            <Link to="/tareas" className={buttonLook()}>
+              Ver las tareas abiertas
+            </Link>
+          }
+        >
+          Antes de repetirlo, mira si ya está entre las tareas abiertas: si no, se haría dos veces.
+        </Unsent>
       )}
-      <Button type="submit" kind="primary" busy={ask.isPending && 'Pidiéndoselo…'}>
+      <Button type="submit" kind="primary" busy={isSending && 'Pidiéndoselo…'}>
         Pedírselo al orquestador
       </Button>
     </form>

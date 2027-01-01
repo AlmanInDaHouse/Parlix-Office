@@ -27,7 +27,7 @@ beforeEach(() => {
     }),
   ]
   asked = []
-  useDraft.setState({ text: '' }, true)
+  useDraft.setState({ text: '', isSending: false, failure: null }, true)
   start()
 })
 afterEach(() => {
@@ -214,6 +214,61 @@ describe('asking for something', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Oficina' }))
     await screen.findByRole('heading', { level: 1, name: /^Oficina/ })
     expect(await field()).toHaveProperty('value', 'Una cosa larga')
+  })
+
+  it('when the connection is cut, says that nobody knows whether it has been asked, and where to look', async () => {
+    let times = 0
+    start({
+      'POST /api/tasks': () => {
+        times++
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    open('/')
+    await userEvent.type(await field(), 'Una cosa larga')
+    await send()
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain('No se sabe si se ha pedido')
+    expect(notice.textContent).not.toContain('No se ha podido pedir')
+    expect(await field()).toHaveProperty('value', 'Una cosa larga')
+    await userEvent.click(within(notice).getByRole('link', { name: 'Ver las tareas abiertas' }))
+    await rows()
+    // There they still know that it may be twice, and what they had written is still theirs.
+    expect(screen.getByText('No se sabe si se ha pedido')).toBeTruthy()
+    expect(await field()).toHaveProperty('value', 'Una cosa larga')
+    await userEvent.clear(await field())
+    expect(screen.queryByText('No se sabe si se ha pedido')).toBeNull()
+    expect(times).toBe(1)
+  })
+
+  it('cannot be sent twice by going to another page while it is on its way', async () => {
+    let times = 0
+    start({
+      'POST /api/tasks': () => {
+        times++
+        return new Promise(() => {})
+      },
+    })
+    open('/')
+    await userEvent.type(await field(), 'Una cosa larga')
+    await send()
+    await userEvent.click(screen.getByRole('link', { name: 'Tareas' }))
+    await rows()
+    const button = screen.getByRole('button', { name: /Pidiéndoselo/ })
+    await userEvent.click(button)
+    expect(times).toBe(1)
+  })
+
+  it('from the office it is only offered to whoever can', async () => {
+    open('/')
+    expect(await field()).toBeTruthy()
+    cleanup()
+    me = as([{ permission: 'work.read', departmentIds: [sales] }])
+    start()
+    open('/')
+    await screen.findByRole('region', { name: 'Agentes' })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Pedírselo/ })).toBeNull()
   })
 
   it('is not there for whoever cannot, and the list says who can', async () => {

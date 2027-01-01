@@ -5,7 +5,7 @@ import type { ApiCallError } from '../api/client.ts'
 import { read } from '../api/queries.ts'
 import { announce } from '../ui/index.ts'
 
-const taskQuery = (taskId: string) => read('getTask', { params: { taskId } })
+export const taskQuery = (taskId: string) => read('getTask', { params: { taskId } })
 
 /** The server says the same of what there is not and of what cannot be read, on purpose. */
 export const isKept = (error: ApiCallError | null) =>

@@ -22,21 +22,11 @@ import { TaskMark } from './TaskMark.tsx'
 import { isKept, useFamily, useTaskNews } from './useTask.ts'
 import { isClosed, reasonOf, whatNow } from './words.ts'
 
-const nothing = () => {}
-
 /**
  * All of a task, on its page and next to the office. What is asked of somebody goes first, and then how it has
  * come out; how it was done is for whoever wants to know more.
  */
-export function TaskView({
-  detail,
-  isBeside = false,
-  onWriting = nothing,
-}: {
-  detail: TaskDetail
-  isBeside?: boolean
-  onWriting?: (isWriting: boolean) => void
-}) {
+export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isBeside?: boolean }) {
   const session = useSession()
   const agents = useLive(({ snapshot }) => snapshot?.agents)
   const { mother, daughters } = useFamily(detail)
@@ -57,16 +47,17 @@ export function TaskView({
   // not back to the top of the page.
   const top = useRef<HTMLDivElement>(null)
   const hasActed = useRef(false)
-  const onSent = () => {
-    hasActed.current = true
+  const onActing = (isActing: boolean) => {
+    hasActed.current = isActing
   }
+  const goToTop = () => top.current?.focus({ preventScroll: true })
   const waiting = questions.find((question) => question.status === 'pending')?.id
   const state = `${status} ${waiting ?? ''}`
   const last = useRef(state)
   useEffect(() => {
     if (last.current === state) return
     last.current = state
-    if (hasActed.current) top.current?.focus({ preventScroll: true })
+    if (hasActed.current) goToTop()
     hasActed.current = false
   }, [state])
 
@@ -85,8 +76,8 @@ export function TaskView({
             <Questions
               questions={questions}
               canAnswer={(question) => mayAnswer(session, question, task, mother.card)}
-              onWriting={onWriting}
-              onSent={onSent}
+              onActing={onActing}
+              onAdrift={goToTop}
             />
             {isStopped && (
               <Resume
@@ -100,7 +91,7 @@ export function TaskView({
                   ...task.departmentIds,
                   ...cards.flatMap(({ departmentIds }) => departmentIds),
                 ])}
-                onSent={onSent}
+                onActing={onActing}
               />
             )}
             {status === 'waiting_approval' && (
@@ -206,7 +197,7 @@ export function TaskView({
               <Cancel
                 task={task}
                 hasDaughters={cards.some((card) => !isClosed(card.status))}
-                onSent={onSent}
+                onActing={onActing}
               />
             ) : (
               !can(session, 'tasks.request') && (

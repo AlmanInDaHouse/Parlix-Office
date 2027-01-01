@@ -54,4 +54,11 @@ describe('composeMail', () => {
     expect(subject).toBe('Hola Bcc: todos@malo.example adiós')
     expect(mail({ subject: 'a'.repeat(500) }).subject.length).toBeLessThanOrEqual(150)
   })
+
+  it('leaves nothing in the subject that nobody could see', () => {
+    for (const unseen of ['\u034F', '\u3164', '\u1160', '\uFFA0', '\u180B', '\uFE0F', '\u{E0100}'])
+      expect(composeSubject(`Oferta${unseen}de aire`)).toBe('Oferta de aire')
+    // Nor does taking it away leave something else in its place.
+    expect(composeSubject('=\u034F?utf-8?B?SG9sYQ==?\uFE0F=')).not.toContain('=?')
+  })
 })

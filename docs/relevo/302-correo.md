@@ -1,8 +1,8 @@
 # Encargo · 302, correo con clientes
 
-Haces la spec 302 (`docs/specs/302-correo-con-clientes.md`): un cliente escribe, un agente lo lee sin peligro, se le contesta cuando alguien lo aprueba y el trabajo sigue. Es la entrada del caso guía. Lee antes `docs/ENCARGO.md` (secciones 3, 8 y 12), «Cómo trabaja un agente» en `docs/arquitectura.md` entero, las ADRs 003, 008 y 010, `docs/relevo/avisos-102.md`, `avisos-203.md` y lo que quede de la 301. La 301 ya está en `main`.
+Haces la spec 302 (`docs/specs/302-correo-con-clientes.md`): un cliente escribe, un agente lo lee sin peligro, se le contesta cuando alguien lo aprueba y el trabajo sigue. Es la entrada del caso guía. Lee antes `docs/ENCARGO.md` (secciones 3, 8 y 12), «Cómo trabaja un agente» en `docs/arquitectura.md` entero, las ADRs 003, 008 y 010, `docs/relevo/avisos-102.md`, `avisos-203.md` y lo que quede de la 301. La 301 está en revisión: sales de su rama, y cuando entre en `main` te aviso para que la juntes.
 
-Colócate: `git switch -c spec/302-correo main`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
+Colócate: `git switch -c spec/302-correo spec/301-puerta`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
 
 ## Contratos
 
@@ -26,11 +26,13 @@ Bastan los que hay: `api/comms.ts`, `MailReading` (`turns.ts`), `mail.reply` y s
 - **El asunto literal** no sale de ahí: ni en el título de la tarea, ni en la auditoría, ni en un evento que lea quien no puede leer el hilo.
 - **El cliente escribe otra vez** con la tarea abierta: su correo se lee aparte y la lectura entra en el paso siguiente. Lo que hubiera propuesto y sin enviar en ese hilo se retira, porque contestaba a otra cosa. Con la tarea cerrada, otra tarea en el mismo hilo. Lo de la tarjeta sin contestar es de la 303: deja el sitio y dilo.
 - **Una respuesta dudosa o fallida** sale en `listWaiting`. Arregla de paso los avisos 1 y 3 de la 102.
+- **Un correo retenido porque su agente ya no existe** se queda en `pending` para siempre, y nadie puede hacer nada con él. Sale también en `listWaiting`, y quien decide puede descartarlo o enviarlo con `resolveOutgoing`, que ahora solo admite `failed` y `doubtful`. El retenido por una parada no: ese sale al quitarla.
+- **El nombre de un correo usado**, en una aprobación, lo ve quien puede leer su hilo. Ahora solo quien lee toda la empresa.
 
 ## Orden
 
 1. **La lectura en cuarentena, en rojo**: una prueba que recorre el contexto de todos los turnos de un correo tramposo y no encuentra ni la pieza `mail` ni ninguna de sus órdenes fuera del turno que lee. Es la que manda.
-2. Tablas de dirección, hilos y mensajes, desde la migración que toque. Entrada: puerto, hilo, repetidos, automáticos, recortes.
+2. Tablas de dirección, hilos y mensajes, desde la migración 0030. Entrada: puerto, hilo, repetidos, automáticos, recortes.
 3. Leer, contestar y seguir, en el flujo. Matar el proceso al recibir, al leer y al contestar: un correo, una tarea, una respuesta.
 4. El cliente que vuelve a escribir, con sus carreras: escribe mientras alguien aprueba la respuesta anterior.
 5. Las rutas de `commsEndpoints`, y sus ataques en `two-companies.test.ts`.

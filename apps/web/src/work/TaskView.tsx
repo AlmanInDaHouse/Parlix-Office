@@ -235,12 +235,15 @@ function Paper({ id }: { id: string }) {
             {data.document.kind === 'offer' ? 'Oferta, para leerla y revisarla' : 'Documento'}
           </p>
         </>
+      ) : isHidden ? (
+        <>
+          <p>Un documento que no puedes abrir</p>
+          <p className="text-sm text-soft">
+            Lo abre quien puede ver el trabajo del departamento que lo ha hecho.
+          </p>
+        </>
       ) : (
-        <span className="text-soft">
-          {isHidden
-            ? 'Un documento que no puedes abrir'
-            : (error?.message ?? 'Buscando el documento…')}
-        </span>
+        <span className="text-soft">{error?.message ?? 'Buscando el documento…'}</span>
       )}
     </li>
   )

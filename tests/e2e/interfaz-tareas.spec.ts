@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { captureEverywhere } from './helpers/captures.ts'
+import { captureEverywhere, rest } from './helpers/captures.ts'
 import { settle, tooWide } from './helpers/faults.ts'
 
 /**
@@ -303,6 +303,9 @@ test('las pantallas de trabajo caben en un móvil y no tienen faltas de accesibi
     [`/tareas/${id}?paso=${stepId}`, 'main details', 'tarea-sabia'],
     [`/documentos/${documentId}`, 'main article', 'documento'],
     [`/lista?ver=task:${waiting.id}`, 'main fieldset', 'lista-tarea'],
+    ['/', '.office-tag', 'oficina-pedir'],
+    [`/?ver=task:${waiting.id}`, '.office-tag', 'oficina-tarea'],
+    ['/?ver=agent:0a000005-0000-4000-8000-000000000001', '.office-tag', 'oficina-orquestador'],
     ['/tareas/no-es-ninguna', 'main h1', 'tarea-no-se-ve'],
   ] as const) {
     await page.goto(path)
@@ -315,7 +318,10 @@ test('las pantallas de trabajo caben en un móvil y no tienen faltas de accesibi
         expect(await faults(page), `${path} a ${size.width}, ${colorScheme}`).toEqual([])
       }
     }
-    await captureEverywhere(page, `trabajo-${name}`, () => settle(page))
+    await captureEverywhere(page, `trabajo-${name}`, async () => {
+      await settle(page)
+      if (path.startsWith('/?') || path === '/') await rest(page)
+    })
   }
 })
 

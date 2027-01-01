@@ -142,7 +142,8 @@ describe('a task', () => {
     const offer = await screen.findByRole('link', { name: 'Climatización para el cliente' })
     expect(offer.getAttribute('href')).toBe('/documentos/d-1')
     // One that cannot be opened is there, and says so.
-    expect(await screen.findByText('Un documento que no puedes abrir')).toBeTruthy()
+    const closed = await screen.findByText('Un documento que no puedes abrir')
+    expect(closed.parentElement?.textContent).toContain('quien puede ver el trabajo')
   })
 
   it('does not say when each thing was done: from two hours in a row comes how long a person took', async () => {
@@ -571,6 +572,32 @@ describe('what an agent knew when it did a step', () => {
       },
     ])
     expect((await sheet()).textContent).toMatch(/Se borró con la ficha de una persona/)
+  })
+
+  it('says once that several in a row cannot be opened, and how many', async () => {
+    const closed = {
+      part: {
+        kind: 'tool_result',
+        title: 'Algo que no puedes abrir',
+        text: '',
+        trusted: true,
+        sourceId: null,
+      },
+      withheld: true,
+    } as const
+    const task = {
+      part: { kind: 'task', title: 'La oferta', text: 'De 90 m².', trusted: true, sourceId: 't-1' },
+      withheld: false,
+    } as const
+    open2([closed, task, closed, closed, closed])
+    const items = within(await sheet())
+      .getAllByRole('listitem')
+      .map(({ textContent }) => textContent)
+    expect(items).toEqual([
+      expect.stringContaining('Aquí había algo que no puedes abrir'),
+      expect.stringContaining('De 90 m².'),
+      expect.stringContaining('Aquí había 3 cosas que no puedes abrir'),
+    ])
   })
 
   it('of a step that has none, says so', async () => {

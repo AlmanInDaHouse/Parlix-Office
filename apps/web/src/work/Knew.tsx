@@ -46,8 +46,10 @@ function Context({ context: { parts, model, tools } }: { context: StepContext })
         Es todo lo que tenía delante, en el mismo orden. Lo que no está aquí, no lo sabía.
       </p>
       <ul className="divide-y divide-line border-line border-y">
-        {parts.map((part, index) => (
-          <li key={index}>{part.withheld ? <Withheld /> : <Piece {...part} />}</li>
+        {together(parts).map((piece, index) => (
+          <li key={index}>
+            {typeof piece === 'number' ? <Withheld count={piece} /> : <Piece part={piece.part} />}
+          </li>
         ))}
       </ul>
       <Facts>
@@ -62,18 +64,32 @@ function Context({ context: { parts, model, tools } }: { context: StepContext })
   )
 }
 
+/** Each one that can be read, and how many there were in between that cannot. */
+function together(parts: readonly StepContextPart[]) {
+  const pieces: (StepContextPart | number)[] = []
+  for (const piece of parts) {
+    const last = pieces.at(-1)
+    if (!piece.withheld) pieces.push(piece)
+    else if (typeof last === 'number') pieces[pieces.length - 1] = last + 1
+    else pieces.push(1)
+  }
+  return pieces
+}
+
 /** There was something, and it has to be known: otherwise it would look as if the agent had not had it. */
-function Withheld() {
+function Withheld({ count }: { count: number }) {
   const readsAll = can(useSession(), 'work.read')
   return (
     <div className="my-3 grid grid-cols-[0.75rem_minmax(0,1fr)] gap-4">
       <div aria-hidden="true" className="border border-rule border-dashed" />
       <div>
-        <p className="font-[560]">Aquí había algo que no puedes abrir</p>
+        <p className="font-[560]">
+          Aquí había {count === 1 ? 'algo' : `${count} cosas`} que no puedes abrir
+        </p>
         <p className="text-sm text-soft">
           {readsAll
-            ? 'Se borró con la ficha de una persona.'
-            : 'Es de un departamento cuyo trabajo no puedes ver, o se borró con la ficha de una persona.'}
+            ? `Se ${count === 1 ? 'borró' : 'borraron'} con la ficha de una persona.`
+            : 'Solo lo abre quien puede ver el trabajo de ese departamento, o se borró con la ficha de una persona.'}
         </p>
       </div>
     </div>

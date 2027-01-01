@@ -97,9 +97,13 @@ Antes de cada llamada se reserva lo máximo que puede costar, bloqueando la fila
 
 Todo el mundo ve moverse la oficina. Una tarea, con su hilo y los textos de sus eventos, la lee quien la pidió, quien la recibe y quien tiene `work.read` en alguno de los departamentos por los que ha pasado. Esa lista solo crece y se mira al leer, no al escribir: cuando la tarea llega a marketing, marketing la puede leer desde el principio.
 
-En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente. Y cómo está un agente (`agent.state`), siempre por el suyo de hoy, también mientras trabaja en una tarea: si no, la foto de la oficina y los eventos no coincidirían.
+En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente.
+
+Cómo está un agente (`agent.state`) lo lee quien lee el departamento donde está hoy y, mientras hace algo para una tarea, solo si puede leer también esa tarea. Así, quien recibe a un agente de otro departamento no lee lo que estaba haciendo allí. La foto de la oficina y los eventos se lo preguntan a la misma función, `sightOf`: si no coincidieran, aplicar los eventos a la foto no daría la siguiente.
 
 Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabía cuando lo hizo», cada pieza pasa además el filtro de lo que trae: un documento que quien mira no podría abrir va sin título ni texto, y se dice que estaba.
+
+Lo que se le dio a un agente no se cambia nunca, con una excepción. Al borrar la ficha de una persona se borra, en la misma transacción, el texto de todas las piezas que salieron de ella, aunque hablen de más gente. Lo hace una función de la base de datos, `app.forget_person`, que no sirve para otra cosa: el servidor sigue sin permiso para cambiar esa tabla. Un turno a medias sigue en otro flujo, sin esas piezas y sin lo que el modelo había dicho hasta ahí, que podía repetirlas. Lo que ya había hecho no se repite. Se queda lo que un agente dejó escrito con sus palabras: un resultado, un encargo o un documento. Borrar un documento, en cambio, no borra lo que se dio de él: se queda, tapado.
 
 A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres, sin plazos y sin nada que ate un evento con otro o diga qué pasó después. Un paso de una tarea, por ejemplo, les llega siempre igual. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.
 

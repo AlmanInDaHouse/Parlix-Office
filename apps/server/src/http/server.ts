@@ -15,7 +15,13 @@ import {
 } from '../modules/office/index.ts'
 import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { peopleRoutes } from '../modules/people/index.ts'
-import { readableTitles, resumeWork, workOfAgent, workRoutes } from '../modules/work/index.ts'
+import {
+  forgetPerson,
+  readableTitles,
+  resumeWork,
+  workOfAgent,
+  workRoutes,
+} from '../modules/work/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -51,6 +57,7 @@ export async function createHttpApp(
     seats: listSeats,
     taskTitles: readableTitles,
     leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
+    forgetPerson,
   })
   eventStream(api, hub, openEvents(readableTitles))
   officeRoutes(api, readableTitles)

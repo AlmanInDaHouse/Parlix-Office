@@ -16,7 +16,7 @@ import {
   ToolName,
   type WorkResult,
 } from '@office/contracts'
-import { asc, count, eq, inArray } from 'drizzle-orm'
+import { asc, count, eq, inArray, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { type ToolRun, tidy, tidyLine } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
@@ -289,6 +289,27 @@ export async function readContext(tx: OrgTx, stepId: string): Promise<TurnContex
     .where(eq(stepContextPart.stepId, stepId))
     .orderBy(asc(stepContextPart.position))
   return toContext(row, pieces)
+}
+
+/** The steps that had the record of somebody in front, or anything that was made from it. */
+export async function stepsAbout(tx: OrgTx, personId: string): Promise<string[]> {
+  const record = JSON.stringify([{ kind: 'person', id: personId }])
+  const rows = await tx
+    .selectDistinct({ stepId: stepContextPart.stepId })
+    .from(stepContextPart)
+    .where(sql`${stepContextPart.dataUsed} @> ${record}::jsonb`)
+  return rows.map(({ stepId }) => stepId)
+}
+
+/**
+ * Erases all that, once the record is not there any more, and gives back whose it was. It is the only thing that
+ * ever changes what somebody was given, and only the database can do it: see its migration.
+ */
+export async function eraseFromContext(tx: OrgTx, personId: string): Promise<string[]> {
+  const { rows } = await tx.execute<{ stepId: string }>(
+    sql`SELECT app.forget_person(${personId}) AS "stepId"`,
+  )
+  return rows.map(({ stepId }) => stepId)
 }
 
 const toContext = (

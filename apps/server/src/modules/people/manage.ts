@@ -83,14 +83,17 @@ export async function updatePerson(
 export async function deletePerson(
   context: OrgContext,
   personId: string,
-  { leavePlan, departments }: PeopleDependencies,
+  { leavePlan, forgetPerson, departments }: PeopleDependencies,
 ): Promise<void> {
   await changingPeople(context, async (tx, now) => {
     const row = await findToChange(tx, personId)
     requirePermission(now, 'people.edit', row.departmentId)
     const of = await departmentCalled(tx, row.departmentId, departments)
-    await leavePlan(tx, { id: row.id, label: labelOf(row.name) }, context.actor)
+    // In this order. Whoever is looking them up has ended by the time that the record goes, and the plan is the
+    // last thing that anybody takes.
     await tx.delete(person).where(eq(person.id, row.id))
+    await forgetPerson(tx, row.id)
+    await leavePlan(tx, { id: row.id, label: labelOf(row.name) }, context.actor)
     await writeAudit(tx, {
       topic: 'people',
       actor: context.actor,
@@ -153,11 +156,14 @@ export async function saveRecord(
   })
 }
 
-/** Until the end, because an account can be given a record without waiting for its turn here. */
+/**
+ * Until the end, because an account can be given a record without waiting for its turn here. An agent can still
+ * look them up meanwhile: only deleting it keeps them from being found.
+ */
 export async function findToChange(tx: OrgTx, personId: string): Promise<Found> {
   if (!isUuid(personId)) throw noSuchRecord()
   const is = eq(person.id, personId)
-  await tx.select({ id: person.id }).from(person).where(is).for('update')
+  await tx.select({ id: person.id }).from(person).where(is).for('no key update')
   const [row] = await readRows(tx, is)
   if (!row) throw noSuchRecord()
   return row

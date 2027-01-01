@@ -136,6 +136,10 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Mudar a un agente no muda lo que hizo (1/1/2027).** Los textos de una tarea los lee quien lleva los departamentos por los que pasó, no donde esté hoy el agente.
 
+**Lo que un agente está haciendo para una tarea pide poder leer la tarea (1/1/2027).** Además de su departamento de hoy. Al mudarlo con una venta a medias, el departamento nuevo leía el título de lo que hacía. El viejo tampoco lo lee ya: el agente no es suyo. Lee la tarea, que es lo que le toca.
+
+**Borrar una ficha borra lo que los agentes consultaron de ella (1/1/2027).** Taparlo no bastaba: eran datos de una persona que ya no está. Cada pieza que salió de esa ficha pierde el texto entero, aunque hable de más gente, y dice por qué. Si un agente está en ello, sigue sin esos datos, y se tira la respuesta del modelo que estaba en camino. Un documento borrado no cambia: lo que se dio de él se queda, tapado.
+
 **La nota de quien devuelve algo se usa una vez (31/12/2026).** Va al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante cuando el orquestador vuelve a planificar, pediría otra vez un cambio que ya está hecho.
 
 **Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.

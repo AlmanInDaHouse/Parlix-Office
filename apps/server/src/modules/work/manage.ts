@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { can, type TaskCard } from '@office/contracts/api'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { startFlow, wakeFlow } from '../../flows/index.ts'
 import type { OrgContext } from '../../http/context.ts'
@@ -11,8 +11,17 @@ import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { departmentsOf, findTask, hasAskedForIt, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
-import { addStep, changeStep, type HeldTask, holdTask, isStandstill, toSummary } from './steps.ts'
-import { question, type TaskRow, task, taskRound, taskStep } from './tables.ts'
+import {
+  addStep,
+  changeStep,
+  type HeldTask,
+  holdTask,
+  holdTasks,
+  isStandstill,
+  lockTasks,
+  toSummary,
+} from './steps.ts'
+import { question, type TaskRow, task, taskRound } from './tables.ts'
 
 // What a person does with a task that is under way: cancelling it, or going on with one that was left for them.
 
@@ -46,29 +55,10 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
 
 /** A task and the open ones that have come out of it, with everybody who has something to do with any of them. */
 async function holdWithDaughters(tx: OrgTx, taskId: string): Promise<HeldTask[]> {
-  const isOpen = isNull(task.closedAt)
-  const take = (which: ReturnType<typeof eq>) =>
-    tx
-      .select({ id: task.id })
-      .from(task)
-      .where(and(which, isOpen))
-      .orderBy(asc(task.id))
-      .for('update')
-  const own = await take(eq(task.id, taskId))
+  const own = await lockTasks(tx, eq(task.id, taskId))
   if (own.length === 0) return []
   // Looked for with this one in hand: from here on nobody can ask for anything else from it.
-  const ids = [...own, ...(await take(eq(task.parentTaskId, taskId)))].map(({ id }) => id)
-  const rows = await tx
-    .selectDistinct({ agentId: taskStep.agentId })
-    .from(taskStep)
-    .where(inArray(taskStep.taskId, ids))
-  const agentIds = rows.flatMap(({ agentId }) => agentId ?? [])
-  const all: HeldTask[] = []
-  for (const id of ids) {
-    const held = await holdTask(tx, eq(task.id, id), () => agentIds)
-    if (held) all.push(held)
-  }
-  return all
+  return holdTasks(tx, [...own, ...(await lockTasks(tx, eq(task.parentTaskId, taskId)))])
 }
 
 async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext): Promise<void> {

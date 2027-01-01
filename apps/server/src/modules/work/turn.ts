@@ -345,8 +345,20 @@ async function toAsk(tx: OrgTx, whose: Whose): Promise<Asked | null> {
   const [row] = await tx.select().from(task).where(eq(task.id, step.taskId))
   if (!row) return null
   const payer = await payerOf(tx, row)
-  const output = outputOf(step)
   const { budgetUsd, extraUsd } = payer
+  const all = await tx
+    .select({ said: taskRound.said, results: taskRound.results })
+    .from(taskRound)
+    .where(eq(taskRound.stepId, stepId))
+    .orderBy(asc(taskRound.number))
+  // One that has been forgotten cannot be told as it went: see `forgetPerson`.
+  const rounds = all.filter(({ said }) => said.length > 0)
+  const parts = context.pieces.map(({ part }) => part)
+  const brought = parts.filter(({ kind }) => kind === 'tool_result')
+  // The last ones go behind, each as an answer to what it asked for, and not here too.
+  const behind = new Set(
+    brought.slice(brought.length - rounds.flatMap(({ results }) => results).length),
+  )
   return {
     tries: step.tries,
     turn: {
@@ -356,17 +368,10 @@ async function toAsk(tx: OrgTx, whose: Whose): Promise<Asked | null> {
     },
     ask: {
       role: roleOf(step),
-      output,
+      output: outputOf(step),
       tools: context.tools,
-      // What its own tools have brought is on record too, but it goes behind, as an answer to what it asked for.
-      parts: context.pieces
-        .map(({ part }) => part)
-        .filter(({ kind }) => output !== null || kind !== 'tool_result'),
-      rounds: await tx
-        .select({ said: taskRound.said, results: taskRound.results })
-        .from(taskRound)
-        .where(eq(taskRound.stepId, stepId))
-        .orderBy(asc(taskRound.number)),
+      parts: parts.filter((part) => !behind.has(part)),
+      rounds,
     },
   }
 }
@@ -554,7 +559,7 @@ async function finish(tx: OrgTx, held: HeldTask, step: StepRow, { input }: ToolC
 }
 
 /** What it made, by what the tool gave back: the model could say that it had made something else. */
-const documentIn = (result: ToolResult): string[] => {
+export const documentIn = (result: ToolResult): string[] => {
   if (result.tool !== 'offers.prepare' || !('output' in result)) return []
   return [(result.output as { documentId: string }).documentId]
 }

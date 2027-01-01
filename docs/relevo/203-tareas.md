@@ -12,24 +12,25 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
 
 ### Hecho, y con qué prueba
 
-| Qué                                                                                                      | Dónde (`modules/work`)             | Prueba (`test/db`)                            |
-| -------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------- |
-| Matar el proceso a mitad de un turno, entre dos pasos y esperando a una persona                          | `advance.ts`, `turn.ts`            | `tasks-crash.test.ts`                         |
-| Qué toca después, decidido en un solo sitio y sin mirar la base de datos                                 | `next.ts`                          | todas las de `tasks-*`                        |
-| La fila de cada agente, cuatro pensando a la vez, doce pasos por turno, tope de gasto                    | `turn.ts`, `slots.ts`              | `tasks.test.ts`, `unit/slots.test.ts`         |
-| Tareas hijas: paga la madre, no tienen hijas, cinco como mucho, y la madre espera y vuelve a planificar  | `tools.ts`, `open.ts`              | `tasks.test.ts`                               |
-| Plan que no vale: se dice una vez qué falla y, si insiste, se pregunta. Lo que contesta la persona manda | `plan.ts`, `ask.ts`                | `tasks-plan.test.ts`                          |
-| Revisión del orquestador con el modelo de revisor, segunda vuelta, y los problemas a la vista            | `pieces.ts`, `result.ts`           | `tasks-review.test.ts`                        |
-| El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn.ts`                          | `tasks-faults.test.ts`                        |
-| Parar, reanudar, mudar y borrar un agente con trabajo, desde sus rutas                                   | `stops.ts`, y ganchos en `agents`  | `tasks.test.ts`, `tasks-faults.test.ts`       |
-| Quién lee una tarea, en una sola condición (`readableBy`), y la lista, la ficha y sus rutas              | `read.ts`, `list.ts`, `routes.ts`  | `tasks-read.test.ts`, `two-companies`         |
-| Qué sabía cada agente, sin lo que quien mira no podría abrir por su cuenta                               | `knew.ts`                          | `tasks-read.test.ts`                          |
-| Cancelar, con las hijas y cortando la llamada en marcha; y seguir sin pagar dos veces                    | `manage.ts`, `agents/watch.ts`     | `tasks-cancel.test.ts`                        |
-| Latido, plazos y vigilante en los dos papeles                                                            | `watcher.ts`, `turn.ts`            | `tasks-watch.test.ts`                         |
-| Quién lee los eventos de una tarea: quien puede leer la tarea                                            | `office/open-events.ts`, `read.ts` | `tasks-events.test.ts`, `event-cut`           |
-| Lo que se hace con una tarea, en la auditoría y con palabras                                             | `audit-words.ts`                   | `audit-words.test.ts`                         |
-| `directory.find`, y que cada persona sepa que la han consultado                                          | `tools.ts`, `knew.ts`              | `tasks-read.test.ts`                          |
-| Tablas, limpieza de ficheros, `listDuties`, `mayUse`, `lockAgents` y costes                              | puntos 1 y 2                       | `tasks-tables`, `sweep-files`, `work-support` |
+| Qué                                                                                                      | Dónde (`modules/work`)            | Prueba (`test/db`)                            |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------- |
+| Matar el proceso a mitad de un turno, entre dos pasos y esperando a una persona                          | `advance.ts`, `turn.ts`           | `tasks-crash.test.ts`                         |
+| Qué toca después, decidido en un solo sitio y sin mirar la base de datos                                 | `next.ts`                         | todas las de `tasks-*`                        |
+| La fila de cada agente, cuatro pensando a la vez, doce pasos por turno, tope de gasto                    | `turn.ts`, `slots.ts`             | `tasks.test.ts`, `unit/slots.test.ts`         |
+| Tareas hijas: paga la madre, no tienen hijas, cinco como mucho, y la madre espera y vuelve a planificar  | `tools.ts`, `open.ts`             | `tasks.test.ts`                               |
+| Plan que no vale: se dice una vez qué falla y, si insiste, se pregunta. Lo que contesta la persona manda | `plan.ts`, `ask.ts`               | `tasks-plan.test.ts`                          |
+| Revisión del orquestador con el modelo de revisor, segunda vuelta, y los problemas a la vista            | `pieces.ts`, `result.ts`          | `tasks-review.test.ts`                        |
+| El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn.ts`                         | `tasks-faults.test.ts`                        |
+| Parar, reanudar, mudar y borrar un agente con trabajo, desde sus rutas                                   | `stops.ts`, y ganchos en `agents` | `tasks.test.ts`, `tasks-faults.test.ts`       |
+| Quién lee una tarea, en una sola condición (`readableBy`), y la lista, la ficha y sus rutas              | `read.ts`, `list.ts`, `routes.ts` | `tasks-read.test.ts`, `two-companies`         |
+| Qué sabía cada agente, sin lo que quien mira no podría abrir por su cuenta                               | `knew.ts`                         | `tasks-read.test.ts`                          |
+| Cancelar, con las hijas y cortando la llamada en marcha; y seguir sin pagar dos veces                    | `manage.ts`, `agents/watch.ts`    | `tasks-cancel.test.ts`                        |
+| Latido, plazos y vigilante en los dos papeles                                                            | `watcher.ts`, `turn.ts`           | `tasks-watch.test.ts`                         |
+| Quién lee los eventos de una tarea: quien puede leer la tarea                                            | `office/sight.ts`, `read.ts`      | `tasks-events.test.ts`, `event-cut`           |
+| Lo que se hace con una tarea, en la auditoría y con palabras                                             | `audit-words.ts`                  | `audit-words.test.ts`                         |
+| `directory.find`, y que cada persona sepa que la han consultado                                          | `tools.ts`, `knew.ts`             | `tasks-read.test.ts`                          |
+| Borrar una ficha borra lo que los agentes consultaron de ella, también a medio turno                     | `forget.ts`, migración 0024       | `forgotten-person.test.ts`                    |
+| Tablas, limpieza de ficheros, `listDuties`, `mayUse`, `lockAgents` y costes                              | puntos 1 y 2                      | `tasks-tables`, `sweep-files`, `work-support` |
 
 ### Cómo está montado
 
@@ -57,7 +58,8 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
 - Una pieza del contexto se tapa si algo de lo que lleva no se puede abrir, aunque el resumen del paso sí se lea en la tarea. Quien lee toda la empresa la ve también cuando el documento se ha borrado.
 - Al cancelar queda un paso `close` que dice quién lo ha hecho.
 - En la auditoría, de una tarea queda el principio de su título, hasta la primera palabra delicada. De una pregunta, que se contestó; ni la pregunta ni la respuesta.
-- Lo que un agente consultó de una ficha lo puede leer quien lee la tarea, porque las fichas las ve toda la empresa. Si la ficha se borra, no lo lee nadie.
+- Lo que un agente consultó de una ficha lo puede leer quien lee la tarea, porque las fichas las ve toda la empresa. Si la ficha se borra, se borra con ella.
+- Al borrar una ficha, el turno que la tenía delante vuelve a la cola de su agente y sigue en otro flujo. Lo que había pedido y no estaba hecho no se hace: lo pidió con esos datos.
 - Lo que sale de una tarea lo puede leer también quien pidió la madre.
 - En las instrucciones del plan se añade que cada paso diga todo lo que el agente necesita: el agente no ve la petición.
 - Las que ya estaban: `task_step.agent_id` sin clave foránea; `task_department` solo crece; lo pedido y el presupuesto no se cambian; **quien guarde ficheros que no sean documentos tiene que añadirse en `sweep.ts`, o se le borrarían**.
@@ -83,8 +85,7 @@ Nada más en esta spec, salvo lo que diga la revisión. Para las que siguen:
 - **Muchas tareas a la vez.** La prueba más grande tiene cinco agentes y cinco tareas.
 - La limpieza lee primero los ficheros y después los documentos, y ese orden importa. No hay prueba de ello.
 - Los avisos de la 201 (`docs/relevo/avisos-201.md`): no se ha arreglado ninguno.
-- **Lo que mostraba un agente antes de mudarse** (`agent.state`, con el título de su paso) lo lee quien lleva su departamento de hoy. Es lo decidido, para que la foto y los eventos coincidan.
-- **Borrar una ficha** tapa lo que los agentes consultaron de ella, pero el texto sigue guardado en el contexto de sus pasos.
+- **Lo que un agente repite de una ficha con sus palabras** se queda al borrarla: en el resultado de su paso, en la tarea, en el evento que lo cuenta, en lo que encargue a otros o en un documento. Se borran las copias de la ficha y lo que el modelo iba diciendo a medio turno, y nada más.
 
 ### Sabotajes
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { EventActor } from '@office/contracts'
 import type { TaskParty } from '@office/contracts/api'
-import { and, asc, eq, isNull, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
 import { type AgentNow, costOfSteps, findOrchestrator, lockAgents } from '../agents/index.ts'
@@ -61,6 +61,35 @@ export async function holdTask(
   const orchestrator = agents.get(orchestratorId)
   if (!orchestrator) throw new Error('La empresa no tiene orquestador')
   return { row, steps, agents, orchestrator, hasMoved: false }
+}
+
+/** Takes the open ones of these, always in the same order. A mother has to be taken before its daughters. */
+export async function lockTasks(tx: OrgTx, which: SQL | undefined): Promise<string[]> {
+  const rows = await tx
+    .select({ id: task.id })
+    .from(task)
+    .where(and(which, isNull(task.closedAt)))
+    .orderBy(asc(task.id))
+    .for('update')
+  return rows.map(({ id }) => id)
+}
+
+/**
+ * Several that are already taken, each with everybody who has something to do with any of them: once the first
+ * one has changed, it would be too late to wait for the agents of another.
+ */
+export async function holdTasks(tx: OrgTx, taskIds: readonly string[]): Promise<HeldTask[]> {
+  const rows = await tx
+    .selectDistinct({ agentId: taskStep.agentId })
+    .from(taskStep)
+    .where(inArray(taskStep.taskId, [...taskIds]))
+  const agentIds = rows.flatMap(({ agentId }) => agentId ?? [])
+  const all: HeldTask[] = []
+  for (const id of taskIds) {
+    const held = await holdTask(tx, eq(task.id, id), () => agentIds)
+    if (held) all.push(held)
+  }
+  return all
 }
 
 export const stepsOf = (tx: OrgTx, taskId: string): Promise<StepRow[]> =>

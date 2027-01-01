@@ -9,6 +9,7 @@ import { openSlots } from './slots.ts'
 import { openTurnFlow } from './turn.ts'
 
 export { answerQuestion, createTask } from './ask.ts'
+export { forgetPerson } from './forget.ts'
 export { readableTitles, readTask } from './read.ts'
 export { workRoutes } from './routes.ts'
 export { resumeWork, workOfAgent } from './stops.ts'

@@ -1,3 +1,4 @@
+import { TaskStatus } from '@office/contracts/api'
 import { STATUS, type StatusKey } from '@office/scene/status'
 
 /**
@@ -19,6 +20,11 @@ export function readThing(text: string | null | undefined): Thing | null {
   return type ? { type, id } : null
 }
 
+/** A task also opens next to the office, and it is no thing of it: `?ver=task:0b…`. */
+export const writeTask = (taskId: string) => `task:${taskId}`
+export const readTask = (text: string | null | undefined) =>
+  text?.match(/^task:([\w-]+)$/)?.[1] ?? null
+
 export interface ThingSearch {
   /** What is open next to the page. */
   ver?: string | undefined
@@ -30,6 +36,19 @@ export interface OfficeSearch extends ThingSearch {
 export interface ListSearch extends ThingSearch {
   departamento?: string | undefined
   estado?: StatusKey | undefined
+}
+
+/** The filters of the list of tasks. None of them is about a person, and there cannot be one (section 12). */
+export interface TasksSearch {
+  /** Without it, the ones that are open. */
+  cuales?: 'cerradas' | 'todas' | undefined
+  estado?: TaskStatus | undefined
+  departamento?: string | undefined
+  agente?: string | undefined
+}
+export interface TaskSearch {
+  /** The step of which one is looking at what its agent knew. */
+  paso?: string | undefined
 }
 
 /** For those that belong to no department. No identifier is a word like this one. */
@@ -48,6 +67,14 @@ export const listSearch = (raw: Raw): ListSearch => ({
   departamento: text(raw.departamento),
   estado: Object.keys(STATUS).find((key): key is StatusKey => key === raw.estado),
 })
+
+export const tasksSearch = (raw: Raw): TasksSearch => ({
+  cuales: raw.cuales === 'cerradas' || raw.cuales === 'todas' ? raw.cuales : undefined,
+  estado: TaskStatus.options.find((status) => status === raw.estado),
+  departamento: text(raw.departamento),
+  agente: text(raw.agente),
+})
+export const taskSearch = ({ paso }: Raw): TaskSearch => ({ paso: text(paso) })
 
 /** The router's own would read a department called `12` as a number, and would write `agent%3A12`. */
 export const parseSearch = (search: string): Record<string, string> =>

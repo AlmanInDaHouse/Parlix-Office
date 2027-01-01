@@ -16,3 +16,18 @@ export async function captureEverywhere(page: Page, name: string, settle?: () =>
     }
   }
 }
+
+/** Until nothing else moves. The model says how many times it has been drawn; the boxes before, no. */
+export async function rest(page: Page) {
+  const drawn = () =>
+    page.evaluate(() => {
+      const { officeSceneStats } = window as { officeSceneStats?: { frames: number } }
+      return officeSceneStats?.frames ?? 1
+    })
+  let [before, now] = [-1, await drawn()]
+  while (now === 0 || now !== before) {
+    before = now
+    await page.waitForTimeout(600)
+    now = await drawn()
+  }
+}

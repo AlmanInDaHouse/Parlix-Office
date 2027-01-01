@@ -18,6 +18,27 @@ export const area = (squareMeters: number) => `${measure(squareMeters)} m²`
 /** «7 dic 2026». */
 export const day = (iso: string) => date.format(new Date(iso))
 
+const dollars = new Intl.NumberFormat('es-ES', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 3,
+})
+
+/** «0,25 $», «0,031 $». What is less than all of that does not look as if it had been for free. */
+export const money = (usd: number) =>
+  usd > 0 && usd < 0.001 ? 'menos de 0,001 $' : `${dollars.format(usd)} $`
+
+/** What somebody has written, «0,25» or «0.25 $», or null if it is no amount of money. */
+export function readMoney(text: string): number | null {
+  const [, written = ''] = text.trim().match(/^(\d+(?:[.,]\d+)?)\s*\$?$/) ?? []
+  return written ? Number(written.replace(',', '.')) : null
+}
+
+/** «hoy a las 18:40», «el 7 dic a las 18:40». */
+export const when = (iso: string, now = Date.now()) => {
+  const said = since(iso, now)
+  return said.startsWith('el ') ? said : `hoy a ${said}`
+}
+
 /** «18:40». */
 export const time = (at: number) => hour.format(at)
 

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { settle } from './helpers/faults.ts'
 
 const run = promisify(execFile)
 const [IT, SUPPORT, LAURA] = [
@@ -72,7 +73,7 @@ test('todo con el teclado: de la lista a un agente, a la oficina y al organigram
   await expect.poll(() => offCentre(page, 'Agente de IT')).toBeLessThan(0.1)
 
   await page.keyboard.press('Escape')
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
   await expect(bubble(page, 'Agente de IT')).toHaveAttribute('aria-pressed', 'false')
 
@@ -96,13 +97,13 @@ test('lo que se pulsa en la oficina se abre al lado, y al pulsar fuera se cierra
   await expect(bubble(page, 'Agente de marketing')).toHaveAttribute('aria-pressed', 'true')
   // The mat around the building.
   await page.locator('.office-scene canvas').click({ position: { x: 1000, y: 20 } })
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
   // With the keyboard, and from inside of the drawing.
   await bubble(page, 'Agente de marketing').focus()
   await page.keyboard.press('Enter')
   await expect(panel(page, 'Agente de marketing')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
 })
 
 test('se pulsa en cualquier sitio de la fila, y no solo en el nombre', async ({ page }) => {
@@ -216,4 +217,57 @@ test.describe('en un móvil', () => {
     await expect(bubble(page, 'Agente de IT')).toBeInViewport({ ratio: 1 })
     await expect.poll(isOver).toBe(false)
   })
+})
+
+test('en un móvil, la fila elegida no se pinta encima de la ficha que la tapa', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lista?ver=agent:0a000005-0000-4000-8000-000000000003')
+  const sheet = page.getByRole('region', { name: 'Agente de marketing' })
+  await expect(sheet).toBeVisible()
+  // The browser paints the line of a chosen row also when the row cannot be seen. So it is looked at in the
+  // picture: where the line would be, taking the mark away changes nothing.
+  const row = page.locator('tr[aria-current="true"]')
+  const box = await row.boundingBox()
+  if (!box) throw new Error('La fila elegida no está en la página')
+  const edge = { x: box.x, y: box.y, width: 6, height: Math.min(box.height, 40) }
+  await settle(page)
+  const before = await page.screenshot({ clip: edge })
+  await row.evaluate((node) => node.removeAttribute('aria-current'))
+  await settle(page)
+  expect((await page.screenshot({ clip: edge })).equals(before)).toBe(true)
+})
+
+test('un nombre larguísimo y sin espacios no pisa su estado ni se corta en su ficha', async ({
+  page,
+}) => {
+  const long = 'AgenteDeReclamacionesYSeguimientoDeInstalacionesDelAreaMetropolitana'
+  const id = '0a000005-0000-4000-8000-000000000003'
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const agents = office.agents.map((agent: { agentId: string }) =>
+      agent.agentId === id ? { ...agent, name: long } : agent,
+    )
+    await route.fulfill({ response, json: { ...office, agents } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lista')
+  const row = page.getByRole('row').filter({ hasText: long })
+  const name = await row.getByRole('link', { name: long }).evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return range.getBoundingClientRect().right
+  })
+  const state = (await row.getByRole('cell').first().boundingBox())?.x ?? 0
+  expect(name).toBeLessThanOrEqual(state)
+  await page.goto(`/lista?ver=agent:${id}`)
+  const title = page.getByRole('heading', { level: 2, name: long })
+  await expect(title).toBeVisible()
+  const { inside, needs } = await title.evaluate((node) => ({
+    inside: node.clientWidth,
+    needs: node.scrollWidth,
+  }))
+  expect(needs).toBeLessThanOrEqual(inside)
 })

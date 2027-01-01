@@ -1,4 +1,5 @@
 import { AgentState } from '@office/contracts'
+import { TaskStatus } from '@office/contracts/api'
 import { Fragment, type ReactNode, useState } from 'react'
 import { ApiCallError } from '../api/client.ts'
 import { chooseTheme, useChosenTheme } from '../frame/theme.ts'
@@ -27,6 +28,7 @@ import {
   TextField,
   WithPanel,
 } from '../ui/index.ts'
+import { TaskMark } from '../work/TaskMark.tsx'
 
 const PARTS: { id: string; name: string; when: string; show: () => ReactNode }[] = [
   {
@@ -302,6 +304,7 @@ function Fields() {
 function Choices() {
   const [view, setView] = useState('isometric')
   const [role, setRole] = useState('manager')
+  const [duty, setDuty] = useState('')
   return (
     <>
       <Choice
@@ -333,6 +336,19 @@ function Choices() {
           { value: 'auditor', label: 'Revisar', hint: 'Solo lee los registros.' },
         ]}
       />
+      <Choice
+        label="No sé qué departamento lleva esto. ¿De quién es?"
+        isQuestion
+        className="max-w-4xl"
+        value={duty}
+        onChange={setDuty}
+        error={duty ? null : 'Elige una de la lista.'}
+        options={[
+          { value: 'sales', label: 'Cierre de ventas', hint: 'Marketing y ventas · Firmar.' },
+          { value: 'bills', label: 'Facturas y cobros', hint: 'Dirección · Emitir facturas.' },
+          { value: 'devices', label: 'Equipos y red', hint: 'IT · Ordenadores y conexión.' },
+        ]}
+      />
     </>
   )
 }
@@ -352,6 +368,11 @@ function States() {
       <li>
         <AgentStatus agent={{ state: 'working', slow: false, halted: true }} />
       </li>
+      {TaskStatus.options.map((status) => (
+        <li key={status}>
+          <TaskMark status={status} />
+        </li>
+      ))}
     </ul>
   )
 }
@@ -650,7 +671,7 @@ function Waits() {
         </Blank>
       </Case>
       <Case name="Pendiente">
-        <Pending phase={3}>Pedirles algo y ver sus tareas.</Pending>
+        <Pending phase={3}>Ver qué puede hacer, y hablar con él.</Pending>
       </Case>
     </>
   )

@@ -1,10 +1,11 @@
 import type { AgentLive, OfficeSnapshot, Session } from '@office/contracts/api'
 import { brisaNorte } from '@office/testkit'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act, render } from '@testing-library/react'
 import { vi } from 'vitest'
-import { createQueryClient } from '../src/api/queries.ts'
+import { createQueryClient, markChanged } from '../src/api/queries.ts'
+import type { Topic } from '../src/api/topics.ts'
 import { useLive } from '../src/live/store.ts'
 import { router } from '../src/router.tsx'
 
@@ -83,8 +84,11 @@ class QuietStream {
   close() {}
 }
 
-type Answer = () => Response | Promise<Response>
-/** Everything that the server is asked for. Give `answers` to have it say something else. */
+type Answer = (request: RequestInit | undefined, url: string) => Response | Promise<Response>
+/**
+ * Everything that the server is asked for. Give `answers` to have it say something else, by its path, and
+ * with what it does before it when it changes something: `POST /api/tasks`.
+ */
 export function serve(office: OfficeSnapshot = snapshot, answers: Record<string, Answer> = {}) {
   const usual: Record<string, Answer> = {
     '/api/session': () => Response.json(session),
@@ -104,20 +108,28 @@ export function serve(office: OfficeSnapshot = snapshot, answers: Record<string,
   }
   vi.stubGlobal('EventSource', QuietStream)
   vi.stubGlobal('scrollTo', () => {})
-  vi.stubGlobal('fetch', async (url: string) => {
-    const answer = answers[url] ?? usual[url]
-    if (!answer) throw new TypeError(`Sin respuesta para ${url}`)
-    return answer()
+  vi.stubGlobal('fetch', async (url: string, request?: RequestInit) => {
+    const { method = 'GET' } = request ?? {}
+    const [path = ''] = url.split('?')
+    const name = method === 'GET' ? path : `${method} ${path}`
+    const answer = answers[name] ?? usual[name]
+    if (!answer) throw new TypeError(`Sin respuesta para ${name}`)
+    return answer(request, url)
   })
   useLive.setState({ connection: 'connecting', snapshot: null, recent: [] })
 }
+
+let queries: QueryClient
+/** As when an event says that something has changed. */
+export const changed = (...topics: Topic[]) => markChanged(queries, topics)
 
 /** Opens the app in an address. What comes back is where it is and where it has been. */
 export function open(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
   const { routeTree, options } = router
+  queries = createQueryClient()
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queries}>
       <RouterProvider router={createRouter({ ...options, routeTree, history })} />
     </QueryClientProvider>,
   )

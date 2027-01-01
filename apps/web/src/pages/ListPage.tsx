@@ -18,7 +18,6 @@ import { byName, type Office, seatOf, whereIs } from '../inspector/places.ts'
 import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
 import {
-  AgentStatus,
   announce,
   Button,
   type Column,
@@ -28,6 +27,7 @@ import {
   Table,
   WithPanel,
 } from '../ui/index.ts'
+import { AgentMark } from '../waiting/AgentMark.tsx'
 
 /** The whole office without the drawing: the same data, live, and nothing less to do with it. */
 export default function ListPage() {
@@ -246,7 +246,7 @@ const agentColumns = (office: Office): Column<AgentLive>[] => [
     width: SECOND,
     cell: (agent) => (
       <>
-        <AgentStatus agent={agent} />
+        <AgentMark agent={agent} />
         {agent.detail && <p className="text-sm text-soft">{agent.detail}</p>}
       </>
     ),

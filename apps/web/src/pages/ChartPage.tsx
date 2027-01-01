@@ -6,7 +6,8 @@ import { useSession } from '../frame/session.ts'
 import { AgentName, Mark, SeeInOffice, ThingLink } from '../inspector/parts.tsx'
 import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
-import { AgentStatus, Loading, Pending, useOpenInSight, WithPanel } from '../ui/index.ts'
+import { Loading, Pending, useOpenInSight, WithPanel } from '../ui/index.ts'
+import { AgentMark } from '../waiting/AgentMark.tsx'
 
 /**
  * Who hangs from whom. They are lists inside lists and not a `role="tree"`: nothing in it folds, so the
@@ -65,7 +66,7 @@ function Company({
   const agentEntry = (agent: AgentLive) => (
     <Entry key={agent.agentId} thing={{ type: 'agent', id: agent.agentId }} current={current}>
       <AgentName agent={agent} />
-      <AgentStatus agent={agent} className="ml-5 text-sm" />
+      <AgentMark agent={agent} className="ml-5 text-sm" />
     </Entry>
   )
 

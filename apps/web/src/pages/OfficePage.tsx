@@ -11,7 +11,6 @@ import { AgentName } from '../inspector/parts.tsx'
 import { useInspector } from '../inspector/useInspector.tsx'
 import { useOffice } from '../inspector/useOffice.ts'
 import {
-  AgentStatus,
   Blank,
   buttonLook,
   Choice,
@@ -22,6 +21,7 @@ import {
   SidePanel,
   WithPanel,
 } from '../ui/index.ts'
+import { AgentMark } from '../waiting/AgentMark.tsx'
 import { Ask } from '../work/Ask.tsx'
 import { Simulated } from '../work/Simulated.tsx'
 
@@ -261,7 +261,7 @@ function Agents() {
         >
           <AgentName agent={agent} />
           <div className="pl-5">
-            <AgentStatus agent={agent} />
+            <AgentMark agent={agent} />
             {agent.detail && <p className="text-soft">{agent.detail}</p>}
           </div>
         </li>

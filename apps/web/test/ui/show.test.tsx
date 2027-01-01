@@ -46,13 +46,15 @@ describe('AgentStatus', () => {
     expect(container.textContent).toBe('Parado por una persona')
   })
 
-  it('has the red pencil only when somebody has to answer, as in the office', () => {
-    const waits = (agent: AgentStatusProps['agent']) =>
-      render(<AgentStatus agent={agent} />).container.querySelector('[data-waits]') !== null
+  it('has the red pencil only when whoever is looking has to answer', () => {
+    const waits = (agent: AgentStatusProps['agent'], isMine = true) =>
+      render(<AgentStatus {...{ agent, isMine }} />).container.querySelector('[data-waits]') !==
+      null
     expect(AgentState.options.filter((state) => waits({ ...calm, state }))).toEqual([
       'waiting_approval',
       'waiting_person',
     ])
+    expect(AgentState.options.filter((state) => waits({ ...calm, state }, false))).toEqual([])
     // Somebody has already seen to it.
     expect(waits({ state: 'waiting_approval', slow: false, halted: true })).toBe(false)
   })

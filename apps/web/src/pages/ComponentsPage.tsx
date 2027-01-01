@@ -363,6 +363,9 @@ function States() {
         </li>
       ))}
       <li>
+        <AgentStatus agent={{ ...calm, state: 'waiting_approval' }} isMine />
+      </li>
+      <li>
         <AgentStatus agent={{ state: 'working', slow: true, halted: false }} />
       </li>
       <li>

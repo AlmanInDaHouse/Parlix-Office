@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+
 import type { Session, WaitingItem } from '@office/contracts/api'
+import { STATUS } from '@office/scene/status'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -201,6 +203,29 @@ describe('what waits for whoever is looking', () => {
     expect(link.getAttribute('href')).toBe('/lista?ver=approval:a-1')
     expect(within(sheet).queryByRole('link', { name: '¿De quién es?' })).toBeNull()
   })
+
+  it.each(['/lista', '/organigrama'])(
+    'has in red at %s only the agents that wait for whoever is looking',
+    async (path) => {
+      start(path)
+      await button('Te esperan 2 cosas')
+      happens(
+        withAgents({
+          'de atención': { state: 'waiting_approval' },
+          'de marketing': { state: 'waiting_approval' },
+        }),
+      )
+      const main = screen.getByRole('main')
+      expect(
+        await within(main).findAllByText(STATUS.waiting_approval.label, { selector: 'span' }),
+      ).toHaveLength(2)
+      const red = [...main.querySelectorAll('[data-waits]')].map(
+        (mark) => mark.closest('tr, li')?.textContent,
+      )
+      expect(red).toHaveLength(1)
+      expect(red[0]).toContain('Agente de atención')
+    },
+  )
 })
 
 describe('something new that waits', () => {

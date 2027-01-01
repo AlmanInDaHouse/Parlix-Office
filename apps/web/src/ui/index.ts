@@ -18,7 +18,7 @@
  *
  * To say something, a `Notice` next to what it is about, never one that leaves on its own. The tone
  * `problem` is the red pencil: only if somebody has to do something. How an agent is, always with
- * `AgentStatus`, and how a task is, with `TaskMark` of `src/work`. While an answer is on its way, `Loading`; if it does not come, `Failure`; if there
+ * `AgentStatus` (on a screen, with `AgentMark` of `src/waiting`), and how a task is, with `TaskMark` of `src/work`. While an answer is on its way, `Loading`; if it does not come, `Failure`; if there
  * is nothing, `Blank`; if it is not built yet, `Pending`.
  */
 export { AgentStatus, type AgentStatusProps } from './AgentStatus.tsx'

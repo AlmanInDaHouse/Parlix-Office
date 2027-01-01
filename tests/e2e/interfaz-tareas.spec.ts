@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright'
-import { type Browser, expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { captureEverywhere, rest } from './helpers/captures.ts'
 import { settle, tooWide } from './helpers/faults.ts'
+import { api, closeTasks, enter, faults } from './helpers/people.ts'
 
 /**
  * The work of the agents through the screens, against the real server, with the simulated model. The database is
@@ -11,36 +11,12 @@ const OFFER = 'Prepara una oferta de climatización para una oficina de 90 m² e
 /** As long as a whole task may take with the computer busy: each of its turns is asked of the model. */
 const WORK = { timeout: 60_000 }
 
-/** From inside the page, which has the cookies, and for the company that the page is of. */
-const api = <Answer>(page: Page, method: string, path: string, body?: object) =>
-  page.evaluate(
-    async ({ method, path, body }) => {
-      const session = await (await fetch('/api/session')).json()
-      const response = await fetch(path, {
-        method,
-        headers: {
-          'x-organization-id': session.organization.id,
-          ...(body && { 'content-type': 'application/json' }),
-        },
-        ...(body && { body }),
-      })
-      return (await response.json()) as never
-    },
-    { method, path, body: body && JSON.stringify(body) },
-  ) as Promise<Answer>
-
 test.afterEach(async ({ page }) => {
   if (!page.url().startsWith('http')) return
   await page.unrouteAll({ behavior: 'ignoreErrors' })
-  const { tasks } = await api<{ tasks: { id: string }[] }>(page, 'GET', '/api/tasks?limit=100')
-  for (const { id } of tasks) await api(page, 'POST', `/api/tasks/${id}/cancel`)
+  await closeTasks(page)
 })
 
-const faults = async (page: Page) => {
-  await settle(page)
-  const { violations } = await new AxeBuilder({ page }).exclude('.office-tag').analyze()
-  return violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])
-}
 const taskIdIn = (page: Page) => page.url().match(/(?:task:|tareas\/)([\w-]+)/)?.[1] ?? ''
 
 test('se pide una oferta desde la oficina, se ve cómo se hace, se lee y se mira qué sabía el agente', async ({
@@ -197,25 +173,6 @@ async function finished(page: Page) {
   await expect.poll(async () => (await detail()).task.status, WORK).toBe('done')
   const { documents, steps } = await detail()
   return { id, documentId: documents[0]?.id, stepId: steps.find(({ kind }) => kind === 'work')?.id }
-}
-
-async function enter(browser: Browser, who: string) {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
-  const page = await context.newPage()
-  await page.goto('/')
-  const status = await page.evaluate(
-    async (email) =>
-      (
-        await fetch('/api/auth/sign-in/email', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email, password: 'brisa-norte' }),
-        })
-      ).status,
-    `${who}@brisanorte.example`,
-  )
-  expect(status).toBe(200)
-  return page
 }
 
 test('cada una de las cuatro cuentas ve lo suyo, y de lo demás se le explica por qué no', async ({

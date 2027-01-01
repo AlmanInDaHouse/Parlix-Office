@@ -10,7 +10,8 @@ import { titleOf } from '../approvals/words.ts'
 import { area, meters, size } from '../format.ts'
 import { canSomewhere, useSession } from '../frame/session.ts'
 import { HaltOfAgent, HaltOfDepartment } from '../halts/HaltOf.tsx'
-import { AgentStatus, cx, Fact, Facts, Pending, WHOLE_ROW } from '../ui/index.ts'
+import { cx, Fact, Facts, Pending, WHOLE_ROW } from '../ui/index.ts'
+import { AgentMark } from '../waiting/AgentMark.tsx'
 import { atDesk, useWaiting } from '../waiting/useWaiting.ts'
 import { addressOf, WaitingList } from '../waiting/Waiting.tsx'
 import { TaskLink } from '../work/links.tsx'
@@ -64,7 +65,7 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
   return (
     <>
       <div className="space-y-1">
-        <AgentStatus agent={agent} className="text-lg" />
+        <AgentMark agent={agent} className="text-lg" />
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
@@ -233,7 +234,7 @@ function RoomSheet({ found: { room, floor, place }, office }: SheetProps<'room'>
         {agents.map((agent) => (
           <li key={agent.agentId} className="relative py-3">
             <AgentName agent={agent} />
-            <AgentStatus agent={agent} className="ml-5" />
+            <AgentMark agent={agent} className="ml-5" />
           </li>
         ))}
       </Part>

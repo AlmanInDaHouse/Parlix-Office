@@ -83,7 +83,7 @@ Por dónde va está en su encargo, `docs/relevo/005-escaneo-tramo2.md`.
 
 ## Siguiente
 
-La 301: la puerta y las aprobaciones. Nada sale de la empresa sin que alguien lo apruebe. Todo, en `docs/ROADMAP.md`.
+Dos a la vez. La 301: la puerta y las aprobaciones, para que nada salga de la empresa sin permiso. Y la 205: las pantallas para pedir algo, seguirlo y ver qué sabía cada agente. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 

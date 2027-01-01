@@ -20,7 +20,11 @@ El módulo `approvals`: la puerta por la que pasa toda herramienta, las aprobaci
 - [ ] El asunto que se aprueba es el que lee el cliente. `composeMail` separa `=?`, con lo que un correo dice que lo siguiente va escrito de otra manera, y el puerto rechaza un asunto que lo lleve: la huella se calcula sobre el asunto ya compuesto.
 - [ ] Decide quien tiene `approvals.decide` en el departamento del agente. Nunca un agente: lo impide una restricción en la base de datos.
 - [ ] Rechazar pide un motivo y vuelve al agente, que puede proponer otra cosa una vez.
+- [ ] Si la revisión manda rehacer una parte, lo que había propuesto y no ha salido se retira en la misma transacción. Si ya salió, esa parte no puede proponer otra con la misma herramienta: se le dice que ya está hecho. Nunca salen dos.
+- [ ] Una aprobación dice si lo aprobado llegó a hacerse o por qué no (`Approval.outcome`). «Aprobada» a secas se leería como hecha.
+- [ ] Lo que hay en la bandeja de salida apunta a su acción con una clave foránea: sin ella, lo retirado o parado podría salir porque nadie encuentra de quién es.
 - [ ] Una aprobación caduca a los siete días. Lo caducado no se ejecuta nunca. Una decidida no dice cuándo se pidió ni cuándo caducaba: con la hora a la que se decidió, diría cuánto tardó alguien.
+- [ ] Una aprobación no es un paso de la tarea: la tarea da las suyas en `approvalIds`, y quién decidió está en cada una.
 - [ ] Aprobar dos veces, o dos personas a la vez, ejecuta una.
 - [ ] Matar el proceso esperando, justo tras aprobar y mientras ejecuta: se ejecuta una vez.
 - [ ] Auditoría de cada acción: quién, qué, con qué datos, qué costó, qué regla contestó y quién la aprobó. Solo se añade.

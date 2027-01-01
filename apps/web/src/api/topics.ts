@@ -107,7 +107,9 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   resumeTask: ['tasks', 'waiting'],
   // Choosing a person can add the responsibility to their record.
   answerQuestion: ['tasks', 'waiting', 'people'],
-  getStepContext: [],
+  // It grows while the step is being done. And what can be opened of it changes: a record that is deleted
+  // takes with it what the agents had looked up there.
+  getStepContext: ['tasks', 'people', 'documents'],
   getChat: ['chat'],
   clearChat: ['chat'],
 
@@ -159,10 +161,11 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
 /** What each event changes. How the agents are is not here: the store applies the event itself. */
 export const EVENT_TOPICS: Record<OfficeEventType, readonly Topic[]> = {
   // It is the only news of an agent that gets stuck, and then its task waits for somebody.
-  'agent.state': ['halts', 'tasks', 'waiting'],
+  'agent.state': ['halts', 'tasks', 'waiting', 'approvals'],
   'task.created': ['tasks', 'audit'],
-  // A thread of mails says who has the next word, and that changes with the task behind it.
-  'task.step': ['tasks', 'waiting', 'mail', 'documents', 'usage', 'audit'],
+  // A thread of mails says who has the next word, and that changes with the task behind it. What was approved has
+  // no event of its own when it is done: its task goes on.
+  'task.step': ['tasks', 'waiting', 'approvals', 'mail', 'documents', 'usage', 'audit'],
   'handoff.requested': ['handoffs', 'tasks', 'waiting', 'mail', 'audit'],
   'handoff.resolved': ['handoffs', 'tasks', 'waiting', 'mail', 'audit'],
   'approval.requested': ['approvals', 'tasks', 'waiting', 'mail', 'audit'],

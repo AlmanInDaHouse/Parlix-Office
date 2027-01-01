@@ -136,6 +136,8 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Lo contestado no dice desde cuándo esperaba (1/1/2027).** Una pregunta, una aprobación y una tarjeta llevaban las dos horas, y restarlas decía cuánto tardó cada persona. Lo vio el revisor de la 203. Ahora la primera se borra de la respuesta en cuanto alguien contesta, y lo exige el contrato.
 
+**La ficha de un agente no dice desde cuándo está así (1/1/2027).** Lo pedía la spec 004. Un agente vuelve al trabajo cuando alguien contesta, así que esa hora, junto a la de la tarea, decía cuánto tardó esa persona. Lo mismo con una tarea que sale de otra: ya no dice cuándo se pidió. Si va lento o se ha atascado, se sigue diciendo con palabras.
+
 **Quien pide algo puede abrir lo que sale de ello (1/1/2027).** Nuria, de Atención, pedía una oferta, la tarea terminaba y no podía abrirla, porque la había hecho Marketing. Ahora la abre quien la pidió, también si la hizo una tarea hija. Salvo que sea delicada: una oferta hereda lo delicado de lo que el agente tuvo delante, y los márgenes no pueden salir por ahí. Entonces la pantalla dice quién puede abrirla.
 
 **La auditoría no guarda cómo se llama una tarea (1/1/2027).** El título sale de lo que alguien escribió, y de la auditoría no se puede borrar nada. Dice qué se hizo y con cuál; quien puede leerla, la abre.

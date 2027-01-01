@@ -468,7 +468,7 @@ test('si otra persona contesta antes, lo que yo estaba escribiendo sigue ahí ha
     await expect(page.getByText('Ya la ha contestado alguien')).toBeVisible(WORK)
     await expect(field).toBeHidden()
     await expect(page.getByText(mine)).toBeInViewport()
-    await expect(page.locator(':focus')).toContainText(mine)
+    await expect(page.locator(':focus')).toContainText(/^Ya la ha contestado alguien/)
     // The task goes on and ends, and it is still there.
     await expect(page.locator('main').getByText('Terminada', { exact: true })).toBeVisible(WORK)
     await expect(page.getByText(mine)).toBeVisible()

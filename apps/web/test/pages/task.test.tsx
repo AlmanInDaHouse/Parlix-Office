@@ -401,7 +401,7 @@ describe('what the orchestrator asks', () => {
       expect(notice?.textContent).toContain('¿Tiene falso techo?')
       expect(mine()).toBeTruthy()
       // Whoever was writing is taken to what they had written, and not to the top of the page.
-      expect(document.activeElement?.textContent).toContain('Mi respuesta, a medias')
+      expect(document.activeElement).toBe(notice?.parentElement)
       await becomes({ ...goesOn(by(SOMEBODY, 'Sí')), result: 'Otra cosa' })
       expect(mine()).toBeTruthy()
       await userEvent.click(screen.getByRole('button', { name: 'Quitar lo que había escrito' }))

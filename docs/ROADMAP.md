@@ -2,7 +2,7 @@
 
 A 1/1/2027. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 8 están en `main` (001, 002, 004, 101, 102, 103, 201 y 202). La 005 y la 203 están empezadas, cada una en su rama. Las demás están escritas y sin empezar.
+De las 30 specs, 9 están en `main` (001, 002, 004, 101, 102, 103, 201, 202 y 203). La 005 está empezada, en su rama. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
@@ -12,18 +12,17 @@ Va antes que nada nuevo. A cada rama le faltan el revisor, `pnpm verify` y todas
 | ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `spec/005-escaneo` | Paredes a partir de un vídeo sintético | Los dos bloqueantes de privacidad (`relevo/informe-revision-005.md`). No frena el caso guía |
 
-Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 002, la 004, la 102 y la 103, en `relevo/avisos-002.md`, `relevo/avisos-004.md`, `relevo/avisos-102.md` y `relevo/avisos-103.md`.
+Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-201.md`; lo de la 002, la 004, la 102, la 103 y la 203, en `relevo/avisos-002.md`, `relevo/avisos-004.md`, `relevo/avisos-102.md`, `relevo/avisos-103.md` y `relevo/avisos-203.md`.
 
 ## 2. El caso guía
 
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
-1. **203 Tareas y orquestador.** La pieza que más pesa. En marcha en `spec/203-tareas`: están los flujos, la revisión y las rutas; siguen el vigilante y quién lee cada evento. Encargo: `relevo/203-tareas.md`, en su rama.
-2. **301 Puerta y aprobaciones.** Encargo: `relevo/301-puerta.md`. Empieza cuando la 203 esté en `main`.
-3. **302 Correo con clientes** y **303 Traspasos.**
-4. **305 Bandeja y control** y **205 Pantallas de trabajo.** Sin ellas el caso guía funciona, pero no se ve.
-5. **304 Repetición y transparencia.**
-6. **206 Elección de modelos** y **306 Evals.** Necesitan la clave de OpenRouter.
+1. **301 Puerta y aprobaciones.** La siguiente. Encargo: `relevo/301-puerta.md`.
+2. **302 Correo con clientes** y **303 Traspasos.**
+3. **305 Bandeja y control** y **205 Pantallas de trabajo.** Sin ellas el caso guía funciona, pero no se ve.
+4. **304 Repetición y transparencia.**
+5. **206 Elección de modelos** y **306 Evals.** Necesitan la clave de OpenRouter.
 
 **Hecho cuando:** el caso guía va de punta a punta con un modelo de verdad, se ve en directo, se repite paso a paso y las evals están en verde. Cierra las fases 3 y 4.
 

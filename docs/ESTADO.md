@@ -6,7 +6,8 @@ Al día a 1/1/2027. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden,
 
 ```
 pnpm install && pnpm dev        abre http://localhost:5173/api/dev/entrar: entras como Marta
-pnpm demo:pulse                 en otra terminal: cambia la base de datos y la oficina se mueve
+pnpm demo:task                  en otra terminal: Marta pide una oferta, y se ve en la oficina cómo se hace
+pnpm demo:pulse                 cambia la base de datos y la oficina se mueve
 pnpm demo:mail                  cuatro clientes escriben a Brisa Norte: se ven en http://localhost:8025
 ```
 
@@ -21,7 +22,7 @@ Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada 
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
-La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas, la planta, la auditoría y las fichas. Una planta guardada nunca se pisa sola.
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas, la planta, la auditoría, las fichas y las tareas. Una planta guardada nunca se pisa sola.
 
 Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 31/12: `pnpm infra:down` y otra vez `pnpm dev`.
 
@@ -55,6 +56,8 @@ Para cerrar la fase 1 falta el editor (003).
 
 **De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa, ni esquivarla moviendo o borrando al agente. Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205).
 
+**De la fase 3 · Las tareas y el orquestador (203), ya en `main`.** Se pide algo, el orquestador decide quién lo hace, se lo lleva a su mesa, el agente lo hace y otro modelo lo revisa. Se ve en la oficina en directo. Si no está claro de quién es, pregunta. Si un agente necesita algo de otro departamento, sale otra tarea que paga la primera. Se puede matar el proceso a mitad y al volver termina, sin repetir pasos. Lo que se atasca se avisa en menos de dos minutos; se cancela en dos segundos y se sigue desde donde estaba. Cada tarea la lee solo quien tiene que leerla, y nadie puede saber cuánto tarda una persona en contestar. Al borrar una ficha se borra también lo que los agentes consultaron de ella. El revisor encontró cinco bloqueantes, ya arreglados. Se prueba con `pnpm demo:task`, o con `pnpm demo:task "lo que quieras pedir"`; contesta el modelo simulado, que solo sabe hacer unas pocas cosas. Falta la pantalla (205), y que lo atascado salga en «te esperan» (301).
+
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
 - Contratos y API de agentes, tareas, chat, aprobaciones, traspasos, correo, documentos y equipos. Revisados en dos rondas: ocho bloqueantes en la primera, tres en la segunda, y ninguno pendiente.
@@ -66,14 +69,13 @@ Para cerrar la fase 1 falta el editor (003).
 
 ## A medias
 
-Estas ramas tienen trabajo hecho que no está en `main`. Las dos están subidas.
+Esta rama tiene trabajo hecho que no está en `main`. Está subida.
 
-| Rama               | Qué trae                                                             | Cómo está                                                                                                                                              |
-| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spec/203-tareas`  | Las tareas y el orquestador, y la limpieza de ficheros sin documento | En marcha. Reparte, hace, revisa y cierra tareas, y aguanta que maten el proceso a mitad. Tiene sus rutas; siguen el vigilante y quién lee cada evento |
-| `spec/005-escaneo` | Paredes a partir de un vídeo                                         | Revisada: no entra hasta cerrar dos fallos de privacidad                                                                                               |
+| Rama               | Qué trae                     | Cómo está                                                |
+| ------------------ | ---------------------------- | -------------------------------------------------------- |
+| `spec/005-escaneo` | Paredes a partir de un vídeo | Revisada: no entra hasta cerrar dos fallos de privacidad |
 
-Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
+Por dónde va está en su encargo, `docs/relevo/005-escaneo-tramo2.md`.
 
 **El vídeo, medido con uno sintético de tres salas.** El 79 % de las paredes a menos de 25 cm (la vara es el 80) y el 98 % de lo dibujado existe. Lo que peor sale es el cristal, un 56 %. Puertas, 1 de 6: todavía no se buscan. El revisor midió las paredes por su cuenta y le sale lo mismo. No está probada la oficina entera de punta a punta, ni ningún vídeo real.
 
@@ -81,7 +83,7 @@ Por dónde va cada una está en su encargo de `docs/relevo/`, dentro de su rama.
 
 ## Siguiente
 
-Acabar la 203, que está en marcha. Detrás, la 301: la puerta y las aprobaciones. Todo, en `docs/ROADMAP.md`.
+La 301: la puerta y las aprobaciones. Nada sale de la empresa sin que alguien lo apruebe. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 

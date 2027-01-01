@@ -1,10 +1,10 @@
 import type { Member, MemberInput } from '@office/contracts/api'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { member, session, user } from '../../accounts/tables.ts'
 import type { Accounts, AccountsTx } from '../../db/accounts.ts'
 import { wakeStreams } from '../../events/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { writeAudit } from '../audit/index.ts'
+import { changesIn, writeAudit } from '../audit/index.ts'
 import { linkRecord, recordsByAccount } from '../people/index.ts'
 import { cancelInvitationsFrom } from './invitations.ts'
 import {
@@ -17,6 +17,7 @@ import {
   roleIn,
 } from './membership.ts'
 import { departmentManager } from './tables.ts'
+import { accessInWords, cancelledInWords } from './words.ts'
 
 export function listMembers(accounts: Accounts, { orgId }: Asker): Promise<Member[]> {
   return accounts.withOrg(orgId, (tx) => readMembers(tx), { readOnly: true })
@@ -39,11 +40,17 @@ export function updateMember(
     await tx.update(member).set({ role: input.role }).where(membershipOf(tx, userId))
     await giveDepartments(tx, userId, input.managedDepartmentIds)
     await linkRecord(tx, userId, input.personId)
-    if (!managesMembers(input.role)) await cancelInvitationsFrom(tx, userId)
+    const cancelled = managesMembers(input.role) ? [] : await cancelInvitationsFrom(tx, userId)
     const updated = await findMember(tx, userId)
     await writeAudit(tx, {
+      topic: 'access',
       actor: asker.actor,
       action: 'member.updated',
+      text: `ha cambiado el acceso de ${target.name}`,
+      details: [
+        ...changesIn(await accessInWords(tx, target), await accessInWords(tx, updated)),
+        ...cancelledInWords(cancelled),
+      ],
       subject: { type: 'user', id: userId, label: target.name },
       data: {
         role: { from: target.role, to: updated.role },
@@ -65,7 +72,10 @@ export function removeMember(accounts: Accounts, asker: Asker, userId: string): 
       }
       await refuseLastOwner(tx)
     }
-    await cancelInvitationsFrom(tx, userId)
+    const details = [
+      ...(await accessInWords(tx, target)),
+      ...cancelledInWords(await cancelInvitationsFrom(tx, userId)),
+    ]
     // The keys of the database do the rest: departments they ran and the link to their record.
     await tx.delete(member).where(membershipOf(tx, userId))
     await tx
@@ -73,8 +83,11 @@ export function removeMember(accounts: Accounts, asker: Asker, userId: string): 
       .set({ activeOrganizationId: null })
       .where(and(eq(session.userId, userId), eq(session.activeOrganizationId, tx.orgId)))
     await writeAudit(tx, {
+      topic: 'access',
       actor: asker.actor,
       action: 'member.removed',
+      text: `ha quitado el acceso a ${target.name}`,
+      details,
       subject: { type: 'user', id: userId, label: target.name },
       data: { role: target.role },
     })
@@ -100,7 +113,7 @@ async function readMembers(tx: AccountsTx, userId?: string): Promise<Member[]> {
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(and(eq(member.organizationId, tx.orgId), userId ? eq(member.userId, userId) : undefined))
-    .orderBy(asc(user.name), asc(user.id))
+    .orderBy(sql`${user.name} COLLATE "es-x-icu"`, asc(user.id))
   const runs = await tx
     .select({ userId: departmentManager.userId, departmentId: departmentManager.departmentId })
     .from(departmentManager)

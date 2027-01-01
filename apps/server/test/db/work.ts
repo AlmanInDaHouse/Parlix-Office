@@ -11,11 +11,11 @@ import type { SimulatedTurn } from '@office/testkit/model'
 import { asc, eq } from 'drizzle-orm'
 import { expect } from 'vitest'
 import type { Database, OrgTx } from '../../src/db/index.ts'
-import { readEvents } from '../../src/events/index.ts'
 import { type OrgContext, toOrgContext } from '../../src/http/context.ts'
 import { listAgentsLive } from '../../src/modules/agents/index.ts'
 import { grantsFor } from '../../src/modules/org/grants.ts'
 import { task, taskStep } from '../../src/modules/work/tables.ts'
+import { readUncut } from './events.ts'
 
 /** A task as the database keeps it, without going through any route. */
 export async function addTask(tx: OrgTx, fields: Partial<typeof task.$inferInsert> = {}) {
@@ -113,7 +113,7 @@ export async function eventsOf(database: Database, orgId: string): Promise<Offic
   const all: OfficeEvent[] = []
   for (;;) {
     const after = all.at(-1)?.seq ?? 0
-    const page = await database.withOrg(orgId, (tx) => readEvents(tx, { after, limit: 500 }))
+    const page = await database.withOrg(orgId, (tx) => readUncut(tx, { after, limit: 500 }))
     if (page.length === 0) return all
     all.push(...page)
   }

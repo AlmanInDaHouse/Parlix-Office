@@ -33,6 +33,17 @@ describe('checkProfileText', () => {
     expect(categories(text)).toEqual([])
   })
 
+  it('says where the first one of each kind is, whichever pattern finds it', () => {
+    const written = 'Ana Ruiz (diabética, enferma)'
+    expect(checkProfileText(written)).toMatchObject([
+      { category: 'health', excerpt: 'diabética', index: written.indexOf('diabética') },
+    ])
+  })
+
+  it('does not take for it the same letters inside another word', () => {
+    expect(checkProfileText('Javagos, vago')).toMatchObject([{ excerpt: 'vago', index: 9 }])
+  })
+
   it('quotes the words as they were written, accents included', () => {
     expect(checkProfileText('Lleva medicación diaria')[0]?.excerpt).toBe('medicación')
   })

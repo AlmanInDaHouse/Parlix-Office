@@ -10,25 +10,16 @@ import { isUuid } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { readPolicies } from '../agents/index.ts'
+import { dollars, readPolicies } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { tidy } from '../knowledge/index.ts'
 import { wakeTask } from './advance.ts'
+import { askedInWords, toldOf } from './audit-words.ts'
 import { openTask } from './open.ts'
-import {
-  departmentsOf,
-  findTask,
-  hasAskedForIt,
-  optionsOf,
-  subjectOf,
-  toCard,
-  toQuestion,
-} from './read.ts'
+import { departmentsOf, findTask, hasAskedForIt, optionsOf, toCard, toQuestion } from './read.ts'
 import { show } from './show.ts'
 import { holdTask } from './steps.ts'
 import { question, task } from './tables.ts'
-
-const euros = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
 /** Somebody asks the orchestrator for something. It is saved and answered at once: the work comes later. */
 export function createTask(
@@ -44,7 +35,7 @@ export function createTask(
     }
     const { perTaskUsd } = (await readPolicies(tx)).organization
     if (budgetUsd !== null && budgetUsd > perTaskUsd) {
-      const message = `Como mucho, ${euros.format(perTaskUsd)} $: es el tope de la empresa por tarea.`
+      const message = `Como mucho, ${dollars(perTaskUsd)}: es el tope de la empresa por tarea.`
       throw new ApiFailure('invalid', message, [{ path: ['budgetUsd'], message }])
     }
     const row = await openTask(tx, {
@@ -58,7 +49,7 @@ export function createTask(
     await writeAudit(tx, {
       actor: context.actor,
       action: 'task.requested',
-      subject: subjectOf(row),
+      ...toldOf(row, 'requested', [{ label: 'Presupuesto', value: dollars(row.budgetUsd) }]),
       data: { budgetUsd: row.budgetUsd },
     })
     return toCard(tx, row)
@@ -122,9 +113,9 @@ export function answerQuestion(
     await writeAudit(tx, {
       actor: context.actor,
       action: 'question.answered',
-      subject: subjectOf(held.row),
+      ...toldOf(held.row, 'answered', askedInWords(saved.about)),
       departmentId: (await departmentsOf(tx, [row.id])).get(row.id)?.[0] ?? null,
-      data: { about: saved.about, question: saved.text, label, text: saved.answerText },
+      data: { questionId: saved.id },
     })
     held.hasMoved = true
     await show(tx, held)

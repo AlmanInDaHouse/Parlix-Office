@@ -75,7 +75,9 @@ describe('inviting', () => {
     expect(mail?.message.text).toContain(company.owner.email)
     expect(linkIn(mail?.message)).toBe(`${WEB}/invitacion/${data.id}`)
 
-    const log = await test.database.withOrg(company.orgId, (tx) => tx.select().from(auditLog))
+    const log = await test.database.withOrg(company.orgId, (tx) =>
+      tx.select().from(auditLog).orderBy(auditLog.at),
+    )
     expect(log.at(-1)).toMatchObject({
       action: 'invitation.created',
       actor: { id: company.owner.userId },
@@ -232,7 +234,9 @@ describe('accepting', () => {
     expect(session.organizations).toHaveLength(2)
     const { data } = await company.owner.browser.call('listInvitations')
     expect(data.invitations).toMatchObject([{ status: 'accepted' }])
-    const log = await test.database.withOrg(company.orgId, (tx) => tx.select().from(auditLog))
+    const log = await test.database.withOrg(company.orgId, (tx) =>
+      tx.select().from(auditLog).orderBy(auditLog.at),
+    )
     expect(log.at(-1)).toMatchObject({ action: 'invitation.accepted', actor: { id: guest.userId } })
   })
 

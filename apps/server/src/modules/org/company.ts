@@ -6,7 +6,7 @@ import type { Accounts } from '../../db/accounts.ts'
 import { isUuid } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { furnishCompany } from '../../seed/new-company.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
 
 /** The company, its owner and its orchestrator: all three or none. This session will start in it. */
 export async function createCompany(
@@ -21,8 +21,11 @@ export async function createCompany(
     await tx.insert(member).values({ organizationId: id, userId: user.id, role: 'owner' })
     await furnishCompany(tx)
     await writeAudit(tx, {
+      topic: 'access',
       actor: { type: 'user', id: user.id, label: user.name },
       action: 'organization.created',
+      text: `ha creado la empresa ${quoted(name)}`,
+      details: [],
       subject: { type: 'organization', id, label: name },
     })
     await tx.update(session).set({ activeOrganizationId: id }).where(eq(session.id, sessionId))

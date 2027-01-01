@@ -5,9 +5,11 @@ import type { OrgTx } from '../../db/index.ts'
 import { startFlow, wakeFlow } from '../../flows/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
+import { dollars } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
+import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
-import { departmentsOf, findTask, hasAskedForIt, subjectOf, toCard } from './read.ts'
+import { departmentsOf, findTask, hasAskedForIt, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
 import { addStep, changeStep, type HeldTask, holdTask, isStandstill, toSummary } from './steps.ts'
 import { question, type TaskRow, task, taskRound, taskStep } from './tables.ts'
@@ -99,7 +101,7 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
   await writeAudit(tx, {
     actor,
     action: 'task.cancelled',
-    subject: subjectOf(held.row),
+    ...toldOf(held.row, 'cancelled'),
     departmentId: (await departmentsOf(tx, [taskId])).get(taskId)?.[0] ?? null,
   })
 }
@@ -141,10 +143,14 @@ export function resumeTask(
     const runBefore = held.row.runId
     const runId = randomUUID()
     await saveTask(tx, held, { runId })
+    const more =
+      extraBudgetUsd === null
+        ? []
+        : [{ label: 'Presupuesto que se añade', value: dollars(extraBudgetUsd) }]
     await writeAudit(tx, {
       actor: context.actor,
       action: 'task.resumed',
-      subject: subjectOf(row),
+      ...toldOf(row, 'resumed', more),
       departmentId: (await departmentsOf(tx, [row.id])).get(row.id)?.[0] ?? null,
       data: { extraBudgetUsd },
     })

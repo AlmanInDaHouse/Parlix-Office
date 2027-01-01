@@ -41,6 +41,7 @@ export {
   type ToolResult,
 } from './model/call.ts'
 export { openModels } from './model/open.ts'
+export { dollars } from './money.ts'
 export { createOrchestrator, findOrchestrator } from './orchestrator.ts'
 export { readPolicies } from './policy.ts'
 export { agentRoutes } from './routes.ts'

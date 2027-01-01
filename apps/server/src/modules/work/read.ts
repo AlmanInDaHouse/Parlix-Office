@@ -117,9 +117,6 @@ export async function toCard(tx: OrgTx, row: TaskRow): Promise<TaskCard> {
   return card
 }
 
-/** How it is called in the audit. */
-export const subjectOf = ({ id, title }: TaskRow) => ({ type: 'task', id, label: title })
-
 export function readTask(context: OrgContext, taskId: string): Promise<TaskDetail> {
   return context.run(
     async (tx) => {

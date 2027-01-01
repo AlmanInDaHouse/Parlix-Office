@@ -8,6 +8,7 @@ import { ApiFailure } from '../../http/failure.ts'
 import { type AuditRecord, writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { canSee } from './agents.ts'
+import { agentsIn, haltInWords } from './audit-words.ts'
 import { nameOfDepartment } from './departments.ts'
 import { refused } from './failures.ts'
 import { setAgentState } from './live.ts'
@@ -49,8 +50,11 @@ export function haltAgents(
     if (changed.length > 0) {
       const lifted = changed.map(({ level, haltedBy }) => ({ level, by: haltedBy.label }))
       await writeAudit(tx, {
+        topic: 'agents',
         actor: context.actor,
         action: request.halted ? 'agents.halted' : 'agents.resumed',
+        text: `${request.halted ? 'ha parado' : 'ha vuelto a poner en marcha'} ${agentsIn(subject)}`,
+        details: haltInWords(request.reason, request.halted ? [] : lifted.map(({ by }) => by)),
         subject,
         departmentId,
         data: { reason: request.reason || null, ...(!request.halted && { lifted }) },

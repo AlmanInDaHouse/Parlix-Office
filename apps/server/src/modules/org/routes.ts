@@ -4,6 +4,13 @@ import type { Accounts } from '../../db/accounts.ts'
 import { type Api, DONE } from '../../http/api.ts'
 import { createCompany, switchCompany } from './company.ts'
 import {
+  createDepartment,
+  type DepartmentDependencies,
+  deleteDepartment,
+  listDepartments,
+  updateDepartment,
+} from './departments.ts'
+import {
   acceptInvitation,
   cancelInvitation,
   createInvitation,
@@ -12,13 +19,14 @@ import {
 } from './invitations.ts'
 import { listMembers, removeMember, updateMember } from './members.ts'
 
-export interface OrgRoutesDependencies {
+export interface OrgRoutesDependencies extends DepartmentDependencies {
   auth: Auth
   accounts: Accounts
   webOrigin: string
 }
 
-export function orgRoutes(api: Api, { auth, accounts, webOrigin }: OrgRoutesDependencies) {
+export function orgRoutes(api: Api, dependencies: OrgRoutesDependencies) {
+  const { auth, accounts, webOrigin } = dependencies
   const { limits } = auth
 
   api.signedIn(sessionEndpoints.getSession, { company: 'optional' }, (_input, call, identity) =>
@@ -32,6 +40,23 @@ export function orgRoutes(api: Api, { auth, accounts, webOrigin }: OrgRoutesDepe
   api.signedIn(sessionEndpoints.switchOrganization, {}, async ({ body }, _call, identity) => {
     await switchCompany(accounts, identity, body.organizationId)
     return api.sessionOf(identity, body.organizationId)
+  })
+
+  api.route(peopleEndpoints.listDepartments, {}, async (_input, context) => ({
+    departments: await listDepartments(context, dependencies),
+  }))
+
+  api.route(peopleEndpoints.createDepartment, {}, ({ body }, context) =>
+    createDepartment(context, body),
+  )
+
+  api.route(peopleEndpoints.updateDepartment, {}, ({ params, body }, context) =>
+    updateDepartment(context, params.departmentId, body, dependencies),
+  )
+
+  api.route(peopleEndpoints.deleteDepartment, {}, async ({ params }, context) => {
+    await deleteDepartment(context, params.departmentId, dependencies)
+    return DONE
   })
 
   const managed = { permission: 'members.manage' } as const

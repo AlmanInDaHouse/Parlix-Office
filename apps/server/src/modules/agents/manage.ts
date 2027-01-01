@@ -11,10 +11,11 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
 import { tidy, tidyLine } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { noSuchAgent, readAgent } from './agents.ts'
+import { agentInWords, changesInWords } from './audit-words.ts'
 import { changesBetween } from './changes.ts'
 import { nameOfDepartment } from './departments.ts'
 import { invalid, refused } from './failures.ts'
@@ -57,8 +58,11 @@ export async function createAgent(
     await giveTools(tx, row.id, tools)
     await tx.insert(agentState).values({ agentId: row.id, halted: await isHalted(tx, row.id) })
     await writeAudit(tx, {
+      topic: 'agents',
       actor: context.actor,
       action: 'agent.created',
+      text: `ha creado el agente ${quoted(row.name)}`,
+      details: await agentInWords(tx, fields),
       subject: subjectOf(row),
       departmentId: row.departmentId,
       data: fields,
@@ -137,8 +141,11 @@ export function deleteAgent(
     await leavePlan(tx, row, context.actor)
     await tx.delete(agent).where(eq(agent.id, row.id))
     await writeAudit(tx, {
+      topic: 'agents',
       actor: context.actor,
       action: 'agent.deleted',
+      text: `ha borrado el agente ${quoted(row.name)}`,
+      details: await agentInWords(tx, fields),
       subject: subjectOf(row),
       departmentId: row.departmentId,
       data: fields,
@@ -183,8 +190,11 @@ async function save(
   // Where it goes there may be a stop, and where it was there may have been one.
   if (isMoving) await change.resumeWork(tx, await showHalts(tx, context.actor))
   await writeAudit(tx, {
+    topic: 'agents',
     actor: context.actor,
     action: 'agent.updated',
+    text: `ha cambiado el agente ${quoted(after.name)}`,
+    details: await changesInWords(tx, changes),
     subject: { ...subjectOf(row), label: after.name },
     departmentId: after.departmentId,
     data: changes,

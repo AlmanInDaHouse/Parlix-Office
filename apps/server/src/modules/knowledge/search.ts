@@ -68,7 +68,7 @@ export async function findDocuments(tx: OrgTx, { query, reach, kind }: Search): 
       ${documentPassage.context} || ${documentPassage.text} AS excerpt
     FROM best JOIN ${documentPassage}
       ON ${documentPassage.documentId} = best.id AND ${documentPassage.position} = best.position
-    ORDER BY best.score DESC, best.title, best.id
+    ORDER BY best.score DESC, best.title COLLATE "es-x-icu", best.id
     LIMIT ${FOUND_MAX}`)
   return rows.map(({ documentId, excerpt, part }) => ({
     documentId,

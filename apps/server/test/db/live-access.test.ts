@@ -27,10 +27,11 @@ const say = (orgId: string, detail: string) =>
     await setAgentState(tx, { agentId: first?.id ?? '', state: 'working', actor, detail })
   })
 
+/** Whoever loses it could read everything until then: if not, their not getting it would prove nothing. */
 describe('the live channel of whoever loses the access', () => {
   it('is cut in seconds, without sending them anything else, and the others go on', async () => {
     const { orgId, owner, join } = await app.company()
-    const laura = await join('employee')
+    const laura = await join('auditor')
     const [hers, ours] = [await listen(laura.browser), await listen(owner.browser)]
     await say(orgId, 'antes')
     await expect.poll(() => hers.text()).toContain('antes')
@@ -49,7 +50,7 @@ describe('the live channel of whoever loses the access', () => {
 
   it('is cut as well when they sign out in another window', async () => {
     const { orgId, join } = await app.company()
-    const laura = await join('employee')
+    const laura = await join('auditor')
     const stream = await listen(laura.browser)
     expect((await laura.browser.anotherWindow().call('signOut')).status).toBe(200)
     await say(orgId, 'despues')
@@ -62,7 +63,7 @@ describe('the live channel of whoever loses the access', () => {
     const { browser, userId } = ours.owner
     await test.accounts.db
       .insert(member)
-      .values({ organizationId: theirs.orgId, userId, role: 'employee' })
+      .values({ organizationId: theirs.orgId, userId, role: 'auditor' })
     const stream = await listen(browser)
     const window = browser.anotherWindow()
     await window.call('switchOrganization', { body: { organizationId: theirs.orgId } })
@@ -83,7 +84,7 @@ describe('the live channel of whoever loses the access', () => {
     const { browser, userId } = ours.owner
     await test.accounts.db
       .insert(member)
-      .values({ organizationId: theirs.orgId, userId, role: 'employee' })
+      .values({ organizationId: theirs.orgId, userId, role: 'auditor' })
     const stream = await listen(browser)
     await expect.poll(() => stream.text()).toMatch(/^id: \S+$/m)
     const last = stream.text().match(/^id: (\S+)$/m)?.[1] ?? ''
@@ -113,7 +114,7 @@ describe('the live channel of whoever loses the access', () => {
 
   it('is cut when the session runs out by itself, at the next beat at the latest', async () => {
     const { orgId, join } = await app.company()
-    const laura = await join('employee')
+    const laura = await join('auditor')
     const stream = await listen(laura.browser)
     await test.accounts.db
       .update(session)

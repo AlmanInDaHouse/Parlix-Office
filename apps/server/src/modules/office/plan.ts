@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { EventActor, OfficePlan, PlacedObject, PlanSubject } from '@office/contracts'
 import type { PlanVersion, PlanVersionInfo, SavePlanRequest } from '@office/contracts/api'
 import { desc, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { listAgentsLive } from '../agents/index.ts'
-import { writeAudit } from '../audit/index.ts'
+import { quoted, writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { keyOf, type PlanChanges, planChanges, subjectsIn } from './changes.ts'
@@ -81,8 +82,14 @@ export async function savePlan(
   if (!saved) throw new Error('La planta no se ha guardado')
   await replacePlacements(tx, saved.version, request.plan)
   await writeAudit(tx, {
+    topic: 'office',
     actor: savedBy,
     action: 'plan.saved',
+    text: `ha guardado la planta ${quoted(request.plan.name)}`,
+    details: [
+      { label: 'Versión', value: String(saved.version) },
+      ...(request.note ? [{ label: 'Nota', value: request.note }] : []),
+    ],
     subject: { type: 'floor_plan', id: null, label: request.plan.name },
     departmentId: onlyDepartmentOf(changes),
     data: { version: saved.version, note: request.note },
@@ -102,7 +109,8 @@ export async function restorePlanVersion(
   const { plan, removed } = withoutSubjects(old.plan, (ref) => !known.subjects.has(keyOf(ref)))
   const missing = removed === 1 ? '1 elemento que ya no existe' : `${removed} que ya no existen`
   const note = `Recuperada la versión ${version}${removed > 0 ? `, sin ${missing}` : ''}`
-  const request = { plan: withoutDepartments(plan, known.departments), baseVersion, note }
+  const isGone = (id: string) => !known.departments.has(id)
+  const request = { plan: withoutDepartments(plan, isGone), baseVersion, note }
   return savePlan(tx, request, editor)
 }
 
@@ -130,6 +138,24 @@ export async function removeFromPlan(
       within: async () => null,
     },
   )
+}
+
+/**
+ * For whoever deletes a department: its rooms are left without an owner in the same transaction. If not,
+ * nobody could save the plan again, because it would have a department that does not exist.
+ */
+export async function releaseRooms(
+  tx: OrgTx,
+  department: { id: string; name: string },
+  savedBy: EventActor,
+): Promise<PlanVersionInfo | null> {
+  const baseVersion = await lockCurrentVersion(tx)
+  const current = await readCurrentPlan(tx)
+  if (!current) return null
+  const plan = withoutDepartments(current.plan, (id) => id === department.id)
+  if (isDeepStrictEqual(plan, current.plan)) return null
+  const note = `Se borra ${quoted(department.name)}: sus salas quedan sin departamento`
+  return savePlan(tx, { plan, baseVersion, note }, { actor: savedBy, within: async () => null })
 }
 
 /**
@@ -244,12 +270,11 @@ function withoutSubjects(plan: OfficePlan, isGone: (ref: PlanSubject) => boolean
 }
 
 /** The room stays, waiting for somebody to say whose it is now. */
-function withoutDepartments(plan: OfficePlan, known: Set<string>): OfficePlan {
-  const isGone = (id: string | null) => id !== null && !known.has(id)
+function withoutDepartments(plan: OfficePlan, isGone: (id: string) => boolean): OfficePlan {
   const floors = plan.floors.map((floor) => ({
     ...floor,
     rooms: floor.rooms.map((room) =>
-      isGone(room.departmentId) ? { ...room, departmentId: null } : room,
+      room.departmentId && isGone(room.departmentId) ? { ...room, departmentId: null } : room,
     ),
   }))
   return { ...plan, floors }

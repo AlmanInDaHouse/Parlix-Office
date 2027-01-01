@@ -2,7 +2,7 @@ import type { ApprovalDecision } from '@office/contracts/api'
 import { brisaNorteMailbox, brisaNorteMails, type DemoMail } from '@office/testkit'
 import { and, asc, eq } from 'drizzle-orm'
 import { expect } from 'vitest'
-import { decideApproval } from '../../src/modules/approvals/index.ts'
+import { decideApproval, type OutsideTools } from '../../src/modules/approvals/index.ts'
 import { action } from '../../src/modules/approvals/tables.ts'
 import { mailReply } from '../../src/modules/comms/index.ts'
 import { mailMessage, mailThread } from '../../src/modules/comms/tables.ts'
@@ -21,9 +21,16 @@ export const demoMail = (key: DemoMail['key']) => {
  * The example company with its address, its clients and the real `mail.reply`. Nobody else has this address, so what
  * one test sends only gets to it.
  */
-export async function openMailBench(options: { waitsMs?: readonly number[] } = {}) {
+export async function openMailBench({
+  waitsMs,
+  outside = { 'mail.reply': mailReply },
+}: {
+  waitsMs?: readonly number[]
+  /** For whoever needs something else that reaches outside. */
+  outside?: OutsideTools
+} = {}) {
   const inbox = createSimulatedInbox()
-  const bench = await openTaskBench({ ...options, outside: { 'mail.reply': mailReply }, inbox })
+  const bench = await openTaskBench({ ...(waitsMs && { waitsMs }), outside, inbox })
   const { inCompany, marta } = bench
 
   const messageOf = (messageId: string, fromEmail?: string) =>

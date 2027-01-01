@@ -144,8 +144,19 @@ async function throughTheGate(
   }
   const input = (format as z.ZodType<ToolInput<ToolName>>).safeParse(asked)
   if (!input.success) throw new ApiFailure('invalid', `No es lo que pide «${label}».`)
-  return run(tx, { ...turn, given }, input.data)
+  const done = await run(tx, { ...turn, given }, input.data)
+  // What changes something says back what the agent has written, such as a title: it is as little to be trusted as
+  // what it had in front. What only looks something up says what was there.
+  return effect === 'read'
+    ? done
+    : { ...done, dataUsed: [...done.dataUsed, ...missingIn(done, dataUsed)] }
 }
+
+const missingIn = (done: { dataUsed: readonly DataUsed[] }, inFront: readonly DataUsed[]) =>
+  inFront.filter(
+    ({ trusted, kind, id }) =>
+      !trusted && !done.dataUsed.some((one) => one.kind === kind && one.id === id),
+  )
 
 /** The other times that somebody has done this part. */
 function timesBefore(steps: readonly StepRow[], step: StepRow): Before {

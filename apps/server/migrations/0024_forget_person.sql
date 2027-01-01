@@ -2,7 +2,9 @@
 --
 -- What each one had in front never changes (0021), and the server still has no grant to change it. This is the
 -- only exception, and it is good for nothing else: it only erases, always with the same words, in the company
--- of the transaction and for somebody who has no record there any more. The title stays, and so does what the
+-- of the transaction and for somebody who has no record there any more. What an agent asked for or left done in
+-- its own words is not touched, although it had looked them up: it is part of the task, which still says it, and
+-- whoever is at it would be left without knowing what to do. The title stays, and so does what the
 -- piece was made from, which is what keeps it closed.
 CREATE FUNCTION app.forget_person(gone uuid) RETURNS SETOF uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -23,6 +25,7 @@ BEGIN
       UPDATE public.step_context_part
       SET part = jsonb_set(part, '{text}', '"Se borró con la ficha de una persona."')
       WHERE org_id = company
+        AND part ->> 'kind' NOT IN ('task', 'previous')
         AND data_used @> jsonb_build_array(jsonb_build_object('kind', 'person', 'id', gone))
       RETURNING step_id
     )

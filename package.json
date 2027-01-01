@@ -31,6 +31,7 @@
     "db:reset": "node scripts/infra.ts up && node apps/server/scripts/db.ts reset",
     "demo:seed": "node scripts/infra.ts up && node apps/server/scripts/db.ts seed",
     "demo:pulse": "node scripts/infra.ts up && node apps/server/scripts/pulse.ts",
+    "demo:task": "node apps/server/scripts/demo-task.ts",
     "demo:mail": "node scripts/infra.ts up && node apps/server/scripts/demo-mail.ts",
     "worktree:env": "node scripts/worktree-env.ts"
   },

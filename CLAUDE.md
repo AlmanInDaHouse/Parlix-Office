@@ -25,6 +25,7 @@ pnpm e2e              pruebas en el navegador
 pnpm infra:up|down    Postgres y Mailpit (Docker si está; si no, nativos)
 pnpm db:reset --si    borra y rehace tu base de datos local
 pnpm demo:pulse       mueve agentes escribiendo en la base de datos
+pnpm demo:task        pide algo al orquestador y cuenta cómo va, con pnpm dev en marcha
 pnpm contracts:generate   regenera el JSON Schema tras cambiar un contrato
 pnpm worktree:env     puertos y base de datos propios para este worktree
 ```

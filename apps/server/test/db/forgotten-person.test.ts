@@ -19,6 +19,7 @@ import {
   type AskedTurn,
   finishes,
   openTaskBench,
+  plans,
   plansFor,
   reviews,
   type TaskBench,
@@ -285,6 +286,59 @@ describe('a turn that is half way', () => {
     expect([saysIt(readBy(first)), saysIt(readBy(second)), more]).toEqual([[JOB, CHANNEL], [], []])
     await expect.poll(whereIs).toEqual([])
   })
+})
+
+describe('what somebody who had looked them up has asked for or left done', () => {
+  const ORDER = 'Mide la sala de servidores: son 4 x 3 m.'
+  const DONE = 'La oferta está preparada, falta la medida.'
+  const MEASURED = 'Hacen falta 2,5 kW.'
+
+  it.each([
+    { whose: 'the daughter', kind: 'plan', says: [ORDER] },
+    { whose: 'the daughter', kind: 'work', says: [ORDER] },
+    { whose: 'the mother', kind: 'plan', says: [DONE, MEASURED] },
+  ] as const)(
+    'is still there for whoever is at it: $kind of $whose',
+    async ({ whose, kind: at, says }) => {
+      const { surname, gone } = await newPeople()
+      const [agentId, helper] = [await newAgent(), await newAgent()]
+      const [asked, thinking] = [door(), door()]
+      let [mother, held] = ['', '']
+      bench.model(async ({ taskId, kind, used, parts }) => {
+        const isMother = taskId === mother
+        const isAgain = parts.some((part) => part.kind === 'previous')
+        if (kind === at && (whose === 'the mother' ? isMother && isAgain : !isMother) && !held) {
+          held = taskId
+          asked.open()
+          await thinking.opened
+        }
+        if (kind === 'plan') {
+          if (!isMother)
+            return plans({ steps: [{ agentId: helper, title: 'Medir', instruction: ORDER }] })
+          return isAgain ? undefined : plansFor(agentId)
+        }
+        if (kind !== 'work') return undefined
+        if (!isMother) return finishes(MEASURED)
+        if (used.length === 0) return uses('directory.find', { query: surname })
+        return used.length === 1 ? uses('work.request', { text: ORDER }) : finishes(DONE)
+      })
+      mother = await bench.ask('¿Quién lleva esto?')
+      await asked.opened
+      await removed(gone)
+      thinking.open()
+      await bench.until(mother, 'done')
+      // Not in the title, which stays whatever happens.
+      const textsIn = (parts: readonly { text: string }[]) =>
+        parts.map(({ text }) => text).join(' ')
+      const last = textsIn(bench.turnsOf(held, at).at(-1)?.parts ?? [])
+      for (const one of says) expect(last).toContain(one)
+      const steps = await stepsOf(bench.test.database, bench.orgId, held)
+      const given = await contextOf(steps.findLast(({ kind }) => kind === at)?.id ?? '')
+      const kept = textsIn(given.pieces.map(({ part }) => part))
+      for (const one of says) expect(kept).toContain(one)
+      await expect.poll(whereIs).toEqual([])
+    },
+  )
 })
 
 /** A turn that is at it, and has already looked them up. */

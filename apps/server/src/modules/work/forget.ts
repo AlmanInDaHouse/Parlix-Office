@@ -12,7 +12,7 @@ import { documentIn } from './turn-answer.ts'
 /** So that it goes on from where it was, and not as if it had done nothing. */
 const FORGOTTEN = correctionPiece(
   'Se ha borrado una ficha',
-  'Han borrado la ficha de una persona, y con ella todo lo que tenías delante que hablaba de ella. Sigue sin eso. Si te hace falta, búscalo otra vez: puede que ahora sea cosa de otra persona. Lo que ya has hecho está en los resultados de tus herramientas, y no hay que repetirlo.',
+  'Han borrado la ficha de una persona, y con ella todo lo que tenías delante que hablaba de ella. Sigue sin eso. Si te hace falta, búscalo otra vez: puede que ahora sea cosa de otra persona. Lo que ya hayas hecho con tus herramientas sigue hecho, y no hay que repetirlo.',
 )
 
 /**

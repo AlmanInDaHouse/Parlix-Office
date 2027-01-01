@@ -59,7 +59,7 @@ describe('what an agent had in front, for somebody who has never seen one', () =
       trusted: false,
     }
     expect(used('Buscar en documentos', { hits: [hit] })).toEqual({
-      what: 'Lo que consultó: buscar en documentos',
+      what: 'Lo que hizo: buscar en documentos',
       blocks: [
         {
           title: 'Tarifa 2027',

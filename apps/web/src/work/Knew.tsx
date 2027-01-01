@@ -84,8 +84,14 @@ function Piece({ part }: Pick<StepContextPart, 'part'>) {
   const { what, blocks } = readPart(part)
   const isOutside = !part.trusted || blocks.some((block) => block.isOutside)
   const [only] = blocks
-  // What it says in its title is not said again inside.
-  const named = part.kind !== 'tool_result' && part.title !== only?.title ? part.title : null
+  const found = [...new Set(blocks.flatMap(({ title }) => title ?? []))]
+  // Closed, it already says what came out of it: there may be several searches, one under the other.
+  const named =
+    part.kind === 'tool_result'
+      ? found.length > 0
+        ? found.join(', ')
+        : only?.text.split('\n')[0]
+      : part.title
   return (
     <details open={part.kind === 'task' || undefined} className="group">
       <summary className="flex cursor-pointer list-none gap-3 py-3 [&::-webkit-details-marker]:hidden">

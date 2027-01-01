@@ -108,7 +108,7 @@ function Tasks({ session, canAsk }: { session: OpenSession; canAsk: boolean }) {
             }}
           />
           {!isNarrowed && (
-            <div className="@md:hidden">
+            <div className="-mt-1 -ml-2 @md:hidden">
               <Button kind="quiet" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
                 {showsAll ? 'Menos filtros' : 'Más filtros'}
               </Button>

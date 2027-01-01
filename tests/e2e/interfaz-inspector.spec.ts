@@ -217,3 +217,59 @@ test.describe('en un móvil', () => {
     await expect.poll(isOver).toBe(false)
   })
 })
+
+test('en un móvil, la fila elegida no se pinta encima de la ficha que la tapa', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lista?ver=agent:0a000005-0000-4000-8000-000000000003')
+  const sheet = page.getByRole('region', { name: 'Agente de marketing' })
+  await expect(sheet).toBeVisible()
+  // What is on top is also what gets the finger: where the row draws its line, and all along its edge.
+  const isCovered = () =>
+    page.evaluate(() => {
+      const row = document.querySelector('tr[aria-current="true"]')?.getBoundingClientRect()
+      const ids = [0.1, 0.5, 0.9].map((part) =>
+        row ? document.elementFromPoint(row.x + 1, row.y + row.height * part) : null,
+      )
+      const box = document.querySelector('.beside')
+      return ids.every((node) => node !== null && box?.contains(node))
+    })
+  await expect.poll(isCovered).toBe(true)
+  const layer = (selector: string) =>
+    page.locator(selector).evaluate((node) => getComputedStyle(node).position)
+  expect(await layer('.beside')).toBe('relative')
+})
+
+test('un nombre larguísimo y sin espacios no pisa su estado ni se corta en su ficha', async ({
+  page,
+}) => {
+  const long = 'AgenteDeReclamacionesYSeguimientoDeInstalacionesDelAreaMetropolitana'
+  const id = '0a000005-0000-4000-8000-000000000003'
+  await page.route('**/api/office/snapshot', async (route) => {
+    const response = await route.fetch()
+    const office = await response.json()
+    const agents = office.agents.map((agent: { agentId: string }) =>
+      agent.agentId === id ? { ...agent, name: long } : agent,
+    )
+    await route.fulfill({ response, json: { ...office, agents } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lista')
+  const row = page.getByRole('row').filter({ hasText: long })
+  const name = await row.getByRole('link', { name: long }).evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return range.getBoundingClientRect().right
+  })
+  const state = (await row.getByRole('cell').first().boundingBox())?.x ?? 0
+  expect(name).toBeLessThanOrEqual(state)
+  await page.goto(`/lista?ver=agent:${id}`)
+  const title = page.getByRole('heading', { level: 2, name: long })
+  await expect(title).toBeVisible()
+  const { inside, needs } = await title.evaluate((node) => ({
+    inside: node.clientWidth,
+    needs: node.scrollWidth,
+  }))
+  expect(needs).toBeLessThanOrEqual(inside)
+})

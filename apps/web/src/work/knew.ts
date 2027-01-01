@@ -39,7 +39,7 @@ const WHAT: Record<ContextPart['kind'], string> = {
   note: 'Lo que dijo una persona',
   question: 'Lo que había preguntado',
   answer: 'Lo que contestó una persona',
-  tool_result: 'Lo que consultó',
+  tool_result: 'Lo que hizo',
 }
 
 /**

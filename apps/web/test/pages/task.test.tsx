@@ -388,6 +388,30 @@ describe('one that has stopped', () => {
     expect(document.querySelector('.cloud')).toBeNull()
   })
 
+  it('does not offer it either when what has come out of it goes through a department of somebody else', async () => {
+    me = as([
+      { permission: 'tasks.request', departmentIds: null },
+      { permission: 'work.read', departmentIds: null },
+      { permission: 'budget.edit', departmentIds: ['d-sales'] },
+    ])
+    const own = { ...broke, task: { ...broke.task, departmentIds: ['d-sales'] } }
+    look(own)
+    await title('Oferta para 90 m²')
+    expect(screen.getByRole('textbox', { name: /Dinero que le añades/ })).toBeTruthy()
+    cleanup()
+    look(
+      { ...own, childTaskIds: ['t-2'] },
+      {
+        '/api/tasks/t-2': () =>
+          Response.json(
+            detail({ task: { id: 't-2', title: 'Mirar los equipos', departmentIds: ['d-it'] } }),
+          ),
+      },
+    )
+    await screen.findByRole('link', { name: 'Mirar los equipos' })
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  })
+
   it('stuck, goes on from where it was; and whoever only reads is told who can', async () => {
     const stuck = detail({
       task: { status: 'stuck', requestedBy: SOMEBODY },

@@ -53,7 +53,9 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
   useEffect(() => {
     if (last.current === state) return
     last.current = state
-    if (hasActed.current) goToTop()
+    // They may have gone on to something else while it was on its way, and then nothing has gone from under them.
+    const isAdrift = !document.activeElement || document.activeElement === document.body
+    if (hasActed.current && isAdrift) goToTop()
     hasActed.current = false
   }, [state])
 

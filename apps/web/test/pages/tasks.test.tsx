@@ -232,6 +232,33 @@ describe('the list of tasks', () => {
       await waitFor(async () => expect(await names()).toEqual(['Plantas de la entrada']))
     })
 
+    it('is not there either when it ends while somebody is somewhere else, or looking at other ones', async () => {
+      open('/tareas')
+      await rows()
+      await userEvent.click(screen.getByRole('link', { name: 'Lista' }))
+      await screen.findByRole('heading', { level: 1, name: 'Lista' })
+      await ends('t-1')
+      await userEvent.click(screen.getByRole('link', { name: 'Tareas' }))
+      await waitFor(async () => expect(await names()).toEqual(['Plantas de la entrada']))
+      await userEvent.click(screen.getByRole('radio', { name: 'Cerradas' }))
+      await waitFor(async () => expect(await names()).toEqual(['Oferta para 90 m²']))
+      await ends('t-2')
+      await userEvent.click(screen.getByRole('radio', { name: 'Abiertas' }))
+      expect(await screen.findByText(/No hay ninguna tarea abierta/)).toBeTruthy()
+    })
+
+    it('stays when it ends after coming back, although nothing had changed until then', async () => {
+      open('/tareas')
+      await rows()
+      await userEvent.click(screen.getByRole('link', { name: 'Lista' }))
+      await screen.findByRole('heading', { level: 1, name: 'Lista' })
+      await userEvent.click(screen.getByRole('link', { name: 'Tareas' }))
+      await rows()
+      await ends('t-1')
+      await waitFor(async () => expect((await rows())[0]?.textContent).toContain('Terminada'))
+      expect(await names()).toEqual(['Oferta para 90 m²', 'Plantas de la entrada'])
+    })
+
     it('goes when it stops being readable: staying would be to go on saying what it is called', async () => {
       open('/tareas')
       await rows()

@@ -538,6 +538,79 @@ describe('what the orchestrator asks', () => {
     expect(said()).toContain('Tu respuesta ha llegado.')
     expect(document.activeElement).not.toBe(document.body)
   })
+
+  it.each([
+    [
+      'somebody else, saying the same',
+      by(SOMEBODY, 'Mi respuesta, a medias'),
+      /contestado alguien/,
+    ],
+    ['this person, from another window', by(MARTA, 'Otra'), /Ya la has contestado/],
+  ])('does not take for the one that was cut the one of %s', async (_whose, other, notice) => {
+    look(asking(open_), post('/api/questions/q-1/answer', cut))
+    await write()
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    await screen.findByText('No se sabe si tu respuesta ha llegado')
+    task = goesOn(other)
+    await userEvent.click(screen.getByRole('button', { name: 'Mirar si ha llegado' }))
+    expect(await screen.findByText(notice)).toBeTruthy()
+    expect(screen.getByText('Habías escrito: «Mi respuesta, a medias»')).toBeTruthy()
+    expect(said()).not.toContain('Tu respuesta ha llegado')
+  })
+
+  it('does not say that it has not arrived when it has not been possible to look', async () => {
+    let isCut = false
+    look(asking(open_), {
+      ...post('/api/questions/q-1/answer', cut),
+      '/api/tasks/t-1': () => (isCut ? cut() : Response.json(task)),
+    })
+    await write()
+    isCut = true
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Mirar si ha llegado' }))
+    await screen.findByText(/Todavía no se puede mirar/)
+    expect(screen.queryByText('Tu respuesta no ha llegado')).toBeNull()
+    expect(screen.getByText('No se sabe si tu respuesta ha llegado')).toBeTruthy()
+    isCut = false
+    await userEvent.click(screen.getByRole('button', { name: 'Mirar si ha llegado' }))
+    expect(await screen.findByText('Tu respuesta no ha llegado')).toBeTruthy()
+  })
+
+  /** They have gone to do something else with the keyboard. */
+  const elsewhere = () => {
+    const link = screen.getByRole('link', { name: 'Organigrama' })
+    act(() => link.focus())
+    return link
+  }
+
+  it('leaves the keyboard where it is when whoever was writing is already somewhere else', async () => {
+    look(asking(open_))
+    await write()
+    const link = elsewhere()
+    await becomes(goesOn(by(SOMEBODY, 'Sí')))
+    await screen.findByText('Ya la ha contestado alguien')
+    expect(document.activeElement).toBe(link)
+  })
+
+  it('leaves it also when what was sent arrives once they have gone somewhere else', async () => {
+    let arrive = () => {}
+    const slow = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    look(asking(open_), {
+      'POST /api/questions/q-1/answer': async () => {
+        await slow
+        task = goesOn(by(MARTA, 'Mi respuesta, a medias'))
+        return Response.json(question())
+      },
+    })
+    await write()
+    await userEvent.click(screen.getByRole('button', { name: 'Contestar' }))
+    const link = elsewhere()
+    arrive()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(document.activeElement).toBe(link)
+  })
 })
 
 describe('one that has stopped', () => {

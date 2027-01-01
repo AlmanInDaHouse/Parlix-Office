@@ -17,7 +17,7 @@ export function useTasks(search: TasksSearch) {
     agentId: search.agente,
     limit: 30,
   }
-  const { data, error, refetch, isPlaceholderData, ...more } = useInfiniteQuery({
+  const { data, error, refetch, isPlaceholderData, isStale, ...more } = useInfiniteQuery({
     // By its name first, like all the others: with that it is asked again when a task changes.
     queryKey: ['listTasks', query],
     queryFn: ({ pageParam }) => call('listTasks', { query: { ...query, cursor: pageParam } }),
@@ -32,6 +32,8 @@ export function useTasks(search: TasksSearch) {
       data?.pages.map((page) => page.tasks),
       filter,
       isPlaceholderData,
+      // What was left from the last time, until it is known what has happened since.
+      (isStale && !more.isFetchedAfterMount) || error !== null,
     ),
     /** What these are the answer to. It is the last filter when the one of now has not come yet. */
     isOld: isPlaceholderData,
@@ -47,9 +49,15 @@ export function useTasks(search: TasksSearch) {
  * The server puts first what has changed last, and while there is work going on that is every second: whoever goes
  * to press one would press another. So each one stays where it was, and only the new ones go on top. Also the one
  * that is not what was asked for any more, because it has ended, for one: it stays with how it is now. On coming
- * back to the page, or on filtering, they are again as the server says.
+ * back to the page, or on filtering, they are again as the server says: what is there until it says it, which may
+ * have ended meanwhile, has no place to keep.
  */
-function useSteady(pages: TaskCard[][] | undefined, filter: string, isOld: boolean) {
+function useSteady(
+  pages: TaskCard[][] | undefined,
+  filter: string,
+  isOld: boolean,
+  isLeftOver: boolean,
+) {
   const last = useRef<{ filter: string; cards: readonly TaskCard[] }>({ filter, cards: [] })
   const before = last.current.filter === filter || isOld ? last.current.cards : []
   // While one page comes after another a task may change and be in both.
@@ -78,6 +86,6 @@ function useSteady(pages: TaskCard[][] | undefined, filter: string, isOld: boole
   for (const { id } of onTop) known.add(id)
   const cards = [...onTop, ...stays, ...[...asked.values()].filter(isNew)]
   // The same ones again give the same ones, so it does not matter how many times this is done.
-  last.current = { filter: isOld ? last.current.filter : filter, cards }
+  if (!isLeftOver) last.current = { filter: isOld ? last.current.filter : filter, cards }
   return cards
 }

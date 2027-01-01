@@ -35,6 +35,7 @@ const [support, marketing, systems, accounts] = [
 const [SUPPORT, SALES, IT] = [support, marketing, systems].map(
   ({ departmentId }) => departmentId ?? '',
 ) as [string, string, string]
+const OFFICE = accounts.departmentId ?? ''
 const documentCalled = (title: string) => {
   const found = brisaNorteDocuments.find((document) => document.title === title)
   if (!found) throw new Error(`No hay ningún «${title}»`)
@@ -163,11 +164,11 @@ describe('who can read a task', () => {
     const { taskId } = await done()
     const daughter = await bench.inCompany(async (tx) => {
       const id = await addTask(tx, { parentTaskId: taskId })
-      await tx.insert(taskDepartment).values({ taskId: id, departmentId: IT })
+      await tx.insert(taskDepartment).values({ taskId: id, departmentId: OFFICE })
       return id
     })
     const nuria = await person('Nuria Campos', { role: 'manager', manages: [SUPPORT] })
-    const omar = await person('Omar Haddad', { role: 'manager', manages: [SUPPORT, IT] })
+    const omar = await person('Omar Haddad', { role: 'manager', manages: [SUPPORT, OFFICE] })
     const childrenFor = async ({ browser }: Person) =>
       (await getTask(browser, taskId)).data.childTaskIds
     expect([await childrenFor(nuria), await childrenFor(omar)]).toEqual([[], [daughter]])

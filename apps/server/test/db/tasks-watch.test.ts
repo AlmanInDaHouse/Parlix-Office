@@ -365,6 +365,28 @@ describe('what nobody begins', () => {
     await bench.until(next, 'done')
   })
 
+  it('also when it was asleep and nobody had told it to go on: whoever makes it go on does', async () => {
+    const agentId = await newAgent()
+    bench.model(({ kind }) => {
+      if (kind === 'plan') return plansFor(agentId)
+      return kind === 'work' ? finishes('Hecho.') : undefined
+    })
+    await halt(true, agentId)
+    const taskId = await bench.ask(BILL)
+    await expect.poll(() => bench.kindsOf(taskId)).toContain('work waiting')
+    const { turnId } = (await workOf(taskId)) ?? {}
+    const begun = "SELECT FROM flow_step WHERE flow_id = $1 AND name = 'begin or go on'"
+    await expect.poll(async () => (await admin.query(begun, [turnId])).rowCount).toBe(1)
+    const scope = { type: 'agent', id: agentId } as const
+    const lost = { resumeWork: async () => {} }
+    await haltAgents(bench.marta, { scope, halted: false, reason: null }, lost)
+    await goBy(5 * MINUTE)
+    expect((await taskOf(taskId)).status).toBe('stuck')
+    await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
+    await bench.until(taskId, 'done')
+    expect(await workOf(taskId)).toMatchObject({ turnId })
+  })
+
   it('waiting for its turn is not that: whoever goes first is at it', async () => {
     const { agentId, taskId, thinking } = await halfWay()
     const next = await bench.ask(BILL)

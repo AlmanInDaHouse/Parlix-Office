@@ -77,6 +77,7 @@ describe('a plan with somebody who was not on the list', () => {
     const { taskId, question } = await doubt()
     expect(question.about).toBe('responsibility')
     expect(bench.turnsOf(taskId, 'plan')).toHaveLength(2)
+    await cancelTask(bench.marta, taskId)
   })
 
   it.each([

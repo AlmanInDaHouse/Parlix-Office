@@ -11,6 +11,7 @@ import {
   readContext,
   taskPiece,
 } from '../agents/index.ts'
+import { actionsOf, ofTask } from '../approvals/index.ts'
 import { readWholeDocument } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
@@ -160,9 +161,10 @@ const MISSING_MAX = 10
 /** What has been done so far, in this task and in the ones that have come out of it, except for one part. */
 async function leftDone(tx: OrgTx, held: HeldTask, except?: StepRow): Promise<ContextPiece[]> {
   const pieces: ContextPiece[] = []
-  for (const { step, result, problems } of partsDone(held.steps)) {
+  const actions = await actionsOf(tx, ofTask(held.row.id))
+  for (const { step, result, problems, undone } of partsDone(held.steps, actions)) {
     if (step.id === except?.id) continue
-    const missing = [...problems, ...result.missing].slice(0, MISSING_MAX)
+    const missing = [...undone, ...problems, ...result.missing].slice(0, MISSING_MAX)
     pieces.push(await donePiece(tx, step, { ...result, missing }))
   }
   const daughters = await tx

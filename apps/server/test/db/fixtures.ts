@@ -29,6 +29,7 @@ import {
 } from '../../src/modules/people/tables.ts'
 import { question, taskDepartment, taskRound } from '../../src/modules/work/tables.ts'
 import { enqueueOutgoing } from '../../src/outbox/index.ts'
+import { addAction } from './actions.ts'
 import { addStep, addTask } from './work.ts'
 
 const system = { type: 'system' as const, id: null, label: 'Prueba' }
@@ -104,6 +105,7 @@ export async function fillEveryTable(tx: OrgTx) {
   await tx
     .insert(question)
     .values({ id: questionId, taskId, stepId, agentId, about: 'information', text: 'Prueba' })
+  const approvalId = await addAction(tx, { taskId, stepId, agentId, departmentId })
   const stuckTaskId = await addTask(tx, { status: 'stuck' })
   await addStep(tx, { taskId: stuckTaskId, kind: 'plan', agentId, stopped: 'stuck' })
   await tx.insert(usage).values({
@@ -202,6 +204,7 @@ export async function fillEveryTable(tx: OrgTx) {
     taskId,
     stepId,
     questionId,
+    approvalId,
     stuckTaskId,
   }
 }

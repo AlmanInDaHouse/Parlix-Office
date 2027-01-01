@@ -1,4 +1,5 @@
 import type { OrchestratorPlan, Review } from '@office/contracts'
+import type { ActionSoFar } from '../approvals/index.ts'
 import { TURNS } from './steps.ts'
 import type { StepRow, TaskRow, WorkDone } from './tables.ts'
 
@@ -23,6 +24,8 @@ export interface TaskSoFar {
   isAsking: boolean
   /** What has come out of it. */
   daughters: readonly Pick<TaskRow, 'closedAt' | 'takenInStepId'>[]
+  /** What its steps have asked to do outside the company. */
+  actions: readonly Pick<ActionSoFar, 'stepId' | 'state'>[]
   /** Whether that agent is still here: it may have been deleted since it was planned. */
   isHere(agentId: string): boolean
 }
@@ -31,7 +34,7 @@ export interface TaskSoFar {
  * The only place that says how a task goes on. It looks at what has been done and nowhere else, so whoever
  * takes up a task left half way, also in another flow, goes on from the same point.
  */
-export function nextMove({ steps, isAsking, daughters, isHere }: TaskSoFar): Move {
+export function nextMove({ steps, isAsking, daughters, actions, isHere }: TaskSoFar): Move {
   if (isAsking || steps.some(({ kind, finishedAt }) => TURNS.includes(kind) && !finishedAt)) {
     return { do: 'wait' }
   }
@@ -39,8 +42,13 @@ export function nextMove({ steps, isAsking, daughters, isHere }: TaskSoFar): Mov
   if (!plan) return { do: 'plan' }
   const decided = plan.status === 'done' ? (plan.outcome as OrchestratorPlan) : null
 
-  /** A mother is not closed with a daughter open, however it has gone. */
-  const isWaited = daughters.some(({ closedAt }) => closedAt === null)
+  /**
+   * A mother is not closed with a daughter open, however it has gone. Nor is any task with something that somebody
+   * has to approve, or that is about to be done: whoever proposed it has gone on, and the one that waits is this.
+   */
+  const isWaited =
+    daughters.some(({ closedAt }) => closedAt === null) ||
+    actions.some(({ state }) => state === 'pending' || state === 'let')
   const close = (status: 'done' | 'failed'): Move =>
     isWaited ? { do: 'wait' } : { do: 'close', status }
   const planAgain = (): Move =>
@@ -95,9 +103,14 @@ export interface PartDone {
   step: StepRow
   result: WorkDone
   problems: string[]
+  /** What it asked to do outside the company and has not been done, with why. */
+  undone: string[]
 }
 
-export function partsDone(steps: readonly StepRow[]): PartDone[] {
+export function partsDone(
+  steps: readonly StepRow[],
+  actions: readonly Pick<ActionSoFar, 'stepId' | 'label' | 'why'>[],
+): PartDone[] {
   return steps.flatMap((plan) => {
     if (plan.kind !== 'plan' || plan.status !== 'done') return []
     const parts = (plan.outcome as OrchestratorPlan).steps
@@ -109,6 +122,9 @@ export function partsDone(steps: readonly StepRow[]): PartDone[] {
         step,
         result: step.outcome as WorkDone,
         problems: review ? problemsIn(review) : [],
+        undone: actions.flatMap(({ stepId, label, why }) =>
+          stepId === step.id && why !== null ? [`No se ha hecho «${label}». ${why}`] : [],
+        ),
       }
     })
   })

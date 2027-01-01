@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { wakeFlow } from '../../flows/index.ts'
 import { findOrchestrator } from '../agents/index.ts'
+import { actionsOf, openOf, resumeActions } from '../approvals/index.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { readableTitles } from './read.ts'
 import { task, taskStep } from './tables.ts'
@@ -25,6 +26,7 @@ export async function resumeWork(tx: OrgTx, agentIds: readonly string[]): Promis
     )
     .orderBy(asc(taskStep.turnId))
   for (const { turnId } of turns) if (turnId) await wakeFlow(tx, TURN_FLOW, turnId)
+  await resumeActions(tx, agentIds)
   if (!agentIds.includes(await findOrchestrator(tx))) return
   // Without it nothing was handed out, in any of them.
   const open = await tx
@@ -36,8 +38,8 @@ export async function resumeWork(tx: OrgTx, agentIds: readonly string[]): Promis
 }
 
 /**
- * The tasks for which an agent has something in its hands or in its queue, the oldest first: what they are called,
- * of those that somebody can read, and how many more there are.
+ * The tasks for which an agent has something in its hands or in its queue, or has asked to do something that is not
+ * done yet, the oldest first: what they are called, of those that somebody can read, and how many more there are.
  */
 export async function workOfAgent(
   tx: OrgTx,
@@ -50,7 +52,8 @@ export async function workOfAgent(
     .innerJoin(task, eq(task.id, taskStep.taskId))
     .where(and(eq(taskStep.agentId, agentId), isNull(taskStep.finishedAt), isNull(task.closedAt)))
     .orderBy(asc(taskStep.createdAt))
-  const taskIds = [...new Set(rows.map(({ taskId }) => taskId))]
+  const proposed = await actionsOf(tx, openOf([agentId]))
+  const taskIds = [...new Set([...rows, ...proposed].map(({ taskId }) => taskId))]
   const readable = await readableTitles(tx, session, taskIds)
   const titles = taskIds.flatMap((id) => readable.get(id) ?? [])
   return { titles, others: taskIds.length - titles.length }

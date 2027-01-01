@@ -3,6 +3,7 @@ import type { TaskStatus } from '@office/contracts/api'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { type AgentStateChange, setAgentState } from '../agents/index.ts'
+import { type ActionSoFar, actionsOf, ofTask, pendingOf } from '../approvals/index.ts'
 import { pendingQuestions } from './questions.ts'
 import { type HeldTask, PARLIX, partyOf, TURNS } from './steps.ts'
 import { question, type StepRow, type TaskRow, task, taskStep } from './tables.ts'
@@ -20,19 +21,30 @@ export async function show(tx: OrgTx, held: HeldTask) {
 
 async function showTask(tx: OrgTx, held: HeldTask) {
   const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
-  const status = statusOf(held.steps, asking.length > 0)
+  const actions = await actionsOf(tx, ofTask(held.row.id))
+  const proposed = actions.find(({ state }) => state === 'pending')
   const doing = held.steps.find(({ kind, finishedAt }) => TURNS.includes(kind) && !finishedAt)
+  const status = statusOf(held.steps, {
+    isAsking: asking.length > 0,
+    // While somebody goes on with something else, that is how it goes.
+    isApproving: proposed !== undefined && !doing,
+  })
+  const waiting = proposed && partyOf({ id: proposed.agentId, name: proposed.agentName })
   await saveTask(tx, held, {
     status,
     // Whatever nobody is doing is in the hands of the orchestrator.
-    assignee: status === 'queued' ? null : (doing?.party ?? partyOf(held.orchestrator)),
+    assignee: status === 'queued' ? null : (doing?.party ?? waiting ?? partyOf(held.orchestrator)),
   })
 }
 
-function statusOf(steps: readonly StepRow[], isAsking: boolean): TaskStatus {
+function statusOf(
+  steps: readonly StepRow[],
+  { isAsking, isApproving }: { isAsking: boolean; isApproving: boolean },
+): TaskStatus {
   const isStopped = (how: StepRow['stopped']) => steps.some(({ stopped }) => stopped === how)
   if (isStopped('stuck')) return 'stuck'
   if (isStopped('budget_stopped')) return 'budget_stopped'
+  if (isApproving) return 'waiting_approval'
   if (isAsking) return 'waiting_person'
   return steps.some(({ startedAt }) => startedAt) ? 'working' : 'queued'
 }
@@ -89,11 +101,15 @@ export async function showAgents(tx: OrgTx, agentIds: readonly string[]) {
     )
     .orderBy(asc(taskStep.createdAt), asc(taskStep.index))
   const asked = await pendingQuestions(tx, inArray(question.agentId, [...agentIds]))
+  const proposed = await actionsOf(tx, pendingOf(agentIds))
 
   for (const agentId of [...agentIds].toSorted()) {
     const own = steps.filter((step) => step.agentId === agentId)
-    const [asking] = asked.filter((one) => one.agentId === agentId)
-    await setAgentState(tx, { agentId, actor: PARLIX, ...stateFrom(own, asking) })
+    const waits = {
+      asking: asked.find((one) => one.agentId === agentId),
+      proposing: proposed.find((one) => one.agentId === agentId),
+    }
+    await setAgentState(tx, { agentId, actor: PARLIX, ...stateFrom(own, waits) })
   }
 }
 
@@ -106,7 +122,10 @@ const DETAIL_MAX = 300
 
 function stateFrom(
   steps: readonly Shown[],
-  asking: { taskId: string; text: string } | undefined,
+  {
+    asking,
+    proposing,
+  }: { asking: { taskId: string; text: string } | undefined; proposing: ActionSoFar | undefined },
 ): Omit<AgentStateChange, 'agentId' | 'actor'> & { place: AgentPlace } {
   const begun = steps.filter(({ status }) => status === 'started')
   const turn = begun.find(({ kind }) => kind !== 'assign')
@@ -125,6 +144,10 @@ function stateFrom(
     if (!left) continue
     const detail = cut(left.summary ?? left.title, DETAIL_MAX)
     return { state: how, place: DESK, taskId: left.taskId, detail }
+  }
+  if (proposing) {
+    const { taskId, label } = proposing
+    return { state: 'waiting_approval', place: DESK, taskId, detail: label }
   }
   if (asking) {
     const detail = cut(asking.text, DETAIL_MAX)

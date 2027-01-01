@@ -13,8 +13,14 @@ import { type OrgTx, openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import type { OrgContext } from '../../src/http/context.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
-import type { OutsideTools } from '../../src/modules/approvals/index.ts'
-import { createTask, openWatcher, openWorkFlows, readTask } from '../../src/modules/work/index.ts'
+import { type OutsideTools, openActionFlow } from '../../src/modules/approvals/index.ts'
+import {
+  createTask,
+  openWatcher,
+  openWorkFlows,
+  readTask,
+  tasksOfActions,
+} from '../../src/modules/work/index.ts'
 import type { ModelPort } from '../../src/ports/model.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
@@ -102,16 +108,19 @@ export async function openTaskBench({
       database,
       outside,
       mail: createSimulatedMail(),
-      flows: openWorkFlows({
-        database,
-        hub,
-        models,
-        storage,
-        outside: outsideTools,
-        now,
-        beatMs: 25,
-        ...(waitsMs && { waitsMs }),
-      }),
+      flows: [
+        ...openWorkFlows({
+          database,
+          hub,
+          models,
+          storage,
+          outside: outsideTools,
+          now,
+          beatMs: 25,
+          ...(waitsMs && { waitsMs }),
+        }),
+        openActionFlow({ outside: outsideTools, tasks: tasksOfActions, now }),
+      ],
       askEveryMs: 50,
       checkEveryMs: 600_000,
       // Whatever a test holds back does not end by itself.

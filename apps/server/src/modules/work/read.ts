@@ -5,6 +5,7 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
+import { approvalIdsOf } from '../approvals/index.ts'
 import { documentsOfTask, reachOfReader } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
@@ -153,8 +154,8 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         request: { text: row.request, trusted: row.trusted },
         steps: await readSteps(tx, await stepsOf(tx, row.id)),
         questions,
-        // Specs 301 and 303.
-        approvalIds: [],
+        approvalIds: await approvalIdsOf(tx, row.id),
+        // Spec 303.
         handoffIds: [],
         // Whoever cannot read one does not get to know that there is one.
         childTaskIds: daughters.filter((id) => readable.has(id)),

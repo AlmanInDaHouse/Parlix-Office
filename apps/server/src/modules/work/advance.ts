@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { startFlow, wakeFlow } from '../../flows/index.ts'
 import { isHalted } from '../agents/index.ts'
+import { type ActionSoFar, actionsOf, ofTask } from '../approvals/index.ts'
 import { A_DAY_S, type Flow, TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { type Move, nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
@@ -51,17 +52,19 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
   if (!held) return null
   const daughters = await daughtersOf(tx, held.row.id)
   const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
+  const actions = await actionsOf(tx, ofTask(held.row.id))
   const move = nextMove({
     steps: held.steps,
     isAsking: asking.length > 0,
     daughters,
+    actions,
     isHere: (agentId) => held.agents.has(agentId),
   })
   await takeUpAgain(tx, held, clock)
   await endVisits(tx, held, clock, move)
   // To hand something out is to do something: whoever stops the orchestrator stops that too.
   if (move.do !== 'wait' && !(await isHalted(tx, held.orchestrator.id))) {
-    await make(tx, held, move, clock)
+    await make(tx, held, move, actions, clock)
   }
   await show(tx, held)
   if (held.row.closedAt) {
@@ -101,6 +104,7 @@ async function make(
   tx: OrgTx,
   held: HeldTask,
   move: Exclude<Move, { do: 'wait' }>,
+  actions: readonly ActionSoFar[],
   { now }: TaskClock,
 ): Promise<void> {
   const { orchestrator, steps } = held
@@ -165,7 +169,7 @@ async function make(
       return
     case 'close': {
       const { status } = move
-      const result = status === 'done' ? await resultOf(tx, steps) : whyNot(steps)
+      const result = status === 'done' ? await resultOf(tx, steps, actions) : whyNot(steps, actions)
       await addStep(tx, held, {
         kind: 'close',
         status,

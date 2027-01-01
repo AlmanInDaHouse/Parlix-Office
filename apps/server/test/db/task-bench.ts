@@ -18,13 +18,16 @@ import {
   type OutsideTools,
   openActionFlow,
 } from '../../src/modules/approvals/index.ts'
+import { leavingMail, openReception } from '../../src/modules/comms/index.ts'
 import {
   createTask,
   openWatcher,
   openWorkFlows,
   readTask,
   tasksOfActions,
+  tasksOfMail,
 } from '../../src/modules/work/index.ts'
+import type { InboxPort } from '../../src/ports/inbox.ts'
 import type { ModelPort } from '../../src/ports/model.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
@@ -50,9 +53,12 @@ export const USD_PER_CALL = 0.001
 export async function openTaskBench({
   waitsMs,
   outside: outsideTools = {},
+  inbox,
 }: {
   waitsMs?: readonly number[]
   outside?: OutsideTools
+  /** Where its clients write. Without it, nobody looks. */
+  inbox?: InboxPort
 } = {}) {
   const test = await createTestDatabase({ flows: true })
   const orgId = brisaNorte.id
@@ -109,12 +115,16 @@ export async function openTaskBench({
   const now = () => new Date(Date.now() + ahead)
   let worker: Worker | null = null
   const startWorking = async () => {
+    const { listCompanies } = outside
+    const reception = inbox && openReception({ database, listCompanies, inbox, tasks: tasksOfMail })
     worker = await startWorker({
       config: test.config,
       database,
       outside,
       mail,
       hold: holdStopped,
+      leaving: leavingMail,
+      rounds: reception ? [{ name: 'mirar el correo', everyMs: 25, look: reception.look }] : [],
       flows: [
         ...openWorkFlows({
           database,

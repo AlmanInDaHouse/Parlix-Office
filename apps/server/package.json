@@ -23,6 +23,7 @@
     "hono": "catalog:",
     "nodemailer": "catalog:",
     "pg": "catalog:",
+    "postal-mime": "catalog:",
     "unpdf": "catalog:",
     "zod": "catalog:"
   },

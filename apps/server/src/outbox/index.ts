@@ -1,13 +1,15 @@
 import { and, eq, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
 import { accountOutbox } from '../accounts/tables.ts'
 import type { OrgTx, RawTx } from '../db/index.ts'
+import { messageIdOf } from './attempt.ts'
 import { CANCELLED } from './box.ts'
 import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
-export type { Hold } from './box.ts'
-export { composeMail, composeSubject, type MailDraft } from './compose.ts'
+export type { Hold, Leaving } from './box.ts'
+export { asText, composeMail, composeSubject, type MailDraft } from './compose.ts'
 export type { OutgoingMessage } from './message.ts'
+export { messageIdOf }
 
 /**
  * The only way for something to leave the company (ADR 003).
@@ -34,14 +36,17 @@ export type { OutgoingMessage } from './message.ts'
  *
  * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it. And whoever cancels what
  * was going to be sent calls `discardOutgoing` in the one that cancels it.
+ *
+ * Whoever has to know afterwards which one it was gives its `id`: with `messageIdOf`, it is also what whoever gets
+ * it says that they answer.
  */
 export function enqueueOutgoing(
   tx: OrgTx,
   idempotencyKey: string,
   message: OutgoingMessage,
-  { actionId }: { actionId?: string } = {},
+  its: { id?: string; actionId?: string } = {},
 ) {
-  return addOnce(tx, sql`${outbox}`, idempotencyKey, message, actionId)
+  return addOnce(tx, sql`${outbox}`, idempotencyKey, message, its)
 }
 
 /** The same for the mail of an account, which may not have a company to write it in. */
@@ -128,13 +133,18 @@ async function addOnce(
   table: SQL,
   idempotencyKey: string,
   message: OutgoingMessage,
-  actionId?: string,
+  { id, actionId }: { id?: string; actionId?: string } = {},
 ): Promise<boolean> {
   const content = sql`${JSON.stringify(message)}::jsonb`
-  const its = actionId ? { column: sql`, action_id`, value: sql`, ${actionId}` } : null
+  // The one of the accounts has no actions.
+  const its = [
+    ...(id ? [{ column: sql`, id`, value: sql`, ${id}` }] : []),
+    ...(actionId ? [{ column: sql`, action_id`, value: sql`, ${actionId}` }] : []),
+  ]
   const added = await tx.execute(sql`
-    INSERT INTO ${table} (idempotency_key, message${its?.column ?? sql``})
-    VALUES (${idempotencyKey}, ${content}${its?.value ?? sql``}) ON CONFLICT DO NOTHING`)
+    INSERT INTO ${table} (idempotency_key, message${sql.join(its.map(({ column }) => column))})
+    VALUES (${idempotencyKey}, ${content}${sql.join(its.map(({ value }) => value))})
+    ON CONFLICT DO NOTHING`)
   if (added.rowCount === 1) return true
   // Of one whose text has been forgotten, what is left has to be the same.
   const { rows } = await tx.execute<{ same: boolean }>(sql`

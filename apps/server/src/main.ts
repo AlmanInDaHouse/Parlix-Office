@@ -4,6 +4,7 @@ import { openAccounts } from './db/accounts.ts'
 import { openDatabase, openOutside } from './db/index.ts'
 import { openModels } from './modules/agents/index.ts'
 import type { OutsideTools } from './modules/approvals/index.ts'
+import { mailReply } from './modules/comms/index.ts'
 import { report } from './report.ts'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
@@ -14,8 +15,8 @@ const models = openModels({
   apiKey: config.openRouterKey,
   atOnce: process.env.PARLIX_E2E === '1',
 })
-/** How each tool that reaches outside the company is done. Spec 302 brings the first one: `mail.reply`. */
-const outsideTools: OutsideTools = {}
+/** How each tool that reaches outside the company is done. */
+const outsideTools: OutsideTools = { 'mail.reply': mailReply }
 const closing: (() => Promise<unknown>)[] = []
 
 /** What cannot be left for later when something fails that nobody expected. */
@@ -75,11 +76,13 @@ if (config.role !== 'worker') {
 }
 if (config.role !== 'api') {
   const { createMailpit } = await import('./ports/mailpit.ts')
+  const { openMailpitInbox } = await import('./ports/mailpit-inbox.ts')
   const { closeItsFlow, startWorker } = await import('./worker/index.ts')
   const { createEventHub } = await import('./events/index.ts')
   const { sweepOnTime } = await import('./modules/knowledge/index.ts')
   const { holdStopped, openActionFlow } = await import('./modules/approvals/index.ts')
-  const { openWorkFlows, tasksOfActions } = await import('./modules/work/index.ts')
+  const { leavingMail, openReception } = await import('./modules/comms/index.ts')
+  const { openWorkFlows, tasksOfActions, tasksOfMail } = await import('./modules/work/index.ts')
   const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
@@ -87,19 +90,23 @@ if (config.role !== 'api') {
   const storage = openDiskStorage(filesOf(config.database))
   // Whoever stops an agent does it through the API: this is how it gets here half way through a call.
   const hub = await createEventHub(database)
+  const { listCompanies } = outside
+  const inbox = openMailpitInbox({ apiPort: config.mailpitPort })
+  const reception = openReception({ database, listCompanies, inbox, tasks: tasksOfMail })
   const worker = await startWorker({
     config: config.database,
     database,
     outside,
     mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     hold: holdStopped,
+    leaving: leavingMail,
+    rounds: [{ name: 'mirar si han escrito los clientes', everyMs: 2000, look: reception.look }],
     // The ones that each module exports from its index.ts.
     flows: [
       ...openWorkFlows({ database, hub, models, storage, outside: outsideTools }),
       openActionFlow({ outside: outsideTools, tasks: tasksOfActions }),
     ],
   })
-  const { listCompanies } = outside
   const stopSweeping = sweepOnTime({ database, storage, listCompanies })
   closing.push(async () => {
     stopSweeping()

@@ -8,6 +8,7 @@ import { ApiFailure } from '../../http/failure.ts'
 import { dollars } from '../agents/index.ts'
 import { ofTasks, withdrawActions } from '../approvals/index.ts'
 import { writeAudit } from '../audit/index.ts'
+import { countAgain, TOO_MANY } from '../comms/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { mayGiveMore, mayManage } from './may.ts'
@@ -127,6 +128,9 @@ export function resumeTask(
       throw new ApiFailure('conflict', message)
     }
     if (extraBudgetUsd !== null) await giveMore(tx, context, payerId, extraBudgetUsd)
+    // That is what it asks for: a person to look at it and say that it goes on.
+    const { threadId } = held.row
+    if (threadId && left.some(({ summary }) => summary === TOO_MANY)) await countAgain(tx, threadId)
     held.by = context.actor
     const open = await readOpenFlows(
       tx,

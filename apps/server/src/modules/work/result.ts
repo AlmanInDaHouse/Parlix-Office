@@ -16,7 +16,9 @@ export async function resultOf(
 ): Promise<string> {
   const parts = partsDone(steps, actions)
   const plan = steps.findLast(({ kind }) => kind === 'plan')?.outcome as OrchestratorPlan | null
-  const { closeReason = null, handoffTo = null } = plan ?? {}
+  // Nobody has had to share anything out, and that only happens with a mail that asks for nothing.
+  if (!plan) return ONLY_JUNK
+  const { closeReason, handoffTo } = plan
   // The one who closes it has seen what the others were missing, and says what still is.
   const missing = closeReason ? [] : [...new Set(parts.flatMap(({ result }) => result.missing))]
   const problems = parts.flatMap(({ problems }) => problems)
@@ -30,6 +32,8 @@ export async function resultOf(
     .filter(Boolean)
     .join('\n\n')
 }
+
+const ONLY_JUNK = 'Es publicidad: no pide nada, así que no se contesta ni se hace nada más.'
 
 /** Until spec 303 there is no card to leave to anybody, and it is said instead of pretending. */
 async function whoIsNext(tx: OrgTx, responsibilityId: string): Promise<string> {
@@ -51,7 +55,9 @@ const saidOf = ({ result, undone }: PartDone) => [result.summary, ...undone]
 /** Why it has not come out, for the same people. */
 export function whyNot(steps: readonly StepRow[], actions: readonly ActionSoFar[]): string {
   const parts = partsDone(steps, actions).flatMap(saidOf)
-  const failed = steps.findLast(({ kind }) => kind === 'plan' || kind === 'work')
+  const failed = steps.findLast(
+    ({ kind, mailPart }) => kind === 'plan' || (kind === 'work' && mailPart === null),
+  )
   const why =
     failed?.status === 'failed'
       ? `No ha salido ${quoted(failed.title)}: ${failed.summary}`

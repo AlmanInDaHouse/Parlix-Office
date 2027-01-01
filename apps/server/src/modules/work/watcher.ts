@@ -5,6 +5,7 @@ import { report } from '../../report.ts'
 import { findOrchestrator, readHeartbeats } from '../agents/index.ts'
 import { actionsOf, ofTask } from '../approvals/index.ts'
 import { TURN_FLOW } from './flows.ts'
+import { mailIn } from './mails.ts'
 import { nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { isPending } from './questions.ts'
@@ -205,12 +206,14 @@ async function findStandstills(
     )
     .orderBy(asc(task.id))
   const troubles: Trouble[] = []
-  for (const { id: taskId, updatedAt } of rows) {
+  for (const row of rows) {
+    const { id: taskId, updatedAt } = row
     const steps = await stepsOf(tx, taskId)
     const daughters = await daughtersOf(tx, taskId)
     // Whether the next one is still here changes what has to be done, and not that something has to.
     const actions = await actionsOf(tx, ofTask(taskId))
-    const move = nextMove({ steps, isAsking: false, daughters, actions, isHere: () => true })
+    const mail = await mailIn(tx, row)
+    const move = nextMove({ steps, isAsking: false, daughters, actions, mail, isHere: () => true })
     if (move.do === 'wait') continue
     troubles.push({
       what: 'standstill',

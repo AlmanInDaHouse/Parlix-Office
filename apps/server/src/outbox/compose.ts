@@ -24,7 +24,7 @@ export function composeMail({ to, subject, paragraphs, action, closing }: MailDr
     html: `<!doctype html>
 <html lang="es"><body style="margin:0;padding:32px;background:#f4f2ee;color:#22303c;font:16px/1.5 Arial,sans-serif">
 <div style="max-width:520px;margin:0 auto;background:#ffffff;padding:32px;border-radius:10px">
-${paragraphs.map((paragraph) => `<p>${asText(paragraph)}</p>`).join('\n')}
+${paragraphs.map((paragraph) => `<p>${asText(paragraph).replaceAll('\n', '<br>\n')}</p>`).join('\n')}
 ${button ?? ''}
 <p style="color:#5c6670;font-size:13px">${asText(closing)}</p>
 </div></body></html>`,
@@ -38,7 +38,8 @@ const ENTITIES: Record<string, string> = {
   '"': '&quot;',
   "'": '&#39;',
 }
-const asText = (text: string) => text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
+/** As it is written in a page for it to be read as it is. */
+export const asText = (text: string) => text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
 
 /**
  * Without control characters nor the invisible ones that turn the direction of the text around. Nor `=?`, with

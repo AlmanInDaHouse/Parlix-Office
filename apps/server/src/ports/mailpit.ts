@@ -3,28 +3,18 @@ import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createTransport } from 'nodemailer'
 import * as z from 'zod'
-import { CUT_BEFORE_LEAVING, type Delivery, type MailPort } from './mail.ts'
+import { CUT_BEFORE_LEAVING, type Delivery, isOneAddress, type MailPort } from './mail.ts'
+import { NotMailpit, notOurs, OURS, openMailpitApi } from './our-mailpit.ts'
 
-/** By address and never by name, because a name can be pointed anywhere. */
-const THIS_COMPUTER = new Set(['127.0.0.1', '::1'])
 const FROM = { name: 'Parlix Office', address: 'no-responder@parlix-office.example' }
 
-/**
- * One address and nothing else, because a person has read it: with a comma it would go to two, and with a name
- * in front it could say one and go to another. Which ones exist is for whoever takes it to say.
- */
-const ONE_ADDRESS = /^[^\s\p{C}<>()[\],;:"\\@]+@[^\s\p{C}<>()[\],;:"\\@]+$/u
 const NOT_FIT: Delivery = {
   outcome: 'refused',
   reason: 'La dirección o el contenido no sirven para un correo.',
 }
 
-/** What ours is called: the ones who start it say so too (`scripts/infra.ts` and `infra/compose.yaml`). */
-const OURS = 'parlix-office'
-
 const GREETING_MS = 5000
 const SILENCE_MS = 20_000
-const ANSWER_MS = 10_000
 
 export interface MailpitOptions {
   host?: string
@@ -47,37 +37,18 @@ export function createMailpit({
   apiPort,
   storingMs = 2500,
 }: MailpitOptions): MailPort {
-  if (!THIS_COMPUTER.has(host)) {
-    throw new Error(`El correo solo sale hacia este ordenador, y «${host}» no lo es.`)
-  }
-  const api = `http://${host.includes(':') ? `[${host}]` : host}:${apiPort}/api/v1`
-
-  async function ask(path: string, query: Record<string, string>) {
-    const response = await fetch(`${api}/${path}?${new URLSearchParams(query)}`, {
-      signal: AbortSignal.timeout(ANSWER_MS),
-    })
-    return List.parse(await response.json())
-  }
-
-  async function makeSureItKeepsEverything(signal: AbortSignal) {
-    const response = await fetch(`${api}/webui`, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
-    })
-    const { Label, MessageRelay } = Settings.parse(await response.json())
-    if (Label !== OURS) throw new NotMailpit(notOurs(apiPort))
-    if (MessageRelay.Enabled) {
-      throw new NotMailpit(
-        'Mailpit está puesto para reenviar lo que recibe, y de aquí no puede salir nada.',
-      )
-    }
-  }
+  const api = openMailpitApi({ host, apiPort })
+  const ask = async (path: string, query: Record<string, string>) =>
+    List.parse(await (await api.get(path, query)).json())
 
   return {
     async send(letter, { signal, confirm }) {
-      if (!ONE_ADDRESS.test(letter.to) || letter.subject.includes('=?')) return NOT_FIT
+      const { from = FROM, answers, ...content } = letter
+      if (!isOneAddress(letter.to) || !isOneAddress(from.address)) return NOT_FIT
+      if (letter.subject.includes('=?') || from.name.includes('=?')) return NOT_FIT
       let socket: Socket
       try {
-        await makeSureItKeepsEverything(signal)
+        await api.makeSureItIsOurs(signal)
         socket = await greetedBy(host, smtpPort, signal)
       } catch (error) {
         const reason = error instanceof NotMailpit ? error.message : 'El correo no contesta.'
@@ -110,7 +81,17 @@ export function createMailpit({
           )
           done()
         })
-        await transport.sendMail({ from: FROM, ...letter, signal })
+        await transport.sendMail({
+          ...content,
+          from,
+          ...(answers && {
+            inReplyTo: answers.messageId,
+            references: [...answers.references],
+            // So that whoever answers by themselves does not answer this one, nor we what comes back.
+            headers: { 'Auto-Submitted': 'auto-replied' },
+          }),
+          signal,
+        })
         return { outcome: 'delivered' }
       } catch (error) {
         return deliveryAfter(error as SendingError, mayHaveLeft)
@@ -123,6 +104,8 @@ export function createMailpit({
       const query = `message-id:"${messageId.replace(/[<>"]/g, '')}"`
       const isThere = async () => (await ask('search', { query, limit: '1' })).messages.length > 0
       try {
+        // Another one has never got it, and would say that it is not there: it would be sent twice.
+        if (await api.isAnother()) return null
         if (await isThere()) return true
         await wait(storingMs)
         if (await isThere()) return true
@@ -143,17 +126,6 @@ const List = z.object({
   total: z.number(),
   messages: z.array(z.object({ Created: z.coerce.date() })),
 })
-
-const Settings = z.object({
-  Label: z.string(),
-  MessageRelay: z.object({ Enabled: z.boolean() }),
-})
-
-const notOurs = (port: number) =>
-  `En el puerto ${port} no contesta el Mailpit de Parlix Office, y el correo solo sale por él. Arráncalo con «pnpm infra:up».`
-
-/** Or one that does not do what it is there for. */
-class NotMailpit extends Error {}
 
 /** A connection to Mailpit, which says who it is before anybody says anything to it. */
 function greetedBy(host: string, port: number, signal: AbortSignal): Promise<Socket> {

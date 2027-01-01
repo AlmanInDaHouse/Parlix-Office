@@ -11,7 +11,9 @@ import {
   ofTask,
   withdrawActions,
 } from '../approvals/index.ts'
+import { findReader, type Reader } from '../comms/index.ts'
 import { A_DAY_S, type Flow, TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { mailIn } from './mails.ts'
 import { goesOf, isWrong, type Move, nextMove, reviewOf } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
@@ -29,7 +31,7 @@ import {
   passThrough,
   toSummary,
 } from './steps.ts'
-import { question, type StepRow, task } from './tables.ts'
+import { question, type StepRow, type TaskRow, task } from './tables.ts'
 import { line, quoted } from './words.ts'
 
 export interface TaskClock {
@@ -55,8 +57,9 @@ export const openTaskFlow = (clock: TaskClock): Flow => ({
 
 /** Does what comes next in a task. Says for how long there is nothing else to do, or null if it is over. */
 async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<number | null> {
-  const held = await holdTask(tx, eq(task.runId, runId), whoIsPlanned)
+  const held = await holdTask(tx, eq(task.runId, runId), (steps, row) => whoComesIn(tx, steps, row))
   if (!held) return null
+  const mail = await mailIn(tx, held.row)
   const daughters = await daughtersOf(tx, held.row.id)
   const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
   const actions = await actionsOf(tx, ofTask(held.row.id))
@@ -65,13 +68,15 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
     isAsking: asking.length > 0,
     daughters,
     actions,
+    mail,
     isHere: (agentId) => held.agents.has(agentId),
   })
-  await takeUpAgain(tx, held, clock)
+  const isToldAlready = move.do === 'leave' && held.steps.some((step) => saysWhy(step, move.why))
+  if (!isToldAlready) await takeUpAgain(tx, held, clock)
   await endVisits(tx, held, clock, move)
   // To hand something out is to do something: whoever stops the orchestrator stops that too.
-  if (move.do !== 'wait' && !(await isHalted(tx, held.orchestrator.id))) {
-    await make(tx, held, move, actions, clock)
+  if (move.do !== 'wait' && !isToldAlready && !(await isHalted(tx, held.orchestrator.id))) {
+    await make(tx, held, move, { actions, reader: mail.reader }, clock)
   }
   await show(tx, held)
   if (held.row.closedAt) {
@@ -83,11 +88,21 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
   return left.length > 0 ? Math.max(0, ...left) / 1000 : A_DAY_S
 }
 
-/** Those of the last plan too: they may be about to get their first step. */
-const whoIsPlanned = (steps: readonly StepRow[]) => {
+/** Those of the last plan, and whoever reads the mail of clients: they may be about to get their first step. */
+async function whoComesIn(
+  tx: OrgTx,
+  steps: readonly StepRow[],
+  { threadId }: Pick<TaskRow, 'threadId'>,
+): Promise<string[]> {
   const plan = steps.findLast(({ kind }) => kind === 'plan')
-  return (plan?.outcome as OrchestratorPlan | null)?.steps.map(({ agentId }) => agentId) ?? []
+  const planned = (plan?.outcome as OrchestratorPlan | null)?.steps ?? []
+  const reader = threadId === null ? null : await findReader(tx)
+  return [...planned.map(({ agentId }) => agentId), ...(reader ? [reader.agentId] : [])]
 }
+
+/** Whether it is already there for a person to have a look, for the same reason. */
+const saysWhy = (step: StepRow, why: string) =>
+  isStandstill(step) && step.summary === toSummary(why)
 
 /** Whoever looks after the task had thought that nobody was going to go on with it. */
 async function takeUpAgain(tx: OrgTx, held: HeldTask, { now }: TaskClock) {
@@ -111,12 +126,40 @@ async function make(
   tx: OrgTx,
   held: HeldTask,
   move: Exclude<Move, { do: 'wait' }>,
-  actions: readonly ActionSoFar[],
+  { actions, reader }: { actions: readonly ActionSoFar[]; reader: Reader | null },
   { now }: TaskClock,
 ): Promise<void> {
   const { orchestrator, steps } = held
   const byOrchestrator = { party: partyOf(orchestrator), agentId: orchestrator.id }
+  const readerNow = held.agents.get(reader?.agentId ?? '')
   switch (move.do) {
+    case 'read':
+    case 'reply': {
+      if (!readerNow) throw new Error('No hay quien lea el correo, y nadie lo había visto')
+      await passThrough(tx, held.row, readerNow.departmentId)
+      await startTurn(tx, held, {
+        kind: 'work',
+        title: move.do === 'read' ? 'Leer el correo' : 'Contestar al cliente',
+        party: partyOf(readerNow),
+        agentId: readerNow.id,
+        mailId: move.mailId,
+        mailPart: move.do,
+      })
+      return
+    }
+    case 'leave': {
+      const who = readerNow ?? orchestrator
+      await addStep(tx, held, {
+        kind: 'assign',
+        status: 'waiting',
+        stopped: 'stuck',
+        title: 'Seguir con el correo de un cliente',
+        summary: toSummary(move.why),
+        party: partyOf(who),
+        agentId: who.id,
+      })
+      return
+    }
     case 'plan': {
       const plan = await startTurn(tx, held, {
         kind: 'plan',
@@ -156,7 +199,7 @@ async function make(
       }
       const review = again && reviewOf(steps, again)
       if (review && isWrong(review)) await takeBack(tx, goesOf(steps, plan.id, position))
-      await passThrough(tx, held.row.id, agent.departmentId)
+      await passThrough(tx, held.row, agent.departmentId)
       await startTurn(tx, held, {
         kind: 'work',
         title: part.title,

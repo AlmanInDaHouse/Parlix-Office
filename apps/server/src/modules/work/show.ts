@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { type AgentStateChange, setAgentState } from '../agents/index.ts'
 import { type ActionSoFar, actionsOf, ofTask, pendingOf } from '../approvals/index.ts'
+import { mailIn } from './mails.ts'
 import { nextMove, type TaskSoFar } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
@@ -47,7 +48,8 @@ async function isStill(
   soFar: Pick<TaskSoFar, 'isAsking' | 'actions'>,
 ) {
   const daughters = await daughtersOf(tx, row.id)
-  return nextMove({ ...soFar, steps, daughters, isHere: () => true }).do === 'wait'
+  const mail = await mailIn(tx, row)
+  return nextMove({ ...soFar, steps, daughters, mail, isHere: () => true }).do === 'wait'
 }
 
 function statusOf(

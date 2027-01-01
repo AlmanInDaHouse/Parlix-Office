@@ -61,7 +61,7 @@ async function begin(tx: OrgTx, turnId: string, { models, now }: TurnDependencie
   if (await isHalted(tx, agentId)) return { do: 'wait' }
   if (!(await hasContext(tx, [step.id])).has(step.id)) {
     // It may have been moved since it was handed out to it, and what it is given is what it can read from there.
-    await passThrough(tx, held.row.id, held.agents.get(agentId)?.departmentId)
+    await passThrough(tx, held.row, held.agents.get(agentId)?.departmentId)
     await compileContext(tx, {
       stepId: step.id,
       agentId,

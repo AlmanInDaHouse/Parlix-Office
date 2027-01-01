@@ -54,9 +54,11 @@ it('carries out what reaches outside from one place, which is the flow of an act
 })
 
 it('leaves something to be sent only from where somebody has thought about it', () => {
-  // The links of an account and the invitations are of people, and no agent gets there. Spec 302 adds `mail.reply`.
+  // The links of an account and the invitations are of people, and no agent gets there. What answers a client leaves
+  // from the only tool that does it, when the flow of its action carries it out.
   expect(placesOf(/\benqueue(?:Outgoing|AccountMail)\(/g)).toEqual({
     'accounts/links.ts': 1,
+    'modules/comms/reply.ts': 1,
     'modules/org/invitations.ts': 1,
     'outbox/index.ts': 2,
   })

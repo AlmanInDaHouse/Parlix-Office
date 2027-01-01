@@ -14,11 +14,12 @@ import {
   takeTurn,
 } from '../db/index.ts'
 import type { Flow } from '../flows/index.ts'
-import type { Hold } from '../outbox/index.ts'
+import type { Hold, Leaving } from '../outbox/index.ts'
 import type { MailPort } from '../ports/mail.ts'
 import { complainer, describe, report } from '../report.ts'
 import { openFlows } from './flows.ts'
 import { openOutgoing } from './outgoing.ts'
+import { openRounds, type Round } from './rounds.ts'
 import { openSession } from './session.ts'
 import { breakItsFlow } from './steps.ts'
 
@@ -33,6 +34,10 @@ export interface WorkerOptions {
   mail: MailPort
   /** What is not to leave yet. Without it, everything leaves. */
   hold?: Hold
+  /** Looks at what leaves, and writes down that it has. */
+  leaving?: Leaving
+  /** What has to be looked at every so often while this process has the turn. */
+  rounds?: readonly Round[]
   /** How often it looks everywhere, in case a notice got lost, and tidies up. */
   lookEveryMs?: number
   /** How often it asks for its turn while another process has it. */
@@ -123,11 +128,11 @@ export async function startWorker(options: WorkerOptions): Promise<Worker> {
 
 /** Starts DBOS and what gives it work. Returns how to end both, and the turn with them. */
 async function work(options: WorkerOptions, turn: Turn) {
-  const { config, database, outside, mail, hold, lookEveryMs = 60_000, graceMs = 10_000 } = options
+  const { config, database, outside, lookEveryMs = 60_000, graceMs = 10_000 } = options
   const session = openSession(turn)
   const { listCompanies } = outside
   const flows = openFlows({ database, session, listCompanies, flows: options.flows })
-  const outgoing = openOutgoing({ database, outside, session, mail, hold })
+  const outgoing = openOutgoing({ ...options, session })
   const lookEverywhere = () => {
     flows.lookEverywhere()
     outgoing.lookEverywhere()
@@ -168,6 +173,7 @@ async function work(options: WorkerOptions, turn: Turn) {
       onReconnect: lookEverywhere,
     })
     lookEverywhere()
+    openRounds(options.rounds ?? [], session)
     const timer = setInterval(lookEverywhere, lookEveryMs)
     console.info('Worker en marcha.')
     return async () => {

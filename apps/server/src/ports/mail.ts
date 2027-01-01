@@ -6,7 +6,18 @@ export interface Letter {
   subject: string
   text: string
   html: string
+  /** Who it is from. Without it, Parlix itself. */
+  from?: { name: string; address: string }
+  /** The mail that it answers and those before it, each with its `<>`. It says that a machine has written it. */
+  answers?: { messageId: string; references: readonly string[] }
 }
+
+/**
+ * One address and nothing else, because a person has read it: with a comma it would go to two, and with a name
+ * in front it could say one and go to another. Which ones exist is for whoever takes it to say.
+ */
+export const isOneAddress = (text: string) => ONE_ADDRESS.test(text)
+const ONE_ADDRESS = /^[^\s\p{C}<>()[\],;:"\\@]+@[^\s\p{C}<>()[\],;:"\\@]+$/u
 
 /**
  * What is known after trying to send a mail. Only what has not left for sure can be tried again, so the last

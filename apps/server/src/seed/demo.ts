@@ -1,7 +1,8 @@
-import type { DemoCompany } from '@office/testkit'
+import { brisaNorteMailbox, type DemoCompany } from '@office/testkit'
 import type { Config } from '../config.ts'
 import { type Database, ensureOrganization } from '../db/index.ts'
 import { agent, agentGrant, agentState } from '../modules/agents/tables.ts'
+import { mailbox } from '../modules/comms/tables.ts'
 import { readCurrentPlan, savePlan } from '../modules/office/index.ts'
 import { department } from '../modules/org/tables.ts'
 import { person, personResponsibility, responsibility } from '../modules/people/tables.ts'
@@ -45,6 +46,14 @@ export async function seedCompany(
       return tools.map((tool) => ({ agentId: id, tool }))
     })
     if (grants.length > 0) await tx.insert(agentGrant).values(grants)
+    const reader = company.agents.find(({ tools }) => tools.includes('mail.reply'))
+    if (reader) {
+      const { id: agentId, departmentId } = reader
+      await tx
+        .insert(mailbox)
+        .values({ address: brisaNorteMailbox, agentId, departmentId })
+        .onConflictDoNothing()
+    }
 
     if (!(await readCurrentPlan(tx))) {
       await savePlan(

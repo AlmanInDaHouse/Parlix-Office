@@ -48,8 +48,8 @@ const LONG_MS: Partial<Record<StepRow['kind'], number>> = {
   review: MINUTE_MS,
 }
 
-export const deadlineOf = ({ kind }: StepRow, at: Date) =>
-  new Date(at.getTime() + (LONG_MS[kind] ?? MINUTE_MS))
+export const deadlineOf = ({ kind, mailPart }: StepRow, at: Date) =>
+  new Date(at.getTime() + ((mailPart === 'read' ? null : LONG_MS[kind]) ?? MINUTE_MS))
 
 const ROLES: Partial<Record<StepRow['kind'], ModelRole>> = {
   plan: 'orchestrator',

@@ -1,5 +1,5 @@
 import type { Session } from '@office/contracts/api'
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { wakeFlow } from '../../flows/index.ts'
 import { findOrchestrator } from '../agents/index.ts'
@@ -27,12 +27,28 @@ export async function resumeWork(tx: OrgTx, agentIds: readonly string[]): Promis
     .orderBy(asc(taskStep.turnId))
   for (const { turnId } of turns) if (turnId) await wakeFlow(tx, TURN_FLOW, turnId)
   await resumeActions(tx, agentIds)
-  if (!agentIds.includes(await findOrchestrator(tx))) return
-  // Without it nothing was handed out, in any of them.
+  // Without the orchestrator nothing was handed out, in any of them. And without whoever reads the address, the mail of
+  // clients has been left for a person, in theirs.
+  const isAll = agentIds.includes(await findOrchestrator(tx))
+  const isLeftByThem = exists(
+    tx
+      .select({ id: taskStep.id })
+      .from(taskStep)
+      .where(
+        and(
+          eq(taskStep.taskId, task.id),
+          eq(taskStep.kind, 'assign'),
+          isNotNull(taskStep.stopped),
+          inArray(taskStep.agentId, [...agentIds]),
+        ),
+      ),
+  )
   const open = await tx
     .select({ runId: task.runId })
     .from(task)
-    .where(isNull(task.closedAt))
+    .where(
+      and(isNull(task.closedAt), isAll ? undefined : and(isNotNull(task.threadId), isLeftByThem)),
+    )
     .orderBy(asc(task.runId))
   for (const { runId } of open) await wakeFlow(tx, TASK_FLOW, runId)
 }

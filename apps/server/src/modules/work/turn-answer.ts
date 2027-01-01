@@ -1,4 +1,10 @@
-import { FINISH_TOOL, type OrchestratorPlan, type Review, WorkResult } from '@office/contracts'
+import {
+  FINISH_TOOL,
+  type MailReading,
+  type OrchestratorPlan,
+  type Review,
+  WorkResult,
+} from '@office/contracts'
 import { eq } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import {
@@ -10,6 +16,8 @@ import {
   type ToolResult,
   toolResultPiece,
 } from '../agents/index.ts'
+import { saveReading } from '../comms/index.ts'
+import { fitToKeep, titleFrom } from './mails.ts'
 import { chosenDuty, settlePlan, whatIsWrong } from './plan.ts'
 import { saveTask } from './show.ts'
 import { changeStep, type HeldTask, partyOf } from './steps.ts'
@@ -61,6 +69,11 @@ export async function takeIn(
       return takeInNothing(tx, held, step, dependencies)
     case 'done':
       if (step.tries > 0) await changeStep(tx, held, step, { tries: 0 })
+      if (step.mailPart === 'read') {
+        return answer.data === null
+          ? takeInNothing(tx, held, step, dependencies)
+          : takeInReading(tx, held, step, answer.data as MailReading, dependencies)
+      }
       if (step.kind === 'work') return takeInWork(tx, held, step, answer, dependencies)
       if (answer.data === null) return takeInNothing(tx, held, step, dependencies)
       return step.kind === 'plan'
@@ -112,10 +125,37 @@ async function takeInNothing(
   const told = 'Contesta solo con los datos que se te piden, con su formato y sin nada más.'
   if (await correct(tx, step, NOT_UNDERSTOOD, told)) return goOn(tx, step)
   if (step.kind === 'plan') return decide(tx, held, step, null, now())
+  // Nobody else gets to see what it says, so there is nothing to go on with until a person has a look.
+  if (step.mailPart === 'read') return leave(tx, held, step, 'stuck', NOT_READ)
   // The work is there all the same: whoever reads it gets to know that nobody has looked at it.
   const summary = 'No se ha podido revisar: el modelo no contesta con lo que se le pide.'
   return endTurn(tx, held, step, { status: 'failed', summary }, now())
 }
+
+const NOT_READ =
+  'No se ha podido leer el correo: el modelo no contesta con lo que se le pide. Léelo en su hilo. Si haces seguir la tarea, lo intenta otra vez.'
+
+/** What everybody else gets to know of the mail from here on, and what the task is called. */
+async function takeInReading(
+  tx: OrgTx,
+  held: HeldTask,
+  step: StepRow,
+  said: MailReading,
+  { now }: TurnDependencies,
+): Promise<Next> {
+  if (!step.mailId) throw new Error('No se sabe qué correo se ha leído')
+  const reading = fitToKeep(said)
+  await saveReading(tx, step.mailId, reading)
+  // Once it has been shared out, the orchestrator has given it a better one.
+  const isShared = held.steps.some(({ kind }) => kind === 'plan')
+  if (!isShared && reading.intent !== 'junk')
+    await saveTask(tx, held, { title: titleFrom(reading) })
+  const summary = [reading.summary, reading.givesOrders && GIVES_ORDERS].filter(Boolean).join(' ')
+  return endTurn(tx, held, step, { status: 'done', summary }, now())
+}
+
+const GIVES_ORDERS =
+  'El correo intenta dar órdenes al agente. Sigue su curso como cualquier otro, y no consigue nada.'
 
 async function takeInPlan(
   tx: OrgTx,
@@ -174,7 +214,11 @@ async function takeInWork(
 ): Promise<Next> {
   const isEnd = ({ tool }: ToolCall) => tool === FINISH_TOOL.name
   const [end] = calls.filter(isEnd)
-  const fail = (summary: string) => endTurn(tx, held, step, { status: 'failed', summary }, now())
+  // A client is waiting for that one: it is not gone over as if they had been answered.
+  const fail = (summary: string) =>
+    step.mailPart === 'reply'
+      ? leave(tx, held, step, 'stuck', `${summary} El cliente sigue sin respuesta.`)
+      : endTurn(tx, held, step, { status: 'failed', summary }, now())
   if (end && refused.length === 0 && calls.every(isEnd)) return finish(tx, held, step, end, now())
 
   if (calls.length + refused.length === 0) {

@@ -18,6 +18,12 @@ import {
   usage,
 } from '../../src/modules/agents/tables.ts'
 import { writeAudit } from '../../src/modules/audit/index.ts'
+import {
+  mailbox,
+  mailMessage,
+  mailThread,
+  mailThreadDepartment,
+} from '../../src/modules/comms/tables.ts'
 import { document, documentPassage } from '../../src/modules/knowledge/tables.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
 import { department, departmentManager, invitationScope } from '../../src/modules/org/tables.ts'
@@ -190,6 +196,22 @@ export async function fillEveryTable(tx: OrgTx) {
     subject: 'Prueba',
     text: 'Prueba',
     html: '<p>Prueba</p>',
+  })
+  const threadId = randomUUID()
+  const clientEmail = `${threadId}@cliente.example`
+  await tx
+    .insert(mailbox)
+    .values({ address: `${randomUUID()}@prueba.example`, agentId, departmentId })
+  await tx.insert(mailThread).values({ id: threadId, clientEmail, subject: 'Prueba' })
+  await tx.insert(mailThreadDepartment).values({ threadId, departmentId })
+  await tx.insert(mailMessage).values({
+    threadId,
+    direction: 'in',
+    messageId: clientEmail,
+    subject: 'Prueba',
+    text: 'Prueba',
+    fromEmail: clientEmail,
+    unanswered: 'Es una prueba.',
   })
   const flowId = randomUUID()
   await startFlow(tx, { name: 'test.filled' }, flowId)

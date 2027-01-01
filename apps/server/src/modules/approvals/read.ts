@@ -3,6 +3,7 @@ import { type Approval, type ApprovalStatus, can } from '@office/contracts/api'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
+import { threadsOpenTo } from '../comms/index.ts'
 import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { contentOf } from './open.ts'
@@ -108,7 +109,7 @@ export async function toApprovals(
 
 /**
  * What an agent had in front that whoever looks could not open by themselves is told without its name. Whatever it
- * does not know how to tell stays closed, except for whoever reads all there is. Spec 302 says who can read a mail.
+ * does not know how to tell stays closed, except for whoever reads all there is.
  */
 async function whatIsNamed(
   tx: OrgTx,
@@ -119,6 +120,7 @@ async function whatIsNamed(
   const idsOf = (kind: DataUsed['kind']) =>
     used.filter((data) => data.kind === kind).map(({ id }) => id)
   const documents = await documentsOpenTo(tx, context, idsOf('document'))
+  const threads = await threadsOpenTo(tx, context, idsOf('mail'))
   // A record that has been deleted nobody can open, whoever they are.
   const people =
     idsOf('person').length > 0
@@ -132,6 +134,8 @@ async function whatIsNamed(
         return people.has(id)
       case 'task':
         return tasks.has(id)
+      case 'mail':
+        return reachOfReader(context) === null || threads.has(id)
       // What each one is in charge of is for everybody in the company to see.
       case 'responsibility':
         return true

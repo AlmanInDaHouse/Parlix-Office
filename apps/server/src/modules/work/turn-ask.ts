@@ -20,8 +20,10 @@ import { holdTurn, isLeft, roleOf, type TurnDependencies, WAITS_MS } from './tur
 /** How often whoever is thinking gives a sign of life. */
 const BEAT_MS = 10_000
 
-const outputOf = ({ kind }: StepRow): StructuredTurn | null =>
-  kind === 'plan' || kind === 'review' ? kind : null
+const outputOf = ({ kind, mailPart }: StepRow): StructuredTurn | null => {
+  if (mailPart === 'read') return 'mail_reading'
+  return kind === 'plan' || kind === 'review' ? kind : null
+}
 
 type Asked = { turn: TurnRef; ask: ModelAsk; tries: number }
 

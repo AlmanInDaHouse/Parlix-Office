@@ -5,6 +5,7 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { agentsSeenBy, type ContextPiece, readContext } from '../agents/index.ts'
+import { threadsOpenTo } from '../comms/index.ts'
 import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { findTask, readableBy } from './read.ts'
@@ -63,6 +64,13 @@ async function whatCanOpen(
     context,
     used.filter(({ kind }) => kind === 'document').map(({ id }) => id),
   )
+  // A mail and what came out of reading it are for whoever can read its thread, and for nobody else.
+  const threads = await threadsOpenTo(tx, context, [
+    ...used.filter(({ kind }) => kind === 'mail').map(({ id }) => id),
+    ...pieces.flatMap(({ part: { kind, sourceId } }) =>
+      (kind === 'mail' || kind === 'reading') && sourceId ? [sourceId] : [],
+    ),
+  ])
   const agents = await agentsSeenBy(tx, context)
   const others = await tasksClosedTo(tx, context, pieces)
 
@@ -75,17 +83,18 @@ async function whatCanOpen(
         return (JSON.parse(text) as AgentOption[]).every(({ id }) => agents.has(id))
       case 'previous':
         return sourceId !== null && !others.has(sourceId)
-      // Spec 302 says who can read a mail.
       case 'mail':
       case 'reading':
-        return false
+        return sourceId !== null && threads.has(sourceId)
       default:
         return true
     }
   }
   // The records, whole, are for everybody in the company to see.
   const isOpen = ({ kind, id }: DataUsed) =>
-    kind === 'person' || (kind === 'document' && documents.has(id))
+    kind === 'person' ||
+    (kind === 'document' && documents.has(id)) ||
+    (kind === 'mail' && threads.has(id))
   return (piece) => isOfNobodyGone(piece) && piece.dataUsed.every(isOpen) && isTheirs(piece.part)
 }
 

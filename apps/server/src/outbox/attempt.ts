@@ -71,18 +71,22 @@ export async function tryToSend(
     heldBack !== null && delivery.outcome === 'postponed'
       ? keptBack(heldBack)
       : after(box, delivery, attempt, wasCut)
-  const isOurs = await insist(what, () => close(box, id, attempt, change), over).catch((error) => {
-    if (hasLeft) {
-      console.warn(
-        `El envío ${id} ha salido y no se ha podido apuntar: lo averigua el siguiente worker.`,
-      )
-    }
-    throw error
-  })
-  if (!isOurs && hasLeft) {
-    console.warn(
-      `El envío ${id} ha salido, y otro worker ya lo había cerrado: puede llegar dos veces.`,
-    )
+  const saved = await insist(what, () => close(box, id, attempt, { change, hasLeft }), over).catch(
+    (error) => {
+      if (hasLeft) {
+        console.warn(
+          `El envío ${id} ha salido y no se ha podido apuntar: lo averigua el siguiente worker.`,
+        )
+      }
+      throw error
+    },
+  )
+  if (hasLeft && saved !== 'as it went') {
+    const what =
+      saved === 'corrected'
+        ? 'y otro worker lo había dado por no enviado. Ya está corregido.'
+        : 'y otro worker lo estaba enviando otra vez: puede llegar dos veces.'
+    console.warn(`El envío ${id} ha salido, ${what}`)
   }
   return delaySeconds
 }
@@ -98,7 +102,7 @@ async function findOut(mail: MailPort, { messageId }: Letter, triedAt: Date): Pr
  * stopped whoever it is from. If they do it later than that, it says that it has left.
  */
 const lookAgain = (box: OutgoingBox, id: string) =>
-  box.within(async (tx, whyWait) => {
+  box.within(async (tx, { whyWait }) => {
     const { rowCount } = await tx.execute(
       sql`SELECT FROM ${box.table} WHERE id = ${id} AND ${box.isUnwanted}`,
     )
@@ -128,14 +132,14 @@ type Taken =
   | { delaySeconds: number | null }
 
 const take = (box: OutgoingBox, id: string) =>
-  box.within(async (tx, whyWait): Promise<Taken> => {
+  box.within(async (tx, { whyWait, whyNot }): Promise<Taken> => {
     const { rows } = await tx.execute<Row>(sql`
       SELECT message, status, attempts, attempted_at AS "attemptedAt", ${DELAY} AS "delaySeconds"
       FROM ${box.table} WHERE id = ${id} FOR UPDATE`)
     const [row] = rows
     if (!row || !['pending', 'sending'].includes(row.status)) return { delaySeconds: null }
-    const { to, subject, text, html } = row.message
-    const letter = { messageId: messageIdOf(id), to, subject, text, html }
+    const { kind: _, ...message } = row.message
+    const letter: Letter = { ...message, messageId: messageIdOf(id) }
     if (row.status === 'sending') {
       const triedAt = new Date(row.attemptedAt ?? 0)
       return { letter, attempt: row.attempts, triedAt, wasCut: true }
@@ -145,6 +149,13 @@ const take = (box: OutgoingBox, id: string) =>
     const reason = await whyWait(id)
     if (reason) {
       await tx.execute(sql`UPDATE ${box.table} SET detail = left(${reason}, 500) WHERE id = ${id}`)
+      return { delaySeconds: null }
+    }
+    const wrong = await whyNot(id, letter)
+    if (wrong) {
+      await tx.execute(
+        sql`UPDATE ${box.table} SET status = 'failed', detail = left(${wrong}, 500) WHERE id = ${id}`,
+      )
       return { delaySeconds: null }
     }
     const now = await tx.execute<{ at: Date | string }>(sql`
@@ -180,21 +191,37 @@ function after(box: OutgoingBox, delivery: Delivery, attempt: number, wasCut: bo
 
 /**
  * Only what is still as this try left it: meanwhile, another one may have found out how it went. Says whether
- * the row tells how this try went.
+ * the row tells how this try went, and whether it had to be corrected: one that had been given up, or that was going
+ * to be tried again, and has left, has left. Otherwise, whoever decides would not know, or it would leave twice.
  */
-const close = (box: OutgoingBox, id: string, attempt: number, change: SQL) =>
-  box.within(async (tx) => {
+const close = (
+  box: OutgoingBox,
+  id: string,
+  attempt: number,
+  { change, hasLeft }: { change: SQL; hasLeft: boolean },
+) =>
+  box.within(async (tx, { sent }): Promise<'as it went' | 'corrected' | 'not ours'> => {
     const { rowCount } = await tx.execute(sql`
       UPDATE ${box.table} SET ${change}
       WHERE id = ${id} AND status = 'sending' AND attempts = ${attempt}`)
+    if (rowCount === 1 && hasLeft) await sent(id)
+    if (rowCount === 0 && hasLeft) {
+      const late = await tx.execute(sql`
+        UPDATE ${box.table} SET ${change}
+        WHERE id = ${id} AND status NOT IN ('sending', 'sent') AND attempts = ${attempt}`)
+      if (late.rowCount === 1) {
+        await sent(id)
+        return 'corrected'
+      }
+    }
     // It has not left, and whoever cancelled it could not say so while it was being sent.
     await tx.execute(sql`
       UPDATE ${box.table} SET status = 'discarded', detail = ${CANCELLED}, not_before = NULL
       WHERE id = ${id} AND status IN ('pending', 'failed') AND ${box.isUnwanted}`)
-    if (rowCount === 1) return true
+    if (rowCount === 1) return 'as it went'
     // It may be ours from before a cut: that it was saved is something that one does not get to hear.
     const same = await tx.execute(
       sql`SELECT FROM ${box.table} WHERE id = ${id} AND status = 'sent' AND attempts = ${attempt}`,
     )
-    return same.rowCount === 1
+    return same.rowCount === 1 ? 'as it went' : 'not ours'
   })

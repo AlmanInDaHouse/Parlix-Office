@@ -129,7 +129,7 @@ async function carryOut(
     if (row.status === 'pending') return null
   }
   // With what the fingerprint has just been worked out from, and not with what the row says.
-  await how.carryOut(tx, { ...wanted, resolved, id: row.id })
+  await how.carryOut(tx, { ...wanted, resolved, id: row.id, byItself: row.rule === null })
   await close(tx, row, null)
   return null
 }

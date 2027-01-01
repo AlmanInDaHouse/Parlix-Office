@@ -1,6 +1,12 @@
 import { type Database, insist, type Outside } from '../db/index.ts'
 import { toDo, tryToSend } from '../outbox/attempt.ts'
-import { accountsBox, companyBox, type Hold, type OutgoingBox } from '../outbox/box.ts'
+import {
+  accountsBox,
+  companyBox,
+  type Hold,
+  type Leaving,
+  type OutgoingBox,
+} from '../outbox/box.ts'
 import type { MailPort } from '../ports/mail.ts'
 import { report } from '../report.ts'
 import { openSlots } from '../slots.ts'
@@ -24,15 +30,16 @@ export interface OutgoingOptions {
   readonly session: Session
   readonly mail: MailPort
   readonly hold?: Hold | undefined
+  readonly leaving?: Leaving | undefined
 }
 
 export function openOutgoing(options: OutgoingOptions): Outgoing {
-  const { database, outside, hold, session } = options
+  const { database, outside, hold, leaving, session } = options
   /** One for each, so that no company waits for another. */
   const lookers = new Map<string | null, () => void>()
 
   function lookerOf(orgId: string | null) {
-    const box = orgId === null ? accountsBox(outside) : companyBox(database, orgId, hold)
+    const box = orgId === null ? accountsBox(outside) : companyBox(database, orgId, hold, leaving)
     const look = lookers.get(orgId) ?? sender(box, options)
     lookers.set(orgId, look)
     return look

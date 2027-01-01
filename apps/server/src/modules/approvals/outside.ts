@@ -33,7 +33,13 @@ export interface OutsideTool {
    * Does what was approved, to the letter, in the transaction that writes down that it is done: what leaves goes
    * to the outbox, and nowhere else. If it throws, none of it has happened.
    */
-  carryOut(tx: OrgTx, action: Wanted & Pick<Action, 'resolved'> & { id: string }): Promise<void>
+  carryOut(tx: OrgTx, action: LetThrough): Promise<void>
+}
+
+export interface LetThrough extends Wanted, Pick<Action, 'resolved'> {
+  id: string
+  /** Nobody has had to approve it: what its agent may do by itself was enough. */
+  byItself: boolean
 }
 
 /** The ones that there are. What is not here is not done yet. */

@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
 import { type AgentNow, costOfSteps, findOrchestrator, lockAgents } from '../agents/index.ts'
+import { takeThreadThrough } from '../comms/index.ts'
 import { type StepRow, type TaskRow, task, taskDepartment, taskStep } from './tables.ts'
 import { cut } from './words.ts'
 
@@ -21,15 +22,15 @@ export const isVisit = ({ kind, status }: Pick<StepRow, 'kind' | 'status'>) =>
 export const isStandstill = ({ kind, stopped }: Pick<StepRow, 'kind' | 'stopped'>) =>
   kind === 'assign' && stopped !== null
 
-/** From here on, whoever reads the work of that department reads this task too. */
+/** From here on, whoever reads the work of that department reads this task too, and the mail that it is about. */
 export async function passThrough(
   tx: OrgTx,
-  taskId: string,
+  { id: taskId, threadId }: Pick<TaskRow, 'id' | 'threadId'>,
   departmentId: string | null | undefined,
 ): Promise<void> {
-  if (departmentId) {
-    await tx.insert(taskDepartment).values({ taskId, departmentId }).onConflictDoNothing()
-  }
+  if (!departmentId) return
+  await tx.insert(taskDepartment).values({ taskId, departmentId }).onConflictDoNothing()
+  if (threadId) await takeThreadThrough(tx, threadId, departmentId)
 }
 
 /** A task that nobody else can touch until the transaction ends, with whoever has something to do with it. */
@@ -57,7 +58,10 @@ export interface HeldTask {
 export async function holdTask(
   tx: OrgTx,
   which: SQL | undefined,
-  alsoWith: (steps: readonly StepRow[]) => readonly string[] = () => [],
+  alsoWith: (
+    steps: readonly StepRow[],
+    row: TaskRow,
+  ) => readonly string[] | Promise<readonly string[]> = () => [],
 ): Promise<HeldTask | null> {
   const [row] = await tx
     .select()
@@ -68,7 +72,8 @@ export async function holdTask(
   const steps = await stepsOf(tx, row.id)
   const orchestratorId = await findOrchestrator(tx)
   const involved = steps.flatMap(({ agentId }) => agentId ?? [])
-  const agents = await lockAgents(tx, [orchestratorId, ...involved, ...alsoWith(steps)])
+  const others = await alsoWith(steps, row)
+  const agents = await lockAgents(tx, [orchestratorId, ...involved, ...others])
   const orchestrator = agents.get(orchestratorId)
   if (!orchestrator) throw new Error('La empresa no tiene orquestador')
   return { row, steps, agents, orchestrator, hasMoved: false }

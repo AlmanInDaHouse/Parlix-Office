@@ -6,6 +6,7 @@ import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
 import { approvalIdsOf } from '../approvals/index.ts'
+import { threadsOpenTo } from '../comms/index.ts'
 import { documentsOfTask, reachOfReader } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
@@ -143,6 +144,7 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
   return context.run(
     async (tx) => {
       const row = await findTask(tx, context, taskId)
+      const { threadId } = row
       const asked = await tx
         .select()
         .from(question)
@@ -166,8 +168,11 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         handoffIds: [],
         // Whoever cannot read one does not get to know that there is one.
         childTaskIds: daughters.filter((id) => readable.has(id)),
-        // Spec 302.
-        threadId: null,
+        // Whoever reads the task reads its thread too: it goes through all the departments that the task does.
+        threadId:
+          threadId && (await threadsOpenTo(tx, context, [threadId])).has(threadId)
+            ? threadId
+            : null,
         documentIds: await documentsOfTask(tx, row.id),
         result: row.result,
       }

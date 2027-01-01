@@ -1,6 +1,7 @@
 import { eq, type SQL, sql } from 'drizzle-orm'
 import { accountOutbox, LINK_LASTS } from '../accounts/tables.ts'
 import type { Database, OrgTx, Outside, RawTx } from '../db/index.ts'
+import type { Letter } from '../ports/mail.ts'
 import { outbox } from './tables.ts'
 
 /**
@@ -16,6 +17,20 @@ export type Hold = (
   outgoing: { readonly id: string; readonly actionId: string | null },
 ) => Promise<string | null>
 
+/** What another module has to say of what leaves the company, besides whether it has to wait. */
+export interface Leaving {
+  /**
+   * Looks at a letter as it is about to leave, when nobody can change it any more. Says why it must not, in Spanish
+   * for people, or null. One that must not has failed: waiting would not make it any better.
+   */
+  check(
+    tx: OrgTx,
+    outgoing: { readonly id: string; readonly actionId: string | null; readonly letter: Letter },
+  ): Promise<string | null>
+  /** It has left. It is written down with that, in the same transaction. */
+  sent(tx: OrgTx, outgoing: { readonly id: string }): Promise<void>
+}
+
 /** For people, of what somebody cancelled and has not left. */
 export const CANCELLED = 'Se canceló antes de que saliera.'
 
@@ -25,9 +40,7 @@ export interface OutgoingBox {
   readonly name: string
   readonly table: SQL
   /** A transaction that reaches this outbox and no other. */
-  within<T>(
-    fn: (tx: RawTx, whyWait: (id: string) => Promise<string | null>) => Promise<T>,
-  ): Promise<T>
+  within<T>(fn: (tx: RawTx, others: Others) => Promise<T>): Promise<T>
   /** Seconds to wait after each try that could not be. When they run out, it has failed. */
   readonly waits: readonly number[]
   /** Which ones are still worth sending. */
@@ -36,20 +49,45 @@ export interface OutgoingBox {
   readonly isUnwanted: SQL
 }
 
-export const companyBox = (database: Database, orgId: string, hold?: Hold): OutgoingBox => ({
+/** What everybody else has to say of one of these messages. */
+interface Others {
+  whyWait(id: string): Promise<string | null>
+  whyNot(id: string, letter: Letter): Promise<string | null>
+  sent(id: string): Promise<void>
+}
+const NOBODY_ELSE: Others = {
+  whyWait: async () => null,
+  whyNot: async () => null,
+  sent: async () => {},
+}
+
+export const companyBox = (
+  database: Database,
+  orgId: string,
+  hold?: Hold,
+  leaving?: Leaving,
+): OutgoingBox => ({
   name: `la bandeja de la empresa ${orgId}`,
   table: sql`${outbox}`,
   within: (fn) =>
-    database.withOrg(orgId, (tx) =>
-      fn(tx, async (id) => {
-        if (!hold) return null
-        const [row] = await tx
-          .select({ id: outbox.id, actionId: outbox.actionId })
-          .from(outbox)
-          .where(eq(outbox.id, id))
-        return row ? hold(tx, row) : null
-      }),
-    ),
+    database.withOrg(orgId, (tx) => {
+      const find = async (id: string) => {
+        const { id: key, actionId } = outbox
+        const [row] = await tx.select({ id: key, actionId }).from(outbox).where(eq(key, id))
+        return row
+      }
+      return fn(tx, {
+        async whyWait(id) {
+          const row = hold && (await find(id))
+          return row ? hold(tx, row) : null
+        },
+        async whyNot(id, letter) {
+          const row = leaving && (await find(id))
+          return row ? leaving.check(tx, { ...row, letter }) : null
+        },
+        sent: async (id) => leaving?.sent(tx, { id }),
+      })
+    }),
   waits: [5, 30, 120, 600, 1800, 3600, 3600],
   isWorthIt: sql`true`,
   isUnwanted: sql`unwanted`,
@@ -59,7 +97,7 @@ export const companyBox = (database: Database, orgId: string, hold?: Hold): Outg
 export const accountsBox = (outside: Outside): OutgoingBox => ({
   name: 'la bandeja de las cuentas',
   table: sql`${accountOutbox}`,
-  within: (fn) => outside.transaction((tx) => fn(tx, async () => null)),
+  within: (fn) => outside.transaction((tx) => fn(tx, NOBODY_ELSE)),
   waits: [5, 30, 120, 600, 1800],
   isWorthIt: sql`created_at > now() - ${LINK_LASTS}`,
   isUnwanted: sql`false`,

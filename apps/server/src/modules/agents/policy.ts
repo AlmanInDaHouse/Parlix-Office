@@ -77,6 +77,15 @@ export async function readPowers(tx: OrgTx, agentId: string): Promise<Powers | n
   }
 }
 
+/** What another module has to know of an agent to give it work, with all that limits it. Null when there is none. */
+export async function readAgent(tx: OrgTx, agentId: string) {
+  const found = await readLevels(tx, agentId)
+  if (!found) return null
+  const { autonomy, tools } = effectiveLimits(found.levels)
+  const { id, name, departmentId } = found.agent
+  return { id, name, departmentId, autonomy, tools }
+}
+
 /** What an agent has been allowed to use, whatever is said above. */
 export async function grantsOf(tx: OrgTx, agentId: string) {
   const grants = await tx.select().from(agentGrant).where(eq(agentGrant.agentId, agentId))

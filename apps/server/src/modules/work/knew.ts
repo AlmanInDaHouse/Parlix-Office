@@ -1,4 +1,4 @@
-import type { AgentOption, ContextPart } from '@office/contracts'
+import type { AgentOption, ContextPart, DataUsed } from '@office/contracts'
 import { type StepContext, withheldPart } from '@office/contracts/api'
 import { and, inArray } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
@@ -6,6 +6,7 @@ import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { agentsSeenBy, type ContextPiece, readContext } from '../agents/index.ts'
 import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
+import { listPersonCards } from '../people/index.ts'
 import { findTask, readableBy } from './read.ts'
 import { stepsOf } from './steps.ts'
 import { task } from './tables.ts'
@@ -51,7 +52,11 @@ async function whatCanOpen(
   context: OrgContext,
   pieces: readonly ContextPiece[],
 ): Promise<(piece: ContextPiece) => boolean> {
-  if (reachOfReader(context) === null) return () => true
+  const people = new Set((await listPersonCards(tx)).map(({ personId }) => personId))
+  /** A record that has been deleted nobody can open, whoever they are. */
+  const isOfNobodyGone = ({ dataUsed }: ContextPiece) =>
+    dataUsed.every(({ kind, id }) => kind !== 'person' || people.has(id))
+  if (reachOfReader(context) === null) return isOfNobodyGone
   const used = pieces.flatMap(({ dataUsed }) => dataUsed)
   const documents = await documentsOpenTo(
     tx,
@@ -78,8 +83,10 @@ async function whatCanOpen(
         return true
     }
   }
-  return ({ part, dataUsed }) =>
-    dataUsed.every(({ kind, id }) => kind === 'document' && documents.has(id)) && isTheirs(part)
+  // The records, whole, are for everybody in the company to see.
+  const isOpen = ({ kind, id }: DataUsed) =>
+    kind === 'person' || (kind === 'document' && documents.has(id))
+  return (piece) => isOfNobodyGone(piece) && piece.dataUsed.every(isOpen) && isTheirs(piece.part)
 }
 
 /** What a step before left done may be the result of another task, which not everybody who reads this one reads. */

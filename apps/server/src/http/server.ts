@@ -7,15 +7,15 @@ import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import {
-  departmentsOfEvents,
   listSeats,
   officeRoutes,
+  openEvents,
   releaseRooms,
   removeFromPlan,
 } from '../modules/office/index.ts'
 import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { peopleRoutes } from '../modules/people/index.ts'
-import { resumeWork, workOfAgent, workRoutes } from '../modules/work/index.ts'
+import { readableTitles, resumeWork, workOfAgent, workRoutes } from '../modules/work/index.ts'
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
@@ -49,14 +49,12 @@ export async function createHttpApp(
     departments: listDepartmentCards,
     accounts: (context) => listMembers(dependencies.accounts, context),
     seats: listSeats,
-    // There are no tasks yet. Spec 203 says which of them somebody can read.
-    taskTitles: async () => new Map(),
+    taskTitles: readableTitles,
     leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
   })
-  // There are no tasks yet. Spec 203 says which departments each of them has gone through.
-  const departmentsOf = departmentsOfEvents(async () => new Map())
-  eventStream(api, hub, departmentsOf)
-  officeRoutes(api, departmentsOf)
+  const open = openEvents(readableTitles)
+  eventStream(api, hub, open)
+  officeRoutes(api, open)
   agentRoutes(api, {
     accountNames: async (context) =>
       (await listMembers(dependencies.accounts, context)).map(({ name }) => name),

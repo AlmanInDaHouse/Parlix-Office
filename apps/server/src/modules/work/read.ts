@@ -1,4 +1,4 @@
-import type { Question, TaskCard, TaskDetail, TaskStep } from '@office/contracts/api'
+import type { Question, Session, TaskCard, TaskDetail, TaskStep } from '@office/contracts/api'
 import { and, asc, eq, inArray, or, type SQL, sql } from 'drizzle-orm'
 import { alias, type PgColumn } from 'drizzle-orm/pg-core'
 import { isUuid, type OrgTx } from '../../db/index.ts'
@@ -74,6 +74,20 @@ export async function findTask(tx: OrgTx, context: Reader, taskId: string): Prom
   const [row] = isUuid(taskId) ? await tx.select().from(task).where(isIt) : []
   if (!row) throw new ApiFailure('not_found', 'Esa tarea no existe, o no puedes verla.')
   return row
+}
+
+/** What these tasks are called, of those that somebody can read. The rest are not in it. */
+export async function readableTitles(
+  tx: OrgTx,
+  session: Session,
+  taskIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (taskIds.length === 0) return new Map()
+  const rows = await tx
+    .select({ id: task.id, title: task.title })
+    .from(task)
+    .where(and(inArray(task.id, [...taskIds]), readableBy({ session })))
+  return new Map(rows.map(({ id, title }) => [id, title]))
 }
 
 /** The departments that each of these tasks has gone through, in order. */

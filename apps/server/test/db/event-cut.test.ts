@@ -2,22 +2,22 @@ import { randomUUID } from 'node:crypto'
 import {
   agentWithoutDetails,
   applyOfficeEvent,
-  OfficeEvent,
   type OfficeEventDraft,
   withoutDetails,
 } from '@office/contracts'
-import { type AgentLive, EVENT_STREAM_NAME } from '@office/contracts/api'
+import type { AgentLive } from '@office/contracts/api'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readEvents, recordEvent } from '../../src/events/index.ts'
+import { recordEvent } from '../../src/events/index.ts'
 import { type AgentStateChange, setAgentState } from '../../src/modules/agents/index.ts'
 import { agent as agents } from '../../src/modules/agents/tables.ts'
-import { departmentsOfEvents } from '../../src/modules/office/index.ts'
+import { taskDepartment } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
 import { listen, openTestApp, type TestApp } from './app.ts'
-import { readUncut } from './events.ts'
+import { eventsIn, readUncut } from './events.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { type Browser, getPerson, updatePerson } from './people.ts'
+import { addTask } from './work.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -49,19 +49,20 @@ async function openCompany() {
   const record = (event: OfficeEventDraft) => inCompany((tx) => recordEvent(tx, event))
   const set = (agentId: string, change: Partial<AgentStateChange> = {}) =>
     inCompany((tx) => setAgentState(tx, { agentId, state: 'working', actor: system, ...change }))
-  return { ...company, inCompany, seller, helper, boss, record, set }
+  /** One that has gone through these departments. */
+  const taskIn = (...departmentIds: string[]) =>
+    inCompany(async (tx) => {
+      const taskId = await addTask(tx)
+      const rows = departmentIds.map((departmentId) => ({ taskId, departmentId }))
+      if (rows.length > 0) await tx.insert(taskDepartment).values(rows)
+      return taskId
+    })
+  return { ...company, inCompany, seller, helper, boss, record, set, taskIn }
 }
 
 const historyOf = async (browser: Browser, after = 0) =>
   (await browser.call('listEvents', { query: { after, limit: 500 } })).data.events
 const snapshotOf = async (browser: Browser) => (await browser.call('getSnapshot')).data
-
-/** The events that have come through an open channel. */
-const eventsIn = (text: string) =>
-  text
-    .split('\n\n')
-    .filter((block) => block.includes(`event: ${EVENT_STREAM_NAME}`))
-    .map((block) => OfficeEvent.parse(JSON.parse(block.match(/^data: (.*)$/m)?.[1] ?? '')))
 
 /** One of each type, about the work of an agent, with a word in everything that can be read. */
 const everyEventOf = (agentId: string, taskId: string, word: string): OfficeEventDraft[] => {
@@ -165,7 +166,7 @@ const everyEventOf = (agentId: string, taskId: string, word: string): OfficeEven
 
 describe('somebody curious with the live channel open', () => {
   it('sees the office move, and reads only the work of their own department', async () => {
-    const { sales, support, join, seller, helper, boss, record, set } = await openCompany()
+    const { sales, support, join, seller, helper, boss, record, set, taskIn } = await openCompany()
     const people = {
       ventas: await join('employee', { worksIn: sales }),
       soporte: await join('employee', { worksIn: support }),
@@ -175,9 +176,9 @@ describe('somebody curious with the live channel open', () => {
       soporte: await listen(people.soporte.browser),
     }
     const works = {
-      ventas: { agentId: seller, taskId: randomUUID(), word: 'panaderia' },
-      soporte: { agentId: helper, taskId: randomUUID(), word: 'caldera' },
-      nadie: { agentId: boss, taskId: randomUUID(), word: 'gerencia' },
+      ventas: { agentId: seller, taskId: await taskIn(sales), word: 'panaderia' },
+      soporte: { agentId: helper, taskId: await taskIn(support), word: 'caldera' },
+      nadie: { agentId: boss, taskId: await taskIn(), word: 'gerencia' },
     }
     for (const { agentId, taskId, word } of Object.values(works)) {
       await set(agentId, { detail: `Leyendo ${word}`, taskId })
@@ -256,9 +257,14 @@ describe('whose work an event is about', () => {
     }
   })
 
-  it('is of both departments when two agents are in it, and of the one that it is sent to', async () => {
-    const { sales, support, join, seller, helper, record, inCompany } = await openCompany()
-    const [mailTo, between] = ['para soporte', 'entre los dos']
+  it('is of the departments that its task has gone through, and of the one that it is sent to', async () => {
+    const { sales, support, join, seller, helper, record, taskIn } = await openCompany()
+    const [mailTo, between, ofNobody, arrives] = [
+      'para soporte',
+      'entre los dos',
+      'de nadie',
+      'llega',
+    ]
     await record({
       type: 'mail.received',
       actor: { type: 'external', id: null, label: 'Cliente' },
@@ -270,11 +276,25 @@ describe('whose work an event is about', () => {
       type: 'handoff.requested',
       actor: system,
       target: { type: 'agent', id: helper },
-      taskId: randomUUID(),
+      taskId: await taskIn(sales, support),
       data: { handoffId: 'h', fromAgentId: seller, summary: between, dueAt: null },
     })
-    const third = await inCompany((tx) => addAgent(tx, { departmentId: sales }))
-    expect(third).not.toBe(seller)
+    // Whose agents are in it does not count: only the task says whose it is.
+    await record({
+      type: 'handoff.requested',
+      actor: { type: 'agent', id: seller, label: 'Un agente' },
+      target: { type: 'agent', id: helper },
+      taskId: await taskIn(),
+      data: { handoffId: 'h', fromAgentId: seller, summary: ofNobody, dueAt: null },
+    })
+    // And one of a task that is sent to a department is of that one too, before it has gone through it.
+    await record({
+      type: 'mail.received',
+      actor: { type: 'external', id: null, label: 'Cliente' },
+      target: { type: 'department', id: support },
+      taskId: await taskIn(sales),
+      data: { threadId: 'h', messageId: 'm', from: 'cliente', subject: arrives },
+    })
     const [inSales, inSupport, nowhere] = [
       await join('employee', { worksIn: sales }),
       await join('employee', { worksIn: support }),
@@ -282,33 +302,24 @@ describe('whose work an event is about', () => {
     ]
     const reads = async ({ browser }: { browser: Browser }) => {
       const seen = JSON.stringify(await historyOf(browser))
-      return [mailTo, between].filter((text) => seen.includes(text))
+      return [mailTo, between, ofNobody, arrives].filter((text) => seen.includes(text))
     }
-    expect(await reads(inSales)).toEqual([between])
-    expect(await reads(inSupport)).toEqual([mailTo, between])
+    expect(await reads(inSales)).toEqual([between, arrives])
+    expect(await reads(inSupport)).toEqual([mailTo, between, arrives])
     expect(await reads(nowhere)).toEqual([])
   })
 
   it('is also of the departments that its task has gone through, but not how an agent is', async () => {
-    const { sales, support, join, seller, record, set, inCompany } = await openCompany()
-    const taskId = randomUUID()
+    const { sales, support, join, seller, record, set, inCompany, taskIn } = await openCompany()
+    const taskId = await taskIn(sales, support)
     const { browser } = await join('employee', { worksIn: support })
-    const session = (await browser.call('getSession')).data
     await set(seller, { detail: 'Leyendo', taskId })
     for (const event of everyEventOf(seller, taskId, 'panaderia')) await record(event)
-    const asked: (readonly string[])[] = []
-    // What spec 203 brings. The picture of the office does not know about tasks, so neither does a state.
-    const departmentsOf = departmentsOfEvents(async (_tx, taskIds) => {
-      asked.push(taskIds)
-      return new Map([[taskId, [sales, support]]])
-    })
-    const filter = { after: 0, limit: 500 }
-    const eventsFor = await inCompany((tx) => readEvents(tx, filter, departmentsOf))
     const uncut = await inCompany((tx) => readUncut(tx))
-    expect(eventsFor(session)).toEqual(
+    // The picture of the office does not know about tasks, so neither does a state.
+    expect(await historyOf(browser)).toEqual(
       uncut.map((event) => (event.type === 'agent.state' ? withoutDetails(event) : event)),
     )
-    expect(asked).toEqual([[taskId]])
   })
 
   it('is only for who reads the whole company when the agent is not there any more', async () => {

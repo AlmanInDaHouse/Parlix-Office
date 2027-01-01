@@ -20,6 +20,8 @@ import {
   type ToolResult,
 } from '../agents/index.ts'
 import { prepareOffer, readDocument, searchDocuments } from '../knowledge/index.ts'
+import { listDepartmentCards } from '../org/index.ts'
+import { findInDirectory } from '../people/index.ts'
 import { daughtersOf, openTask } from './open.ts'
 import type { HeldTask } from './steps.ts'
 import type { StepRow } from './tables.ts'
@@ -47,6 +49,12 @@ type Run<T extends ToolName> = (
 
 /** The ones that there are. The rest are in the contract, and their specs bring them. */
 const RUN: { [T in ToolName]?: Run<T> } = {
+  'directory.find': async (tx, { agent, held: { row } }, input) =>
+    findInDirectory(
+      tx,
+      { agent, taskId: row.id, departments: await listDepartmentCards(tx) },
+      input,
+    ),
   'documents.search': (tx, { agent }, input) => searchDocuments(tx, agent, input),
   'documents.read': (tx, { agent }, input) => readDocument(tx, agent, input),
   'offers.prepare': (tx, { agent, held, given, storage }, input) =>

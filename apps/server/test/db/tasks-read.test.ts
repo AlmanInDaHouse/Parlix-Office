@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { readContext } from '../../src/modules/agents/index.ts'
 import { openTask } from '../../src/modules/work/open.ts'
 import { task, taskDepartment } from '../../src/modules/work/tables.ts'
+import { addAgent } from './agents.ts'
 import { type AccountOptions, type Browser, openTestApp, type Result, type TestApp } from './app.ts'
 import { finishes, openTaskBench, plansFor, type TaskBench, uses } from './task-bench.ts'
 import { addStep, addTask, agentCalled, stepsOf } from './work.ts'
@@ -321,6 +322,49 @@ describe('what an agent knew when it did it', () => {
     await marta.browser.call('deleteDocument', { params: { documentId: old.id } })
     expect((await contextOf(sofia.browser, taskId, support.id)).text).not.toContain(SAYS)
     expect((await contextOf(marta.browser, taskId, support.id)).text).toContain(SAYS)
+  })
+
+  it('says whom it looked up, as anybody can in the records, until one of them is deleted', async () => {
+    const [zoraida, yolanda] = [
+      await person('Zoraida Quintana', { role: 'employee', worksIn: IT }),
+      await person('Yolanda Quintana', { role: 'employee', worksIn: SUPPORT }),
+    ]
+    const agentId = await bench.inCompany((tx) =>
+      addAgent(tx, {
+        name: 'Agente que pregunta',
+        departmentId: SUPPORT,
+        tools: ['directory.find'],
+      }),
+    )
+    bench.model(({ kind, used }) => {
+      if (kind === 'plan') return plansFor(agentId)
+      if (kind !== 'work') return undefined
+      return used.length === 0
+        ? uses('directory.find', { query: 'Quintana' })
+        : finishes('Lo llevan entre las dos.')
+    })
+    const marta = await person('Marta Quiroga', { role: 'owner' })
+    const taskId = await bench.ask(SALE)
+    const { task } = await bench.until(taskId, 'done')
+    const [answered] = bench.turnsOf(taskId, 'work').at(-1)?.used ?? []
+    expect(JSON.stringify(answered)).toContain('Zoraida Quintana')
+
+    // Each of them gets to know, and what it was for only if they can read it.
+    const lookupsOf = async ({ browser }: Person) =>
+      (await browser.call('getMyRecord')).data.lookups.map(({ agentName, taskTitle }) => [
+        agentName,
+        taskTitle,
+      ])
+    expect(await lookupsOf(zoraida)).toEqual([['Agente que pregunta', null]])
+    expect(await lookupsOf(yolanda)).toEqual([['Agente que pregunta', task.title]])
+
+    const seenBy = async ({ browser }: Person) =>
+      (await contextOf(browser, taskId, agentId)).text.includes('Zoraida Quintana')
+    expect([await seenBy(yolanda), await seenBy(marta)]).toEqual([true, true])
+    const params = { personId: zoraida.personId ?? '' }
+    expect((await marta.browser.call('deletePerson', { params })).status).toBe(200)
+    // Nobody can open the record of somebody who is not there any more, whoever they are.
+    expect([await seenBy(yolanda), await seenBy(marta)]).toEqual([false, false])
   })
 
   it('is only of its own task, and only of a step that was given something', async () => {

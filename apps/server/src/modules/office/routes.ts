@@ -1,5 +1,5 @@
 import { officeEndpoints } from '@office/contracts/api'
-import { type DepartmentsOf, readEventPage } from '../../events/index.ts'
+import { type OpenEvents, readEventPage } from '../../events/index.ts'
 import { type Api, reachOf } from '../../http/api.ts'
 import { MB, upTo } from '../../http/body.ts'
 import type { OrgContext } from '../../http/context.ts'
@@ -22,7 +22,7 @@ function editorOf(context: OrgContext): PlanEditor {
   }
 }
 
-export function officeRoutes(api: Api, departmentsOf: DepartmentsOf) {
+export function officeRoutes(api: Api, openEvents: OpenEvents) {
   api.route(officeEndpoints.getPlan, {}, async (_input, context) => ({
     current: await context.run(readCurrentPlan, { readOnly: true }),
   }))
@@ -54,7 +54,7 @@ export function officeRoutes(api: Api, departmentsOf: DepartmentsOf) {
   )
 
   api.route(officeEndpoints.listEvents, {}, ({ query }, context) => {
-    const forWhom = { reader: context.session, departmentsOf }
+    const forWhom = { who: context.session, openEvents }
     return context.run((tx) => readEventPage(tx, query, forWhom), {
       isolationLevel: 'repeatable read',
       readOnly: true,

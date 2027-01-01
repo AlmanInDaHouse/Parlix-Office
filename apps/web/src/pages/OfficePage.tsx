@@ -45,7 +45,7 @@ export function OfficePage() {
             <div hidden={panel !== null} className="h-full">
               <SidePanel title="Agentes">
                 {gone}
-                <Pending phase={3}>Los agentes todavía no trabajan.</Pending>
+                <Pending phase={3}>Pedirles algo y ver sus tareas.</Pending>
                 <Agents />
               </SidePanel>
             </div>

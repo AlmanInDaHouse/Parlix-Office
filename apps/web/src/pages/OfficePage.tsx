@@ -158,7 +158,12 @@ function Drawing({
   // With a task open, whoever has it is marked, and the mark goes from one to another with the work. The
   // camera stays: it would be moving all the time without anybody having asked for it.
   const having = agents.filter((agent) => taskId !== null && agent.taskId === taskId)
-  const worker = (having.find(({ state }) => state === 'working') ?? having[0])?.agentId
+  // The orchestrator stays next to whoever it has taken it to, and it is not the one who is doing it.
+  const worker = (
+    having.find(({ state, orchestrator }) => state === 'working' && !orchestrator) ??
+    having.find(({ state }) => state === 'working') ??
+    having[0]
+  )?.agentId
   const marked = useMemo(
     () => selected ?? (worker ? ({ type: 'agent', id: worker } as const) : null),
     [selected, worker],

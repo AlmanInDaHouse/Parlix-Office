@@ -72,7 +72,7 @@ test('todo con el teclado: de la lista a un agente, a la oficina y al organigram
   await expect.poll(() => offCentre(page, 'Agente de IT')).toBeLessThan(0.1)
 
   await page.keyboard.press('Escape')
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
   await expect(bubble(page, 'Agente de IT')).toHaveAttribute('aria-pressed', 'false')
 
@@ -96,13 +96,13 @@ test('lo que se pulsa en la oficina se abre al lado, y al pulsar fuera se cierra
   await expect(bubble(page, 'Agente de marketing')).toHaveAttribute('aria-pressed', 'true')
   // The mat around the building.
   await page.locator('.office-scene canvas').click({ position: { x: 1000, y: 20 } })
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
   // With the keyboard, and from inside of the drawing.
   await bubble(page, 'Agente de marketing').focus()
   await page.keyboard.press('Enter')
   await expect(panel(page, 'Agente de marketing')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(panel(page, 'Agentes')).toBeVisible()
+  await expect(panel(page, 'Pedir algo')).toBeVisible()
 })
 
 test('se pulsa en cualquier sitio de la fila, y no solo en el nombre', async ({ page }) => {

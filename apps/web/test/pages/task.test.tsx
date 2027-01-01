@@ -367,6 +367,14 @@ describe('one that has stopped', () => {
     )
   })
 
+  it('does not say that the step that was left has not started', async () => {
+    look(broke)
+    await title('Oferta para 90 m²')
+    const steps = screen.getByRole('list', { name: 'Paso a paso' }).textContent
+    expect(steps).toContain('Se quedó a medias')
+    expect(steps).not.toContain('Todavía no ha empezado')
+  })
+
   it('does not offer money to whoever has no say in it, and tells who has', async () => {
     me = as([
       { permission: 'tasks.request', departmentIds: null },

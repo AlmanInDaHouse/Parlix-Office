@@ -305,7 +305,7 @@ test('las pantallas de trabajo caben en un móvil y no tienen faltas de accesibi
         expect(await faults(page), `${path} a ${size.width}, ${colorScheme}`).toEqual([])
       }
     }
-    await captureEverywhere(page, `trabajo-${name}`)
+    await captureEverywhere(page, `trabajo-${name}`, () => settle(page))
   }
 })
 
@@ -396,7 +396,7 @@ test('parada, atascada, de un correo o con una pieza que no se abre, también se
     await page.goto(`/tareas/${id}`)
     await expect(page.locator('main').getByText(text).first()).toBeVisible()
     expect(await faults(page), name).toEqual([])
-    await captureEverywhere(page, `trabajo-${name}`)
+    await captureEverywhere(page, `trabajo-${name}`, () => settle(page))
   }
   await page.goto(`/tareas/${id}?paso=${stepId}`)
   const mail = page.locator('details').filter({ hasText: 'Un correo de fuera' })
@@ -404,5 +404,5 @@ test('parada, atascada, de un correo o con una pieza que no se abre, también se
   await expect(mail).toContainText('<b>Hola</b>')
   await expect(page.getByText('Aquí había algo que no puedes abrir')).toBeVisible()
   expect(await faults(page)).toEqual([])
-  await captureEverywhere(page, 'trabajo-sabia-de-fuera')
+  await captureEverywhere(page, 'trabajo-sabia-de-fuera', () => settle(page))
 })

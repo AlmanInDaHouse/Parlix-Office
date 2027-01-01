@@ -240,7 +240,7 @@ test.describe('el armazón', () => {
     // In the middle of all that room, and not lost in a corner of it.
     const [box, room] = [
       await notice.boundingBox(),
-      await page.getByRole('region', { name: 'Agentes' }).boundingBox(),
+      await page.getByRole('region', { name: 'Pedir algo' }).boundingBox(),
     ]
     const middle = (box?.x ?? 0) + (box?.width ?? 0) / 2
     expect(Math.abs(middle - (room?.x ?? 0) / 2)).toBeLessThan(20)

@@ -36,11 +36,12 @@ export function Steps({
             key={passage.id}
             taskId={task.id}
             step={passage.step}
+            isLeft={isLeft(passage.step, task.status)}
             hidesSummary={
               // Already read a little above: what was asked, how it came out, or why it has stopped.
               same(passage.step.summary, request.text) ||
               (passage.step.kind === 'close' && result !== null) ||
-              isWhyStopped(passage.step, task.status)
+              isLeft(passage.step, task.status)
             }
           />
         ) : (
@@ -51,7 +52,8 @@ export function Steps({
   )
 }
 
-const isWhyStopped = ({ status }: TaskStep, task: TaskStatus) =>
+/** The one in which a task has stopped. What it says is why, and that goes above everything. */
+const isLeft = ({ status }: TaskStep, task: TaskStatus) =>
   status === 'waiting' && (task === 'stuck' || task === 'budget_stopped')
 
 /** One under the other on the same line, like the dimensions of a wall. */
@@ -69,10 +71,12 @@ function Mark({ children, stamp }: { children: ReactNode; stamp: ReactNode }) {
 function Step({
   taskId,
   step: { id, title, status, by, costUsd, summary, hasContext },
+  isLeft,
   hidesSummary,
 }: {
   taskId: string
   step: TaskStep
+  isLeft: boolean
   hidesSummary: boolean
 }) {
   const look = status === 'done' ? null : LOOKS[status]
@@ -100,7 +104,9 @@ function Step({
         {costUsd > 0 && <p className="shrink-0 text-sm text-soft tabular-nums">{money(costUsd)}</p>}
       </div>
       {look && (
-        <p style={{ color: `light-dark(${look.light}, ${look.dark})` }}>{STEP_STATE[status]}</p>
+        <p style={{ color: `light-dark(${look.light}, ${look.dark})` }}>
+          {isLeft ? 'Se quedó a medias' : STEP_STATE[status]}
+        </p>
       )}
       {summary && !hidesSummary && (
         <p className="wrap-break-word whitespace-pre-line text-soft">{summary}</p>

@@ -101,7 +101,7 @@ function Piece({ part }: Pick<StepContextPart, 'part'>) {
       </summary>
       <div className="space-y-4 pb-5 pl-5">
         {isOutside ? (
-          <Outside>
+          <Outside isSaid>
             <Blocks blocks={blocks} />
           </Outside>
         ) : (

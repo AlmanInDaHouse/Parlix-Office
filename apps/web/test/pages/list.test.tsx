@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { OfficeSnapshot } from '@office/contracts/api'
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { happens, open, serve, session, snapshot, who, withAgents } from '../brisa-norte.tsx'
@@ -89,6 +89,17 @@ describe('the list', () => {
       'Pablo Ortega',
       'Sofía Lemos',
     ])
+  })
+
+  it('tells whoever cannot see it what has come out of a filter', async () => {
+    open('/lista')
+    const field = await screen.findByRole('combobox', { name: 'Estado de los agentes' })
+    const said = () => document.querySelector('[aria-live="polite"]')?.textContent
+    expect(said()).toBe('')
+    await userEvent.selectOptions(field, 'Atascado')
+    await waitFor(() => expect(said()).toBe('Ningún agente.'))
+    await userEvent.selectOptions(field, 'Todos')
+    await waitFor(() => expect(said()).toMatch(/^\d+ agentes, \d+ personas, \d+ salas\.$/))
   })
 
   it('does not count anything', async () => {

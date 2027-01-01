@@ -256,9 +256,8 @@ const columns = (session: OpenSession): Column<TaskCard>[] => [
     width: '20%',
     isExtra: true,
     cell: ({ assignee, status }) =>
-      assignee?.label ?? (
-        <span className="text-soft">{isClosed(status) ? 'Nadie ya' : 'Nadie todavía'}</span>
-      ),
+      assignee?.label ??
+      (isClosed(status) ? null : <span className="text-soft">Nadie todavía</span>),
   },
   {
     key: 'department',

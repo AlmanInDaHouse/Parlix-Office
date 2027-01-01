@@ -3,6 +3,7 @@ import type { TaskStatus } from '@office/contracts/api'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { type AgentStateChange, setAgentState } from '../agents/index.ts'
+import { pendingQuestions } from './questions.ts'
 import { type HeldTask, PARLIX, partyOf, TURNS } from './steps.ts'
 import { question, type StepRow, type TaskRow, task, taskStep } from './tables.ts'
 import { cut } from './words.ts'
@@ -18,11 +19,8 @@ export async function show(tx: OrgTx, held: HeldTask) {
 }
 
 async function showTask(tx: OrgTx, held: HeldTask) {
-  const [asking] = await tx
-    .select({ id: question.id })
-    .from(question)
-    .where(and(eq(question.taskId, held.row.id), eq(question.status, 'pending')))
-  const status = statusOf(held.steps, asking !== undefined)
+  const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
+  const status = statusOf(held.steps, asking.length > 0)
   const doing = held.steps.find(({ kind, finishedAt }) => TURNS.includes(kind) && !finishedAt)
   await saveTask(tx, held, {
     status,
@@ -90,11 +88,7 @@ export async function showAgents(tx: OrgTx, agentIds: readonly string[]) {
       ),
     )
     .orderBy(asc(taskStep.createdAt), asc(taskStep.index))
-  const asked = await tx
-    .select({ agentId: question.agentId, taskId: question.taskId, text: question.text })
-    .from(question)
-    .where(and(inArray(question.agentId, [...agentIds]), eq(question.status, 'pending')))
-    .orderBy(asc(question.askedAt))
+  const asked = await pendingQuestions(tx, inArray(question.agentId, [...agentIds]))
 
   for (const agentId of [...agentIds].toSorted()) {
     const own = steps.filter((step) => step.agentId === agentId)

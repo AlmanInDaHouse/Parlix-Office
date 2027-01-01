@@ -7,6 +7,7 @@ import { isHalted } from '../agents/index.ts'
 import { A_DAY_S, type Flow, TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { type Move, nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
+import { pendingQuestions } from './questions.ts'
 import { resultOf, whyNot } from './result.ts'
 import { saveTask, show } from './show.ts'
 import {
@@ -49,13 +50,10 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
   const held = await holdTask(tx, eq(task.runId, runId), whoIsPlanned)
   if (!held) return null
   const daughters = await daughtersOf(tx, held.row.id)
-  const [asking] = await tx
-    .select({ id: question.id })
-    .from(question)
-    .where(and(eq(question.taskId, held.row.id), eq(question.status, 'pending')))
+  const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
   const move = nextMove({
     steps: held.steps,
-    isAsking: asking !== undefined,
+    isAsking: asking.length > 0,
     daughters,
     isHere: (agentId) => held.agents.has(agentId),
   })

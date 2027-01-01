@@ -9,6 +9,7 @@ import { dollars } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { isPending } from './questions.ts'
 import { departmentsOf, findTask, hasAskedForIt, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
 import {
@@ -67,7 +68,7 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
   await tx
     .update(question)
     .set({ status: 'withdrawn' })
-    .where(and(eq(question.taskId, taskId), eq(question.status, 'pending')))
+    .where(and(eq(question.taskId, taskId), isPending))
   const now = new Date()
   const open = held.steps.filter(({ finishedAt }) => !finishedAt)
   for (const step of open) {

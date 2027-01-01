@@ -16,16 +16,16 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
 | -------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------- |
 | Matar el proceso a mitad de un turno, entre dos pasos y esperando a una persona                          | `advance.ts`, `turn.ts`           | `tasks-crash.test.ts`                         |
 | Qué toca después, decidido en un solo sitio y sin mirar la base de datos                                 | `next.ts`                         | todas las de `tasks-*`                        |
-| La fila de cada agente, cuatro pensando a la vez, doce pasos por turno, tope de gasto                    | `turn.ts`, `slots.ts`             | `tasks.test.ts`, `unit/slots.test.ts`         |
+| La fila de cada agente, cuatro pensando a la vez, doce pasos por turno, tope de gasto                    | `turn.ts`, `src/slots.ts`         | `tasks.test.ts`, `unit/slots.test.ts`         |
 | Tareas hijas: paga la madre, no tienen hijas, cinco como mucho, y la madre espera y vuelve a planificar  | `tools.ts`, `open.ts`             | `tasks.test.ts`                               |
 | Plan que no vale: se dice una vez qué falla y, si insiste, se pregunta. Lo que contesta la persona manda | `plan.ts`, `ask.ts`               | `tasks-plan.test.ts`                          |
 | Revisión del orquestador con el modelo de revisor, segunda vuelta, y los problemas a la vista            | `pieces.ts`, `result.ts`          | `tasks-review.test.ts`                        |
-| El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn.ts`                         | `tasks-faults.test.ts`                        |
+| El modelo que falla o tarda: cuatro intentos y se deja a una persona                                     | `turn-ask.ts`, `turn-answer.ts`   | `tasks-faults.test.ts`                        |
 | Parar, reanudar, mudar y borrar un agente con trabajo, desde sus rutas                                   | `stops.ts`, y ganchos en `agents` | `tasks.test.ts`, `tasks-faults.test.ts`       |
 | Quién lee una tarea, en una sola condición (`readableBy`), y la lista, la ficha y sus rutas              | `read.ts`, `list.ts`, `routes.ts` | `tasks-read.test.ts`, `two-companies`         |
 | Qué sabía cada agente, sin lo que quien mira no podría abrir por su cuenta                               | `knew.ts`                         | `tasks-read.test.ts`                          |
 | Cancelar, con las hijas y cortando la llamada en marcha; y seguir sin pagar dos veces                    | `manage.ts`, `agents/watch.ts`    | `tasks-cancel.test.ts`                        |
-| Latido, plazos y vigilante en los dos papeles                                                            | `watcher.ts`, `turn.ts`           | `tasks-watch.test.ts`                         |
+| Latido, plazos y vigilante en los dos papeles                                                            | `watcher.ts`, `turn-ask.ts`       | `tasks-watch.test.ts`                         |
 | Quién lee los eventos de una tarea: quien puede leer la tarea                                            | `office/sight.ts`, `read.ts`      | `tasks-events.test.ts`, `event-cut`           |
 | Lo que se hace con una tarea, en la auditoría y con palabras                                             | `audit-words.ts`                  | `audit-words.test.ts`                         |
 | `directory.find`, y que cada persona sepa que la han consultado                                          | `tools.ts`, `knew.ts`             | `tasks-read.test.ts`                          |
@@ -34,6 +34,8 @@ Escrito el 1 de enero de 2027, al acabar los ocho puntos. Todo está en la rama 
 
 ### Cómo está montado
 
+- **Un turno va en cinco ficheros.** `turn.ts` es el flujo: empezar, preguntar, recoger, usar. Cada cosa tiene el suyo: `turn-ask.ts`, `turn-answer.ts` y `turn-use.ts`. Todos pasan por `turn-step.ts`: coger el paso, ver qué toca, terminarlo o dejarlo. La puerta de la 301 va entre `turn-use.ts` y `tools.ts`.
+- Las preguntas pendientes se leen solo con `pendingQuestions` (`questions.ts`), y los sitios contados se reparten con `src/slots.ts`, también en el correo que sale.
 - **Un flujo no recuerda nada.** El de tarea mira, hace lo que toca y se duerme. El de turno hace lo mismo con `task_round`. Todo sale de las tablas, así que uno roto se sustituye por otro con otro identificador.
 - **`holdTask` va siempre lo primero** al cambiar una tarea. Bloquea la tarea y a todos sus agentes de una vez, en el orden de siempre.
 - **`show` va siempre lo último.** Recalcula cómo queda la tarea y cada agente a partir de sus pasos.
@@ -86,7 +88,7 @@ Nada más en esta spec, salvo lo que diga la revisión. Para las que siguen:
 ### Sin mirar
 
 - **Un modelo de verdad.** Nunca se ha llamado a ninguno. En un turno de trabajo no se le obliga a usar una herramienta: si contesta con texto se le dice una vez, y a la segunda el paso falla.
-- **Muchas tareas a la vez.** La prueba más grande tiene cinco agentes y cinco tareas.
+- **Muchas tareas a la vez.** La prueba más grande tiene cinco agentes y cinco tareas. El revisor probó con 40 a la vez, sin perder ni duplicar ninguna.
 - La limpieza lee primero los ficheros y después los documentos, y ese orden importa. No hay prueba de ello.
 - Los avisos de la 201 (`docs/relevo/avisos-201.md`): no se ha arreglado ninguno.
 - **Lo que un agente repite de una ficha con sus palabras** se queda al borrarla: en el resultado de su paso, en la tarea, en el evento que lo cuenta, en lo que encargue a otros o en un documento. Se borran las copias de la ficha y lo que el modelo iba diciendo a medio turno, y nada más.
@@ -94,6 +96,8 @@ Nada más en esta spec, salvo lo que diga la revisión. Para las que siguen:
 ### Sabotajes
 
 Se han roto a propósito 93 cosas, una a una, y todas las nota ya alguna prueba. Las 40 primeras se rompieron al acabar el punto 5 y no se han repetido. Otra más no la notaba nadie porque sobraba: un segundo cerrojo del vigilante, que se ha quitado. Doce no las notaba nadie, y por eso hay pruebas nuevas. De los puntos 3 a 5: un agente parado que sigue (tres sitios distintos), el orquestador parado que reparte, que al reanudarlo no despierten sus tareas, una herramienta que falla a medias, mandar dos veces al modelo lo que ya consultó, y que conteste a un dato quien puede leer la tarea pero no la pidió. De los puntos 7 y 8: los intentos que no se cuentan de nuevo al seguir, avisar de toda la fila y no solo del primero, avisar cuando alguien acaba de llegar, y un agente que seguía lento después de pararlo y reanudarlo.
+
+El revisor rompió otras 20, y 16 no las notaba nadie. Quince tienen ya su prueba. La otra era una línea que sobraba, el latido al coger el turno, y se ha quitado. De lo arreglado en esa revisión se han roto 15 cosas más, y todas se notan.
 
 ## Dónde
 

@@ -1,34 +1,35 @@
 /** How many can be at something at once. The rest wait, in order. */
 export interface Slots {
-  use<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T>
+  /** Whoever waits leaves when the signal says so. Without one, nobody makes them leave. */
+  use<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T>
 }
 
 export function openSlots(many: number): Slots {
   let free = many
   const waiting: (() => void)[] = []
 
-  async function take(signal: AbortSignal) {
-    signal.throwIfAborted()
+  async function take(signal?: AbortSignal) {
+    signal?.throwIfAborted()
     if (free > 0) {
       free--
       return
     }
     await new Promise<void>((resolve, reject) => {
       const go = () => {
-        signal.removeEventListener('abort', leave)
+        signal?.removeEventListener('abort', leave)
         resolve()
       }
       const leave = () => {
         waiting.splice(waiting.indexOf(go), 1)
-        reject(signal.reason)
+        reject(signal?.reason)
       }
       waiting.push(go)
-      signal.addEventListener('abort', leave, { once: true })
+      signal?.addEventListener('abort', leave, { once: true })
     })
   }
 
   return {
-    async use(signal, work) {
+    async use(work, signal) {
       await take(signal)
       try {
         return await work()

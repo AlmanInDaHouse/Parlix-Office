@@ -6,6 +6,7 @@ import { findOrchestrator, readHeartbeats } from '../agents/index.ts'
 import { TURN_FLOW } from './flows.ts'
 import { nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
+import { isPending } from './questions.ts'
 import { show } from './show.ts'
 import { addStep, changeStep, holdTask, isVisit, partyOf, stepsOf } from './steps.ts'
 import { question, type StepRow, task, taskStep } from './tables.ts'
@@ -197,7 +198,7 @@ async function findStandstills(
         )`,
         sql`NOT EXISTS (
           SELECT FROM ${question}
-          WHERE ${question.taskId} = ${task.id} AND ${question.status} = 'pending'
+          WHERE ${question.taskId} = ${task.id} AND ${isPending}
         )`,
       ),
     )

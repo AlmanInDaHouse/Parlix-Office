@@ -273,6 +273,10 @@ it('says what each person has done as somebody would tell it, with the names of 
   const rows = await doEverything(company)
   expect([...new Set(rows.map(({ action }) => action))].toSorted()).toEqual(actionsInSource())
 
+  // Neither in what nobody gets to see: nothing can be taken out of the log.
+  const ofTasks = JSON.stringify(rows.filter(({ topic }) => topic === 'work'))
+  expect(ofTasks).not.toMatch(/Ana Ferrer|21\.000|lumbago/)
+
   const lines = rows.map((row) =>
     `${row.topic}: ${said(row)}`.replace(/ha invitado a [0-9a-f]{8}@/, 'ha invitado a laura@'),
   )

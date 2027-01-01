@@ -31,7 +31,6 @@ import {
   toolResultPiece,
   watch,
 } from '../agents/index.ts'
-import { listDuties } from '../people/index.ts'
 import { wakeTask } from './advance.ts'
 import { A_DAY_S, TURN_FLOW } from './flows.ts'
 import { piecesFor } from './pieces.ts'
@@ -488,8 +487,7 @@ async function decide(
   at: Date,
 ): Promise<Next> {
   const { id: taskId, title } = held.row
-  const duties = { chosen: await chosenDuty(tx, taskId), isAny: (await listDuties(tx)).length > 0 }
-  const plan = settlePlan(proposed, duties, title)
+  const plan = settlePlan(proposed, await chosenDuty(tx, taskId), title)
   if (plan.question) {
     await tx.insert(question).values({
       ...plan.question,

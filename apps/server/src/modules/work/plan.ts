@@ -40,14 +40,10 @@ export function whatIsWrong(
  */
 export function settlePlan(
   proposed: OrchestratorPlan | null,
-  { chosen, isAny }: { chosen: string | null; isAny: boolean },
+  chosen: string | null,
   title: string,
 ): OrchestratorPlan {
   const own = proposed && fitToKeep(proposed, title)
-  // With nothing to choose from, whoever is asked could not answer.
-  if (own?.question?.about === 'responsibility' && !isAny) {
-    own.question = { ...own.question, about: 'information', suggestions: [] }
-  }
   const base = { title: line(title, 120), summary: line(title, 600), ...own }
   if (chosen === null) {
     return (
@@ -56,8 +52,8 @@ export function settlePlan(
         ...DECIDED_NOTHING,
         decision: 'ask',
         question: {
-          about: isAny ? 'responsibility' : 'information',
-          text: `No he sabido repartir esto. ${isAny ? '¿De qué responsabilidad es?' : '¿Qué hago con ello?'}`,
+          about: 'responsibility',
+          text: 'No he sabido repartir esto. ¿De qué responsabilidad es?',
           suggestions: [],
         },
       }

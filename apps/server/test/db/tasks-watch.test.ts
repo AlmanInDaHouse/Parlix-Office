@@ -240,6 +240,24 @@ describe('an agent that takes longer than it should', () => {
     await expectEventsTellItAll(bench.test.database, bench.orgId, before)
   })
 
+  it('and whose turn has broken since then gets another one', async () => {
+    const { taskId, thinking, second } = await halfWay()
+    await bench.stopWorking()
+    try {
+      await goBy(MINUTE)
+      const before = await workOf(taskId)
+      expect(before).toMatchObject({ stopped: 'stuck', turnId: expect.any(String) })
+      await admin.query("UPDATE flow SET state = 'broken' WHERE id = $1", [before?.turnId])
+      await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
+      expect((await workOf(taskId))?.turnId).not.toBe(before?.turnId)
+    } finally {
+      await bench.startWorking()
+    }
+    thinking.open()
+    await bench.until(taskId, 'done')
+    expect([firstCalls(taskId).length, second().length]).toEqual([1, 2])
+  })
+
   it('that somebody starts again while it is dead goes on once, and not twice', async () => {
     const { agentId, taskId, thinking, second } = await halfWay()
     await bench.stopWorking()

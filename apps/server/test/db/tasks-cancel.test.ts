@@ -465,8 +465,16 @@ describe('to go on with a task that was left', () => {
 
     it('twice at once gives it once', async () => {
       const { taskId } = await runsOut()
-      const both = await Promise.all([resume(marta, taskId, 0.05), resume(marta, taskId, 0.05)])
-      expect(both.map(({ status }) => status).toSorted()).toEqual([200, 409])
+      // Everybody who changes a task waits for the orchestrator, so both have already got to the task.
+      const admin = await bench.test.connect('admin')
+      await admin.query('BEGIN')
+      await admin.query('SELECT FROM agent_state WHERE agent_id = $1 FOR UPDATE', [orchestrator.id])
+      const both = [resume(marta, taskId, 0.05), resume(marta, taskId, 0.05)]
+      await untilWaiting(bench.test, 2, Promise.all(both))
+      await admin.query('ROLLBACK')
+      await admin.end()
+      const how = (await Promise.all(both)).map(({ status }) => status)
+      expect(how.toSorted()).toEqual([200, 409])
       const { budgetUsd } = await bench.until(taskId, 'done')
       expect(budgetUsd).toBeCloseTo(0.052, 6)
     })

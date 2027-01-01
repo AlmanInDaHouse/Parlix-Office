@@ -175,7 +175,9 @@ describe('a mail to the address of the company', () => {
   it('is of the company that it was sent to, and no other gets to know', async () => {
     const { inCompany: inTheirs, helper: agentId, support: departmentId } = await agentCompany(test)
     const address = `${randomUUID()}@otra.example`
-    await inTheirs((tx) => tx.insert(mailbox).values({ address, agentId, departmentId }))
+    // The clock of the database and ours are not the same one: a moment ago, so that it is before all of them.
+    const since = new Date(Date.now() - 1000)
+    await inTheirs((tx) => tx.insert(mailbox).values({ address, agentId, departmentId, since }))
     const from = newClient()
     const ours = arrive({ from })
     const its = arrive({ from, to: address })

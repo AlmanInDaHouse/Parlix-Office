@@ -170,7 +170,7 @@ const take = (box: OutgoingBox, id: string) =>
 function after(box: OutgoingBox, delivery: Delivery, attempt: number, wasCut: boolean) {
   const over = (change: SQL) => ({ change, delaySeconds: null })
   if (delivery.outcome === 'delivered') {
-    return over(sql`status = 'sent', sent_at = now(), detail = NULL`)
+    return over(sql`status = 'sent', sent_at = now(), detail = NULL, not_before = NULL`)
   }
   if (delivery.outcome === 'unknown') {
     const detail = 'Se cortó a medio enviar y no hay forma de saber si llegó.'

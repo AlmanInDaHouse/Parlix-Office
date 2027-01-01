@@ -1,4 +1,4 @@
-import { and, count, eq, gt, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import { organization } from '../../accounts/tables.ts'
 import type { OrgTx } from '../../db/index.ts'
 import { composeSubject } from '../../outbox/index.ts'
@@ -49,9 +49,12 @@ export async function hasWrittenTo(tx: OrgTx, clientEmail: string): Promise<bool
 /** In each thread and day. Two people do not need more; two machines would never stop. */
 export const ANSWERS_A_DAY = 5
 
-export const TOO_MANY = `Ya se ha contestado ${ANSWERS_A_DAY} veces en un día en este hilo, y puede que al otro lado haya una máquina. Míralo: si haces seguir la tarea, se le vuelve a contestar.`
+export const TOO_MANY = `Ya se le ha contestado ${ANSWERS_A_DAY} veces en un día, y puede que al otro lado haya una máquina. Míralo: si haces seguir la tarea, se le vuelve a contestar.`
 
-/** What has been left unsent does not count: nobody has got it. */
+/**
+ * What has been left unsent does not count: nobody has got it. Of their other threads, what nobody had to let go does:
+ * a machine that does not say what it answers begins another one each time, and there is no person there to stop it.
+ */
 export async function hasTooMany(tx: OrgTx, threadId: string): Promise<boolean> {
   const since = sql`greatest(
     clock_timestamp() - interval '1 day',
@@ -64,7 +67,10 @@ export async function hasTooMany(tx: OrgTx, threadId: string): Promise<boolean> 
     .innerJoin(outbox, eq(outbox.id, mailMessage.outboxId))
     .where(
       and(
-        eq(mailMessage.threadId, threadId),
+        or(
+          eq(mailMessage.threadId, threadId),
+          and(eq(mailMessage.byItself, true), ofSameClient(tx, threadId)),
+        ),
         ne(outbox.status, 'discarded'),
         gt(mailMessage.at, since),
       ),
@@ -78,8 +84,15 @@ export async function countAgain(tx: OrgTx, threadId: string): Promise<void> {
   await tx
     .update(mailThread)
     .set({ countedFrom: sql`clock_timestamp()` })
-    .where(eq(mailThread.id, threadId))
+    .where(ofSameClient(tx, threadId))
 }
+
+/** All the threads with whoever is at the other end of this one. */
+const ofSameClient = (tx: OrgTx, threadId: string) =>
+  inArray(
+    mailThread.clientEmail,
+    tx.select({ of: mailThread.clientEmail }).from(mailThread).where(eq(mailThread.id, threadId)),
+  )
 
 /** With its `Re:`, once. It is theirs, so it goes back to them as it can be read. */
 export function answerTo(subject: string): string {

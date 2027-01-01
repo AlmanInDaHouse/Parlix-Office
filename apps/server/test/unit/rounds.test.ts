@@ -35,6 +35,8 @@ it('looks at once and every so often, and never twice at the same time', async (
 
 it('goes on after one that fails, and the rest do not get to know', async () => {
   const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+  // Nobody has to know of what passes in a moment: only of what lasts.
+  vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
   const { its, end } = session()
   const fails = vi.fn(async () => {
     throw new Error('no contesta')
@@ -50,7 +52,10 @@ it('goes on after one that fails, and the rest do not get to know', async () => 
   await vi.advanceTimersByTimeAsync(350)
   expect(fails).toHaveBeenCalledTimes(4)
   expect(look).toHaveBeenCalledTimes(4)
+  expect(complaints).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(complaints).toHaveBeenCalledOnce()
   expect(complaints.mock.calls.flat().join(' ')).toContain('mirar lo roto')
   end()
-  complaints.mockRestore()
+  vi.restoreAllMocks()
 })

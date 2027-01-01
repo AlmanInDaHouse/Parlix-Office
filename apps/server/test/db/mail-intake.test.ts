@@ -19,6 +19,7 @@ import {
   type SimulatedInbox,
 } from '../../src/ports/simulated-inbox.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
+import { agentCompany } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { agentCalled, eventsOf } from './work.ts'
 
@@ -169,6 +170,29 @@ describe('a mail to the address of the company', () => {
     expect(await rowsOf(copied)).toHaveLength(1)
     // And what is not for the company is not even opened: everybody's mail is in the same place.
     expect(inbox.asked.open).toBe(1)
+  })
+
+  it('is of the company that it was sent to, and no other gets to know', async () => {
+    const { inCompany: inTheirs, helper: agentId, support: departmentId } = await agentCompany(test)
+    const address = `${randomUUID()}@otra.example`
+    await inTheirs((tx) => tx.insert(mailbox).values({ address, agentId, departmentId }))
+    const from = newClient()
+    const ours = arrive({ from })
+    const its = arrive({ from, to: address })
+    const both = arrive({ from, to: [address, brisaNorteMailbox] })
+    await look()
+    // The same client, who says to one what they were talking about with the other.
+    const mixed = arrive({ from, to: address, headers: { 'In-Reply-To': `<${ours}>` } })
+    await look()
+
+    const idsIn = async (rows: Promise<{ messageId: string }[]>) =>
+      (await rows).map(({ messageId }) => messageId).toSorted()
+    const isFrom = eq(mailMessage.fromEmail, from.email)
+    const inOurs = inCompany((tx) => tx.select().from(mailMessage).where(isFrom))
+    expect(await idsIn(inOurs)).toEqual([ours, both].toSorted())
+    const rows = await inTheirs((tx) => tx.select().from(mailMessage))
+    expect(await idsIn(Promise.resolve(rows))).toEqual([its, both, mixed].toSorted())
+    expect(new Set(rows.map(({ threadId }) => threadId)).size).toBe(3)
   })
 
   it('asks the database nothing while nobody has written', async () => {

@@ -4,6 +4,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createTransport } from 'nodemailer'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { whyUnanswered } from '../../src/modules/comms/automatic.ts'
 import type { Envelope } from '../../src/ports/inbox.ts'
 import { createMailpit } from '../../src/ports/mailpit.ts'
 import { openMailpitInbox } from '../../src/ports/mailpit-inbox.ts'
@@ -99,6 +100,32 @@ Lo de dentro.
 
     const [after] = (await mailsTo(to)) as unknown as { Read: boolean }[]
     expect(after?.Read).toBe(false)
+  })
+
+  it('what we answer says what it answers and that a machine writes it, and nobody here would answer it', async () => {
+    const to = newAddress('vuelve')
+    const address = newAddress('clientes')
+    const first = `<${randomUUID()}@cliente.example>`
+    const last = `<${randomUUID()}@cliente.example>`
+    const sent = await createMailpit(mailpitPorts()).send(
+      {
+        messageId: `<${randomUUID()}@parlix-office.example>`,
+        from: { name: 'Agente de atención · Brisa Norte', address },
+        to,
+        subject: 'Re: Aire',
+        text: 'Hola.',
+        html: '<p>Hola.</p>',
+        answers: { messageId: last, references: [first, last] },
+      },
+      { signal: never, confirm: async () => {} },
+    )
+    expect(sent).toEqual({ outcome: 'delivered' })
+    const { mail } = await inbox().open(await found(to), never)
+    expect(mail.from).toEqual({ name: 'Agente de atención · Brisa Norte', email: address })
+    expect(mail.headers.get('in-reply-to')).toEqual([last])
+    expect(mail.headers.get('references')?.[0]?.split(/\s+/)).toEqual([first, last])
+    expect(mail.headers.get('auto-submitted')).toEqual(['auto-replied'])
+    expect(whyUnanswered(mail, 'otra@prueba.example')).toMatch(/una máquina/)
   })
 
   it('it is for whoever it was sent to, also without saying so', async () => {

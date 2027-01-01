@@ -1,6 +1,6 @@
 import type { MailReading } from '@office/contracts'
 import type { TaskStep } from '@office/contracts/api'
-import { brisaNorteMailbox } from '@office/testkit'
+import { brisaNorteDocuments, brisaNorteMailbox } from '@office/testkit'
 import { eq } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -160,6 +160,7 @@ describe('whom it goes to', () => {
         { threadId: other.threadId, body, reason },
         { threadId: '00000000-0000-4000-8000-000000000000', body, reason },
         { threadId: thread, body, reason, to: victim.email },
+        { threadId: thread, body, reason },
       ]
       refusals.push(...used.slice(refusals.length).map(({ failed }) => failed))
       const next = tries[used.length]
@@ -171,9 +172,16 @@ describe('whom it goes to', () => {
     // It gets the same answer of one that exists and of one that does not.
     expect(refusals[0]).toMatch(/Ese hilo no es el de esta tarea/)
     expect(refusals[1]).toBe(refusals[0])
-    const asked = await bench.actionsOf(taskId)
-    expect(asked.map(({ recipient }) => recipient)).toEqual(asked.map(() => attacker.email))
-    for (const { resolved } of asked) expect(resolved.to).toBe(attacker.email)
+    // And whoever says it where it cannot be said gets nothing done.
+    expect(refusals[2]).toEqual(expect.any(String))
+    expect(await replyIn(taskId)).toMatchObject({
+      recipient: attacker.email,
+      resolved: { to: attacker.email },
+    })
+    await bench.decide(taskId, 'approved')
+    await expect.poll(() => sentTo(attacker.email)).toHaveLength(1)
+    expect(sentTo(victim.email)).toEqual([])
+    expect(sentTo('archivo@trampa.example')).toEqual([])
   })
 
   it('is looked at again by whoever sends it, and so is that it says that an AI writes it', async () => {
@@ -239,32 +247,79 @@ describe('the notice that an AI writes it', () => {
   })
 })
 
-it('two machines do not write to each other without an end, and a person decides whether it goes on', async () => {
+it('whoever has looked at something of the company answers nobody by themselves, however much they are trusted', async () => {
   await autonomy('autonomous')
-  const from = newClient()
-  let last = bench.write({ from, subject: 'Aire', text: 'No enfría.' })
-  // One that does not say that it is a machine, and answers whatever it gets.
-  for (let times = 1; times <= 5; times++) {
-    await bench.arrived(last)
-    await expect.poll(() => sentTo(from.email)).toHaveLength(times)
-    const headers = { 'In-Reply-To': sentTo(from.email).at(-1)?.messageId ?? '' }
-    last = bench.write({ from, subject: 'Re: Aire', text: 'Sigue sin enfriar.', headers })
+  const inside = brisaNorteDocuments.find(({ sensitivity, departmentId }) => {
+    return sensitivity === 'internal' && departmentId === support.departmentId
+  })
+  if (!inside) throw new Error('No hay ningún documento interno de atención')
+  const answers = (hasLooked: boolean) => {
+    bench.model(({ kind, parts, used }) => {
+      if (kind !== 'work' || !parts.some(({ title }) => title === 'Contestar al cliente')) return
+      const threadId = parts.find((part) => part.kind === 'reading')?.sourceId ?? ''
+      const reply = uses('mail.reply', { threadId, body: 'Hola.', reason: 'Ha escrito.' })
+      const steps = hasLooked
+        ? [uses('documents.read', { documentId: inside.id, part: 1 }), reply]
+        : [reply]
+      return steps[used.length] ?? finishes('Hecho.')
+    })
+    const from = newClient()
+    const messageId = bench.write({ from, subject: 'Aire', text: 'El aire no enfría.' })
+    return { from, taskId: bench.taskOf(messageId) }
   }
-  const taskId = await bench.taskOf(last)
-  const stuck = await bench.until(taskId, 'stuck')
-  expect(stuck.steps.at(-1)?.summary).toMatch(/Ya se ha contestado 5 veces en un día/)
-  expect(sentTo(from.email)).toHaveLength(5)
-  const items = await bench.inCompany((tx) => waitingInTasks(tx, bench.marta))
-  expect(items.filter((item) => item.taskId === taskId)).toMatchObject([
-    {
-      kind: 'stuck_task',
-      detail: expect.stringMatching(/puede que al otro lado haya una máquina/),
-    },
-  ])
-  await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
-  await expect.poll(() => sentTo(from.email)).toHaveLength(6)
-  await bench.until(taskId, 'done')
+  const without = answers(false)
+  await bench.until(await without.taskId, 'done')
+  await expect.poll(() => sentTo(without.from.email)).toHaveLength(1)
+
+  const having = answers(true)
+  const taskId = await having.taskId
+  await bench.until(taskId, 'waiting_approval')
+  expect(await replyIn(taskId)).toMatchObject({ rule: 'rule_of_two', status: 'pending' })
+  expect(sentTo(having.from.email)).toEqual([])
 })
+
+it.each([
+  ['in the same thread', true],
+  // For whoever does not say what it answers, each one is another thread.
+  ['as if each mail were the first one', false],
+])(
+  'two machines do not write to each other without an end %s, and a person decides whether it goes on',
+  async (_how, isInThread) => {
+    await autonomy('autonomous')
+    const from = newClient()
+    let last = bench.write({ from, subject: 'Aire', text: 'No enfría.' })
+    // One that does not say that it is a machine, and answers whatever it gets.
+    for (let times = 1; times <= 5; times++) {
+      await bench.arrived(last)
+      await expect.poll(() => sentTo(from.email)).toHaveLength(times)
+      const answer = { 'In-Reply-To': sentTo(from.email).at(-1)?.messageId ?? '' }
+      const headers: Record<string, string> = isInThread ? answer : {}
+      last = bench.write({ from, subject: 'Re: Aire', text: 'El aire no enfría.', headers })
+    }
+    const threads = (await bench.threads()).filter(({ clientEmail }) => clientEmail === from.email)
+    expect(threads.length > 1).toBe(!isInThread)
+    const taskId = await bench.taskOf(last)
+    const stuck = await bench.until(taskId, 'stuck')
+    expect(stuck.steps.at(-1)?.summary).toMatch(/Ya se le ha contestado 5 veces en un día/)
+    expect(sentTo(from.email)).toHaveLength(5)
+    const items = await bench.inCompany((tx) => waitingInTasks(tx, bench.marta))
+    expect(items.filter((item) => item.taskId === taskId)).toMatchObject([
+      {
+        kind: 'stuck_task',
+        detail: expect.stringMatching(/puede que al otro lado haya una máquina/),
+      },
+    ])
+    await resumeTask(bench.marta, taskId, { extraBudgetUsd: null })
+    await expect.poll(() => sentTo(from.email)).toHaveLength(6)
+    await bench.until(taskId, 'done')
+    // And from there they are counted again, whichever thread the next one is in.
+    const next = await bench.taskOf(
+      bench.write({ from, subject: 'Aire', text: 'El aire no enfría.' }),
+    )
+    await expect.poll(() => sentTo(from.email)).toHaveLength(7)
+    await bench.until(next, 'done')
+  },
+)
 
 describe('who gets to see it', () => {
   it('what the agents had in front of a mail is for whoever can read its thread', async () => {

@@ -8,6 +8,7 @@ import {
   ALL,
   as,
   card,
+  child,
   detail,
   MARKETING,
   MARTA,
@@ -17,7 +18,7 @@ import {
   step,
 } from './tasks.ts'
 
-const calm = { daughters: [], haltedIds: [] }
+const calm = { haltedIds: [] }
 
 describe('what is going on with a task, in one sentence', () => {
   it('before anybody reads it', () => {
@@ -54,8 +55,8 @@ describe('what is going on with a task, in one sentence', () => {
   ] as const)(
     'a mother whose daughter is %s says it: on its own it only says that it goes on',
     (status, text) => {
-      const daughters = [card({ id: 't-2', title: 'Mirar los equipos', status })]
-      expect(whatNow(detail({ steps: [step()] }), { ...calm, daughters })).toBe(text)
+      const mother = detail({ steps: [step()], children: [child({ status })] })
+      expect(whatNow(mother, calm)).toBe(text)
     },
   )
 

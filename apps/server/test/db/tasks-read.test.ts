@@ -173,7 +173,12 @@ describe('who can read a task', () => {
     const childrenFor = async ({ browser }: Person) =>
       (await getTask(browser, taskId)).data.children
     // What it is called and how it goes, without having to ask for each one.
-    const theirs = { id: daughter, title: expect.any(String), status: 'queued' }
+    const theirs = {
+      id: daughter,
+      title: expect.any(String),
+      status: 'queued',
+      departmentIds: [OFFICE],
+    }
     expect([await childrenFor(nuria), await childrenFor(omar)]).toEqual([[], [theirs]])
   })
 

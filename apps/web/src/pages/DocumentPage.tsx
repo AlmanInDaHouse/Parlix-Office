@@ -9,7 +9,7 @@ import { DepartmentName } from '../inspector/parts.tsx'
 import { Markdown } from '../reading/Markdown.tsx'
 import { buttonLook, Fact, Facts, Failure, Loading, Notice } from '../ui/index.ts'
 import { Hidden } from '../work/Hidden.tsx'
-import { TaskLink } from '../work/links.tsx'
+import { DocumentLink, TaskLink } from '../work/links.tsx'
 import { Section } from '../work/Parts.tsx'
 import { Simulated } from '../work/Simulated.tsx'
 import { isKept } from '../work/useTask.ts'
@@ -65,7 +65,15 @@ const SENSITIVITY: Record<DocumentCard['sensitivity'], string> = {
   sensitive: 'Delicado: solo para quien lo necesita',
 }
 
-function Paper({ document, text }: { document: DocumentCard; text: string }) {
+function Paper({
+  document,
+  text,
+  sources,
+}: {
+  document: DocumentCard
+  text: string
+  sources: { id: string; title: string }[]
+}) {
   const { id, kind, trusted, format, taskId, createdBy, createdAt, departmentId, sensitivity } =
     document
   const isOffer = kind === 'offer'
@@ -98,6 +106,18 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
           {inside && (
             <Section title="Para revisarla" level={2}>
               <Markdown text={inside} top={3} />
+              {sources.length > 0 && (
+                <div className="mt-4">
+                  <p>Para comprobar los precios:</p>
+                  <ul className="mt-1 space-y-1">
+                    {sources.map(({ id, title }) => (
+                      <li key={id}>
+                        <DocumentLink documentId={id}>{title}</DocumentLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </Section>
           )}
           <Facts>

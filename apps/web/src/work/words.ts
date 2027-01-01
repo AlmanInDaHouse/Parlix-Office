@@ -1,5 +1,6 @@
-import type { TaskCard, TaskDetail, TaskStatus, TaskStep } from '@office/contracts/api'
+import type { BudgetStop, TaskDetail, TaskStatus, TaskStep } from '@office/contracts/api'
 import { STATUS, type StatusLook } from '@office/scene/status'
+import { money } from '../format.ts'
 
 /** How a task is, with the drawings and the colours of the office: what is said of an agent and of its work
  * has to look the same. A task is a «she», and it can also be things that no agent is. */
@@ -35,8 +36,6 @@ const STOPPED: Partial<Record<TaskStatus, string>> = {
 }
 
 export interface Around {
-  /** What has come out of it, of what can be read. */
-  daughters: readonly TaskCard[]
   /** The agents that a person has stopped. The task does not say it: it only says that it goes on. */
   haltedIds: readonly string[]
   orchestratorId?: string | undefined
@@ -46,8 +45,8 @@ const isOpen = ({ finishedAt }: TaskStep) => finishedAt === null
 
 /** What is going on, in one sentence, for whoever has just come. Null when it has ended. */
 export function whatNow(
-  { task, steps }: Pick<TaskDetail, 'task' | 'steps'>,
-  { daughters, haltedIds, orchestratorId }: Around,
+  { task, steps, children }: Pick<TaskDetail, 'task' | 'steps' | 'children'>,
+  { haltedIds, orchestratorId }: Around,
 ): string | null {
   const isHalted = (id: string | undefined) => id !== undefined && haltedIds.includes(id)
   switch (task.status) {
@@ -67,7 +66,7 @@ export function whatNow(
           ? `${who} está con «${doing.title}».`
           : `Ahora le toca a ${who}: «${doing.title}».`
       }
-      const left = daughters.filter(({ status }) => !isClosed(status))
+      const left = children.filter(({ status }) => !isClosed(status))
       const stopped = left.find(({ status }) => STOPPED[status])
       if (stopped) return `Espera a «${stopped.title}», ${STOPPED[stopped.status]}.`
       if (left[0]) return `Espera a que acabe «${left[0].title}».`
@@ -90,6 +89,37 @@ export function whatNow(
 export const reasonOf = ({ steps }: Pick<TaskDetail, 'steps'>) =>
   steps.findLast((step) => isOpen(step) && step.status === 'waiting' && step.summary !== null)
     ?.summary ?? null
+
+const WHOSE_DAY: Record<BudgetStop['scope'], string> = {
+  day: 'toda la empresa',
+  department: 'su departamento',
+  agent: 'ese agente',
+  // Of the task there is no limit for each day.
+  task: 'esta tarea',
+}
+
+/**
+ * What to do about the limit that has stopped it. More money for the task does nothing when what has run out is
+ * what can be spent today. Without `stop` nobody knows which one it was: it was left before that was kept.
+ */
+export function wayOut(stop: BudgetStop | null): { takesMore: boolean; text: string } {
+  if (!stop) {
+    const text =
+      'Solo sube el tope de esta tarea. Si lo que se ha acabado es lo de hoy, no basta: espera a mañana.'
+    return { takesMore: true, text }
+  }
+  if (stop.period === 'day') {
+    const text = `Es el tope de hoy de ${WHOSE_DAY[stop.scope]}: añadir dinero a la tarea no sirve. Podrá seguir mañana, o cuando suba el tope quien lo lleva.`
+    return { takesMore: false, text }
+  }
+  // Up to the next cent. Rounded first, or what is exact in the database would not be here.
+  const missing = Number((stop.spentUsd + stop.neededUsd - stop.limitUsd).toFixed(6))
+  const more = Math.max(0.01, Math.ceil(Number((missing * 100).toFixed(4))) / 100)
+  return {
+    takesMore: true,
+    text: `Con ${money(more)} más puede dar el siguiente paso. Para acabar puede necesitar algo más.`,
+  }
+}
 
 /** How a step is, when it is not simply done. Said with words, next to its mark. */
 export const STEP_STATE: Record<TaskStep['status'], string> = {

@@ -1,9 +1,11 @@
+import type { BudgetStop } from '@office/contracts/api'
 import { useMutation } from '@tanstack/react-query'
 import { type SubmitEvent, useState } from 'react'
 import { write } from '../api/queries.ts'
 import { readMoney } from '../format.ts'
 import { Button, Notice, TextField } from '../ui/index.ts'
 import { UnsentAbout } from './Unsent.tsx'
+import { wayOut } from './words.ts'
 
 /** The most that the server takes at once. */
 const MOST_USD = 100
@@ -13,6 +15,7 @@ export function Resume({
   taskId,
   reason,
   isForMoney,
+  budgetStop,
   hasSay,
   mayGiveMore,
   onActing,
@@ -21,6 +24,8 @@ export function Resume({
   /** In the words of whoever left it. */
   reason: string | null
   isForMoney: boolean
+  /** Which limit it was, when it is known. */
+  budgetStop: BudgetStop | null
   hasSay: boolean
   mayGiveMore: boolean
   onActing: (isActing: boolean) => void
@@ -28,7 +33,9 @@ export function Resume({
   const resume = useMutation(write('resumeTask'))
   const [extra, setExtra] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const isMine = hasSay && (!isForMoney || mayGiveMore)
+  const { takesMore, text } = wayOut(budgetStop)
+  /** With the limit of today reached there is nothing for this person to do now. */
+  const isMine = hasSay && (!isForMoney || (mayGiveMore && takesMore))
 
   const send = (event: SubmitEvent) => {
     event.preventDefault()
@@ -63,11 +70,12 @@ export function Resume({
       className={isMine ? 'cloud space-y-4 p-4' : 'space-y-4 border-rule border-l-[3px] pl-4'}
     >
       {reason && <p className="font-[560]">{reason}</p>}
-      {isForMoney && mayGiveMore && (
+      {isForMoney && !takesMore && <p>{text}</p>}
+      {isForMoney && takesMore && mayGiveMore && (
         <TextField
           label="Dinero que le añades"
           isOptional
-          hint="Solo sube el tope de esta tarea. Si lo que se ha acabado es lo de hoy, no basta: espera a mañana."
+          hint={text}
           unit="$"
           inputMode="decimal"
           autoComplete="off"
@@ -83,6 +91,7 @@ export function Resume({
       <p className="text-soft">
         Sigue por donde iba: lo que ya estaba hecho no se repite.
         {isForMoney &&
+          takesMore &&
           !mayGiveMore &&
           ' Darle más dinero es cosa de quien lleva los topes de gasto. Sin eso, volverá a pararse enseguida.'}
       </p>

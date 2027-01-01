@@ -5,11 +5,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { when } from '../../src/format.ts'
 import { useAnswers } from '../../src/work/draft.ts'
-import { changed, open, serve, session, who, withAgents } from '../brisa-norte.tsx'
+import { changed, open, serve, session, snapshot, who, withAgents } from '../brisa-norte.tsx'
 import {
   ALL,
   as,
   card,
+  child,
   context,
   detail,
   hoursIn,
@@ -31,6 +32,9 @@ HTMLDialogElement.prototype.close ??= function close() {
   this.open = false
 }
 
+/** The department of «Marketing y ventas». */
+const SALES =
+  snapshot.departments.find(({ name }) => name === 'Marketing y ventas')?.departmentId ?? ''
 const REFUSED = { error: { code: 'not_found', message: 'Esa tarea no existe, o no puedes verla.' } }
 const NO = () => Response.json(REFUSED, { status: 404 })
 let me: Session
@@ -102,7 +106,10 @@ describe('a task', () => {
         summary: 'He preparado la oferta.',
       }),
     ],
-    documentIds: ['d-1', 'd-2'],
+    documents: [
+      { id: 'd-1', title: 'Climatización para el cliente', departmentId: SALES },
+      { id: 'd-2', title: null, departmentId: SALES },
+    ],
     result: 'He preparado la oferta.\n\nFalta:\n- El techo',
   })
   const papers = {
@@ -147,7 +154,7 @@ describe('a task', () => {
     expect(offer.getAttribute('href')).toBe('/documentos/d-1')
     // One that cannot be opened is there, and says so.
     const closed = await screen.findByText('Un documento que no puedes abrir')
-    expect(closed.parentElement?.textContent).toContain('quien puede ver el trabajo')
+    expect(closed.parentElement?.textContent).toMatch(/puede ver el trabajo.*Marketing y ventas/)
   })
 
   it('does not say when each thing was done: from two hours in a row comes how long a person took', async () => {
@@ -185,37 +192,38 @@ describe('a task', () => {
     const family = {
       '/api/tasks/t-0': () =>
         Response.json(detail({ task: { id: 't-0', title: 'La madre', createdAt: asked } })),
-      '/api/tasks/t-2': () =>
-        Response.json(
-          detail({ task: { id: 't-2', title: 'Mirar los equipos', status: 'done', ...later } }),
-        ),
     }
     look(detail({ task: { parentTaskId: 't-0', createdAt: asked } }), family)
     await screen.findByRole('link', { name: 'La madre' })
     expect(hoursIn(main().textContent)).toEqual([])
     cleanup()
-    look(detail({ task: { createdAt: asked }, childTaskIds: ['t-2'] }), family)
+    look(detail({ task: { createdAt: asked }, children: [child({ status: 'done' })] }), family)
     await screen.findByRole('link', { name: 'Mirar los equipos' })
     expect(hoursIn(main().textContent)).toEqual(hoursIn(when(asked)))
   })
 
   it('takes away what has come out of it, and where it came from, when they stop being readable', async () => {
     let isMine = true
-    const only = (answer: () => Response) => () => (isMine ? answer() : NO())
-    const one = (id: string, name: string) =>
-      only(() => Response.json(detail({ task: { id, title: name } })))
-    look(detail({ task: { parentTaskId: 't-0' }, childTaskIds: ['t-2'], documentIds: ['d-1'] }), {
-      '/api/tasks/t-0': one('t-0', 'La madre'),
-      '/api/tasks/t-2': one('t-2', 'Mirar los equipos'),
-      '/api/documents/d-1': only(papers['/api/documents/d-1']),
+    const [paper] = finished.documents
+    if (!paper) throw new Error('Falta el documento')
+    const task = { parentTaskId: 't-0' }
+    look(detail({ task }), {
+      '/api/tasks/t-0': () =>
+        isMine ? Response.json(detail({ task: { id: 't-0', title: 'La madre' } })) : NO(),
+      '/api/tasks/t-1': () =>
+        Response.json(
+          isMine
+            ? detail({ task, children: [child()], documents: [paper] })
+            : detail({ task, documents: [{ ...paper, title: null }] }),
+        ),
     })
     const names = ['La madre', 'Mirar los equipos', 'Climatización para el cliente']
     for (const name of names) expect(await screen.findByRole('link', { name })).toBeTruthy()
     isMine = false
     await act(() => changed('tasks', 'documents'))
     await screen.findByText('Sale de otra tarea, que no puedes abrir')
-    await screen.findByText('Una que no puedes abrir')
     await screen.findByText('Un documento que no puedes abrir')
+    expect(screen.queryByText('Tareas que han salido de esta')).toBeNull()
     for (const name of names) expect(document.body.textContent).not.toContain(name)
   })
 
@@ -257,10 +265,9 @@ describe('a task', () => {
   })
 
   it('links to the one it came out of and to those that came out of it, with how they are', async () => {
-    look(detail({ task: { parentTaskId: 't-0' }, childTaskIds: ['t-2'], steps: [step()] }), {
+    const children = [child({ status: 'stuck' })]
+    look(detail({ task: { parentTaskId: 't-0' }, children, steps: [step()] }), {
       '/api/tasks/t-0': NO,
-      '/api/tasks/t-2': () =>
-        Response.json(detail({ task: { id: 't-2', title: 'Mirar los equipos', status: 'stuck' } })),
     })
     await title('Oferta para 90 m²')
     const daughter = await screen.findByRole('link', { name: 'Mirar los equipos' })
@@ -572,6 +579,41 @@ describe('one that has stopped', () => {
     )
   })
 
+  const stop = {
+    scope: 'task',
+    period: 'task',
+    limitUsd: 0.25,
+    spentUsd: 0.2,
+    neededUsd: 0.083,
+  } as const
+
+  it('for the limit of the task, says how much more it takes to go on', async () => {
+    look({ ...broke, budgetStop: stop })
+    await title('Oferta para 90 m²')
+    expect(screen.getByRole('textbox', { name: /Dinero que le añades/ })).toBeTruthy()
+    // Up to the next cent: with what is exactly missing, rounded down, it would stop again.
+    expect(main().textContent).toContain('Con 0,04 $ más')
+    expect(main().textContent).not.toContain('espera a mañana')
+  })
+
+  it.each([
+    ['day', 'de hoy de toda la empresa'],
+    ['department', 'de hoy de su departamento'],
+    ['agent', 'de hoy de ese agente'],
+  ] as const)(
+    'for the one of the day (%s), does not ask for money that would not help',
+    async (scope, whose) => {
+      look({ ...broke, budgetStop: { ...stop, scope, period: 'day' } })
+      await title('Oferta para 90 m²')
+      expect(screen.queryByRole('textbox')).toBeNull()
+      expect(main().textContent).toContain(whose)
+      expect(main().textContent).toContain('mañana')
+      // It can be tried all the same: the limit may have been raised.
+      expect(screen.getByRole('button', { name: 'Seguir con la tarea' })).toBeTruthy()
+      expect(document.querySelector('.cloud')).toBeNull()
+    },
+  )
+
   it('does not say that the step that was left has not started', async () => {
     look(broke)
     await title('Oferta para 90 m²')
@@ -604,15 +646,7 @@ describe('one that has stopped', () => {
     await title('Oferta para 90 m²')
     expect(screen.getByRole('textbox', { name: /Dinero que le añades/ })).toBeTruthy()
     cleanup()
-    look(
-      { ...own, childTaskIds: ['t-2'] },
-      {
-        '/api/tasks/t-2': () =>
-          Response.json(
-            detail({ task: { id: 't-2', title: 'Mirar los equipos', departmentIds: ['d-it'] } }),
-          ),
-      },
-    )
+    look({ ...own, children: [child({ departmentIds: ['d-it'] })] })
     await screen.findByRole('link', { name: 'Mirar los equipos' })
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
   })
@@ -668,25 +702,16 @@ describe('cancelling', () => {
   }
 
   it('tells before that what has come out of it goes too, and only when there is some left', async () => {
-    const daughter = (status: 'working' | 'done') => ({
-      ...post('/api/tasks/t-1/cancel', () => Response.json(card({ status: 'cancelled' }))),
-      '/api/tasks/t-2': () =>
-        Response.json(
-          detail({
-            task: {
-              id: 't-2',
-              title: 'Mirar los equipos',
-              status,
-              closedAt: status === 'done' ? '2027-01-01T10:00:00Z' : null,
-            },
-          }),
-        ),
-    })
-    look(detail({ childTaskIds: ['t-2'] }), daughter('working'))
+    const mother = (status: 'working' | 'done') =>
+      look(
+        detail({ children: [child({ status })] }),
+        post('/api/tasks/t-1/cancel', () => Response.json(card({ status: 'cancelled' }))),
+      )
+    mother('working')
     await screen.findByRole('link', { name: 'Mirar los equipos' })
     expect(await press()).toContain('ni con las que han salido de ella')
     cleanup()
-    look(detail({ childTaskIds: ['t-2'] }), daughter('done'))
+    mother('done')
     await screen.findByRole('link', { name: 'Mirar los equipos' })
     expect(await press()).not.toContain('han salido de ella')
   })

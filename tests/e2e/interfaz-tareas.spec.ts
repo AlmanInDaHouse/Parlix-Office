@@ -191,12 +191,12 @@ async function finished(page: Page) {
   const detail = () =>
     api<{
       task: { status: string }
-      documentIds: string[]
+      documents: { id: string }[]
       steps: { id: string; kind: string }[]
     }>(page, 'GET', `/api/tasks/${id}`)
   await expect.poll(async () => (await detail()).task.status, WORK).toBe('done')
-  const { documentIds, steps } = await detail()
-  return { id, documentId: documentIds[0], stepId: steps.find(({ kind }) => kind === 'work')?.id }
+  const { documents, steps } = await detail()
+  return { id, documentId: documents[0]?.id, stepId: steps.find(({ kind }) => kind === 'work')?.id }
 }
 
 async function enter(browser: Browser, who: string) {
@@ -376,9 +376,9 @@ test('parada, atascada, de un correo o con una pieza que no se abre, también se
       task: Record<string, unknown>
       steps: Record<string, unknown>[]
       result: null
-      documentIds: []
+      documents: []
     }) => {
-      Object.assign(detail, { result: null, documentIds: [], steps: detail.steps.slice(0, 3) })
+      Object.assign(detail, { result: null, documents: [], steps: detail.steps.slice(0, 3) })
       Object.assign(detail.task, { status, closedAt: null })
       Object.assign(detail.steps[2] ?? {}, { status: 'waiting', summary, finishedAt: null })
     }

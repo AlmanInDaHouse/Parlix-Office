@@ -182,9 +182,9 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         approvalIds: await approvalIdsOf(tx, row.id),
         // Spec 303.
         handoffIds: [],
-        children: daughters
+        children: (await toCards(tx, daughters))
           .filter(({ id }) => readable.has(id))
-          .map(({ id, title, status }) => ({ id, title, status })),
+          .map(({ id, title, status, departmentIds }) => ({ id, title, status, departmentIds })),
         // Spec 302.
         threadId: null,
         documents: documents.map((one) => ({ ...one, title: open.get(one.id) ?? null })),

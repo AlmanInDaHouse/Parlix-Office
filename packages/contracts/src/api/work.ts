@@ -162,7 +162,7 @@ export const TaskDetail = z.strictObject({
   approvalIds: z.array(Id),
   handoffIds: z.array(Id),
   /** What its agents have asked other departments for. Whoever cannot read one does not get to know that there is one. */
-  children: z.array(z.strictObject({ id: Id, title: z.string(), status: TaskStatus })),
+  children: z.array(TaskCard.pick({ id: true, title: true, status: true, departmentIds: true })),
   threadId: Id.nullable(),
   /**
    * Offers and other documents that came out of it. Without a title, whoever asks cannot open it: it is of that

@@ -1,8 +1,9 @@
 import type { TaskCard } from '@office/contracts/api'
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 import type { TasksSearch } from '../address.ts'
 import { call } from '../api/client.ts'
+import { read } from '../api/queries.ts'
 
 const VIEWS = { cerradas: 'closed', todas: 'all' } as const
 export const viewOf = ({ cuales }: TasksSearch) => (cuales ? VIEWS[cuales] : ('open' as const))
@@ -26,9 +27,12 @@ export function useTasks(search: TasksSearch) {
     placeholderData: keepPreviousData,
   })
   const filter = JSON.stringify(query)
-  const tasks = data?.pages.flatMap((page) => page.tasks)
   return {
-    tasks: useSteadyOrder(tasks, filter, isPlaceholderData),
+    tasks: useSteady(
+      data?.pages.map((page) => page.tasks),
+      filter,
+      isPlaceholderData,
+    ),
     /** What these are the answer to. It is the last filter when the one of now has not come yet. */
     isOld: isPlaceholderData,
     filter,
@@ -41,25 +45,39 @@ export function useTasks(search: TasksSearch) {
 
 /**
  * The server puts first what has changed last, and while there is work going on that is every second: whoever goes
- * to press one would press another. So each one stays where it was, and only the new ones go on top. On coming
+ * to press one would press another. So each one stays where it was, and only the new ones go on top. Also the one
+ * that is not what was asked for any more, because it has ended, for one: it stays with how it is now. On coming
  * back to the page, or on filtering, they are again as the server says.
  */
-function useSteadyOrder(tasks: TaskCard[] | undefined, filter: string, isOld: boolean) {
-  const last = useRef<{ filter: string; ids: readonly string[] }>({ filter, ids: [] })
-  if (!tasks) return undefined
-  const byId = new Map(tasks.map((task) => [task.id, task]))
-  const before = last.current.filter === filter || isOld ? last.current.ids : []
-  const known = new Set(before)
-  const ids = [...byId.keys()]
-  const firstKnown = ids.findIndex((id) => known.has(id))
-  const isNew = (id: string) => !known.has(id)
-  const order = [
-    ...ids.slice(0, Math.max(firstKnown, 0)).filter(isNew),
-    ...before.filter((id) => byId.has(id)),
-    // Further down than all the others there can only be the ones that have just been brought.
-    ...ids.slice(Math.max(firstKnown, 0)).filter(isNew),
-  ]
-  // The same order again gives the same one, so it does not matter how many times this is done.
-  last.current = { filter: isOld ? last.current.filter : filter, ids: order }
-  return order.flatMap((id) => byId.get(id) ?? [])
+function useSteady(pages: TaskCard[][] | undefined, filter: string, isOld: boolean) {
+  const last = useRef<{ filter: string; cards: readonly TaskCard[] }>({ filter, cards: [] })
+  const before = last.current.filter === filter || isOld ? last.current.cards : []
+  // While one page comes after another a task may change and be in both.
+  const asked = new Map(pages?.flat().map((task) => [task.id, task]))
+  const hasLeft = pages !== undefined && before.some(({ id }) => !asked.has(id))
+  // Of all at once, and not one by one: there may be many, and they are asked for again with every change. It has
+  // the ones that changed last, so the one that has just gone is among them. One that is not there cannot be read
+  // any more, or a hundred others have changed since.
+  const all = useQuery({
+    ...read('listTasks', { query: { view: 'all', limit: 100 } }),
+    enabled: hasLeft,
+  })
+  if (!pages) return undefined
+  const others = new Map(all.data?.tasks.map((task) => [task.id, task]))
+  const isKnown = all.data !== undefined && !all.isFetching && !all.error
+  const stays = before.flatMap(
+    (task) => asked.get(task.id) ?? others.get(task.id) ?? (isKnown ? [] : task),
+  )
+
+  const known = new Set(before.map(({ id }) => id))
+  const isNew = ({ id }: TaskCard) => !known.has(id)
+  // What comes by itself is among the ones that changed last. Under all of those there is only what has been brought.
+  const [first = []] = pages
+  const lastKnown = first.findLastIndex((task) => !isNew(task))
+  const onTop = (lastKnown < 0 ? first : first.slice(0, lastKnown)).filter(isNew)
+  for (const { id } of onTop) known.add(id)
+  const cards = [...onTop, ...stays, ...[...asked.values()].filter(isNew)]
+  // The same ones again give the same ones, so it does not matter how many times this is done.
+  last.current = { filter: isOld ? last.current.filter : filter, cards }
+  return cards
 }

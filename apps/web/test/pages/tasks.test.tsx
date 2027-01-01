@@ -147,6 +147,101 @@ describe('the list of tasks', () => {
     expect(document.activeElement).toBe(link)
   })
 
+  it('puts a new one on top, also when another one has changed since; and what is brought, under them', async () => {
+    const [offer, plants] = tasks as [TaskCard, TaskCard]
+    const fresh = card({ id: 't-3', title: 'Una nueva' })
+    let first = [offer, plants]
+    start({
+      '/api/tasks': (_request, url) =>
+        url.includes('cursor=')
+          ? // What was the last one of the first page may come again in the second.
+            Response.json({
+              tasks: [plants, card({ id: 't-5', title: 'La última' })],
+              nextCursor: null,
+            })
+          : Response.json({ tasks: first, nextCursor: 'mas' }),
+    })
+    open('/tareas')
+    await rows()
+    first = [offer, fresh, plants]
+    await act(() => changed('tasks'))
+    await screen.findByText('Una nueva')
+    const now = ['Una nueva', 'Oferta para 90 m²', 'Plantas de la entrada']
+    expect(await names()).toEqual(now)
+    await userEvent.click(screen.getByRole('button', { name: 'Ver más tareas' }))
+    await screen.findByText('La última')
+    expect(await names()).toEqual([...now, 'La última'])
+    // On coming back both pages are already there, and the one that is in both is still a single one.
+    await userEvent.click(screen.getByRole('link', { name: 'Lista' }))
+    await screen.findByRole('heading', { level: 1, name: 'Lista' })
+    await userEvent.click(screen.getByRole('link', { name: 'Tareas' }))
+    await screen.findByText('La última')
+    expect((await names()).toSorted()).toEqual([...now, 'La última'].toSorted())
+  })
+
+  describe('one that is not any more what was being looked at', () => {
+    /** As the server does it: the open ones, or all of them. */
+    const listed = (url: string) => {
+      const view = new URLSearchParams(url.split('?')[1]).get('view')
+      return tasks.filter(
+        ({ closedAt }) => view === 'all' || (closedAt === null) === (view === 'open'),
+      )
+    }
+    const ends = (id: string, change: Partial<TaskCard> = {}) => {
+      tasks = tasks.map((task) =>
+        task.id === id
+          ? { ...task, status: 'done', assignee: null, closedAt: '2027-01-01T10:00:00Z', ...change }
+          : task,
+      )
+      return act(() => changed('tasks'))
+    }
+    beforeEach(() =>
+      start({
+        '/api/tasks': (_request, url) => Response.json({ tasks: listed(url), nextCursor: null }),
+      }),
+    )
+    const offer = () => screen.queryByRole('link', { name: 'Oferta para 90 m²' })
+
+    it('stays where it was with how it has ended, and with the keyboard, until the filter changes', async () => {
+      open('/tareas')
+      await rows()
+      offer()?.focus()
+      await ends('t-1')
+      await waitFor(async () => expect((await rows())[0]?.textContent).toContain('Terminada'))
+      expect(await names()).toEqual(['Oferta para 90 m²', 'Plantas de la entrada'])
+      expect(document.activeElement).toBe(offer())
+      // And it goes on there with whatever comes later.
+      await ends('t-2', { status: 'cancelled' })
+      await waitFor(async () => expect((await rows())[1]?.textContent).toContain('Cancelada'))
+      expect(await names()).toEqual(['Oferta para 90 m²', 'Plantas de la entrada'])
+      await userEvent.click(screen.getByRole('radio', { name: 'Cerradas' }))
+      await waitFor(async () => expect(await names()).toHaveLength(2))
+      await userEvent.click(screen.getByRole('radio', { name: 'Abiertas' }))
+      expect(await screen.findByText(/No hay ninguna tarea abierta/)).toBeTruthy()
+      expect(offer()).toBeNull()
+    })
+
+    it('is not there any more on coming back to the page', async () => {
+      open('/tareas')
+      await rows()
+      await ends('t-1')
+      await waitFor(async () => expect((await rows())[0]?.textContent).toContain('Terminada'))
+      await userEvent.click(screen.getByRole('link', { name: 'Lista' }))
+      await screen.findByRole('heading', { level: 1, name: 'Lista' })
+      await userEvent.click(screen.getByRole('link', { name: 'Tareas' }))
+      await waitFor(async () => expect(await names()).toEqual(['Plantas de la entrada']))
+    })
+
+    it('goes when it stops being readable: staying would be to go on saying what it is called', async () => {
+      open('/tareas')
+      await rows()
+      tasks = tasks.slice(1)
+      await act(() => changed('tasks'))
+      await waitFor(() => expect(offer()).toBeNull())
+      expect(await names()).toEqual(['Plantas de la entrada'])
+    })
+  })
+
   it('brings the rest when it is asked for', async () => {
     start({
       '/api/tasks': (_request, url) =>

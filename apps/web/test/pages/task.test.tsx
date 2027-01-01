@@ -3,6 +3,7 @@ import type { Session, TaskDetail } from '@office/contracts/api'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { when } from '../../src/format.ts'
 import { useAnswers } from '../../src/work/draft.ts'
 import { changed, open, serve, session, who, withAgents } from '../brisa-norte.tsx'
 import {
@@ -11,6 +12,7 @@ import {
   card,
   context,
   detail,
+  hoursIn,
   MARKETING,
   MARTA,
   ORCHESTRATOR,
@@ -168,6 +170,53 @@ describe('a task', () => {
     expect(list.textContent).toContain('Nuria Campos')
     expect(list.textContent).toContain('Cierre de ventas')
     expect(list.textContent).not.toMatch(/\d{1,2}:\d{2}|minuto|hora|tard/)
+  })
+
+  const asked = '2027-01-01T09:00:00Z'
+  const later = { updatedAt: '2027-01-03T10:11:00Z', closedAt: '2027-01-03T11:22:00Z' }
+
+  it('says when it was asked for, and not when it changed last nor when it ended', async () => {
+    look(detail({ task: { status: 'done', createdAt: asked, ...later } }))
+    await title('Oferta para 90 m²')
+    expect(hoursIn(main().textContent)).toEqual(hoursIn(when(asked)))
+  })
+
+  it('that came out of another one does not say when, neither in it nor in the one it came out of', async () => {
+    const family = {
+      '/api/tasks/t-0': () =>
+        Response.json(detail({ task: { id: 't-0', title: 'La madre', createdAt: asked } })),
+      '/api/tasks/t-2': () =>
+        Response.json(
+          detail({ task: { id: 't-2', title: 'Mirar los equipos', status: 'done', ...later } }),
+        ),
+    }
+    look(detail({ task: { parentTaskId: 't-0', createdAt: asked } }), family)
+    await screen.findByRole('link', { name: 'La madre' })
+    expect(hoursIn(main().textContent)).toEqual([])
+    cleanup()
+    look(detail({ task: { createdAt: asked }, childTaskIds: ['t-2'] }), family)
+    await screen.findByRole('link', { name: 'Mirar los equipos' })
+    expect(hoursIn(main().textContent)).toEqual(hoursIn(when(asked)))
+  })
+
+  it('takes away what has come out of it, and where it came from, when they stop being readable', async () => {
+    let isMine = true
+    const only = (answer: () => Response) => () => (isMine ? answer() : NO())
+    const one = (id: string, name: string) =>
+      only(() => Response.json(detail({ task: { id, title: name } })))
+    look(detail({ task: { parentTaskId: 't-0' }, childTaskIds: ['t-2'], documentIds: ['d-1'] }), {
+      '/api/tasks/t-0': one('t-0', 'La madre'),
+      '/api/tasks/t-2': one('t-2', 'Mirar los equipos'),
+      '/api/documents/d-1': only(papers['/api/documents/d-1']),
+    })
+    const names = ['La madre', 'Mirar los equipos', 'Climatización para el cliente']
+    for (const name of names) expect(await screen.findByRole('link', { name })).toBeTruthy()
+    isMine = false
+    await act(() => changed('tasks', 'documents'))
+    await screen.findByText('Sale de otra tarea, que no puedes abrir')
+    await screen.findByText('Una que no puedes abrir')
+    await screen.findByText('Un documento que no puedes abrir')
+    for (const name of names) expect(document.body.textContent).not.toContain(name)
   })
 
   it('goes on by itself without taking the keyboard, although its name changes', async () => {
@@ -844,6 +893,23 @@ describe('what an agent knew when it did a step', () => {
       expect.stringContaining('De 90 m².'),
       expect.stringContaining('Aquí había 3 cosas que no puedes abrir'),
     ])
+  })
+
+  it('leaves the screen when it stops being readable, with all that it said', async () => {
+    let isMine = true
+    const secret = {
+      part: { kind: 'task', title: 'La oferta', text: 'De 90 m².', trusted: true, sourceId: 't-1' },
+      withheld: false,
+    } as const
+    look(done, { [url]: () => (isMine ? Response.json(context([secret])) : NO()) }, { at })
+    expect((await sheet()).textContent).toContain('De 90 m².')
+    isMine = false
+    await act(() => changed('tasks'))
+    await screen.findByText(REFUSED.error.message)
+    const text = screen.getByRole('region', { name: 'Qué sabía el agente' }).textContent
+    expect(text).not.toContain('De 90 m².')
+    expect(text).not.toContain('La oferta')
+    expect(screen.queryByText('De 90 m².')).toBeNull()
   })
 
   it('of a step that has none, says so', async () => {

@@ -4,7 +4,7 @@ import { pieceSpec } from '@office/scene/catalog'
 import { type StatusKey, statusOf } from '@office/scene/status'
 import { useQuery } from '@tanstack/react-query'
 import { read } from '../api/queries.ts'
-import { area, meters, since, size } from '../format.ts'
+import { area, meters, size } from '../format.ts'
 import { canSomewhere, useSession } from '../frame/session.ts'
 import { AgentStatus, Fact, Facts, Pending } from '../ui/index.ts'
 import { TaskLink } from '../work/links.tsx'
@@ -47,9 +47,11 @@ const MEANS: Record<StatusKey, string> = {
   halted: 'Una persona lo ha parado. No hace nada hasta que lo vuelvan a poner en marcha.',
 }
 const SLOW = 'Tarda más de lo normal, pero sigue avanzando.'
-/** Since when these are so is how long somebody has gone without answering (section 12). */
-const HAS_NO_SINCE: readonly StatusKey[] = ['waiting_approval', 'waiting_person', 'halted']
-
+/**
+ * Since when it is so is not here, whatever it is doing. What is waiting for somebody would say how long they have
+ * gone without answering; and what has started again right after they answered, next to when its task was asked
+ * for, how long they took (section 12).
+ */
 function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'>) {
   const { key, slow } = statusOf(agent)
   const session = useSession()
@@ -57,9 +59,6 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
     <>
       <div className="space-y-1">
         <AgentStatus agent={agent} className="text-lg" />
-        {agent.since && !HAS_NO_SINCE.includes(key) && (
-          <p className="text-soft">Desde {since(agent.since)}</p>
-        )}
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>

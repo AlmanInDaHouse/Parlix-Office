@@ -1,8 +1,9 @@
-import type { TaskDetail } from '@office/contracts/api'
+import type { TaskCard, TaskDetail } from '@office/contracts/api'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { ApiCallError } from '../api/client.ts'
 import { read } from '../api/queries.ts'
+import { when } from '../format.ts'
 import { announce } from '../ui/index.ts'
 
 export const taskQuery = (taskId: string) => read('getTask', { params: { taskId } })
@@ -10,6 +11,13 @@ export const taskQuery = (taskId: string) => read('getTask', { params: { taskId 
 /** The server says the same of what there is not and of what cannot be read, on purpose. */
 export const isKept = (error: ApiCallError | null) =>
   error?.code === 'not_found' || error?.code === 'forbidden'
+
+/**
+ * When it was asked for. Of one that has come out of another, never: the other one says when it was asked for too,
+ * and when the only thing in between is what somebody answered, that is how long they took (section 12).
+ */
+export const askedAt = ({ parentTaskId, createdAt }: TaskCard) =>
+  parentTaskId === null ? when(createdAt) : null
 
 /** One that has stopped being readable is not kept on the screen, although it had already come. */
 export function useTask(taskId: string) {

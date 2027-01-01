@@ -3,7 +3,7 @@ import { can } from '@office/contracts/api'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef } from 'react'
 import { read } from '../api/queries.ts'
-import { money, when } from '../format.ts'
+import { money } from '../format.ts'
 import { useSession } from '../frame/session.ts'
 import { DepartmentName } from '../inspector/parts.tsx'
 import { useLive } from '../live/store.ts'
@@ -19,7 +19,7 @@ import { Simulated } from './Simulated.tsx'
 import { Steps } from './Steps.tsx'
 import { hasSay, mayAnswer, mayGiveMore } from './say.ts'
 import { TaskMark } from './TaskMark.tsx'
-import { isKept, useFamily, useTaskNews } from './useTask.ts'
+import { askedAt, isKept, useFamily, useTaskNews } from './useTask.ts'
 import { isClosed, reasonOf, whatNow } from './words.ts'
 
 /**
@@ -61,6 +61,7 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
     hasActed.current = false
   }, [state])
 
+  const asked = askedAt(task)
   const level = isBeside ? 3 : 2
   const stepsId = useId()
   const isSaidByTitle = request.trusted && request.text.trim() === task.title.trim()
@@ -160,7 +161,7 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
           <Facts>
             <Fact name={task.origin === 'mail' ? 'Llegó por correo' : 'La pidió'}>
               {task.requestedBy.label}
-              <span className="block text-sm text-soft">{when(task.createdAt)}</span>
+              {asked && <span className="block text-sm text-soft">{asked}</span>}
             </Fact>
             {assignee && (
               <Fact name="La tiene">

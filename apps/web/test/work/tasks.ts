@@ -111,6 +111,14 @@ export const context = (parts: StepContext['parts'], change: Partial<StepContext
     ...change,
   })
 
+/**
+ * The hours and the days that can be read in a text. From two of them in a row comes how long a person took to
+ * answer (section 12), so the tests say which ones there are, and that there is no other.
+ */
+export const hoursIn = (text: string | null | undefined) =>
+  text?.match(/\d{1,2}:\d{2}|\b\d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sept|oct|nov|dic)\b/g) ??
+  []
+
 /** Somebody else looking: what they can do, and nothing more. */
 export const as = (grants: Session['grants'], change: Partial<Session> = {}): Session => ({
   ...session,

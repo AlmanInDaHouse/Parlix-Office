@@ -2,7 +2,6 @@ import { can, type TaskCard, type TaskStatus } from '@office/contracts/api'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { TasksSearch } from '../address.ts'
-import { when } from '../format.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
 import { type OpenSession, useSession } from '../frame/session.ts'
 import { DepartmentName } from '../inspector/parts.tsx'
@@ -23,6 +22,7 @@ import { TaskLink } from '../work/links.tsx'
 import { Simulated } from '../work/Simulated.tsx'
 import { waitsForMe } from '../work/say.ts'
 import { TaskMark } from '../work/TaskMark.tsx'
+import { askedAt } from '../work/useTask.ts'
 import { useTasks, viewOf } from '../work/useTasks.ts'
 import { isClosed, statesIn, TASK_STATUS } from '../work/words.ts'
 
@@ -235,14 +235,17 @@ const columns = (session: OpenSession): Column<TaskCard>[] => [
     key: 'title',
     title: 'Tarea',
     width: '36%',
-    cell: ({ id, title, createdAt }) => (
-      <>
-        <TaskLink taskId={id} isBeside={false} fills>
-          {title}
-        </TaskLink>
-        <p className="text-sm text-soft">Pedida {when(createdAt)}</p>
-      </>
-    ),
+    cell: (task) => {
+      const asked = askedAt(task)
+      return (
+        <>
+          <TaskLink taskId={task.id} isBeside={false} fills>
+            {task.title}
+          </TaskLink>
+          <p className="text-sm text-soft">{asked ? `Pedida ${asked}` : 'Sale de otra tarea'}</p>
+        </>
+      )
+    },
   },
   {
     key: 'status',

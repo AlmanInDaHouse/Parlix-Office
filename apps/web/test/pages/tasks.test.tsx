@@ -3,9 +3,10 @@ import type { Session, TaskCard } from '@office/contracts/api'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { when } from '../../src/format.ts'
 import { useDraft } from '../../src/work/draft.ts'
 import { changed, open, serve, session, snapshot, who, withAgents } from '../brisa-norte.tsx'
-import { ALL, as, card, detail, MARKETING, SOMEBODY } from '../work/tasks.ts'
+import { ALL, as, card, detail, hoursIn, MARKETING, SOMEBODY } from '../work/tasks.ts'
 
 vi.mock('../../src/office3d/OfficeCanvas.tsx', () => ({ default: () => null }))
 
@@ -87,6 +88,19 @@ describe('the list of tasks', () => {
     expect(text).not.toContain('$')
     expect(text).not.toMatch(/\d+ tareas/)
     expect(screen.queryByRole('combobox', { name: /pidió|persona/i })).toBeNull()
+  })
+
+  it('says when each one was asked for and no other hour, and of what came out of another one, none', async () => {
+    const later = { updatedAt: '2027-01-03T10:11:00Z', closedAt: '2027-01-03T11:22:00Z' }
+    tasks = [
+      card({ id: 't-1', title: 'La madre', status: 'done', ...later }),
+      card({ id: 't-2', title: 'La hija', status: 'done', parentTaskId: 't-1', ...later }),
+    ]
+    open('/tareas?cuales=todas')
+    const [mother, daughter] = await rows()
+    expect(hoursIn(mother?.textContent)).toEqual(hoursIn(when('2027-01-01T09:00:00Z')))
+    expect(hoursIn(daughter?.textContent)).toEqual([])
+    expect(daughter?.textContent).toContain('Sale de otra tarea')
   })
 
   it('asks for what the address says, and the filters change it', async () => {

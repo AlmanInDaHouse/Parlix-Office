@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import type { DocumentCard, Session } from '@office/contracts/api'
-import { cleanup, screen, within } from '@testing-library/react'
+import { act, cleanup, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, serve, session } from '../brisa-norte.tsx'
-import { ALL, detail, MARKETING } from '../work/tasks.ts'
+import { changed, open, serve, session } from '../brisa-norte.tsx'
+import { ALL, detail, hoursIn, MARKETING, MARTA } from '../work/tasks.ts'
 
 vi.mock('../../src/office3d/OfficeCanvas.tsx', () => ({ default: () => null }))
 
@@ -97,6 +97,57 @@ describe('a document', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('heading', { level: 2, name: 'No es un título' })).toBeNull()
     expect(main().textContent).toContain('# No es un título\n  con su sangría')
+  })
+
+  it('of a task does not say when it was made: next to when it was asked for, it would tell how long it took', async () => {
+    look(paper(), 'Un equipo, 1.120,00 €.')
+    await screen.findByRole('heading', { level: 1 })
+    expect(main().textContent).toContain('Agente de marketing')
+    expect(hoursIn(main().textContent)).toEqual([])
+    cleanup()
+    // Of one that somebody has brought, the day and no more.
+    look(paper({ kind: 'reference', taskId: null, createdBy: MARTA }), 'La tarifa.')
+    await screen.findByRole('heading', { level: 1 })
+    expect(hoursIn(main().textContent)).toEqual(['1 ene'])
+  })
+
+  it('leaves the screen when it stops being readable, with its name and that of its task', async () => {
+    let isMine = true
+    const no = () =>
+      Response.json({ error: { code: 'not_found', message: 'No.' } }, { status: 404 })
+    serve(undefined, {
+      '/api/session': () => Response.json(me),
+      '/api/documents/d-1': () =>
+        isMine ? Response.json({ document: paper(), text: OFFER }) : no(),
+      '/api/tasks/t-1': () => (isMine ? Response.json(detail()) : no()),
+    })
+    open('/documentos/d-1')
+    await screen.findByRole('link', { name: 'Oferta para 90 m²' })
+    isMine = false
+    await act(() => changed('documents', 'tasks'))
+    await screen.findByRole('heading', { level: 1, name: 'No puedes leer este documento' })
+    for (const secret of ['Climatización', 'Split', 'Oferta para 90 m²']) {
+      expect(document.body.textContent).not.toContain(secret)
+    }
+    expect(document.title).not.toContain('Climatización')
+  })
+
+  it('whose task stops being readable does not go on saying what it is called', async () => {
+    let isMine = true
+    serve(undefined, {
+      '/api/session': () => Response.json(me),
+      '/api/documents/d-1': () => Response.json({ document: paper(), text: OFFER }),
+      '/api/tasks/t-1': () =>
+        isMine
+          ? Response.json(detail())
+          : Response.json({ error: { code: 'not_found', message: 'No.' } }, { status: 404 }),
+    })
+    open('/documentos/d-1')
+    await screen.findByRole('link', { name: 'Oferta para 90 m²' })
+    isMine = false
+    await act(() => changed('tasks'))
+    await screen.findByText('Una tarea que no puedes abrir')
+    expect(main().textContent).not.toContain('Oferta para 90 m²')
   })
 
   it('that cannot be read says so, without saying that there is none', async () => {

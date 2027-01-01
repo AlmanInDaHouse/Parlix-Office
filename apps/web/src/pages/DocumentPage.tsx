@@ -103,7 +103,8 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
           <Facts>
             <Fact name={isOffer ? 'La preparó' : 'Lo añadió'}>
               {createdBy.label}
-              <span className="block text-sm text-soft">el {day(createdAt)}</span>
+              {/* Of what comes out of a task, no: the task says when it was asked for (see `askedAt`). */}
+              {!taskId && <span className="block text-sm text-soft">el {day(createdAt)}</span>}
             </Fact>
             {taskId && (
               <Fact name="Sale de">

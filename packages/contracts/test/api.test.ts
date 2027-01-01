@@ -148,6 +148,7 @@ describe('the API described in the contracts', () => {
       requestedAt: asked,
       expiresAt: '2026-12-28T09:00:00Z',
       decided: null,
+      outcome: null,
       supersededBy: null,
     }
     const decided = { status: 'approved', decided: { by, at, note: null } }
@@ -157,7 +158,19 @@ describe('the API described in the contracts', () => {
     expect(isValid(decided)).toBe(false)
     // It lasts for a number of days that everybody knows, so this says the same.
     expect(isValid({ ...decided, requestedAt: null })).toBe(false)
-    expect(isValid({ ...decided, requestedAt: null, expiresAt: null })).toBe(true)
+    const over = { ...decided, requestedAt: null, expiresAt: null }
+    expect(isValid(over)).toBe(true)
+
+    // That somebody approved it does not say that it has been done.
+    const why = 'El agente ya no existe.'
+    expect(isValid({ ...over, outcome: { status: 'done', detail: null } })).toBe(true)
+    expect(isValid({ ...over, outcome: { status: 'failed', detail: why } })).toBe(true)
+    expect(isValid({ ...over, outcome: { status: 'failed', detail: null } })).toBe(false)
+    expect(isValid({ ...over, outcome: { status: 'done', detail: why } })).toBe(false)
+    expect(isValid({ outcome: { status: 'done', detail: null } })).toBe(false)
+    const rejected = { ...over, status: 'rejected' }
+    expect(isValid(rejected)).toBe(true)
+    expect(isValid({ ...rejected, outcome: { status: 'done', detail: null } })).toBe(false)
   })
 
   it('forgets when a handoff was made as soon as it is answered', () => {

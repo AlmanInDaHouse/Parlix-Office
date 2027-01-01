@@ -54,6 +54,21 @@ export const Approval = z
     decided: z
       .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
       .nullable(),
+    /**
+     * Whether what was approved has been done. Null while it has not, and always when nobody approved it. Of a mail,
+     * `done` is that it was left in the outbox: how it went from there is in `listOutgoing`.
+     */
+    outcome: z
+      .strictObject({
+        status: z.enum(['done', 'failed']),
+        /** For people: why it could not be. */
+        detail: z.string().min(1).nullable(),
+      })
+      .refine(({ status, detail }) => (status === 'failed') === (detail !== null), {
+        path: ['detail'],
+        message: 'Lo que no ha podido ser dice por qué, y lo demás no lleva motivo',
+      })
+      .nullable(),
     /** The one that took its place, when the content changed. */
     supersededBy: Id.nullable(),
   })
@@ -64,6 +79,10 @@ export const Approval = z
   .refine(({ expiresAt, decided }) => decided === null || expiresAt === null, {
     path: ['expiresAt'],
     message: 'Una aprobación decidida ya no caduca, y su plazo diría cuándo se pidió',
+  })
+  .refine(({ outcome, status }) => outcome === null || status === 'approved', {
+    path: ['outcome'],
+    message: 'Solo se hace lo que alguien ha aprobado',
   })
 export type Approval = z.infer<typeof Approval>
 

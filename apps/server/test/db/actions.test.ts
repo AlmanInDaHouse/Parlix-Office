@@ -93,6 +93,17 @@ const decide = (
       : ({ decision, note: 'No digas eso.' } as const)
   return decideApproval(by, id, { contentHash, ...how }, tasksOfActions)
 }
+/** How many times its flow has looked at it so far. */
+const looksAt = async (id: string) =>
+  (await admin.query("SELECT FROM flow_step WHERE flow_id = $1 AND name = 'carry out'", [id]))
+    .rowCount ?? 0
+/** Comes back when its flow has looked again because of this. Before, nothing that it does would be seen. */
+async function looksAfter(id: string, change: () => Promise<unknown>) {
+  await expect.poll(() => looksAt(id)).toBeGreaterThan(0)
+  const before = await looksAt(id)
+  await change()
+  await expect.poll(() => looksAt(id)).toBeGreaterThan(before)
+}
 /** As when its alarm rings: whoever waits for days looks again. */
 const wake = (id: string) => bench.inCompany((tx) => wakeFlow(tx, { name: 'approvals.action' }, id))
 const halt = (halted: boolean) =>
@@ -211,9 +222,7 @@ describe('one that somebody has to approve', () => {
   it('expires after a week, and then nobody can approve it', async () => {
     const { taskId, row } = await ask()
     bench.pass(7 * A_DAY - 60_000)
-    await wake(row.id)
-    // Of two that are woken, the second one has seen how the first one left it.
-    await wake(row.id)
+    await looksAfter(row.id, () => wake(row.id))
     expect(await ofTask(taskId)).toMatchObject({ status: 'pending' })
     bench.pass(120_000)
     await wake(row.id)
@@ -378,9 +387,8 @@ describe('right before it goes out', () => {
   it('waits while its agent is stopped, and goes out when it is not', async () => {
     const { taskId, row } = await ask()
     await halt(true)
-    await decide(row)
-    await wake(row.id)
-    await wake(row.id)
+    await looksAfter(row.id, () => decide(row))
+    await looksAfter(row.id, () => wake(row.id))
     expect(await ofTask(taskId)).toMatchObject({ status: 'approved', outcome: null })
     expect(await mailsOf(row.id)).toEqual([])
     await halt(false)

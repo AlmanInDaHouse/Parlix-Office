@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import type { TasksOfActions } from '../approvals/index.ts'
 import { wakeTask } from './advance.ts'
-import { readableTitles } from './read.ts'
+import { readableTask, readableTitles } from './read.ts'
 import { show } from './show.ts'
 import { holdTask } from './steps.ts'
 import { task } from './tables.ts'
@@ -18,5 +18,6 @@ export const tasksOfActions: TasksOfActions = {
     }
     return result
   },
+  isReadable: readableTask,
   titles: readableTitles,
 }

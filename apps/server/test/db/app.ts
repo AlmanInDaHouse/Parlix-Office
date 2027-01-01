@@ -17,10 +17,12 @@ import { createAuth } from '../../src/accounts/index.ts'
 import { account, accountOutbox, member, user } from '../../src/accounts/tables.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import { createHttpApp } from '../../src/http/server.ts'
+import type { OutsideTools } from '../../src/modules/approvals/index.ts'
 import { department, departmentManager } from '../../src/modules/org/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
 import type { OutgoingMessage } from '../../src/outbox/index.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
+import { openFakeReply } from './actions.ts'
 import type { TestDatabase } from './harness.ts'
 
 export const WEB = 'http://localhost:5173'
@@ -28,7 +30,13 @@ export const PASSWORD = 'una-clave-de-prueba'
 let passwordHash: Promise<string> | undefined
 
 /** The whole server with real accounts, as main.ts builds it, without opening a port. */
-export async function openTestApp(test: TestDatabase, { devEntry = false } = {}) {
+export async function openTestApp(
+  test: TestDatabase,
+  {
+    devEntry = false,
+    outside = openFakeReply().outside,
+  }: { devEntry?: boolean; outside?: OutsideTools } = {},
+) {
   const { database, accounts } = test
   const hub = await createEventHub(database)
   const auth = createAuth({ accounts, webOrigin: WEB, secret: 'secreto-'.repeat(6) })
@@ -39,6 +47,7 @@ export async function openTestApp(test: TestDatabase, { devEntry = false } = {})
     hub,
     auth,
     storage,
+    outside,
     webOrigin: WEB,
     models: 'simulated',
     devEntry,

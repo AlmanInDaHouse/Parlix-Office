@@ -77,6 +77,13 @@ export async function findTask(tx: OrgTx, context: Reader, taskId: string): Prom
   return row
 }
 
+/** The same, for the rows of somebody else that say which task they are of. */
+export function readableTask(session: Session, taskId: PgColumn): SQL {
+  const isReadable = readableBy({ session })
+  if (!isReadable) return sql`true`
+  return sql`EXISTS (SELECT FROM ${task} WHERE ${task.id} = ${taskId} AND ${isReadable})`
+}
+
 /** What these tasks are called, of those that somebody can read. The rest are not in it. */
 export async function readableTitles(
   tx: OrgTx,

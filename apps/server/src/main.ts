@@ -50,6 +50,7 @@ if (config.role !== 'worker') {
     hub,
     auth,
     storage: openDiskStorage(filesOf(config.database)),
+    outside: outsideTools,
     webOrigin,
     models: models.kind,
     devEntry,

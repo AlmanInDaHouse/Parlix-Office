@@ -68,6 +68,31 @@ export async function openAction(
 export const agentOf = ({ agentId, agentName }: Pick<ActionRow, 'agentId' | 'agentName'>) =>
   ({ type: 'agent', id: agentId, label: agentName }) satisfies EventActor
 
+/** What somebody had asked for, for another one to take its place. What code adds is looked for again. */
+export const proposalOf = ({
+  taskId,
+  stepId,
+  agentId,
+  agentName,
+  departmentId,
+  tool,
+  effect,
+  args,
+  reason,
+  dataUsed,
+}: ActionRow): Omit<NewAction, 'resolved' | 'recipient'> => ({
+  taskId,
+  stepId,
+  agentId,
+  agentName,
+  departmentId,
+  tool,
+  effect,
+  args,
+  reason,
+  dataUsed,
+})
+
 /** What `canonicalActionContent` covers, as the contracts want it. */
 export const contentOf = ({
   tool,

@@ -15,6 +15,7 @@ export { forgetPerson } from './forget.ts'
 export { readableTitles, readTask } from './read.ts'
 export { workRoutes } from './routes.ts'
 export { resumeWork, workOfAgent } from './stops.ts'
+export { waitingInTasks } from './waiting.ts'
 export { openWatcher, watchOnTime } from './watcher.ts'
 
 export interface WorkDependencies {

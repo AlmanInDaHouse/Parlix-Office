@@ -1,10 +1,4 @@
-import {
-  can,
-  type Question,
-  QuestionAnswer,
-  type TaskCard,
-  TaskRequest,
-} from '@office/contracts/api'
+import { type Question, QuestionAnswer, type TaskCard, TaskRequest } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
@@ -15,8 +9,9 @@ import { writeAudit } from '../audit/index.ts'
 import { tidy } from '../knowledge/index.ts'
 import { wakeTask } from './advance.ts'
 import { askedInWords, toldOf } from './audit-words.ts'
+import { mayAnswer } from './may.ts'
 import { openTask } from './open.ts'
-import { askedAs, departmentsOf, findTask, hasAskedForIt, toCard, toQuestion } from './read.ts'
+import { askedAs, departmentsOf, findTask, toCard, toQuestion } from './read.ts'
 import { show } from './show.ts'
 import { holdTask } from './steps.ts'
 import { question, task } from './tables.ts'
@@ -77,10 +72,9 @@ export function answerQuestion(
     const held = await holdTask(tx, eq(task.id, row.id))
     const [now = asked] = await tx.select().from(question).where(isIt)
     const { about, options } = await askedAs(tx, now)
-    const mayAnswer =
-      can(context.session, 'tasks.request') ||
-      (about === 'information' && (await hasAskedForIt(tx, context, row)))
-    if (!mayAnswer) throw new ApiFailure('forbidden', 'No tienes permiso para contestar a esto.')
+    if (!(await mayAnswer(tx, context, row, about))) {
+      throw new ApiFailure('forbidden', 'No tienes permiso para contestar a esto.')
+    }
     if (!held || now.status !== 'pending') {
       const message =
         now.status === 'answered' ? 'Ya la ha contestado alguien.' : 'Ya no hace falta contestarla.'

@@ -11,7 +11,7 @@ import { cut } from '../knowledge/index.ts'
 import { toldOf } from './audit-words.ts'
 import { hashOf } from './content.ts'
 import { askGate } from './gate.ts'
-import { ACTION_FLOW, agentOf, contentOf, openAction } from './open.ts'
+import { ACTION_FLOW, agentOf, contentOf, openAction, proposalOf } from './open.ts'
 import type { OutsideTools } from './outside.ts'
 import { prepare } from './propose.ts'
 import { findAction, lockAction, PARLIX, settle } from './settle.ts'
@@ -133,30 +133,6 @@ async function carryOut(
   await close(tx, row, null)
   return null
 }
-
-const proposalOf = ({
-  taskId,
-  stepId,
-  agentId,
-  agentName,
-  departmentId,
-  tool,
-  effect,
-  args,
-  reason,
-  dataUsed,
-}: ActionRow) => ({
-  taskId,
-  stepId,
-  agentId,
-  agentName,
-  departmentId,
-  tool,
-  effect,
-  args,
-  reason,
-  dataUsed,
-})
 
 /** It is not going to be done. Nothing of it has happened, and its task has to get to know. */
 async function fail(tx: OrgTx, row: ActionRow, error: unknown) {

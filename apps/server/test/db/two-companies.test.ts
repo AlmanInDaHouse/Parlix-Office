@@ -12,8 +12,10 @@ import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member as membership } from '../../src/accounts/tables.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
+import { agentGrant } from '../../src/modules/agents/tables.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
+import { addAction } from './actions.ts'
 import { addSpending } from './agents.ts'
 import {
   accountMails,
@@ -110,6 +112,12 @@ async function fullCompany(word: string, version: number) {
     body: { name: `${word} vacío`, color: '#112233', description: null },
   })
   const plan = planOf(word, departmentId)
+  // The one in the fixtures is changed, and this one is approved.
+  const proposalId = await test.database.withOrg(orgId, async (tx) => {
+    const { taskId, stepId } = ids
+    await tx.insert(agentGrant).values({ agentId, tool: 'mail.reply' }).onConflictDoNothing()
+    return addAction(tx, { taskId, stepId, agentId, departmentId, agentName: `${word} agente` })
+  })
   await test.database.withOrg(orgId, async (tx) => {
     const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
     await tx.insert(floorPlan).values({ version, plan, note: word, savedBy: actor })
@@ -129,6 +137,7 @@ async function fullCompany(word: string, version: number) {
     documentId: uploaded.id,
     idleAgentId: idle.id,
     emptyDepartmentId: empty.id,
+    proposalId,
     plan,
     version,
   }
@@ -202,7 +211,6 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  */
 const PENDING = {
   '204': ['getChat', 'clearChat', CHAT],
-  '301': ['listWaiting', 'listApprovals', 'getApproval', 'decideApproval', 'reviseApproval'],
   '302': [
     'getMailbox',
     'setMailbox',
@@ -278,6 +286,8 @@ const assistant = (word: string, departmentId: string) => ({
   perTaskUsd: null,
   perDayUsd: null,
 })
+/** What the ones in the fixtures have for a fingerprint. */
+const SEEN = '0'.repeat(64)
 const stopOf = (type: 'agent' | 'department', id: string, word: string) => ({
   scope: { type, id },
   halted: true,
@@ -344,6 +354,16 @@ const plain = {
     await browser.call('listTasks', { query: { agentId } }),
     await browser.call('listTasks', { query: { departmentId } }),
     await browser.call('listTasks', { query: { cursor: `9999999999999999_${taskId}` } }),
+  ],
+  listWaiting: async ({ owner }) => [await owner.browser.call('listWaiting')],
+  listApprovals: async ({ owner: { browser } }, { agentId, approvalId }) => [
+    await browser.call('listApprovals'),
+    await browser.call('listApprovals', { query: { agentId } }),
+    await browser.call('listApprovals', { query: { view: 'decided', agentId } }),
+    await browser.call('listApprovals', { query: { cursor: `1_${approvalId}` } }),
+    await browser.call('listApprovals', {
+      query: { view: 'decided', cursor: `9999999999999999_${approvalId}` },
+    }),
   ],
 } satisfies Attacks
 
@@ -487,6 +507,21 @@ const aimed = {
     await owner.browser.call('resumeTask', {
       params: { taskId: stuckTaskId },
       body: { extraBudgetUsd: 1 },
+    }),
+  ],
+  getApproval: async ({ owner }, { approvalId }) => [
+    await owner.browser.call('getApproval', { params: { approvalId } }),
+  ],
+  reviseApproval: async ({ owner, word }, { approvalId }) => [
+    await owner.browser.call('reviseApproval', {
+      params: { approvalId },
+      body: { contentHash: SEEN, args: { body: `${word} respuesta` } },
+    }),
+  ],
+  decideApproval: async ({ owner }, { proposalId }) => [
+    await owner.browser.call('decideApproval', {
+      params: { approvalId: proposalId },
+      body: { decision: 'approved', contentHash: SEEN, note: null },
     }),
   ],
   cancelTask: async ({ owner }, { taskId }) => [

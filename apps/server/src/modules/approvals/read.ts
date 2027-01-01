@@ -1,9 +1,9 @@
 import type { DataUsed } from '@office/contracts'
 import { type Approval, type ApprovalStatus, can } from '@office/contracts/api'
-import type { OrgTx } from '../../db/index.ts'
+import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { documentsOpenTo } from '../knowledge/index.ts'
+import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { contentOf } from './open.ts'
 import { findAction } from './settle.ts'
@@ -68,16 +68,12 @@ export async function toApprovals(
   rows: readonly ActionRow[],
   { titles }: Pick<TasksOfActions, 'titles'>,
 ): Promise<Approval[]> {
-  const called = await titles(
-    tx,
-    context.session,
-    rows.map(({ taskId }) => taskId),
-  )
-  const named = await whatIsNamed(
-    tx,
-    context,
-    rows.flatMap(({ dataUsed }) => dataUsed),
-  )
+  const used = rows.flatMap(({ dataUsed }) => dataUsed)
+  const called = await titles(tx, context.session, [
+    ...rows.map(({ taskId }) => taskId),
+    ...used.flatMap(({ kind, id }) => (kind === 'task' && isUuid(id) ? id : [])),
+  ])
+  const named = await whatIsNamed(tx, context, used, called)
   return rows.map((row) => {
     const { rule, decidedBy, decidedAt } = row
     if (rule === null) throw new Error('Nadie tenía que aprobar esta acción')
@@ -110,11 +106,15 @@ export async function toApprovals(
   })
 }
 
-/** What an agent had in front that whoever looks could not open by themselves is told without its name. */
+/**
+ * What an agent had in front that whoever looks could not open by themselves is told without its name. Whatever it
+ * does not know how to tell stays closed, except for whoever reads all there is. Spec 302 says who can read a mail.
+ */
 async function whatIsNamed(
   tx: OrgTx,
   context: Reader,
   used: readonly DataUsed[],
+  tasks: Pick<Map<string, string>, 'has'>,
 ): Promise<(data: DataUsed) => DataUsed> {
   const idsOf = (kind: DataUsed['kind']) =>
     used.filter((data) => data.kind === kind).map(({ id }) => id)
@@ -124,10 +124,20 @@ async function whatIsNamed(
     idsOf('person').length > 0
       ? new Set((await listPersonCards(tx)).map(({ personId }) => personId))
       : new Set<string>()
-  return (data) => {
-    const isClosed =
-      (data.kind === 'document' && !documents.has(data.id)) ||
-      (data.kind === 'person' && !people.has(data.id))
-    return isClosed ? { ...data, label: 'Algo que no puedes abrir' } : data
+  const isOpen = ({ kind, id }: DataUsed) => {
+    switch (kind) {
+      case 'document':
+        return documents.has(id)
+      case 'person':
+        return people.has(id)
+      case 'task':
+        return tasks.has(id)
+      // What each one is in charge of is for everybody in the company to see.
+      case 'responsibility':
+        return true
+      default:
+        return reachOfReader(context) === null
+    }
   }
+  return (data) => (isOpen(data) ? data : { ...data, label: 'Algo que no puedes abrir' })
 }

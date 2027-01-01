@@ -1,4 +1,6 @@
 import type { Session } from '@office/contracts/api'
+import type { SQL } from 'drizzle-orm'
+import type { PgColumn } from 'drizzle-orm/pg-core'
 import type { OrgTx } from '../../db/index.ts'
 
 /**
@@ -12,6 +14,8 @@ export interface TasksOfActions {
    * now, and has the task go on. `isOver` is that it was already closed, and then nobody wants what it asked for.
    */
   change<T>(tx: OrgTx, taskId: string, change: (isOver: boolean) => Promise<T>): Promise<T>
+  /** Whether somebody can read the task of a row, for lists, which ask it of many at once. */
+  isReadable(session: Session, taskId: PgColumn): SQL
   /** What these are called, of those that somebody can read. */
   titles(tx: OrgTx, session: Session, taskIds: readonly string[]): Promise<Map<string, string>>
 }

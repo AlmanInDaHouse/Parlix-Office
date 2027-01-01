@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { can, type TaskCard } from '@office/contracts/api'
+import type { TaskCard } from '@office/contracts/api'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { readOpenFlows, startFlow, wakeFlow } from '../../flows/index.ts'
@@ -10,8 +10,9 @@ import { ofTasks, withdrawActions } from '../approvals/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { mayGiveMore, mayManage } from './may.ts'
 import { isPending } from './questions.ts'
-import { departmentsOf, findTask, hasAskedForIt, toCard } from './read.ts'
+import { departmentsOf, findTask, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
 import {
   addStep,
@@ -172,28 +173,16 @@ export function resumeTask(
   })
 }
 
-/** Reading it is not enough: whoever only looks at how things are done does not decide which ones go on. */
 async function requireSay(tx: OrgTx, context: OrgContext, row: TaskRow) {
-  if (can(context.session, 'tasks.request') || (await hasAskedForIt(tx, context, row))) return
+  if (await mayManage(tx, context, row)) return
   throw new ApiFailure(
     'forbidden',
     'Solo puede hacerlo quien pidió la tarea, o quien puede encargar trabajo.',
   )
 }
 
-/**
- * It goes on top of every limit per task: the one of the company and those of each department. So whoever gives
- * it has to be able to change the budget of all those that this one and what has come out of it go through.
- */
-async function giveMore(tx: OrgTx, { session }: OrgContext, payerId: string, usd: number) {
-  const daughters = await tx
-    .select({ id: task.id })
-    .from(task)
-    .where(eq(task.parentTaskId, payerId))
-  const ids = [payerId, ...daughters.map(({ id }) => id)]
-  const departments = [...(await departmentsOf(tx, ids)).values()].flat()
-  const isAll = departments.length > 0 && departments.every((id) => can(session, 'budget.edit', id))
-  if (!isAll && !can(session, 'budget.edit')) {
+async function giveMore(tx: OrgTx, context: OrgContext, payerId: string, usd: number) {
+  if (!(await mayGiveMore(tx, context, payerId))) {
     throw new ApiFailure('forbidden', 'No tienes permiso para dar más dinero a esta tarea.')
   }
   await tx

@@ -75,7 +75,46 @@ const mailsOf = async (actionId: string) =>
 const isDone = (taskId: string) =>
   expect.poll(() => statusOf(test.database, orgId, taskId), PATIENCE).toBe('done')
 
-it('killed while it waits, right after it is approved, and half way through doing it, each one goes out once', async () => {
+/**
+ * Where its flow is when the process dies, from the moment that somebody approves it until there is nothing left to
+ * do. Each one is fixed by stopping the worker as it writes that, and what had been written by then is looked at.
+ */
+const POINTS = [
+  {
+    // It has heard that somebody has decided, and has not done anything about it.
+    when: 'right after it is approved',
+    on: 'INSERT ON flow_step',
+    writes: "NEW.name = 'waitForWake'",
+    left: { outcome: null, mails: 0 },
+  },
+  {
+    when: 'about to leave the mail',
+    on: 'INSERT ON outbox',
+    writes: 'true',
+    left: { outcome: null, mails: 0 },
+  },
+  {
+    when: 'with the mail left, about to write down that it is done',
+    on: 'UPDATE ON action',
+    writes: 'NEW.outcome IS NOT NULL',
+    left: { outcome: null, mails: 0 },
+  },
+  {
+    when: 'with everything done, about to save it',
+    on: 'INSERT ON flow_step',
+    writes: "NEW.name = 'carry out'",
+    left: { outcome: null, mails: 0 },
+  },
+  {
+    when: 'with everything saved, about to end',
+    on: 'UPDATE ON flow',
+    writes: "NEW.state = 'finished'",
+    left: { outcome: 'done', mails: 1 },
+  },
+]
+const STOP = 301
+
+it('killed at each point since it is approved, each one goes out once, and what nobody approved does not', async () => {
   const marta = personIn(test.database, 'Marta Quiroga', 'owner')
   const ask = async () => {
     const { id } = await createTask(marta, { text: 'Contesta a Inés.', budgetUsd: null })
@@ -87,55 +126,42 @@ it('killed while it waits, right after it is approved, and half way through doin
     const decision = { decision: 'approved', contentHash, note: null } as const
     await decideApproval(marta, id, decision, tasksOfActions)
   }
-  /** Comes back when the worker has done everything up to writing there, and cannot. */
-  const stuckWriting = async (table: string, run: () => Promise<unknown>) => {
-    await admin.query('BEGIN')
-    await admin.query(`LOCK TABLE ${table} IN EXCLUSIVE MODE`)
-    await run()
-    const query = `SELECT FROM pg_stat_activity
-      WHERE datname = $1 AND wait_event_type = 'Lock' AND query ~* $2`
-    const stuck = async () =>
-      (await watcher.query(query, [test.config.name, `insert into "?${table}"?`])).rowCount
-    await expect.poll(stuck, PATIENCE).toBeGreaterThan(0)
+  /** Whoever gets to where it is told stays there, and is cut off as it dies: it does not go on by itself. */
+  await admin.query(`CREATE FUNCTION public.stop_here() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN PERFORM pg_advisory_xact_lock(${STOP}); RETURN NEW; END $$`)
+  const isStuck = `FROM pg_stat_activity
+    WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'`
+
+  let worker = await startWorkerProcess()
+  const [waiting, unwanted] = [await ask(), await ask()]
+  const all = [waiting]
+
+  for (const [index, { when, on, writes, left }] of POINTS.entries()) {
+    const taskId = await ask()
+    all.push(taskId)
+    const { id } = await actionOf(taskId)
+    const its = on.includes('outbox') ? 'action_id' : on.includes('flow_step') ? 'flow_id' : 'id'
+    await admin.query(`SELECT pg_advisory_lock(${STOP})`)
+    await admin.query(`CREATE TRIGGER stop_here BEFORE ${on} FOR EACH ROW
+      WHEN (NEW.${its} = '${id}' AND ${writes}) EXECUTE FUNCTION public.stop_here()`)
+    await approve(taskId)
+    await expect
+      .poll(async () => (await watcher.query(`SELECT ${isStuck}`)).rowCount, PATIENCE)
+      .toBe(1)
+    await worker.kill()
+    await watcher.query(`SELECT pg_terminate_backend(pid) ${isStuck}`)
+    await admin.query(`DROP TRIGGER stop_here ON ${on.split(' ON ')[1]}`)
+    await admin.query(`SELECT pg_advisory_unlock(${STOP})`)
+
+    const row = await actionOf(taskId)
+    expect({ outcome: row.outcome, mails: (await mailsOf(id)).length }, when).toEqual(left)
+    expect(row.status).toBe('approved')
+    // While it waited for somebody, who decides with nobody there.
+    if (index === 0) await approve(waiting)
+    worker = await startWorkerProcess()
+    await isDone(taskId)
   }
-
-  const first = await startWorkerProcess()
-  const [waiting, approved, leaving, left, unwanted] = [
-    await ask(),
-    await ask(),
-    await ask(),
-    await ask(),
-    await ask(),
-  ]
-  const all = [waiting, approved, leaving, left]
-
-  // Half way through doing it: about to leave the mail.
-  await stuckWriting('outbox', () => approve(leaving))
-  await first.kill()
-  await admin.query('ROLLBACK')
-  const half = await actionOf(leaving)
-  expect(half).toMatchObject({ status: 'approved', outcome: null })
-  expect(await mailsOf(half.id)).toEqual([])
-  // While it waited for somebody, who decides with nobody there.
-  await approve(waiting)
-
-  const second = await startWorkerProcess()
-  await isDone(leaving)
   await isDone(waiting)
-  // With everything done, and only lacking to write down that the flow has gone past there.
-  await stuckWriting('flow_step', () => approve(left))
-  await second.kill()
-  await admin.query('ROLLBACK')
-  expect(await actionOf(left)).toMatchObject({ status: 'approved', outcome: null })
-
-  const third = await startWorkerProcess()
-  await isDone(left)
-  // Approved, and the power goes off at once.
-  await approve(approved)
-  await third.kill()
-
-  await startWorkerProcess()
-  await isDone(approved)
 
   for (const taskId of all) {
     const { id, status, outcome } = await actionOf(taskId)
@@ -154,8 +180,11 @@ it('killed while it waits, right after it is approved, and half way through doin
   expect(await statusOf(test.database, orgId, unwanted)).toBe('waiting_approval')
   expect((await admin.query('SELECT FROM outbox')).rowCount).toBe(all.length)
   await expectEventsTellItAll(test.database, orgId, before)
-  const open = await admin.query(
-    "SELECT id FROM flow WHERE name = 'approvals.action' AND state <> 'finished'",
-  )
-  expect(open.rows).toEqual([{ id: (await actionOf(unwanted)).id }])
-}, 180_000)
+  const open = async () =>
+    (
+      await admin.query(
+        "SELECT id FROM flow WHERE name = 'approvals.action' AND state <> 'finished'",
+      )
+    ).rows
+  await expect.poll(open, PATIENCE).toEqual([{ id: (await actionOf(unwanted)).id }])
+}, 240_000)

@@ -24,9 +24,7 @@ export function decideApproval(
   return context.run(async (tx) => {
     const { taskId } = await findApproval(tx, context, approvalId, tasks)
     const decided = await tasks.change(tx, taskId, async (isOver) => {
-      const row = await takeToDecide(tx, context, approvalId, contentHash)
-      // Whoever closes a task takes this away. If somebody ever forgets, nobody decides about it either.
-      if (isOver) throw new ApiFailure('conflict', OVER.withdrawn)
+      const row = await takeToDecide(tx, context, approvalId, contentHash, isOver)
       const after = await settle(tx, row, {
         status: decision,
         by: context.actor,
@@ -44,12 +42,16 @@ export function decideApproval(
   })
 }
 
-/** One that is still waiting, with the same content that whoever decides has seen. Nobody else touches it now. */
-async function takeToDecide(
+/**
+ * One that is still waiting, with the same content that whoever decides has seen. Nobody else touches it now. Whoever
+ * closes a task takes it away; if somebody ever forgets, nobody decides about it either: that is `isOver`.
+ */
+export async function takeToDecide(
   tx: OrgTx,
   context: OrgContext,
   approvalId: string,
   seen: string,
+  isOver: boolean,
 ): Promise<ActionRow> {
   const row = await lockAction(tx, approvalId)
   // As they are now: while they waited for their turn, they may have been left with less.
@@ -57,6 +59,7 @@ async function takeToDecide(
     throw new ApiFailure('forbidden', 'Solo puede decidirlo quien lleva ese departamento.')
   }
   if (row.status !== 'pending') throw new ApiFailure('conflict', OVER[row.status])
+  if (isOver) throw new ApiFailure('conflict', OVER.withdrawn)
   if (row.expiresAt <= new Date()) throw new ApiFailure('conflict', OVER.expired)
   if (row.contentHash !== seen) {
     throw new ApiFailure(

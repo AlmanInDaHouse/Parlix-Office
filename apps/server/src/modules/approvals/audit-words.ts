@@ -43,6 +43,7 @@ const DONE = {
   rejected: 'ha rechazado',
   expired: 'ha dado por caducado',
   withdrawn: 'ha retirado',
+  revised: 'ha cambiado',
   done: 'ha hecho',
   failed: 'no ha podido hacer',
 }

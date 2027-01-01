@@ -1,9 +1,12 @@
+import { JsonValue } from '@office/contracts'
 import type { Session } from '@office/contracts/api'
+import * as z from 'zod'
 import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
+import { approvalRoutes, type OutsideTools } from '../modules/approvals/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import {
@@ -19,6 +22,8 @@ import {
   forgetPerson,
   readableTitles,
   resumeWork,
+  tasksOfActions,
+  waitingInTasks,
   workOfAgent,
   workRoutes,
 } from '../modules/work/index.ts'
@@ -26,12 +31,17 @@ import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
 
+// It has itself inside, so whoever describes the API would never end if it could not call it by its name.
+z.globalRegistry.add(JsonValue, { id: 'JsonValue' })
+
 interface HttpDependencies {
   database: Database
   accounts: Accounts
   hub: EventHub
   auth: Auth
   storage: StoragePort
+  /** How each tool that reaches outside the company is done. */
+  outside: OutsideTools
   webOrigin: string
   models: Session['models']
   /** Whether anybody at this computer gets in as Marta without a password. Only for development. */
@@ -71,6 +81,11 @@ export async function createHttpApp(
   })
   knowledgeRoutes(api, dependencies)
   workRoutes(api)
+  approvalRoutes(api, {
+    tasks: tasksOfActions,
+    outside: dependencies.outside,
+    others: [waitingInTasks],
+  })
   auditRoutes(api)
 
   api.app.doc31('/api/openapi.json', {

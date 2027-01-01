@@ -134,6 +134,10 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **La puerta no usa el `toolApproval` del AI SDK (1/1/2027).** El encargo lo nombraba. Las herramientas las usa nuestro código, no el SDK: cada respuesta del modelo se guarda antes de hacer nada con ella, y por eso una tarea sigue donde estaba si se corta. La puerta va en ese único sitio y hace lo mismo.
 
+**Lo contestado no dice desde cuándo esperaba (1/1/2027).** Una pregunta, una aprobación y una tarjeta llevaban las dos horas, y restarlas decía cuánto tardó cada persona. Lo vio el revisor de la 203. Ahora la primera se borra de la respuesta en cuanto alguien contesta, y lo exige el contrato.
+
+**La auditoría no guarda cómo se llama una tarea (1/1/2027).** El título sale de lo que alguien escribió, y de la auditoría no se puede borrar nada. Dice qué se hizo y con cuál; quien puede leerla, la abre.
+
 **Mudar a un agente no muda lo que hizo (1/1/2027).** Los textos de una tarea los lee quien lleva los departamentos por los que pasó, no donde esté hoy el agente.
 
 **La nota de quien devuelve algo se usa una vez (31/12/2026).** Va al plan o al turno que sale de ella, y a ninguno más. Si siguiera delante cuando el orquestador vuelve a planificar, pediría otra vez un cambio que ya está hecho.

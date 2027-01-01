@@ -25,7 +25,7 @@ Bastan los que hay: `action.ts` (`canonicalActionContent`, `breaksRuleOfTwo`), `
 - **Cambiar el contenido** (`reviseApproval`) solo toca los argumentos que escribe el agente y lee el cliente; en `mail.reply`, el texto. El código recalcula `resolved`, abre otra aprobación con la misma regla y los mismos datos usados, y la anterior queda `superseded`. Quien la cambia puede aprobar la nueva.
 - **La parada se mira dos veces**: al empezar el intento y en `confirm`, justo antes de la última palabra, junto a `isUnwanted` (`outbox/attempt.ts`). Lo que se retiene ahí vuelve a `pending` con su motivo, sin gastar intento. Lo mismo vale si el agente ya no existe: no sale, y lo decide una persona.
 - **`listWaiting`** junta lo que da cada módulo: tú, las aprobaciones; de `work`, las preguntas, las tareas atascadas y las paradas por dinero. Los traspasos (303) y el correo dudoso (302) se suman luego sin tocar lo tuyo. Primero lo que tiene plazo, por plazo; después lo demás, por antigüedad. Cada uno ve solo lo que puede resolver.
-- **Las horas se guardan y no se restan.** Una aprobación dice cuándo se pidió y cuándo se decidió. Ninguna ruta, texto ni auditoría dice cuánto se tardó, ni cuenta por persona, ni filtra por quién decidió.
+- **Las horas se guardan y no se restan.** Una aprobación dice cuándo se pidió hasta que se decide, y desde entonces solo cuándo se decidió: lo exige el contrato. Ninguna ruta, texto ni auditoría dice cuánto se tardó, ni cuenta por persona, ni filtra por quién decidió.
 - Una aprobación la ve quien puede decidirla o puede leer la tarea. Un documento usado que quien mira no podría abrir va sin nombre, como en `getStepContext`.
 
 ## Orden

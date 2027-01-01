@@ -33,28 +33,38 @@ export const ApprovalStatus = z.enum([
 ])
 export type ApprovalStatus = z.infer<typeof ApprovalStatus>
 
-export const Approval = z.strictObject({
-  id: Id,
-  status: ApprovalStatus,
-  agentId: Id,
-  agentName: z.string(),
-  departmentId: Id.nullable(),
-  taskId: Id.nullable(),
-  taskTitle: z.string().nullable(),
-  /** What will be done, why and with which data. `previewOf` turns it into something to read. */
-  action: Action,
-  contentHash: ContentHash,
-  /** Which rule of the gate asks for a person. `ruleText` says it in words. */
-  rule: z.enum(['autonomy', 'new_recipient', 'rule_of_two']),
-  ruleText: z.string(),
-  requestedAt: IsoDateTime,
-  expiresAt: IsoDateTime.nullable(),
-  decided: z
-    .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
-    .nullable(),
-  /** The one that took its place, when the content changed. */
-  supersededBy: Id.nullable(),
-})
+export const Approval = z
+  .strictObject({
+    id: Id,
+    status: ApprovalStatus,
+    agentId: Id,
+    agentName: z.string(),
+    departmentId: Id.nullable(),
+    taskId: Id.nullable(),
+    taskTitle: z.string().nullable(),
+    /** What will be done, why and with which data. `previewOf` turns it into something to read. */
+    action: Action,
+    contentHash: ContentHash,
+    /** Which rule of the gate asks for a person. `ruleText` says it in words. */
+    rule: z.enum(['autonomy', 'new_recipient', 'rule_of_two']),
+    ruleText: z.string(),
+    /** Null once it is decided, both of them: with that time too, they would say how long somebody took (section 12). */
+    requestedAt: IsoDateTime.nullable(),
+    expiresAt: IsoDateTime.nullable(),
+    decided: z
+      .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
+      .nullable(),
+    /** The one that took its place, when the content changed. */
+    supersededBy: Id.nullable(),
+  })
+  .refine(({ requestedAt, decided }) => (requestedAt === null) === (decided !== null), {
+    path: ['requestedAt'],
+    message: 'Cuándo se pidió se dice hasta que se decide, y después no',
+  })
+  .refine(({ expiresAt, decided }) => decided === null || expiresAt === null, {
+    path: ['expiresAt'],
+    message: 'Una aprobación decidida ya no caduca, y su plazo diría cuándo se pidió',
+  })
 export type Approval = z.infer<typeof Approval>
 
 const Note = z.string().trim().max(1000)
@@ -91,25 +101,31 @@ export const HandoffCorrection = z.strictObject({
 })
 export type HandoffCorrection = z.infer<typeof HandoffCorrection>
 
-export const HandoffCard = z.strictObject({
-  id: Id,
-  status: HandoffStatus,
-  taskId: Id,
-  taskTitle: z.string(),
-  fromAgentId: Id,
-  fromAgentName: z.string(),
-  person: z.strictObject({ id: Id, name: z.string() }),
-  responsibility: z.string(),
-  /** As it was handed over. It never changes. */
-  handoff: Handoff,
-  correction: HandoffCorrection.nullable(),
-  requestedAt: IsoDateTime,
-  resolved: z
-    .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
-    .nullable(),
-  /** The one that took its place, when the client wrote again before it was answered. */
-  supersededBy: Id.nullable(),
-})
+export const HandoffCard = z
+  .strictObject({
+    id: Id,
+    status: HandoffStatus,
+    taskId: Id,
+    taskTitle: z.string(),
+    fromAgentId: Id,
+    fromAgentName: z.string(),
+    person: z.strictObject({ id: Id, name: z.string() }),
+    responsibility: z.string(),
+    /** As it was handed over. It never changes. */
+    handoff: Handoff,
+    correction: HandoffCorrection.nullable(),
+    /** Null once it is answered, for the same reason as in an approval. */
+    requestedAt: IsoDateTime.nullable(),
+    resolved: z
+      .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
+      .nullable(),
+    /** The one that took its place, when the client wrote again before it was answered. */
+    supersededBy: Id.nullable(),
+  })
+  .refine(({ requestedAt, resolved }) => (requestedAt === null) === (resolved !== null), {
+    path: ['requestedAt'],
+    message: 'Cuándo se entregó se dice hasta que se contesta, y después no',
+  })
 export type HandoffCard = z.infer<typeof HandoffCard>
 
 export const HandoffAnswer = z.discriminatedUnion('outcome', [

@@ -160,8 +160,13 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         context.session,
         daughters.map(({ id }) => id),
       )
-      const documentIds = await documentsOfTask(tx, row.id)
-      const open = await documentsOpenTo(tx, context, documentIds, askedForTask)
+      const documents = await documentsOfTask(tx, row.id)
+      const open = await documentsOpenTo(
+        tx,
+        context,
+        documents.map(({ id }) => id),
+        askedForTask,
+      )
       const steps = await stepsOf(tx, row.id)
       const questions: Question[] = []
       for (const one of asked) questions.push(await toQuestion(tx, one))
@@ -182,7 +187,7 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
           .map(({ id, title, status }) => ({ id, title, status })),
         // Spec 302.
         threadId: null,
-        documents: documentIds.map((id) => ({ id, title: open.get(id) ?? null })),
+        documents: documents.map((one) => ({ ...one, title: open.get(one.id) ?? null })),
         result: row.result,
       }
     },

@@ -164,8 +164,13 @@ export const TaskDetail = z.strictObject({
   /** What its agents have asked other departments for. Whoever cannot read one does not get to know that there is one. */
   children: z.array(z.strictObject({ id: Id, title: z.string(), status: TaskStatus })),
   threadId: Id.nullable(),
-  /** Offers and other documents that came out of it. Without a title, whoever asks cannot open it. */
-  documents: z.array(z.strictObject({ id: Id, title: z.string().nullable() })),
+  /**
+   * Offers and other documents that came out of it. Without a title, whoever asks cannot open it: it is of that
+   * department, and whoever reads its work can.
+   */
+  documents: z.array(
+    z.strictObject({ id: Id, title: z.string().nullable(), departmentId: Id.nullable() }),
+  ),
   result: z.string().nullable(),
 })
 export type TaskDetail = z.infer<typeof TaskDetail>

@@ -230,9 +230,8 @@ describe('what comes out of a task', () => {
     const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
     const colleague = await person('Omar Haddad', { role: 'manager', manages: [IT] })
     const { taskId, documentId } = await offerFor(elena)
-    expect(await papersFor(elena, taskId)).toEqual([
-      { id: documentId, title: 'Climatización para Elena' },
-    ])
+    const title = 'Climatización para Elena'
+    expect(await papersFor(elena, taskId)).toEqual([{ id: documentId, title, departmentId: SALES }])
     expect([await opens(elena, documentId), await downloads(elena, documentId)]).toEqual([200, 200])
     expect([await opens(colleague, documentId), await downloads(colleague, documentId)]).toEqual([
       404, 404,
@@ -269,10 +268,11 @@ describe('what comes out of a task', () => {
     const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
     const seller = await person('Nuria Campos', { role: 'manager', manages: [SALES] })
     const { taskId, documentId } = await offerFor(elena, margins)
-    // They know that there is one, because it is what they asked for, but not even what it is called.
-    expect(await papersFor(elena, taskId)).toEqual([{ id: documentId, title: null }])
+    // They know that there is one, because it is what they asked for, and whom to go to. Not what it is called.
+    const paper = { id: documentId, title: null, departmentId: SALES }
+    expect(await papersFor(elena, taskId)).toEqual([paper])
     expect(await papersFor(seller, taskId)).toEqual([
-      { id: documentId, title: 'Climatización para Elena' },
+      { ...paper, title: 'Climatización para Elena' },
     ])
     expect([await opens(elena, documentId), await downloads(elena, documentId)]).toEqual([404, 404])
     expect(await opens(seller, documentId)).toBe(200)

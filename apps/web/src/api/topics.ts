@@ -107,7 +107,9 @@ export const TOPICS: Record<EndpointName, readonly Topic[]> = {
   resumeTask: ['tasks', 'waiting'],
   // Choosing a person can add the responsibility to their record.
   answerQuestion: ['tasks', 'waiting', 'people'],
-  getStepContext: [],
+  // It grows while the step is being done. And what can be opened of it changes: a record that is deleted
+  // takes with it what the agents had looked up there.
+  getStepContext: ['tasks', 'people', 'documents'],
   getChat: ['chat'],
   clearChat: ['chat'],
 

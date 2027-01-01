@@ -30,7 +30,7 @@ Lee tu spec, las ADRs que cita y la documentación de la versión instalada de c
 ## Mientras trabajas
 
 - Pruebas en rojo antes que el código. Mira que fallan por lo que tienen que fallar.
-- Este equipo tiene 4 núcleos y 8 GB para todos. `pnpm verify` y `pnpm e2e` esperan turno solos. Para cualquier otra cosa pesada (un navegador, un entrenamiento, un build): `node scripts/turn.ts <orden>`. Si tarda tres minutos o menos, `node scripts/turn.ts --corta <orden>`: pasa delante de las largas, y `pnpm verify` ya lo hace. Una larga, de diez minutos como mucho; si es más, pártela.
+- Este equipo tiene 8 núcleos y 16 GB para todos. `pnpm verify` y `pnpm e2e` esperan turno solos. Para cualquier otra cosa pesada (un navegador, un entrenamiento, un build): `node scripts/turn.ts <orden>`. Si tarda tres minutos o menos, `node scripts/turn.ts --corta <orden>`: pasa delante de las largas, y `pnpm verify` ya lo hace. Una larga, de diez minutos como mucho; si es más, pártela.
 - Mientras programas, lanza solo lo tuyo: `pnpm --filter @office/scene test`, por ejemplo. `pnpm verify` entero, antes de cada entrega.
 - De las pruebas del navegador, pasa las tuyas y las de lo que hayas cambiado: `pnpm e2e escena thread`, por ejemplo. Enteras las pasa el orquestador antes de cada merge.
 - Cierra tus servidores cuando no los mires. No dejes procesos en marcha al acabar.

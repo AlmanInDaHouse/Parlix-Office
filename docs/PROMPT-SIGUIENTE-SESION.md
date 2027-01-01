@@ -14,7 +14,8 @@ Lee, por este orden, antes de tocar nada: `CLAUDE.md`, `docs/ENCARGO.md` (manda 
 
 1. **Arranque.** `git status`, `git branch -a`, `git worktree list`, `pnpm install`, `pnpm infra:up` y `pnpm verify` en `main`. Dime el resultado. Puedes usar `pnpm db:reset --si` sin preguntarme: en este equipo solo hay datos de ejemplo.
 2. **La 301**, la puerta y las aprobaciones. Encargo: `docs/relevo/301-puerta.md`. Si ya existe la rama `spec/301-puerta`, está empezada: sigue desde su último commit.
-3. **Después, el resto de la sección 2 del roadmap**: 302 y 303, 305 y 205, 304, 206 y 306.
+3. **La 205 a la vez**, sin el chat. Encargo: `docs/relevo/205-pantallas.md`; rama, `spec/205-trabajo`.
+4. **Después, el resto de la sección 2 del roadmap**: 302 y 303, 305, 304, 206 y 306.
 
 La 103 y la 203 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`.
 

@@ -8,10 +8,15 @@ const show = (text: string) => render(<Markdown text={text} top={2} />).containe
 
 describe('a text in Markdown', () => {
   it('has its headings under the title of the page, and never above it', () => {
-    show('# Tarifa\n\n## Equipos\n\n###### Nota')
+    show('# Tarifa\n\n## Equipos\n\n###### Nota\n\n## Instalación')
     expect(
       screen.getAllByRole('heading').map((title) => `${title.tagName} ${title.textContent}`),
-    ).toEqual(['H2 Tarifa', 'H3 Equipos', 'H6 Nota'])
+    ).toEqual(['H2 Tarifa', 'H3 Equipos', 'H4 Nota', 'H3 Instalación'])
+  })
+
+  it('that is only a part of another one starts right under the title of the page too', () => {
+    show('### Instalación\n\n#### Tubos')
+    expect(screen.getAllByRole('heading').map(({ tagName }) => tagName)).toEqual(['H2', 'H3'])
   })
 
   it('has its tables, with the prices to the right', () => {

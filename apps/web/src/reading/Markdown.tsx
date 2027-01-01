@@ -43,7 +43,7 @@ function Blocks({ blocks }: { blocks: readonly Block[] }) {
 function One({ block }: { block: Block }) {
   switch (block.type) {
     case 'heading': {
-      const level = Math.min(block.level + top - 1, 6)
+      const { level } = block
       const Title = `h${level}` as keyof Pick<JSX.IntrinsicElements, 'h2'>
       return (
         <Title className={cx('lettering-title not-first:pt-4', LOOK[level])}>

@@ -1,3 +1,4 @@
+import { previewOf } from '@office/contracts'
 import type { AgentLive } from '@office/contracts/api'
 import { brisaNorte } from '@office/testkit'
 import { and, eq } from 'drizzle-orm'
@@ -8,7 +9,9 @@ import { agentGrant } from '../../src/modules/agents/tables.ts'
 import { readApproval } from '../../src/modules/approvals/index.ts'
 import { tasksOfActions, workOfAgent } from '../../src/modules/work/index.ts'
 import { type ActionBench, home, openActionBench, support } from './action-bench.ts'
+import { reply } from './actions.ts'
 import { setLimits } from './agents.ts'
+import { finishes, plansFor, uses } from './task-bench.ts'
 import { untilWaiting } from './waiting.ts'
 import { eventsOf, expectEventsTellItAll, personIn } from './work.ts'
 
@@ -198,6 +201,19 @@ describe('whoever decides', () => {
     await bench.until(taskId, 'done')
   })
 
+  it('has in front the subject that the client will read, and that is what is approved', async () => {
+    bench.newClient()
+    bench.world.envelope.subject = '  =?utf-8?B?T3RyYSBjb3Nh?=  \u202Eaire '
+    const { taskId, row } = await bench.proposed()
+    const approval = await readApproval(bench.marta, row.id, tasksOfActions)
+    const subject = '= ?utf-8?B?T3RyYSBjb3Nh?= aire'
+    expect(previewOf(approval.action)).toMatchObject({ kind: 'mail', subject })
+    await bench.decide(row)
+    await bench.until(taskId, 'done')
+    expect(await bench.actionsOf(taskId)).toHaveLength(1)
+    expect((await bench.mailOf(row.id))?.message.subject).toBe(subject)
+  })
+
   it('is the first one of two, and only that one', async () => {
     const { taskId, row } = await bench.proposed()
     await bench.admin.query('BEGIN')
@@ -246,6 +262,22 @@ describe('whoever decides', () => {
 })
 
 describe('one that nobody has to approve', () => {
+  it('asked for again in the same turn, when it is already done, is the same one', async () => {
+    await bench.autonomy('autonomous')
+    bench.world.isNew = false
+    const to = bench.newClient()
+    bench.model(async ({ kind, used, taskId }) => {
+      if (kind === 'plan') return plansFor(support.id)
+      if (kind !== 'work') return undefined
+      if (used.length === 1) await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+      return used.length < 2 ? uses('mail.reply', reply()) : finishes(taskId)
+    })
+    const taskId = await bench.ask('Contesta a Inés.')
+    await bench.until(taskId, 'done')
+    expect(await bench.actionsOf(taskId)).toHaveLength(1)
+    expect(bench.inbox(to)).toHaveLength(1)
+  })
+
   it('goes out by itself, and it is written down all the same', async () => {
     await bench.autonomy('autonomous')
     const taskId = await bench.ask('Contesta a Inés.')

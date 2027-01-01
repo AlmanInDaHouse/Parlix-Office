@@ -20,7 +20,10 @@ export async function lockAction(tx: OrgTx, actionId: string): Promise<ActionRow
   return row
 }
 
-/** Leaves it decided, by whoever it is, with its event when somebody had been asked. */
+/**
+ * Leaves it decided, by whoever it is, with its event when somebody had been asked. One that had been done and is
+ * taken back from the outbox has not been done.
+ */
 export async function settle(
   tx: OrgTx,
   { id, rule, taskId, agentId }: ActionRow,
@@ -38,7 +41,16 @@ export async function settle(
 ): Promise<ActionRow> {
   const [row] = await tx
     .update(action)
-    .set({ status, decidedBy: by, decidedAt: sql`clock_timestamp()`, note, supersededBy })
+    .set({
+      status,
+      decidedBy: by,
+      decidedAt: sql`clock_timestamp()`,
+      note,
+      supersededBy,
+      outcome: null,
+      detail: null,
+      carriedOutAt: null,
+    })
     .where(eq(action.id, id))
     .returning()
   if (!row) throw new Error('La decisión no se ha guardado')

@@ -5,12 +5,14 @@ import {
   type ToolName,
   type ToolOutput,
 } from '@office/contracts'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import type * as z from 'zod'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
+import { composeSubject } from '../../outbox/index.ts'
 import type { AgentNow } from '../agents/index.ts'
 import { cut } from '../knowledge/index.ts'
+import { type Before, checkItIsNew } from './again.ts'
 import { hasHidden, hashOf, mostImportant, visible } from './content.ts'
 import { askFirst, askGate } from './gate.ts'
 import { openAction } from './open.ts'
@@ -44,6 +46,7 @@ export async function propose(
     tool,
     input,
     dataUsed,
+    before,
   }: {
     agent: AgentNow
     taskId: string
@@ -51,6 +54,7 @@ export async function propose(
     tool: ToolName
     input: JsonValue
     dataUsed: readonly DataUsed[]
+    before: Before
   },
 ): Promise<Proposed> {
   // Before looking for anything: whoever may not use it does not get to know what there is.
@@ -69,9 +73,18 @@ export async function propose(
   const prepared = await prepare(tx, how, { agent, taskId, args }, tool)
   const verdict = letThrough(await askGate(tx, agent.id, tool, { dataUsed, ...prepared }), tool)
   const content = { tool, effect, args, resolved: prepared.resolved }
-  // Asked for twice in the same turn, it is the same one.
-  const isSame = and(eq(action.stepId, stepId), eq(action.contentHash, hashOf(content)), isOpen)
-  const [same] = await tx.select().from(action).where(isSame)
+  const { recipient } = prepared
+  const contentHash = hashOf(content)
+  // Asked for twice in the same turn, it is the same one: also if it was done between one time and the other.
+  const isSame = and(eq(action.stepId, stepId), eq(action.contentHash, contentHash))
+  const [same] = await tx
+    .select()
+    .from(action)
+    .where(and(isSame, or(isOpen, eq(action.outcome, 'done'))))
+  if (same?.outcome === 'done') {
+    return { status: 'queued', detail: 'Ya lo habías pedido, y no se hace dos veces.' }
+  }
+  if (!same) await checkItIsNew(tx, { tool, stepId, recipient, contentHash }, before)
   const { status } =
     same ??
     (await openAction(
@@ -85,7 +98,7 @@ export async function propose(
         departmentId: agent.departmentId,
         reason: typeof reason === 'string' && reason ? cut(reason, 1000) : 'No dice por qué.',
         dataUsed: mostImportant(dataUsed),
-        recipient: prepared.recipient,
+        recipient,
       },
       verdict.answer === 'ask' ? verdict.rule : null,
     ))
@@ -107,6 +120,12 @@ function asWritten(tool: ToolName, input: JsonValue): Json {
   return data as Json
 }
 
+/** The subject of a mail is composed before it leaves. Whoever approves it has in front what will come out of that. */
+const asItWillBeRead = (resolved: Json): Json =>
+  typeof resolved.subject === 'string'
+    ? { ...resolved, subject: composeSubject(resolved.subject) }
+    : resolved
+
 /** What code adds, when it is what the tool says that code adds. */
 export async function prepare(
   tx: OrgTx,
@@ -114,7 +133,8 @@ export async function prepare(
   wanted: Parameters<typeof how.prepare>[1],
   tool: ToolName,
 ): Promise<Prepared> {
-  const prepared = await how.prepare(tx, wanted)
+  const given = await how.prepare(tx, wanted)
+  const prepared = { ...given, resolved: asItWillBeRead(given.resolved) }
   const spec = TOOLS[tool]
   if (hasHidden(prepared.resolved)) {
     throw new Error(`Lo que añade el código a «${spec.label}» tiene algo que no se ve`)

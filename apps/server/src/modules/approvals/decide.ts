@@ -23,8 +23,10 @@ export function decideApproval(
 ): Promise<Approval> {
   return context.run(async (tx) => {
     const { taskId } = await findApproval(tx, context, approvalId, tasks)
-    const decided = await tasks.change(tx, taskId, async () => {
+    const decided = await tasks.change(tx, taskId, async (isOver) => {
       const row = await takeToDecide(tx, context, approvalId, contentHash)
+      // Whoever closes a task takes this away. If somebody ever forgets, nobody decides about it either.
+      if (isOver) throw new ApiFailure('conflict', OVER.withdrawn)
       const after = await settle(tx, row, {
         status: decision,
         by: context.actor,

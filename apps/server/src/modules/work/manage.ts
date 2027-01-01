@@ -6,6 +6,7 @@ import { readOpenFlows, startFlow, wakeFlow } from '../../flows/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { dollars } from '../agents/index.ts'
+import { ofTasks, withdrawActions } from '../approvals/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
@@ -37,6 +38,11 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
     const all = await holdWithDaughters(tx, row.id)
     const [first] = all
     if (!first) throw new ApiFailure('conflict', 'Esta tarea ya está cerrada.')
+    await withdrawActions(tx, ofTasks(all.map(({ row }) => row.id)), {
+      by: context.actor,
+      why: 'Se ha cancelado la tarea.',
+      isLeaving: 'stop',
+    })
     for (const held of all) await cancel(tx, held, context)
     // Once all of them are closed: an agent may have something of more than one.
     await show(tx, first)

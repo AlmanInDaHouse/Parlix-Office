@@ -4,9 +4,15 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { startFlow, wakeFlow } from '../../flows/index.ts'
 import { isHalted } from '../agents/index.ts'
-import { type ActionSoFar, actionsOf, ofTask } from '../approvals/index.ts'
+import {
+  type ActionSoFar,
+  actionsOf,
+  ofSteps,
+  ofTask,
+  withdrawActions,
+} from '../approvals/index.ts'
 import { A_DAY_S, type Flow, TASK_FLOW, TURN_FLOW } from './flows.ts'
-import { type Move, nextMove } from './next.ts'
+import { goesOf, isWrong, type Move, nextMove, reviewOf } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
 import { resultOf, whyNot } from './result.ts'
@@ -18,6 +24,7 @@ import {
   holdTask,
   isStandstill,
   isVisit,
+  PARLIX,
   partyOf,
   passThrough,
   toSummary,
@@ -147,6 +154,8 @@ async function make(
           startedAt: now(),
         })
       }
+      const review = again && reviewOf(steps, again)
+      if (review && isWrong(review)) await takeBack(tx, goesOf(steps, plan.id, position))
       await passThrough(tx, held.row.id, agent.departmentId)
       await startTurn(tx, held, {
         kind: 'work',
@@ -183,6 +192,17 @@ async function make(
     }
   }
 }
+
+/**
+ * What these had asked for outside the company and has not left. Whoever does it again will ask for something else,
+ * and until then nobody should approve what somebody has found something wrong with.
+ */
+const takeBack = (tx: OrgTx, goes: readonly StepRow[]) =>
+  withdrawActions(tx, ofSteps(goes.map(({ id }) => id)), {
+    by: PARLIX,
+    why: 'Al revisar el trabajo ha salido que algo falla, y se vuelve a hacer.',
+    isLeaving: 'leave',
+  })
 
 /** A step for an agent, and the flow that does it when its turn comes. */
 async function startTurn(

@@ -50,6 +50,8 @@ export function openFakeReply() {
       notice: 'Te escribe una IA de Brisa Norte.' as string | null,
       signature: 'Agente de ventas · Brisa Norte',
     },
+    /** Who wrote each thread, when it is somebody else. */
+    writers: new Map<string, string>(),
     isNew: true,
     /** To get in the way. */
     beforePreparing: async () => {},
@@ -59,12 +61,13 @@ export function openFakeReply() {
     'mail.reply': {
       async prepare(_tx, { args }) {
         await world.beforePreparing()
-        const { envelope, isNew } = world
+        const threadId = String(args.threadId)
+        const envelope = { ...world.envelope, to: world.writers.get(threadId) ?? world.envelope.to }
         return {
-          resolved: { ...envelope },
+          resolved: envelope,
           recipient: envelope.to,
-          isNew,
-          answering: String(args.threadId),
+          isNew: world.isNew,
+          answering: threadId,
         }
       },
       async carryOut(tx, { id, args, resolved }) {

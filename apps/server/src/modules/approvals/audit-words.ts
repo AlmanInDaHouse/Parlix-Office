@@ -15,11 +15,7 @@ type Told = Pick<
  * be taken out of the log. Nor when it was asked for: with the time of the entry, it would say how long somebody
  * took to decide.
  */
-export function toldOf(
-  row: ActionRow,
-  what: 'approved' | 'rejected' | 'expired' | 'done' | 'failed',
-  more: Told['details'] = [],
-): Told {
+export function toldOf(row: ActionRow, what: keyof typeof DONE, more: Told['details'] = []): Told {
   const { id, agentName, taskId, departmentId, rule, dataUsed } = row
   const isOfAgent = what === 'done' || what === 'failed'
   return {
@@ -46,6 +42,7 @@ const DONE = {
   approved: 'ha aprobado',
   rejected: 'ha rechazado',
   expired: 'ha dado por caducado',
+  withdrawn: 'ha retirado',
   done: 'ha hecho',
   failed: 'no ha podido hacer',
 }

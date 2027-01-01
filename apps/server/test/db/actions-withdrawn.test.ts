@@ -1,0 +1,326 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { cancelTask } from '../../src/modules/work/manage.ts'
+import { type ActionBench, openActionBench, support } from './action-bench.ts'
+import { reply } from './actions.ts'
+import { finishes, plansFor, uses } from './task-bench.ts'
+import { untilWaiting } from './waiting.ts'
+
+// What an agent had asked to do outside and nobody wants any more, because its task is cancelled or its part is done
+// again (spec 301). Either it has left or it is taken back, and never both.
+
+let bench: ActionBench
+beforeAll(async () => {
+  bench = await openActionBench()
+})
+beforeEach(() => bench.reset())
+afterAll(() => bench?.close())
+
+const POSTPONED = { outcome: 'postponed', reason: 'Ahora no lo aceptan.' } as const
+const cancel = (taskId: string) => cancelTask(bench.marta, taskId)
+const flowOf = async (actionId: string) =>
+  (await bench.admin.query('SELECT state FROM flow WHERE id = $1', [actionId])).rows[0]?.state
+
+describe('when its task is cancelled', () => {
+  it('what was waiting for a person is taken back, by whoever cancels it', async () => {
+    const { taskId, row } = await bench.proposed()
+    await cancel(taskId)
+    expect(await bench.actionOf(taskId)).toMatchObject({
+      status: 'withdrawn',
+      decidedBy: { type: 'user', label: 'Marta Quiroga' },
+      outcome: null,
+      note: null,
+    })
+    await expect(bench.decide(row)).rejects.toMatchObject({ code: 'conflict' })
+    expect(await bench.mailsOf(row.id)).toEqual([])
+    await expect.poll(() => flowOf(row.id)).toBe('finished')
+    const audited = (await bench.auditOf(row.id)).map(({ action, actor }) => [action, actor.label])
+    expect(audited).toEqual([['approval.withdrawn', 'Marta Quiroga']])
+  })
+
+  it('is taken back in the same transaction: if that is not saved, it goes on waiting', async () => {
+    const { taskId, row } = await bench.proposed()
+    await bench.admin.query(`CREATE FUNCTION public.no_closing() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'no se cierra'; END $$`)
+    await bench.admin.query(`CREATE CONSTRAINT TRIGGER no_closing AFTER UPDATE ON task
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.status = 'cancelled')
+      EXECUTE FUNCTION public.no_closing()`)
+    await expect(cancel(taskId)).rejects.toThrow()
+    await bench.admin.query('DROP FUNCTION public.no_closing CASCADE')
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'pending' })
+    await bench.decide(row)
+    await bench.until(taskId, 'done')
+    expect(await bench.mailsOf(row.id)).toHaveLength(1)
+  })
+
+  it('nor is the task cancelled if what it had asked for cannot be taken back', async () => {
+    const { taskId } = await bench.proposed()
+    await bench.admin.query(`CREATE FUNCTION public.no_taking() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'no se retira'; END $$`)
+    await bench.admin.query(`CREATE TRIGGER no_taking BEFORE UPDATE ON action
+      FOR EACH ROW WHEN (NEW.status = 'withdrawn') EXECUTE FUNCTION public.no_taking()`)
+    await expect(cancel(taskId)).rejects.toThrow()
+    await bench.admin.query('DROP FUNCTION public.no_taking CASCADE')
+    expect(await bench.read(taskId)).toMatchObject({ task: { status: 'waiting_approval' } })
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'pending' })
+    await cancel(taskId)
+  })
+
+  it('what was approved and waits for its agent to be let go is taken back too', async () => {
+    const to = bench.newClient()
+    const { taskId, row } = await bench.proposed()
+    await bench.halt(true)
+    await bench.looksAfter(row.id, () => bench.decide(row))
+    await cancel(taskId)
+    await bench.halt(false)
+    await expect.poll(() => flowOf(row.id)).toBe('finished')
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
+    expect(await bench.mailsOf(row.id)).toEqual([])
+    expect(bench.inbox(to)).toEqual([])
+  })
+
+  it('what was done and is still in the outbox does not leave', async () => {
+    const to = bench.newClient()
+    bench.mail.plan(to, POSTPONED)
+    const { taskId, row } = await holdingTheTask()
+    await expect.poll(() => bench.mailOf(row.id)).toMatchObject({ status: 'pending', attempts: 1 })
+    await cancel(taskId)
+    expect(await bench.mailOf(row.id)).toMatchObject({ status: 'discarded' })
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
+    expect(bench.inbox(to)).toEqual([])
+  })
+
+  it('what is on its way out stops before its last word', async () => {
+    const to = bench.newClient()
+    const slow = bench.slowly(to)
+    const { taskId, row } = await holdingTheTask()
+    await slow.begun
+    await cancel(taskId)
+    slow.end()
+    await expect
+      .poll(() => bench.mailOf(row.id))
+      .toMatchObject({ status: 'discarded', unwanted: true })
+    expect(bench.inbox(to)).toEqual([])
+  })
+
+  /** One that is approved and done while its task goes on with something else, and can still be cancelled. */
+  async function holdingTheTask() {
+    const other = Promise.withResolvers<void>()
+    bench.model(async ({ kind, used, taskId }) => {
+      if (kind === 'plan') return plansFor(support.id, support.id)
+      if (kind !== 'work') return undefined
+      if (bench.turnsOf(taskId, 'work').length > 2) await other.promise
+      return used.length > 0 ? finishes('Hecho.') : uses('mail.reply', reply())
+    })
+    const taskId = await bench.ask('Contesta a Inés, y mira otra cosa.')
+    await expect.poll(() => bench.turnsOf(taskId, 'work').length).toBe(3)
+    const row = await bench.actionOf(taskId)
+    await bench.decide(row)
+    await expect.poll(() => bench.actionOf(taskId)).toMatchObject({ outcome: 'done' })
+    return { taskId, row }
+  }
+
+  describe('at the same time as somebody approves it', () => {
+    /** Both of them wait for the task, in this order, and then there is nobody in their way. */
+    async function race(
+      taskId: string,
+      first: () => Promise<unknown>,
+      second: () => Promise<unknown>,
+    ) {
+      await bench.admin.query('BEGIN')
+      await bench.admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [taskId])
+      const one = first()
+      await untilWaiting(bench.test, 1, one)
+      const other = second()
+      await untilWaiting(bench.test, 2, other)
+      const both = Promise.allSettled([one, other])
+      await bench.admin.query('COMMIT')
+      return (await both).map((end) => (end.status === 'fulfilled' ? 'sí' : end.reason.code))
+    }
+
+    it.each(['approve', 'cancel'])('it is either done or taken back (first to %s)', async (who) => {
+      const to = bench.newClient()
+      const { taskId, row } = await bench.proposed()
+      const approve = () => bench.decide(row)
+      const stop = () => cancel(taskId)
+      const ends = await race(
+        taskId,
+        ...((who === 'approve' ? [approve, stop] : [stop, approve]) as [
+          () => Promise<unknown>,
+          () => Promise<unknown>,
+        ]),
+      )
+      // Whoever is the second one may still be in time: it has been approved, and it has not been done yet.
+      expect(ends).toEqual(who === 'approve' ? ['sí', 'sí'] : ['sí', 'conflict'])
+      await expect.poll(() => flowOf(row.id)).toBe('finished')
+      expect(await bench.actionOf(taskId)).toMatchObject({ status: 'withdrawn', outcome: null })
+      expect(await bench.mailsOf(row.id)).toEqual([])
+      expect(bench.inbox(to)).toEqual([])
+      expect(await bench.read(taskId)).toMatchObject({ task: { status: 'cancelled' } })
+    })
+
+    it('and it was already being done, it is done, and only then taken back from the outbox', async () => {
+      const to = bench.newClient()
+      const { taskId, row } = await bench.proposed()
+      const doing = Promise.withResolvers<void>()
+      const goOn = Promise.withResolvers<void>()
+      bench.world.beforeCarryingOut = () => {
+        doing.resolve()
+        return goOn.promise
+      }
+      // So that it is still there when it is taken back.
+      bench.mail.plan(to, POSTPONED)
+      await bench.decide(row)
+      await doing.promise
+      const cancelled = cancel(taskId).catch((error) => error.code)
+      await untilWaiting(bench.test, 1, cancelled)
+      goOn.resolve()
+      // It closes by itself as soon as it is done, unless whoever cancels it gets there first.
+      const end = await cancelled
+      await expect.poll(() => flowOf(row.id)).toBe('finished')
+      const now = await bench.actionOf(taskId)
+      const mail = await bench.mailOf(row.id)
+      expect(mail).toBeDefined()
+      if (end === 'conflict') expect(now).toMatchObject({ status: 'approved', outcome: 'done' })
+      else {
+        // One or the other: taken back with its mail, or on its way out with its last word still to say.
+        if (now.status === 'withdrawn') expect(mail.status).toBe('discarded')
+        else expect(mail).toMatchObject({ unwanted: true })
+        await expect.poll(() => bench.mailOf(row.id)).toMatchObject({ status: 'discarded' })
+        expect(bench.inbox(to)).toEqual([])
+      }
+    })
+  })
+})
+
+describe('when its part is done again because it does not pass its review', () => {
+  const lastUse = (taskId: string) => bench.turnsOf(taskId, 'work').at(-1)?.used.at(-1)
+
+  it('what it had proposed is taken back, and only what it proposes now can be approved', async () => {
+    const to = bench.newClient()
+    bench.going([['Hola, Inés.'], ['Buenos días, Inés.']], [['Falta saludar mejor.']])
+    const taskId = await bench.ask('Contesta a Inés.')
+    await bench.until(taskId, 'waiting_approval')
+    await expect.poll(() => bench.actionsOf(taskId)).toHaveLength(2)
+    await bench.until(taskId, 'waiting_approval')
+    const [first, second] = await bench.actionsOf(taskId)
+    if (!first || !second) throw new Error('Faltan acciones')
+    expect(first).toMatchObject({ status: 'withdrawn', decidedBy: { type: 'system' } })
+    expect(second).toMatchObject({ status: 'pending', args: { body: 'Buenos días, Inés.' } })
+    await expect(bench.decide(first)).rejects.toMatchObject({ code: 'conflict' })
+    await bench.decide(second)
+    await bench.until(taskId, 'done')
+    await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+    expect(bench.inbox(to)[0]?.text).toContain('Buenos días')
+  })
+
+  it('what was let and waits for its agent is taken back, and so is what has not left the outbox', async () => {
+    await bench.autonomy('autonomous')
+    const to = bench.newClient()
+    bench.mail.plan(to, POSTPONED)
+    bench.going([['Hola, Inés.'], ['Buenos días, Inés.']], [['Falta saludar mejor.']])
+    const taskId = await bench.ask('Contesta a Inés.')
+    await bench.until(taskId, 'done')
+    const [first, second] = await bench.actionsOf(taskId)
+    expect(first).toMatchObject({ status: 'withdrawn', outcome: null })
+    expect(await bench.mailOf(first?.id ?? '')).toMatchObject({ status: 'discarded' })
+    expect(second).toMatchObject({ status: 'allowed', outcome: 'done' })
+    await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+    expect(bench.inbox(to)[0]?.text).toContain('Buenos días')
+  })
+
+  it('cannot do it again if it has already left, and gets to know', async () => {
+    await bench.autonomy('autonomous')
+    const to = bench.newClient()
+    const reviewed = Promise.withResolvers<void>()
+    bench.going([['Hola, Inés.'], ['Buenos días, Inés.']], [['Falta saludar mejor.']])
+    const answer = bench.currentModel()
+    bench.model(async (turn) => {
+      if (turn.kind === 'review') await reviewed.promise
+      return answer(turn)
+    })
+    const taskId = await bench.ask('Contesta a Inés.')
+    await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+    reviewed.resolve()
+    await bench.until(taskId, 'done')
+    expect(lastUse(taskId)?.failed).toContain('ya está hecho')
+    expect(await bench.actionsOf(taskId)).toHaveLength(1)
+    expect(await bench.actionOf(taskId)).toMatchObject({ status: 'allowed', outcome: 'done' })
+    expect(bench.inbox(to)).toHaveLength(1)
+  })
+
+  it('nor if it is leaving right now, whatever happens to it in the end', async () => {
+    await bench.autonomy('autonomous')
+    const to = bench.newClient()
+    const slow = bench.slowly(to)
+    const reviewed = Promise.withResolvers<void>()
+    bench.going([['Hola, Inés.'], ['Buenos días, Inés.']], [['Falta saludar mejor.']])
+    const answer = bench.currentModel()
+    bench.model(async (turn) => {
+      if (turn.kind === 'review') await reviewed.promise
+      return answer(turn)
+    })
+    const taskId = await bench.ask('Contesta a Inés.')
+    await slow.begun
+    reviewed.resolve()
+    await bench.until(taskId, 'done')
+    expect(lastUse(taskId)?.failed).toContain('ya está hecho')
+    slow.end()
+    await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+    expect(await bench.actionsOf(taskId)).toHaveLength(1)
+  })
+
+  it.each(['approve', 'review'])(
+    'while somebody approves it, there is never more than one (first to %s)',
+    async (who) => {
+      const to = bench.newClient()
+      const reviewed = Promise.withResolvers<void>()
+      bench.going([['Hola, Inés.'], ['Buenos días, Inés.']], [['Falta saludar mejor.']])
+      const answer = bench.currentModel()
+      bench.model(async (turn) => {
+        if (turn.kind === 'review' && bench.turnsOf(turn.taskId, 'review').length === 1) {
+          await reviewed.promise
+        }
+        return answer(turn)
+      })
+      const taskId = await bench.ask('Contesta a Inés.')
+      await expect.poll(() => bench.turnsOf(taskId, 'review').length).toBe(1)
+      const first = await bench.actionOf(taskId)
+
+      await bench.admin.query('BEGIN')
+      await bench.admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [taskId])
+      const approve = () =>
+        bench.decide(first).then(
+          () => 'sí',
+          (error) => error.code as string,
+        )
+      let approved: Promise<string>
+      if (who === 'approve') {
+        approved = approve()
+        await untilWaiting(bench.test, 1, approved)
+        reviewed.resolve()
+        await untilWaiting(bench.test, 2, approved)
+      } else {
+        reviewed.resolve()
+        await untilWaiting(bench.test, 1)
+        approved = approve()
+        await untilWaiting(bench.test, 2, approved)
+      }
+      await bench.admin.query('COMMIT')
+      await approved
+
+      // Whoever won, what there is left to decide is decided, and only one gets to the client.
+      await expect.poll(() => bench.turnsOf(taskId, 'review').length).toBe(2)
+      for (const one of await bench.actionsOf(taskId)) {
+        if (one.status === 'pending') await bench.decide(one)
+      }
+      await bench.until(taskId, 'done')
+      await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+      const all = await bench.actionsOf(taskId)
+      expect(all.filter(({ outcome }) => outcome === 'done')).toHaveLength(1)
+      for (const { id, outcome } of all) {
+        const mail = await bench.mailOf(id)
+        if (outcome !== 'done') expect(mail === undefined || mail.status === 'discarded').toBe(true)
+      }
+    },
+  )
+})

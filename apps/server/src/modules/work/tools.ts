@@ -19,10 +19,18 @@ import {
   type ToolCall,
   type ToolResult,
 } from '../agents/index.ts'
-import { askFirst, isOutside, type OutsideTools, propose, toldAgent } from '../approvals/index.ts'
+import {
+  askFirst,
+  type Before,
+  isOutside,
+  type OutsideTools,
+  propose,
+  toldAgent,
+} from '../approvals/index.ts'
 import { prepareOffer, readDocument, searchDocuments } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { findInDirectory } from '../people/index.ts'
+import { goesBefore, isWrong, reviewOf } from './next.ts'
 import { daughtersOf, openTask } from './open.ts'
 import type { HeldTask } from './steps.ts'
 import type { StepRow } from './tables.ts'
@@ -118,7 +126,9 @@ async function throughTheGate(
   const dataUsed = inFront(given, held.row.id)
   const { label, effect, input: format } = TOOLS[tool]
   if (isOutside(effect)) {
-    const wanted = { agent, taskId: held.row.id, stepId: step.id, tool, input: asked, dataUsed }
+    const taskId = held.row.id
+    const before = timesBefore(held.steps, step)
+    const wanted = { agent, taskId, stepId: step.id, tool, input: asked, dataUsed, before }
     return { output: await propose(tx, outside, wanted), dataUsed: [] }
   }
   const verdict = await askFirst(tx, agent.id, tool, dataUsed)
@@ -135,6 +145,17 @@ async function throughTheGate(
   const input = (format as z.ZodType<ToolInput<ToolName>>).safeParse(asked)
   if (!input.success) throw new ApiFailure('invalid', `No es lo que pide «${label}».`)
   return run(tx, { ...turn, given }, input.data)
+}
+
+/** The other times that somebody has done this part. */
+function timesBefore(steps: readonly StepRow[], step: StepRow): Before {
+  const goes = goesBefore(steps, step)
+  const last = goes.at(-1)
+  const review = last && reviewOf(steps, last)
+  return {
+    stepIds: goes.map(({ id }) => id),
+    isCorrection: review !== undefined && isWrong(review),
+  }
 }
 
 /**

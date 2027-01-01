@@ -7,15 +7,16 @@ import {
   type compileContext,
   dataOf,
   documentPiece,
+  notePiece,
   previousPiece,
   readContext,
   taskPiece,
 } from '../agents/index.ts'
-import { actionsOf, ofTask } from '../approvals/index.ts'
+import { actionsOf, ofTask, rejectedIn } from '../approvals/index.ts'
 import { readWholeDocument } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
-import { partsDone, problemsIn, reviewOf } from './next.ts'
+import { goesBefore, isWrong, partsDone, problemsIn, reviewOf } from './next.ts'
 import { type HeldTask, stepsOf } from './steps.ts'
 import { question, type StepRow, task, type WorkDone } from './tables.ts'
 import { cut } from './words.ts'
@@ -73,29 +74,26 @@ async function forPlan(tx: OrgTx, held: HeldTask): Promise<Turn> {
 }
 
 async function forWork(tx: OrgTx, held: HeldTask, step: StepRow): Promise<Turn> {
-  const own = held.steps.findLast(
-    (other) =>
-      other.kind === 'work' &&
-      other.index < step.index &&
-      other.planStepId === step.planStepId &&
-      other.planPosition === step.planPosition,
-  )
+  const own = goesBefore(held.steps, step).at(-1)
   const review = own && reviewOf(held.steps, own)
+  const isCorrection = review !== undefined && isWrong(review)
+  const rejected = own ? await rejectedIn(tx, own.id) : []
   return {
     output: null,
     pieces: [
+      // In our words: what is wrong comes apart, and it may be repeating something from outside.
       await instructionPiece(
         tx,
         held,
         step,
-        // In our words: what is wrong comes apart, and it may be repeating something from outside.
-        own
-          ? '\n\nYa lo has hecho una vez y al revisarlo ha salido que algo falla. Corrígelo.'
-          : '',
+        [isCorrection && CORRECT_IT, rejected.length > 0 && ASK_FOR_SOMETHING_ELSE]
+          .flatMap((more) => (more ? `\n\n${more}` : []))
+          .join(''),
       ),
       ...(await leftDone(tx, held, own)),
       ...(own ? [await donePiece(tx, own, own.outcome as WorkDone)] : []),
-      ...(review
+      ...(await rejectedPieces(tx, own, rejected)),
+      ...(isCorrection
         ? [
             await donePiece(tx, review, {
               summary: 'Lo ha revisado otro agente, y no está bien.',
@@ -105,6 +103,32 @@ async function forWork(tx: OrgTx, held: HeldTask, step: StepRow): Promise<Turn> 
         : []),
     ],
   }
+}
+
+const CORRECT_IT = 'Ya lo has hecho una vez y al revisarlo ha salido que algo falla. Corrígelo.'
+const ASK_FOR_SOMETHING_ELSE =
+  'Una persona no ha aprobado algo que querías hacer fuera de la empresa, y dice por qué. Puedes proponer otra cosa una sola vez, o terminar sin ello y decirlo.'
+
+/** What somebody has turned down of what it asked for, and why: for this turn, and for no other. */
+async function rejectedPieces(
+  tx: OrgTx,
+  own: StepRow | undefined,
+  rejected: Awaited<ReturnType<typeof rejectedIn>>,
+): Promise<ContextPiece[]> {
+  const pieces: ContextPiece[] = []
+  for (const { id, label, args, note } of own ? rejected : []) {
+    const summary = cut(JSON.stringify(args), 1500)
+    const title = `Lo que propusiste: ${label}`
+    pieces.push(
+      await donePiece(
+        tx,
+        { id: own?.id ?? '', title },
+        { summary, missing: ['No se ha aprobado.'] },
+      ),
+      notePiece({ sourceId: id, text: note }),
+    )
+  }
+  return pieces
 }
 
 async function forReview(tx: OrgTx, held: HeldTask, step: StepRow): Promise<Turn> {

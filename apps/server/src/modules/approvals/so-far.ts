@@ -47,6 +47,8 @@ export async function actionsOf(tx: OrgTx, which: SQL | undefined): Promise<Acti
 }
 
 export const ofTask = (taskId: string) => eq(action.taskId, taskId)
+export const ofTasks = (taskIds: readonly string[]) => inArray(action.taskId, [...taskIds])
+export const ofSteps = (stepIds: readonly string[]) => inArray(action.stepId, [...stepIds])
 /** What these agents are waiting for a person to decide. */
 export const pendingOf = (agentIds: readonly string[]) =>
   and(inArray(action.agentId, [...agentIds]), eq(action.status, 'pending'))

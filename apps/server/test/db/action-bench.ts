@@ -1,4 +1,4 @@
-import type { HaltScope } from '@office/contracts/api'
+import type { ApprovalDecision, HaltScope } from '@office/contracts/api'
 import { and, asc, eq } from 'drizzle-orm'
 import { expect } from 'vitest'
 import { wakeFlow } from '../../src/flows/index.ts'
@@ -9,8 +9,9 @@ import { decideApproval } from '../../src/modules/approvals/index.ts'
 import { action } from '../../src/modules/approvals/tables.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { resumeWork, tasksOfActions } from '../../src/modules/work/index.ts'
+import type { Delivery } from '../../src/ports/mail.ts'
 import { openFakeReply, reply } from './actions.ts'
-import { finishes, openTaskBench, plansFor, uses } from './task-bench.ts'
+import { finishes, openTaskBench, plansFor, reviews, uses } from './task-bench.ts'
 import { agentCalled } from './work.ts'
 
 /** The one that answers clients. */
@@ -42,12 +43,20 @@ export async function openActionBench() {
   const looksAt = async (id: string) =>
     (await admin.query("SELECT FROM flow_step WHERE flow_id = $1 AND name = 'carry out'", [id]))
       .rowCount ?? 0
+  /** What it has left to be sent. */
+  const mailsOf = async (actionId: string) => {
+    const text =
+      'SELECT id, message, status, attempts, detail, unwanted FROM outbox WHERE action_id = $1'
+    return (await admin.query(text, [actionId])).rows
+  }
   const halt = (halted: boolean, scope: HaltScope = { type: 'agent', id: support.id }) =>
     haltAgents(bench.marta, { scope, halted, reason: null }, { resumeWork })
   const autonomy = (level: typeof agent.$inferInsert.autonomy) =>
     bench.inCompany((tx) =>
       tx.update(agent).set({ autonomy: level }).where(eq(agent.id, support.id)),
     )
+
+  let many = 0
 
   return {
     ...bench,
@@ -62,6 +71,8 @@ export async function openActionBench() {
     /** Everything as at the start of each test, with a model that answers Inés once. */
     async reset() {
       world.isNew = true
+      world.writers.clear()
+      world.envelope.subject = 'Re: Aire para la oficina'
       world.envelope.to = 'ines@cliente.example'
       world.envelope.signature = 'Agente de atención · Brisa Norte'
       world.beforePreparing = async () => {}
@@ -76,14 +87,39 @@ export async function openActionBench() {
       })
     },
 
-    /** What it has left to be sent. */
-    mailsOf: async (actionId: string) =>
-      (
-        await admin.query(
-          'SELECT id, message, status, attempts, detail, unwanted FROM outbox WHERE action_id = $1',
-          [actionId],
-        )
-      ).rows,
+    /** What each go of the only part proposes, one thing after another, and what its review finds wrong with it. */
+    going(goes: string[][], problems: string[][] = []) {
+      let looked = 0
+      bench.model(({ kind, used, taskId }) => {
+        if (kind === 'plan') return plansFor(support.id)
+        if (kind === 'review') return reviews(...(problems[looked++] ?? []))
+        const go = bench.turnsOf(taskId, 'work').filter((turn) => turn.used.length === 0).length
+        const body = goes[go - 1]?.[used.length]
+        return body === undefined ? finishes(`Intento ${go}.`) : uses('mail.reply', reply(body))
+      })
+    },
+
+    /** Somebody else each time, to tell apart what each test sends. */
+    newClient() {
+      const to = `cliente-${++many}@cliente.example`
+      world.envelope.to = to
+      return to
+    },
+    /** What has got to them. */
+    inbox: (to: string) => bench.mail.inbox.filter((letter) => letter.to === to),
+    /** The next one for them is being sent for as long as the test says. */
+    slowly(to: string) {
+      const begun = Promise.withResolvers<void>()
+      const end = Promise.withResolvers<Delivery>()
+      bench.mail.plan(to, () => {
+        begun.resolve()
+        return end.promise
+      })
+      return { begun: begun.promise, end: () => end.resolve({ outcome: 'delivered' }) }
+    },
+
+    mailsOf,
+    mailOf: async (actionId: string) => (await mailsOf(actionId))[0],
     auditOf: async (actionId: string) => {
       const rows = await bench.inCompany((tx) =>
         tx
@@ -112,6 +148,9 @@ export async function openActionBench() {
           : ({ decision, note: 'No digas eso.' } as const)
       return decideApproval(by, id, { contentHash, ...how }, tasksOfActions)
     },
+
+    decideAs: (id: string, decision: ApprovalDecision, by: OrgContext = bench.marta) =>
+      decideApproval(by, id, decision, tasksOfActions),
 
     /** Comes back when its flow has looked again because of this. Before, nothing that it does would be seen. */
     async looksAfter(id: string, change: () => Promise<unknown>) {

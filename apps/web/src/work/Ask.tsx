@@ -12,11 +12,11 @@ import { Unsent } from './Unsent.tsx'
 /** What one needs, in one's own words. Who does it is up to the orchestrator. */
 export function Ask({
   onAsked,
-  isByList = false,
+  isByAll = false,
 }: {
   onAsked: (task: TaskCard) => void
-  /** The open tasks are already next to it. */
-  isByList?: boolean
+  /** All of the tasks are already next to it, and not only some. */
+  isByAll?: boolean
 }) {
   const { models } = useSession()
   const queries = useQueryClient()
@@ -84,14 +84,15 @@ export function Ask({
           failed="No se ha podido pedir"
           unsure="No se sabe si se ha pedido"
           action={
-            !isByList && (
-              <Link to="/tareas" className={buttonLook()}>
-                Ver las tareas abiertas
+            !isByAll && (
+              <Link to="/tareas" search={{ cuales: 'todas' }} className={buttonLook()}>
+                Ver todas las tareas
               </Link>
             )
           }
         >
-          Mira si ya está entre las tareas abiertas. Si está, no lo repitas: se haría dos veces.
+          Mira si ya está entre las tareas, también entre las terminadas. Si está, no lo repitas: se
+          haría dos veces.
         </Unsent>
       )}
       <Button type="submit" kind="primary" busy={isSending && 'Pidiéndoselo…'}>

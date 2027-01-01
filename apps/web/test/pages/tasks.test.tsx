@@ -340,12 +340,15 @@ describe('asking for something', () => {
     expect(notice.textContent).toContain('No se sabe si se ha pedido')
     expect(notice.textContent).not.toContain('No se ha podido pedir')
     expect(await field()).toHaveProperty('value', 'Una cosa larga')
-    await userEvent.click(within(notice).getByRole('link', { name: 'Ver las tareas abiertas' }))
+    // All of them, and not only the open ones: it may have ended already, and whoever does not see it asks twice.
+    const all = within(notice).getByRole('link', { name: 'Ver todas las tareas' })
+    expect(all.getAttribute('href')).toBe('/tareas?cuales=todas')
+    await userEvent.click(all)
     await rows()
     // There they still know that it may be twice, and what they had written is still theirs.
     expect(screen.getByText('No se sabe si se ha pedido')).toBeTruthy()
     // It is already where it was going to be sent to look.
-    expect(screen.queryByRole('link', { name: 'Ver las tareas abiertas' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Ver todas las tareas' })).toBeNull()
     expect(await field()).toHaveProperty('value', 'Una cosa larga')
     await userEvent.clear(await field())
     expect(screen.queryByText('No se sabe si se ha pedido')).toBeNull()

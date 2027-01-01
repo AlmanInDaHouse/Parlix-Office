@@ -87,12 +87,12 @@ La 301: la puerta y las aprobaciones. Nada sale de la empresa sin que alguien lo
 
 ## Comprobado y no comprobado
 
-|               |                                                                                                                                                                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos) y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 1/1/2027   | Lo que hay en `main`, con la 103: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                                   |
-| No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                   |
-| Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                  |
+|               |                                                                                                                                                                                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos), `pnpm demo:task` y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
+| El 1/1/2027   | Lo que hay en `main`, con la 103 y la 203: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                                            |
+| No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                                     |
+| Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                                    |
 
 ## Este equipo
 

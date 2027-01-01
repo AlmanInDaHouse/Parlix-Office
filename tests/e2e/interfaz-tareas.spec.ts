@@ -49,6 +49,17 @@ test('se pide una oferta desde la oficina, se ve cómo se hace, se lee y se mira
   test.setTimeout(180_000)
   await page.goto('/')
   await expect(page.getByRole('status')).toHaveText('En directo')
+  await expect(page.locator('.office-tag').first()).toBeAttached()
+  // Who gets to be marked in the office. The simulated model answers so soon that looking now and then
+  // would miss somebody.
+  await page.evaluate(() => {
+    const marked: string[] = []
+    Object.assign(window, { marked })
+    new MutationObserver(() => {
+      const name = document.querySelector('.office-tag[aria-pressed="true"]')?.ariaLabel
+      if (name && name !== marked.at(-1)) marked.push(name)
+    }).observe(document, { subtree: true, attributeFilter: ['aria-pressed', 'aria-label'] })
+  })
   // All of it with the keyboard, as somebody who cannot use a mouse.
   const field = page.getByRole('textbox', { name: '¿Qué necesitas?' })
   await field.focus()
@@ -60,11 +71,10 @@ test('se pide una oferta desde la oficina, se ve cómo se hace, se lee y se mira
   const panel = page.getByRole('region', { name: OFFER })
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('heading', { level: 2 })).toBeFocused()
-  // The office is behind, and whoever has the task is marked in it while they are at it.
-  await expect(
-    page.getByRole('button', { name: /^Agente de marketing: trabajando/ }),
-  ).toHaveAttribute('data-size', 'full', WORK)
   await expect(panel.getByText('Terminada', { exact: true })).toBeVisible(WORK)
+  // The office has moved behind, and the mark has gone to whoever was doing it.
+  const marked = await page.evaluate(() => (window as unknown as { marked: string[] }).marked)
+  expect(marked).toContainEqual('Agente de marketing: trabajando. Preparar la oferta')
   await expect(
     panel.getByRole('listitem').filter({ hasText: 'Preparar la oferta' }).first(),
   ).toBeVisible()
@@ -76,7 +86,7 @@ test('se pide una oferta desde la oficina, se ve cómo se hace, se lee y se mira
   await expect(sheet.getByRole('row', { name: /Split de pared 5 kW/ })).toContainText('1.120,00 €')
   await expect(sheet).not.toContainText('Tarifa 2027')
   await expect(page.getByRole('region', { name: 'Para revisarla' })).toContainText(
-    /Split de pared 5 kW, 1\.120,00 €: en «Tarifa 2027/,
+    /Split de pared 5 kW, 1\.120,00\s€: en «Tarifa 2027/,
   )
 
   await page.getByRole('link', { name: OFFER }).click()

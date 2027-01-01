@@ -123,7 +123,7 @@ function Blocks({ blocks }: { blocks: readonly Block[] }) {
             </p>
           )}
           {isMarkdown ? (
-            <Markdown text={text} top={4} />
+            <Markdown text={text} top={3} />
           ) : (
             <p className="wrap-break-word whitespace-pre-wrap">{text}</p>
           )}

@@ -5,6 +5,7 @@ const PAGES = [
   ['/', 'Oficina'],
   ['/lista', 'Lista'],
   ['/organigrama', 'Organigrama'],
+  ['/tareas', 'Tareas'],
   ['/editor', 'Editar planta'],
 ] as const
 
@@ -40,11 +41,11 @@ test.describe('el armazón', () => {
 
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/organigrama$/)
+    await expect(page).toHaveURL(/\/tareas$/)
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Organigrama')
-    await expect(page).toHaveTitle('Organigrama · Brisa Norte')
-    await expect(page.locator('[aria-current="page"]')).toHaveText('Organigrama')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tareas')
+    await expect(page).toHaveTitle('Tareas · Brisa Norte')
+    await expect(page.locator('[aria-current="page"]')).toHaveText('Tareas')
   })
 
   test('con nombres largos, en un portátil pequeño la barra sigue entera', async ({ page }) => {

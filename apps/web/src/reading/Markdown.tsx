@@ -15,18 +15,32 @@ export function Markdown({
 }) {
   return (
     <div className="wrap-break-word @container space-y-4">
-      <Blocks blocks={parseMarkdown(text)} top={top} />
+      <Blocks blocks={leveled(parseMarkdown(text), top)} />
     </div>
   )
 }
 
-const LOOK = ['', 'text-lg', 'text-lg', 'text-base', 'text-base', 'text-base', 'text-base']
-
-function Blocks({ blocks, top }: { blocks: readonly Block[]; top: number }) {
-  return blocks.map((block, index) => <One key={index} block={block} top={top} />)
+/**
+ * What is read may be a part of a longer document, and start by a title of the third level. Here the first ones
+ * go right under the title above them, and none is skipped: that is how a screen reader tells what is in what.
+ */
+function leveled(blocks: readonly Block[], top: number): Block[] {
+  const highest = Math.min(...blocks.map((block) => (block.type === 'heading' ? block.level : 6)))
+  let last = top - 1
+  return blocks.map((block) => {
+    if (block.type !== 'heading') return block
+    last = Math.min(block.level - highest + top, last + 1, 6)
+    return { ...block, level: last }
+  })
 }
 
-function One({ block, top }: { block: Block; top: number }) {
+const LOOK = ['', 'text-lg', 'text-lg', 'text-base', 'text-base', 'text-base', 'text-base']
+
+function Blocks({ blocks }: { blocks: readonly Block[] }) {
+  return blocks.map((block, index) => <One key={index} block={block} />)
+}
+
+function One({ block }: { block: Block }) {
   switch (block.type) {
     case 'heading': {
       const level = Math.min(block.level + top - 1, 6)
@@ -60,11 +74,11 @@ function One({ block, top }: { block: Block; top: number }) {
                 {first?.type === 'paragraph' ? (
                   <Words text={first.text} />
                 ) : (
-                  first && <Blocks blocks={[first]} top={top} />
+                  first && <Blocks blocks={[first]} />
                 )}
                 {rest.length > 0 && (
                   <div className="mt-1.5 space-y-1.5">
-                    <Blocks blocks={rest} top={top} />
+                    <Blocks blocks={rest} />
                   </div>
                 )}
               </li>
@@ -78,7 +92,7 @@ function One({ block, top }: { block: Block; top: number }) {
     case 'quote':
       return (
         <blockquote className="space-y-4 border-rule border-l pl-4 text-soft">
-          <Blocks blocks={block.blocks} top={top} />
+          <Blocks blocks={block.blocks} />
         </blockquote>
       )
     case 'code':

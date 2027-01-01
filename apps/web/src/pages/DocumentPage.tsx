@@ -89,7 +89,7 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
           className="min-w-0 rounded-sheet border border-rule px-4 py-5 @xl:px-10 @xl:py-9"
         >
           {isMarkdown ? (
-            <Markdown text={body} top={1} />
+            <Markdown text={body} top={2} />
           ) : (
             <p className="wrap-break-word whitespace-pre-wrap">{body}</p>
           )}
@@ -97,7 +97,7 @@ function Paper({ document, text }: { document: DocumentCard; text: string }) {
         <div className="max-w-xl space-y-8">
           {inside && (
             <Section title="Para revisarla" level={2}>
-              <Markdown text={inside} top={2} />
+              <Markdown text={inside} top={3} />
             </Section>
           )}
           <Facts>

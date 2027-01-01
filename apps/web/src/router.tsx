@@ -20,6 +20,7 @@ const EditPage = lazyPage(() => import('./pages/EditPage.tsx'))
 const TasksPage = lazyPage(() => import('./pages/TasksPage.tsx'))
 const TaskPage = lazyPage(() => import('./pages/TaskPage.tsx'))
 const DocumentPage = lazyPage(() => import('./pages/DocumentPage.tsx'))
+const ApprovalPage = lazyPage(() => import('./pages/ApprovalPage.tsx'))
 
 const root = createRootRoute({ component: Root, notFoundComponent: NotFound })
 /** What belongs to a company: it has the menu, and it knows who is looking. */
@@ -29,7 +30,7 @@ const frame = createRoute({
   component: Frame,
   // They weigh almost nothing. Once they are here, going from one to another needs no connection.
   onEnter: () => {
-    const pages = [ListPage, ChartPage, EditPage, TasksPage, TaskPage, DocumentPage]
+    const pages = [ListPage, ChartPage, EditPage, TasksPage, TaskPage, DocumentPage, ApprovalPage]
     for (const page of pages) page.bring().catch(() => {})
   },
 })
@@ -68,6 +69,11 @@ const document = createRoute({
   path: '/documentos/$documentId',
   component: DocumentPage,
 })
+const approval = createRoute({
+  getParentRoute: () => frame,
+  path: '/aprobaciones/$approvalId',
+  component: ApprovalPage,
+})
 const editor = createRoute({ getParentRoute: () => frame, path: '/editor', component: EditPage })
 const lab = createRoute({
   getParentRoute: () => root,
@@ -87,7 +93,7 @@ const workshop = import.meta.env.DEV
 
 export const router = createRouter({
   routeTree: root.addChildren([
-    frame.addChildren([office, list, chart, tasks, task, document, editor]),
+    frame.addChildren([office, list, chart, tasks, task, document, approval, editor]),
     lab,
     ...workshop,
   ]),

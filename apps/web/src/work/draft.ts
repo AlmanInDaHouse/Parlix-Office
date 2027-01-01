@@ -1,6 +1,7 @@
 import type { QuestionAnswer } from '@office/contracts/api'
 import { create } from 'zustand'
 import type { ApiCallError } from '../api/client.ts'
+import { draftsOf, isSameText } from '../drafts.ts'
 
 /**
  * What somebody is writing to the orchestrator. It is the same in the office and in the list of tasks, so going
@@ -27,31 +28,16 @@ export interface Answering {
   isSending: boolean
   failure: ApiCallError | null
 }
-const NOTHING: Answering = { chosen: null, text: '', isSending: false, failure: null }
+/** By question. */
+export const {
+  useAll: useAnswers,
+  useOne: useAnswer,
+  keep: keepAnswer,
+  drop: dropAnswer,
+} = draftsOf<Answering>({ chosen: null, text: '', isSending: false, failure: null })
 
-/**
- * By question, and apart from its form: the form goes when somebody else answers, when a link is followed or when
- * the panel is closed, and what this person had written does not go with it.
- */
-export const useAnswers = create<Record<string, Answering>>(() => ({}))
-export const useAnswer = (questionId: string) => useAnswers((all) => all[questionId] ?? NOTHING)
-
-export const keepAnswer = (questionId: string, change: Partial<Answering>) =>
-  useAnswers.setState((all) => ({
-    [questionId]: { ...(all[questionId] ?? NOTHING), ...change },
-  }))
-
-export const dropAnswer = (questionId: string) =>
-  useAnswers.setState(
-    (all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== questionId)),
-    true,
-  )
-
-const squeezed = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim()
-/** Whether they say the same. The server tidies up what it is given, so the spaces do not count. */
+/** Whether they say the same. */
 export const isSameAnswer = (
   { chosen, text }: Answering,
   answer: Pick<QuestionAnswer, 'optionId' | 'text'>,
-) =>
-  squeezed(text) === squeezed(answer.text) &&
-  (answer.optionId === null || chosen?.id === answer.optionId)
+) => isSameText(text, answer.text) && (answer.optionId === null || chosen?.id === answer.optionId)

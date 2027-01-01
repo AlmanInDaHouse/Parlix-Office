@@ -1,12 +1,17 @@
 import { type PlanSubject, roomAreaSquareMeters } from '@office/contracts'
-import { can } from '@office/contracts/api'
+import { type AgentLive, can } from '@office/contracts/api'
 import { pieceSpec } from '@office/scene/catalog'
 import { type StatusKey, statusOf } from '@office/scene/status'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { read } from '../api/queries.ts'
+import { ApprovalLink } from '../approvals/links.tsx'
+import { titleOf } from '../approvals/words.ts'
 import { area, meters, size } from '../format.ts'
 import { canSomewhere, useSession } from '../frame/session.ts'
-import { AgentStatus, Fact, Facts, Pending } from '../ui/index.ts'
+import { AgentStatus, cx, Fact, Facts, Pending, WHOLE_ROW } from '../ui/index.ts'
+import { atDesk, useWaiting } from '../waiting/useWaiting.ts'
+import { addressOf, WaitingList } from '../waiting/Waiting.tsx'
 import { TaskLink } from '../work/links.tsx'
 import type { Found } from './find.ts'
 import { KeyPlan } from './KeyPlan.tsx'
@@ -62,6 +67,7 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
+      <Asks agent={agent} />
       <Facts>
         {/* The server only says which one it is to whoever can read it. */}
         {agent.taskId && !(agent.orchestrator && key === 'waiting_person') && (
@@ -81,7 +87,6 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
           )}
         </Fact>
       </Facts>
-      {agent.orchestrator && <Unanswered />}
       {place && <KeyPlan place={place} />}
       <Pending phase={3}>
         {can(session, 'agents.chat', agent.departmentId)
@@ -101,18 +106,71 @@ function TaskOf({ taskId }: { taskId: string }) {
   )
 }
 
+/** What it asks of whoever is looking, and then what it asks of others when they can read it. */
+function Asks({ agent }: { agent: AgentLive }) {
+  const { items } = useWaiting()
+  const own = atDesk(items, agent.agentId)
+  return (
+    <>
+      {own.length > 0 && (
+        <section data-mine>
+          <h3 className="lettering-label text-pencil text-sm">Te espera a ti</h3>
+          <WaitingList items={own} className="mt-1">
+            {(item, title) => (
+              <Link
+                to="."
+                search={(now) => ({ ...now, ver: addressOf(item) })}
+                className={cx('text-mat underline-offset-4 hover:underline', WHOLE_ROW)}
+              >
+                {title}
+              </Link>
+            )}
+          </WaitingList>
+        </section>
+      )}
+      {agent.orchestrator && <Unanswered hides={own.map(({ taskId }) => taskId)} />}
+      {agent.state === 'waiting_approval' && (
+        <AskedOthers agentId={agent.agentId} hides={own.map(({ id }) => id)} />
+      )}
+    </>
+  )
+}
+
+/** What it asks permission for and somebody else has to decide, of what whoever is looking can read. */
+function AskedOthers({ agentId, hides }: { agentId: string; hides: readonly string[] }) {
+  const { data } = useQuery(read('listApprovals', { query: { agentId } }))
+  const approvals = data?.approvals.filter(({ id }) => !hides.includes(id)) ?? []
+  if (approvals.length === 0) return null
+  return (
+    <Part title="Ha pedido permiso para" none="">
+      {approvals.map((approval) => (
+        <li key={approval.id} className="wrap-break-word relative py-3">
+          <ApprovalLink
+            approvalId={approval.id}
+            isBeside
+            className={cx('text-mat underline-offset-4 hover:underline', WHOLE_ROW)}
+          >
+            {titleOf(approval)}
+          </ApprovalLink>
+        </li>
+      ))}
+    </Part>
+  )
+}
+
 /** What the orchestrator has asked and nobody has answered, of what whoever is looking can read. */
-function Unanswered() {
+function Unanswered({ hides }: { hides: readonly (string | null)[] }) {
   const session = useSession()
   const canRead = canSomewhere(session, 'work.read') || can(session, 'tasks.request')
   const { data } = useQuery({
     ...read('listTasks', { query: { status: 'waiting_person', limit: 20 } }),
     enabled: canRead,
   })
-  if (!data || data.tasks.length === 0) return null
+  const tasks = data?.tasks.filter(({ id }) => !hides.includes(id)) ?? []
+  if (tasks.length === 0) return null
   return (
     <Part title="Ha preguntado, y espera respuesta" none="">
-      {data.tasks.map(({ id, title }) => (
+      {tasks.map(({ id, title }) => (
         <li key={id} className="wrap-break-word relative py-3">
           <TaskLink taskId={id} isBeside fills>
             {title}

@@ -1,6 +1,6 @@
 import type { AgentLive } from '@office/contracts/api'
 import { type StatusKey, statusOf } from '@office/scene/status'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { useLive } from '../live/store.ts'
 import { announce } from '../ui/index.ts'
 
@@ -18,6 +18,8 @@ const NEWS: Partial<Record<StatusKey, [one: string, many: string]>> = {
   halted: ['está parado por una persona', 'están parados por una persona'],
   done: ['ha terminado', 'han terminado'],
 }
+/** The ones that ask for somebody, who may be whoever is listening. */
+const ASKS: readonly StatusKey[] = ['waiting_approval', 'waiting_person', 'stuck', 'budget_stopped']
 const NUMBERS = ['', '', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve']
 
 /** All that has happened, in as few sentences as it takes: «Tres agentes esperan aprobación.» */
@@ -36,8 +38,11 @@ function tell(news: Iterable<{ key: StatusKey; name: string }>) {
 /**
  * Tells what happens in the office to whoever cannot see it. Once, in the frame. How everybody was
  * when the page opened is no news: that is what the page is for.
+ *
+ * `isTold` says of an agent that what it asks for has been said already, and with what it is: see `useWaitingNews`.
  */
-export function useAgentNews() {
+export function useAgentNews(isTold: (agentId: string) => boolean = () => false) {
+  const isToldNow = useEffectEvent(isTold)
   useEffect(() => {
     let known: ReadonlyMap<string, StatusKey> | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -57,6 +62,9 @@ export function useAgentNews() {
       if (news.size === 0) return
       timer ??= setTimeout(() => {
         timer = undefined
+        for (const [agentId, { key }] of news) {
+          if (ASKS.includes(key) && isToldNow(agentId)) news.delete(agentId)
+        }
         if (news.size > 0) tell(news.values())
         news.clear()
       }, TOGETHER_MS)

@@ -105,6 +105,9 @@ export function serve(office: OfficeSnapshot = snapshot, answers: Record<string,
           plan,
         },
       }),
+    // What is around every page asks for these two.
+    '/api/waiting': () => Response.json({ items: [] }),
+    '/api/halts': () => Response.json({ halts: [] }),
   }
   vi.stubGlobal('EventSource', QuietStream)
   vi.stubGlobal('scrollTo', () => {})
@@ -122,6 +125,10 @@ export function serve(office: OfficeSnapshot = snapshot, answers: Record<string,
 let queries: QueryClient
 /** As when an event says that something has changed. */
 export const changed = (...topics: Topic[]) => markChanged(queries, topics)
+
+/** What is known of something from now on, without asking for it: for what the contract of today does not let through. */
+export const isTold = (name: string, input: object, answer: object) =>
+  act(async () => void queries.setQueryData([name, input], answer))
 
 /** Opens the app in an address. What comes back is where it is and where it has been. */
 export function open(path: string) {

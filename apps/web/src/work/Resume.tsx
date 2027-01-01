@@ -5,6 +5,7 @@ import { write } from '../api/queries.ts'
 import { readMoney } from '../format.ts'
 import { Button, Notice, TextField } from '../ui/index.ts'
 import { UnsentAbout } from './Unsent.tsx'
+import { taskQuery } from './useTask.ts'
 import { wayOut } from './words.ts'
 
 /** The most that the server takes at once. */
@@ -98,7 +99,7 @@ export function Resume({
       {resume.error && (
         <UnsentAbout
           error={resume.error}
-          taskId={taskId}
+          about={taskQuery(taskId)}
           failed="No ha podido seguir"
           unsure="No se sabe si ha vuelto a ponerse en marcha"
           never="No se ha vuelto a poner en marcha"

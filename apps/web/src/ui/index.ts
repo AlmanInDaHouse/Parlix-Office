@@ -4,7 +4,8 @@
  * To do something, a `Button`, with words that say what it does. Only one `primary` on each screen:
  * what the screen is for. `IconButton` only where words do not fit and everybody knows the drawing
  * (close, undo, more). What leads to another page is a link, with `buttonLook` if it has to weigh as
- * much as a button. Several actions on the same thing go in a `Menu`.
+ * much as a button. Several actions on the same thing go in a `Menu`. What has to be at hand on every page,
+ * with more in it than a few actions, in a `Flyout`.
  *
  * To ask for something, a `TextField`, or a `TextArea` if it takes more than a line. To choose, a
  * `Choice` while all the answers fit in sight, up to four; from there on, a `SelectField`. A yes or
@@ -45,6 +46,7 @@ export {
   type TextFieldProps,
   WHOLE_ROW,
 } from './Field.tsx'
+export { Flyout, type FlyoutProps } from './Flyout.tsx'
 export { Icon, type IconName } from './Icon.tsx'
 export { Menu, MenuItem, type MenuItemProps, type MenuProps } from './Menu.tsx'
 export { Notice, type NoticeProps } from './Notice.tsx'

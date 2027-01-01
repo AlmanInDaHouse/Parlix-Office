@@ -32,8 +32,9 @@ import {
 /** The whole office without the drawing: the same data, live, and nothing less to do with it. */
 export default function ListPage() {
   const { snapshot, plan, failure } = useOffice()
-  const { panel, gone, found } = useInspector({ foot: SeeInOffice })
+  const { panel, gone, found, desk } = useInspector({ foot: SeeInOffice })
   const isReady = snapshot && (plan !== undefined || failure)
+  const shown = found ?? desk
   return (
     <WithPanel panel={panel} covers>
       <div className="h-full space-y-6 overflow-y-auto bg-card p-6 lg:p-10">
@@ -42,7 +43,7 @@ export default function ListPage() {
         {isReady ? (
           <Lists
             office={{ snapshot, plan }}
-            current={found && writeThing(found.thing)}
+            current={shown && writeThing(shown.thing)}
             failure={failure && <Failure {...failure} title="La planta no se ha podido cargar" />}
           />
         ) : (

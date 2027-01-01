@@ -1,7 +1,10 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { readTask, readThing, type Thing, writeThing } from '../address.ts'
+import { readApproval, readTask, readThing, type Thing, writeThing } from '../address.ts'
+import { ApprovalPanel } from '../approvals/ApprovalPanel.tsx'
+import { useApproval } from '../approvals/useApproval.ts'
 import { announce, Failure, Loading, Notice, SidePanel } from '../ui/index.ts'
+import { deskOf, useWaiting } from '../waiting/useWaiting.ts'
 import { TaskPanel } from '../work/TaskPanel.tsx'
 import { type Found, find, goneText } from './find.ts'
 import { Sheet } from './Sheet.tsx'
@@ -22,8 +25,8 @@ const kindOf = (found: Found) =>
  * What the address asks to see, `?ver=agent:…`, as a panel to put next to the page. The same one in the
  * office, in the list and in the chart. When what it asks for is not there, it says so and closes.
  *
- * A task, `?ver=task:…`, is no thing of the office: it has its own panel, and it says by itself that it
- * cannot be seen.
+ * A task, `?ver=task:…`, and what an agent asks permission for, `?ver=approval:…`, are no things of the office:
+ * each has its own panel, and it says by itself that it cannot be seen.
  */
 export function useInspector({ foot }: { foot?: (found: Found) => ReactNode } = {}) {
   const { ver } = useSearch({ strict: false })
@@ -31,12 +34,23 @@ export function useInspector({ foot }: { foot?: (found: Found) => ReactNode } = 
   const { snapshot, plan, failure } = useOffice()
   const asked = readThing(ver)
   const taskId = readTask(ver)
+  const approvalId = readApproval(ver)
   // Of an agent or of a person there is something to say also without the plan.
   const isEnough =
     plan !== undefined || (failure && (asked?.type === 'agent' || asked?.type === 'person'))
   const office = snapshot && isEnough ? { snapshot, plan } : null
   const found = asked && office && find(asked, office)
-  const isGone = ver !== undefined && !taskId && !found && (!asked || office !== null)
+  const isGone =
+    ver !== undefined && !taskId && !approvalId && !found && (!asked || office !== null)
+
+  // The desk that asks for what is open, which is where one has to be looking.
+  const { items } = useWaiting()
+  const { approval } = useApproval(approvalId)
+  const desk: Thing | null = approval
+    ? { type: 'agent', id: approval.agentId }
+    : taskId
+      ? deskOf(items, taskId)
+      : null
 
   const last = useRef<{ ver: string; name: string } | null>(null)
   const [gone, setGone] = useState<string | null>(null)
@@ -67,12 +81,16 @@ export function useInspector({ foot }: { foot?: (found: Found) => ReactNode } = 
     found,
     /** The task that is open, if that is what there is. */
     taskId,
+    /** The desk that asks for what is open, when it is that and no thing of the office. */
+    desk: desk && snapshot && find(desk, { snapshot, plan }),
     show,
     /** For the top of what is next to the panel. */
     gone: gone && !ver && <Notice title={gone} className="mb-6" />,
     /** Null when nothing is asked for, and then all the room is for the page. */
     panel: taskId ? (
       <TaskPanel key={ver} taskId={taskId} onClose={() => show(null)} />
+    ) : approvalId ? (
+      <ApprovalPanel key={ver} approvalId={approvalId} onClose={() => show(null)} />
     ) : asked && !isGone ? (
       <SidePanel
         key={ver}

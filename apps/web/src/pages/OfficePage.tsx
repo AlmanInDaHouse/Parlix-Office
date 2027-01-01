@@ -37,7 +37,7 @@ export function OfficePage() {
   const session = useSession()
   const { organization } = session
   const navigate = useNavigate()
-  const { panel, gone, found, taskId, show } = useInspector()
+  const { panel, gone, found, taskId, desk, show } = useInspector()
   return (
     <>
       <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
@@ -70,22 +70,22 @@ export function OfficePage() {
           </>
         }
       >
-        <Model found={found} taskId={taskId} onSelect={show} />
+        <Model found={found} taskId={taskId} desk={desk} onSelect={show} />
       </WithPanel>
     </>
   )
 }
 
-function Model({
-  found,
-  taskId,
-  onSelect,
-}: {
+interface Shown {
   /** What is open next to it. */
   found: Found | null
   taskId: string | null
+  /** The desk that asks for what is open. */
+  desk: Found | null
   onSelect: (thing: Thing | null) => void
-}) {
+}
+
+function Model({ found, taskId, desk, onSelect }: Shown) {
   const canEdit = canSomewhere(useSession(), 'office.edit')
   const { snapshot, plan, version, failure } = useOffice()
   if (failure) {
@@ -120,6 +120,7 @@ function Model({
           agents={snapshot?.agents ?? NOBODY}
           found={found}
           taskId={taskId}
+          desk={desk}
           onSelect={onSelect}
         />
       </Suspense>
@@ -132,18 +133,15 @@ function Drawing({
   agents,
   found,
   taskId,
+  desk,
   onSelect,
-}: {
-  plan: OfficePlan
-  agents: AgentLive[]
-  found: Found | null
-  taskId: string | null
-  onSelect: (thing: Thing | null) => void
-}) {
+}: Shown & { plan: OfficePlan; agents: AgentLive[] }) {
   const { ver, vista } = useSearch({ strict: false })
   const navigate = useNavigate()
   const open = found && writeThing(found.thing)
-  const selected = useMemo(() => readThing(open), [open])
+  const shown = found ?? desk
+  const marks = shown && writeThing(shown.thing)
+  const selected = useMemo(() => readThing(marks), [marks])
   // What is pressed in the office is already in sight. The camera only goes to what comes from outside
   // of it: from a list, from the panel or from an address.
   const pressed = useRef<string | null>(null)
@@ -199,7 +197,7 @@ function Drawing({
       />
       <OfficeCanvas
         plan={plan}
-        floorId={found?.place?.floor.id}
+        floorId={shown?.place?.floor.id}
         view={vista === 'planta' ? 'top' : 'isometric'}
         agents={agents}
         selected={marked}

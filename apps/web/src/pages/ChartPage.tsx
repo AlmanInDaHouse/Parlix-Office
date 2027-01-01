@@ -15,14 +15,15 @@ import { AgentStatus, Loading, Pending, useOpenInSight, WithPanel } from '../ui/
  */
 export default function ChartPage() {
   const { snapshot } = useOffice()
-  const { panel, gone, found } = useInspector({ foot: SeeInOffice })
+  const { panel, gone, found, desk } = useInspector({ foot: SeeInOffice })
+  const shown = found ?? desk
   return (
     <WithPanel panel={panel} covers>
       <div className="h-full space-y-6 overflow-y-auto bg-card p-6 lg:p-10">
         <PageTitle>Organigrama</PageTitle>
         {gone}
         {snapshot ? (
-          <Company office={snapshot} current={found && writeThing(found.thing)} />
+          <Company office={snapshot} current={shown && writeThing(shown.thing)} />
         ) : (
           <Loading>Buscando a quién hay…</Loading>
         )}

@@ -21,6 +21,7 @@ import {
   useAnswers,
 } from './draft.ts'
 import { UnsentAbout } from './Unsent.tsx'
+import { taskQuery } from './useTask.ts'
 
 /** With their own words, when none of the suggestions will do. No identifier is a word like this one. */
 const OTHER = 'otra'
@@ -216,7 +217,7 @@ function Answer({
       {failure && (
         <UnsentAbout
           error={failure}
-          taskId={taskId}
+          about={taskQuery(taskId)}
           failed="Tu respuesta no se ha enviado"
           unsure="No se sabe si tu respuesta ha llegado"
           never="Tu respuesta no ha llegado"

@@ -25,6 +25,11 @@ export const writeTask = (taskId: string) => `task:${taskId}`
 export const readTask = (text: string | null | undefined) =>
   text?.match(/^task:([\w-]+)$/)?.[1] ?? null
 
+/** And so does what an agent asks permission for: `?ver=approval:0c…`. */
+export const writeApproval = (approvalId: string) => `approval:${approvalId}`
+export const readApproval = (text: string | null | undefined) =>
+  text?.match(/^approval:([\w-]+)$/)?.[1] ?? null
+
 export interface ThingSearch {
   /** What is open next to the page. */
   ver?: string | undefined

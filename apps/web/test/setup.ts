@@ -1,5 +1,6 @@
 import { configure } from '@testing-library/react'
 import { keepKeyboard } from '../src/ui/keyboard.ts'
+import './popovers.ts'
 
 // jsdom draws nothing, so nothing in it has a size to watch, and only what says so is hidden.
 globalThis.ResizeObserver ??= class {

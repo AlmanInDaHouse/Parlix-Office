@@ -5,6 +5,7 @@
 const WHO = {
   task: 'La ven quien la pidió, quien la tiene y quien puede leer el trabajo de los departamentos por los que ha pasado.',
   document: 'Los documentos de un departamento los lee quien puede ver su trabajo.',
+  approval: 'Lo que pide un agente lo ve quien puede decidirlo y quien puede abrir su tarea.',
 }
 
 export function Hidden({ what }: { what: keyof typeof WHO }) {

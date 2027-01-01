@@ -31,6 +31,8 @@ let answerSession: () => Response
 const server = async (url: string) => {
   if (url === '/api/session') return answerSession()
   if (url === '/api/office/plan') return Response.json({ current: null })
+  if (url === '/api/waiting') return Response.json({ items: [] })
+  if (url === '/api/halts') return Response.json({ halts: [] })
   if (url === '/api/office/snapshot') {
     const at = '2026-12-27T09:00:00Z'
     return Response.json({ seq: 1, at, departments: [], agents: [], people: [], devices: [] })

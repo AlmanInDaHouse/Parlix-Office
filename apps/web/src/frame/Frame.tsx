@@ -6,6 +6,8 @@ import { useLiveOffice } from '../live/useLiveOffice.ts'
 import { SignedOut } from '../pages/SignedOut.tsx'
 import { whyOut } from '../pages/why-out.ts'
 import { cx, Loading } from '../ui/index.ts'
+import { atDesk, useWaiting, useWaitingNews } from '../waiting/useWaiting.ts'
+import { Waiting } from '../waiting/Waiting.tsx'
 import { Account } from './Account.tsx'
 import { Mark } from './Brand.tsx'
 import { Cartela } from './Cartela.tsx'
@@ -39,7 +41,9 @@ export function Frame() {
 
 function Inside({ session }: { session: OpenSession }) {
   useLiveOffice()
-  useAgentNews()
+  const { items } = useWaiting()
+  useWaitingNews(items)
+  useAgentNews((agentId) => atDesk(items, agentId).length > 0)
   const isOut = useLive((state) => state.connection === 'closed')
   const isOffice = useLocation({ select: ({ pathname }) => pathname === '/' })
   const lostAt = useLostAt()
@@ -60,7 +64,10 @@ function Inside({ session }: { session: OpenSession }) {
             <span className="truncate">{session.organization.name}</span>
           </p>
           <Navigation />
-          <Account />
+          <div className="flex items-center justify-end border-line bg-card px-2 [grid-area:account] lg:border-b">
+            <Waiting />
+            <Account />
+          </div>
         </header>
         <Cartela floats={isOffice} />
         {lostAt !== null && <Lost at={lostAt} />}

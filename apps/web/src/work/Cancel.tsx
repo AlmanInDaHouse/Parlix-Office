@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { write } from '../api/queries.ts'
 import { Button, Confirm } from '../ui/index.ts'
 import { UnsentAbout } from './Unsent.tsx'
+import { taskQuery } from './useTask.ts'
 
 export function Cancel({
   task: { id, title },
@@ -42,7 +43,7 @@ export function Cancel({
       {cancel.error && (
         <UnsentAbout
           error={cancel.error}
-          taskId={id}
+          about={taskQuery(id)}
           failed="No se ha cancelado"
           unsure="No se sabe si se ha cancelado"
           never="No se ha cancelado"

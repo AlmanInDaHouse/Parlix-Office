@@ -1,8 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { type QueryKey, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { type ApiCallError, mayPass } from '../api/client.ts'
 import { Button, Notice } from '../ui/index.ts'
-import { taskQuery } from './useTask.ts'
 
 /**
  * Something that was sent and did not come back well. When the server says no, it has not been done. When there is
@@ -39,25 +38,26 @@ export function Unsent({
   )
 }
 
-/** The same, of something about a task: how the task is now says whether it arrived. */
+/** The same, of something that can be asked for again: how it is now says whether it arrived. */
 export function UnsentAbout({
-  taskId,
+  about: { queryKey },
   never,
   look,
   ...unsent
 }: Omit<Parameters<typeof Unsent>[0], 'action'> & {
-  taskId: string
-  /** What it says once it has been looked at, and the task is still the same. */
+  /** What to ask for, by its query: `taskQuery(id)`. */
+  about: { queryKey: QueryKey }
+  /** What it says once it has been looked at, and everything is still the same. */
   never: string
   /** «Mirar si ha llegado». */
   look: string
 }) {
   const queries = useQueryClient()
   const [state, setState] = useState<'unsure' | 'looking' | 'blind' | 'never'>('unsure')
-  // If it had arrived, the task is another one when the answer comes, and this is not on the page any more.
+  // If it had arrived, things are otherwise when the answer comes, and this is not on the page any more.
   const onLook = () => {
     setState('looking')
-    queries.refetchQueries(taskQuery(taskId), { throwOnError: true }).then(
+    queries.refetchQueries({ queryKey, exact: true }, { throwOnError: true }).then(
       () => setState('never'),
       () => setState('blind'),
     )

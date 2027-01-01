@@ -52,9 +52,8 @@ export async function createHttpApp(
     taskTitles: readableTitles,
     leavePlan: (tx, person, actor) => removeFromPlan(tx, { type: 'person', ...person }, actor),
   })
-  const open = openEvents(readableTitles)
-  eventStream(api, hub, open)
-  officeRoutes(api, open)
+  eventStream(api, hub, openEvents(readableTitles))
+  officeRoutes(api, readableTitles)
   agentRoutes(api, {
     accountNames: async (context) =>
       (await listMembers(dependencies.accounts, context)).map(({ name }) => name),

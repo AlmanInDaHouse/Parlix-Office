@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import {
   agentWithoutDetails,
   applyOfficeEvent,
@@ -316,7 +315,7 @@ describe('whose work an event is about', () => {
     await set(seller, { detail: 'Leyendo', taskId })
     for (const event of everyEventOf(seller, taskId, 'panaderia')) await record(event)
     const uncut = await inCompany((tx) => readUncut(tx))
-    // The picture of the office does not know about tasks, so neither does a state.
+    // How it is, only for whoever reads its department as well.
     expect(await historyOf(browser)).toEqual(
       uncut.map((event) => (event.type === 'agent.state' ? withoutDetails(event) : event)),
     )
@@ -363,15 +362,17 @@ describe('what somebody can read changes while they have the channel open', () =
 
 describe('the picture and the events, cut for the same person', () => {
   it('fit together: the picture of before with its events gives the picture of now', async () => {
-    const { owner, sales, support, join, seller, helper, boss, set } = await openCompany()
+    const { owner, sales, support, join, seller, helper, boss, set, taskIn } = await openCompany()
     const stranger = await join('employee', { worksIn: null })
     const readers = [
       owner,
       await join('employee', { worksIn: sales }),
       stranger,
+      await join('employee', { worksIn: support }),
       await join('manager', { manages: [support], worksIn: sales }),
     ]
-    const [one, two, three] = [randomUUID(), randomUUID(), randomUUID()]
+    // The second one is not of the department of whoever does it.
+    const [one, two, three] = [await taskIn(sales), await taskIn(sales), await taskIn()]
     await set(seller, { detail: 'antes', taskId: one, deadlineAt: new Date('2027-01-01') })
     await set(helper, { state: 'waiting_person', detail: 'antes', taskId: two })
     const before = await Promise.all(readers.map(({ browser }) => snapshotOf(browser)))

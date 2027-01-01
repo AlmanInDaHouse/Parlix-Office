@@ -1,4 +1,4 @@
-import { withoutDetails } from '@office/contracts'
+import { type OfficeEvent, withoutDetails } from '@office/contracts'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { recordEvent } from '../../src/events/index.ts'
 import { openTask } from '../../src/modules/work/open.ts'
@@ -6,6 +6,7 @@ import { addAgent, lastChange } from './agents.ts'
 import { type AccountOptions, type Browser, listen, openTestApp, type TestApp } from './app.ts'
 import { eventsIn } from './events.ts'
 import { finishes, openTaskBench, plansFor, type TaskBench } from './task-bench.ts'
+import { door } from './waiting.ts'
 import { addTask, agentCalled, eventsOf } from './work.ts'
 
 // Who reads the events of a task (spec 203): the same people who can read the task, and nobody else. By the
@@ -52,7 +53,7 @@ async function historyOf(browser: Browser) {
     all.push(...more)
   }
 }
-/** The events of a task as they were written. How an agent is goes by its department, and it is not here. */
+/** The events of a task as they were written. How an agent is goes also by its department: see below. */
 const writtenOf = async (taskId: string) =>
   (await eventsOf(bench.test.database, bench.orgId)).filter(
     (event) => event.taskId === taskId && event.type !== 'agent.state',
@@ -68,6 +69,34 @@ async function getsOf(browser: Browser, taskId: string) {
   expect(got).toEqual(written.map(withoutDetails))
   return 'cut'
 }
+async function moveTo(agentId: string, departmentId: string) {
+  const marta = await person('Marta Quiroga', { role: 'owner' })
+  const { status } = await marta.browser.call('updateAgent', {
+    params: { agentId },
+    body: {
+      name: 'Agente que se muda',
+      departmentId,
+      color: '#335577',
+      instructions: '',
+      tools: [],
+      autonomy: null,
+      perTaskUsd: null,
+      perDayUsd: null,
+      basedOn: await bench.inCompany((tx) => lastChange(tx, agentId)),
+    },
+  })
+  expect(status).toBe(200)
+}
+/** Of which tasks these events say that the agent has been doing something. */
+const toldOf = (events: readonly OfficeEvent[], agentId: string) => [
+  ...new Set(
+    events.flatMap((event) =>
+      event.type === 'agent.state' && event.target.id === agentId && event.data.detail
+        ? event.taskId
+        : [],
+    ),
+  ),
+]
 /** One turn of each of these, one behind the other. */
 const doneBy = (...agentIds: string[]) =>
   bench.model(({ kind }) => {
@@ -133,23 +162,57 @@ it('stay with the departments of the task when the agent that did it moves to an
   ]
   expect(await reads()).toEqual(['whole', 'cut'])
 
-  const marta = await person('Marta Quiroga', { role: 'owner' })
-  const { status } = await marta.browser.call('updateAgent', {
-    params: { agentId },
-    body: {
-      name: 'Agente que se muda',
-      departmentId: IT,
-      color: '#335577',
-      instructions: '',
-      tools: [],
-      autonomy: null,
-      perTaskUsd: null,
-      perDayUsd: null,
-      basedOn: await bench.inCompany((tx) => lastChange(tx, agentId)),
-    },
-  })
-  expect(status).toBe(200)
+  await moveTo(agentId, IT)
   expect(await reads()).toEqual(['whole', 'cut'])
+})
+
+it('do not tell what an agent is doing unless one reads both its department and the task', async () => {
+  const agentId = await bench.inCompany((tx) =>
+    addAgent(tx, { name: 'Agente que se muda', departmentId: SALES }),
+  )
+  const working = door()
+  bench.model(async ({ kind }) => {
+    if (kind === 'plan') return plansFor(agentId)
+    if (kind !== 'work') return undefined
+    await working.opened
+    return finishes('Hecho.')
+  })
+  const laura = await person('Laura Benítez', { role: 'manager', manages: [SALES] })
+  const omar = await person('Omar Haddad', { role: 'manager', manages: [IT] })
+  /** Of which tasks each of them gets to know what it does, in the picture and in the history. */
+  const told = () =>
+    Promise.all(
+      [laura, omar].map(async ({ browser }) => {
+        const { agents } = (await browser.call('getSnapshot')).data
+        const now = agents.find((one) => one.agentId === agentId)
+        expect(now?.detail === null).toBe(now?.taskId === null)
+        return { now: now?.taskId, before: toldOf(await historyOf(browser), agentId) }
+      }),
+    )
+  const nothing = { now: null, before: [] }
+
+  const sale = await bench.ask(SALE)
+  await expect.poll(async () => (await told())[0]).toEqual({ now: sale, before: [sale] })
+  expect((await told())[1], 'quien lleva IT, antes de que se mude').toEqual(nothing)
+
+  // Half way through the sale: IT does not read it, and for Sales it is somebody else's agent.
+  await moveTo(agentId, IT)
+  expect(await told(), 'con la tarea a medias').toEqual([nothing, nothing])
+  const streams = [await listen(laura.browser), await listen(omar.browser)]
+  working.open()
+  await bench.until(sale, 'done')
+  expect(await told(), 'con la tarea cerrada').toEqual([nothing, nothing])
+
+  // What it does for IT, whoever is of IT reads.
+  const repair = await bench.ask('El ordenador de recepción no arranca.')
+  await bench.until(repair, 'done')
+  const last = (await writtenOf(repair)).at(-1)?.seq ?? 0
+  for (const stream of streams) {
+    await expect.poll(() => eventsIn(stream.text()).at(-1)?.seq).toBeGreaterThanOrEqual(last)
+    await stream.close()
+  }
+  expect((await told()).map(({ before }) => before)).toEqual([[], [repair]])
+  expect(streams.map((stream) => toldOf(eventsIn(stream.text()), agentId))).toEqual([[], [repair]])
 })
 
 it('are whole for whoever the task has been given to, of whatever department', async () => {

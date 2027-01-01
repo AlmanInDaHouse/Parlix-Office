@@ -1,9 +1,16 @@
 import { brisaNorteDocuments } from '@office/testkit'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { flowsDatabase } from '../../src/db/index.ts'
-import { addToContext, readContext, toolResultPiece } from '../../src/modules/agents/index.ts'
+import { flow } from '../../src/flows/tables.ts'
+import {
+  addToContext,
+  compileContext,
+  readContext,
+  toolResultPiece,
+} from '../../src/modules/agents/index.ts'
 import { findInDirectory } from '../../src/modules/people/index.ts'
+import { findToChange } from '../../src/modules/people/manage.ts'
 import { task, taskRound, type WorkDone } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
 import { openTestApp, type TestApp } from './app.ts'
@@ -18,7 +25,7 @@ import {
   uses,
 } from './task-bench.ts'
 import { door, untilWaiting } from './waiting.ts'
-import { agentCalled, stepsOf } from './work.ts'
+import { addStep, addTask, agentCalled, stepsOf } from './work.ts'
 
 // What is left of somebody once their record is deleted: their name, where it was decided that it stays, and
 // nothing else. Agents look records up, so a copy of them is in what each one had in front.
@@ -125,12 +132,18 @@ it('leaves nothing of what was looked up of them, not even what was about somebo
   bench.model(({ kind, used }) => {
     if (kind === 'plan') return plansFor(agentId)
     if (kind !== 'work') return undefined
-    return used.length === 0 ? uses('directory.find', { query: surname }) : finishes('Hecho.')
+    if (used.length === 0) return uses('directory.find', { query: surname })
+    // And once only the one who stays.
+    if (used.length === 1) return uses('directory.find', { query: `Yolanda ${surname}` })
+    return finishes('Hecho.')
   })
   const taskId = await bench.ask('¿Quién lleva esto?')
   await bench.until(taskId, 'done')
   const { id } = await workOf(taskId)
   const before = await contextOf(id)
+  const aboutHer = ({ dataUsed }: (typeof before.pieces)[number]) =>
+    dataUsed.some((data) => data.id === stays)
+  expect(before.pieces.filter(aboutHer)).toHaveLength(2)
   expect(await whereIs()).toEqual(['public.person', 'public.step_context_part'])
 
   await removed(gone)
@@ -180,12 +193,15 @@ describe('a turn that is half way', () => {
     expect(saysIt(readBy(bench.turnsOf(taskId, 'work').at(-1)))).toEqual([JOB, CHANNEL])
 
     await removed(gone)
-    // Nobody waits for that answer any more: it is cut there, and another one is asked for.
+    // Nobody waits for that answer any more. It is cut at once, and not when something else happens.
+    await expect.poll(() => calls, { timeout: 4000 }).toBe(5)
     await bench.until(taskId, 'done')
     thinking.open()
-    expect(calls).toBe(5)
     const last = bench.turnsOf(taskId, 'work').at(-1)
     expect(saysIt(readBy(last))).toEqual([])
+    expect(last?.used).toEqual([])
+    expect(last?.parts.filter(({ kind }) => kind === 'tool_result')).toHaveLength(3)
+    expect(last?.parts.map(({ title }) => title)).toContain('Se ha borrado una ficha')
     // It knows what it had already done, and it is still its own.
     const { outcome } = await workOf(taskId)
     const { documentIds } = outcome as WorkDone
@@ -227,6 +243,13 @@ describe('a turn that is half way', () => {
     await removed(gone)
     // Nobody is waiting for it to go on: what it has said so far is gone all the same.
     await expect.poll(whereIs).toEqual([])
+    const open = await bench.inCompany((tx) =>
+      tx
+        .select({ queue: flow.queue })
+        .from(flow)
+        .where(and(eq(flow.name, 'work.turn'), inArray(flow.state, ['waiting', 'running']))),
+    )
+    expect(open, 'uno, y en la fila de su agente').toEqual([{ queue: agentId }])
     await halt(false)
     await bench.until(taskId, 'done')
     const daughters = await bench.inCompany((tx) =>
@@ -264,6 +287,23 @@ describe('a turn that is half way', () => {
   })
 })
 
+/** A turn that is at it, and has already looked them up. */
+async function halfWay(surname: string) {
+  const agentId = await newAgent()
+  const [asked, thinking] = [door(), door()]
+  bench.model(async ({ kind, used }) => {
+    if (kind === 'plan') return plansFor(agentId)
+    if (kind !== 'work') return undefined
+    if (used.length === 0) return uses('directory.find', { query: surname })
+    asked.open()
+    await thinking.opened
+    return finishes('Hecho.')
+  })
+  const taskId = await bench.ask('¿Quién lleva esto?')
+  await asked.opened
+  return { taskId, stepId: (await workOf(taskId)).id, thinking }
+}
+
 const roundsOf = (stepId: string) =>
   bench.inCompany((tx) =>
     tx.select().from(taskRound).where(eq(taskRound.stepId, stepId)).orderBy(taskRound.number),
@@ -288,23 +328,6 @@ describe('somebody who is being looked up while their record is deleted', () => 
       await meanwhile()
       return output.people.map(({ personId }) => personId)
     })
-  /** A turn that is at it, and has already looked them up. */
-  async function halfWay(surname: string) {
-    const agentId = await newAgent()
-    const [asked, thinking] = [door(), door()]
-    bench.model(async ({ kind, used }) => {
-      if (kind === 'plan') return plansFor(agentId)
-      if (kind !== 'work') return undefined
-      if (used.length === 0) return uses('directory.find', { query: surname })
-      asked.open()
-      await thinking.opened
-      return finishes('Hecho.')
-    })
-    const taskId = await bench.ask('¿Quién lleva esto?')
-    await asked.opened
-    return { taskId, stepId: (await workOf(taskId)).id, thinking }
-  }
-
   it('is forgotten too by whoever had not saved it yet', async () => {
     const { surname, gone, stays } = await newPeople()
     const { taskId, stepId, thinking } = await halfWay('Nadie que se llame así')
@@ -319,6 +342,28 @@ describe('somebody who is being looked up while their record is deleted', () => 
     saved.open()
     expect((await looking).toSorted()).toEqual([gone, stays].toSorted())
     expect((await deleting).status).toBe(200)
+    thinking.open()
+    await bench.until(taskId, 'done')
+    await expect.poll(whereIs).toEqual([])
+  })
+
+  it('is still found while somebody is only changing it', async () => {
+    const { surname, gone, stays } = await newPeople()
+    const { taskId, stepId, thinking } = await halfWay('Nadie que se llame así')
+    const [held, release] = [door(), door()]
+    const changing = bench.inCompany(async (tx) => {
+      await findToChange(tx, gone)
+      held.open()
+      await release.opened
+    })
+    await held.opened
+    try {
+      expect((await look({ surname, stepId })).toSorted()).toEqual([gone, stays].toSorted())
+    } finally {
+      release.open()
+      await changing
+    }
+    await removed(gone)
     thinking.open()
     await bench.until(taskId, 'done')
     await expect.poll(whereIs).toEqual([])
@@ -348,6 +393,43 @@ describe('somebody who is being looked up while their record is deleted', () => 
     await bench.until(taskId, 'done')
     await expect.poll(whereIs).toEqual([])
   })
+})
+
+describe('what is about somebody while their record is deleted', () => {
+  it.each(['de la misma tarea', 'de una que ha salido de ella'])(
+    'is erased too from the step where it was being copied, %s',
+    async (which) => {
+      const { surname, gone } = await newPeople()
+      const { taskId, stepId, thinking } = await halfWay(surname)
+      const agentId = await newAgent()
+      const to = await bench.inCompany(async (tx) => {
+        const own = which === 'de la misma tarea'
+        const inTask = own ? taskId : await addTask(tx, { parentTaskId: taskId })
+        const id = await addStep(tx, { taskId: inTask, index: 90 })
+        const turn = { stepId: id, agentId, model: 'prueba', output: null, pieces: [] }
+        await compileContext(tx, turn)
+        return { taskId: inTask, stepId: id }
+      })
+      const [copied, saved] = [door(), door()]
+      const copying = bench.inCompany(async (tx) => {
+        await tx.select().from(task).where(eq(task.id, to.taskId)).for('update')
+        const pieces = (await readContext(tx, stepId))?.pieces ?? []
+        copied.open()
+        await saved.opened
+        await addToContext(tx, to.stepId, pieces)
+      })
+      await copied.opened
+      const deleting = remove(gone)
+      await untilWaiting(bench.test, 1, deleting)
+      saved.open()
+      await copying
+      expect((await deleting).status).toBe(200)
+      expect((await contextOf(to.stepId)).pieces.length).toBeGreaterThan(2)
+      expect((await marta.call('cancelTask', { params: { taskId } })).status).toBe(200)
+      thinking.open()
+      await expect.poll(whereIs).toEqual([])
+    },
+  )
 })
 
 describe('what was given to an agent', () => {

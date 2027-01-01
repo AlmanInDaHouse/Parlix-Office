@@ -21,6 +21,7 @@ import {
 import { seedCompany } from '../../src/seed/demo.ts'
 import { agentCompany } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { door, untilWaiting } from './waiting.ts'
 import { agentCalled, eventsOf } from './work.ts'
 
 // How what clients write gets in (spec 302): in its thread and once, whatever it brings and however it comes. Nobody
@@ -146,6 +147,10 @@ describe('a mail to the address of the company', () => {
       [from.email, other.email].toSorted(),
     )
     expect(rows[0]?.threadId).not.toBe(rows[1]?.threadId)
+    // Nor is it something that has gone wrong, to be tried again.
+    expect(inbox.asked.open).toBe(3)
+    await look()
+    expect(inbox.asked.open).toBe(3)
   })
 
   it('without an id is known by what the server calls it', async () => {
@@ -285,6 +290,35 @@ describe('the thread', () => {
     const { threadId, taskId } = await rowOf(first)
     for (const id of ids) expect(await rowOf(id)).toMatchObject({ threadId, taskId })
     expect(await tasksIn(threadId)).toHaveLength(1)
+  })
+
+  it('is one too when the answer gets in while the first one is still getting in', async () => {
+    const from = newClient()
+    const first = arrive({ from })
+    const isIn = door()
+    const goesOn = door()
+    const slow = openReception({
+      database: test.database,
+      listCompanies: outside.listCompanies,
+      inbox,
+      tasks: {
+        async take(tx, mail) {
+          isIn.open()
+          await goesOn.opened
+          return tasksOfMail.take(tx, mail)
+        },
+      },
+    }).look(never)
+    await isIn.opened
+    // Somebody else looks, in another process, and all that they see is the second one.
+    inbox = createSimulatedInbox()
+    const second = arrive({ from, headers: answering(first) })
+    const other = open().look(never)
+    await untilWaiting(test, 1, other)
+    goesOn.open()
+    await Promise.all([slow, other])
+    const { threadId, taskId } = await rowOf(first)
+    expect(await rowOf(second)).toMatchObject({ threadId, taskId })
   })
 })
 

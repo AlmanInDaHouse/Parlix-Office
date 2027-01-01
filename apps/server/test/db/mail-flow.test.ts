@@ -28,7 +28,7 @@ afterEach(async () => {
   bench.model(() => undefined)
   await autonomy('supervised')
 })
-const autonomy = (level: 'supervised' | 'autonomous') =>
+const autonomy = (level: 'supervised' | 'semiautonomous' | 'autonomous') =>
   bench.inCompany((tx) => tx.update(agent).set({ autonomy: level }).where(eq(agent.id, support.id)))
 
 let many = 0
@@ -245,6 +245,25 @@ describe('the notice that an AI writes it', () => {
     const threads = (await bench.threads()).filter(({ clientEmail }) => clientEmail === from.email)
     expect(threads).toHaveLength(1)
   })
+})
+
+it('whoever may write by themselves to those that they know asks the first time that they write to somebody', async () => {
+  await autonomy('semiautonomous')
+  const from = newClient()
+  const write = () => bench.write({ from, subject: 'Aire', text: 'El aire no enfría.' })
+  const first = await bench.taskOf(write())
+  await bench.until(first, 'waiting_approval')
+  expect(await replyIn(first)).toMatchObject({ rule: 'new_recipient', status: 'pending' })
+  // To have proposed it is not to have written: as long as nothing has left, they are still somebody new.
+  const meanwhile = await bench.taskOf(write())
+  await bench.until(meanwhile, 'waiting_approval')
+  expect(await replyIn(meanwhile)).toMatchObject({ rule: 'new_recipient', status: 'pending' })
+
+  await bench.decide(first, 'approved')
+  await expect.poll(() => sentTo(from.email)).toHaveLength(1)
+  const known = await bench.taskOf(write())
+  await bench.until(known, 'done')
+  await expect.poll(() => sentTo(from.email)).toHaveLength(2)
 })
 
 it('whoever has looked at something of the company answers nobody by themselves, however much they are trusted', async () => {

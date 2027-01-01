@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { type AgentPlace, type AgentState, type EventActor, sinceOf } from '@office/contracts'
 import type { AgentLive } from '@office/contracts/api'
-import { asc, eq, sql } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { recordEvent } from '../../events/index.ts'
 import { orchestratorFirst } from './order.ts'
@@ -50,7 +50,6 @@ export async function setAgentState(tx: OrgTx, change: AgentStateChange) {
     .update(agentState)
     .set({
       ...next,
-      heartbeatAt: sql`clock_timestamp()`,
       since: current.state === next.state ? current.since : sql`clock_timestamp()`,
     })
     .where(eq(agentState.agentId, change.agentId))
@@ -69,6 +68,65 @@ export async function setAgentState(tx: OrgTx, change: AgentStateChange) {
       deadlineAt: next.deadlineAt?.toISOString() ?? null,
     },
   })
+}
+
+/** Who an agent is, and how it is right now. */
+export interface AgentNow {
+  id: string
+  name: string
+  departmentId: string | null
+  orchestrator: boolean
+  state: AgentState
+  halted: boolean
+  detail: string | null
+}
+
+/**
+ * Keeps the state of these agents until the transaction ends, and says which of them exist. Whoever is
+ * going to write events calls it before the first one, with everybody it is going to change: an event
+ * holds the counter of the company, and nobody can be waiting for an agent with it in their hands. Always
+ * in the same order, so that two of them do not wait for each other.
+ */
+export async function lockAgents(
+  tx: OrgTx,
+  agentIds: readonly string[],
+): Promise<Map<string, AgentNow>> {
+  const rows = await tx
+    .select({
+      id: agent.id,
+      name: agent.name,
+      departmentId: agent.departmentId,
+      orchestrator: agent.orchestrator,
+      state: agentState.state,
+      halted: agentState.halted,
+      detail: agentState.detail,
+    })
+    .from(agentState)
+    .innerJoin(agent, eq(agent.id, agentState.agentId))
+    .where(inArray(agentState.agentId, [...new Set(agentIds)]))
+    .orderBy(asc(agentState.agentId))
+    .for('update', { of: agentState })
+  return new Map(rows.map((row) => [row.id, row]))
+}
+
+/**
+ * It is alive, and still at it. It says nothing to anybody, because nothing has changed. Only whoever is doing
+ * what the agent does calls it: if somebody else could, it would look alive with nobody there.
+ */
+export async function beat(tx: OrgTx, agentId: string, at: Date) {
+  await tx.update(agentState).set({ heartbeatAt: at }).where(eq(agentState.agentId, agentId))
+}
+
+/** For whoever looks after them: when each one gave its last sign of life, and whether somebody has stopped it. */
+export async function readHeartbeats(tx: OrgTx) {
+  const rows = await tx
+    .select({
+      agentId: agentState.agentId,
+      at: agentState.heartbeatAt,
+      halted: agentState.halted,
+    })
+    .from(agentState)
+  return new Map(rows.map(({ agentId, ...row }) => [agentId, row]))
 }
 
 export async function listAgentsLive(tx: OrgTx): Promise<AgentLive[]> {

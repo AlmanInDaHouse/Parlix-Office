@@ -16,7 +16,7 @@ import {
   ToolName,
   type WorkResult,
 } from '@office/contracts'
-import { asc, count, eq } from 'drizzle-orm'
+import { asc, count, eq, inArray, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { type ToolRun, tidy, tidyLine } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
@@ -95,6 +95,15 @@ export const previousPiece = (step: {
 /** What a person said on returning, rejecting or correcting something. */
 export const notePiece = (note: { sourceId: string; text: string }): ContextPiece => ({
   part: { kind: 'note', title: 'Lo que dijo una persona', trusted: true, ...note },
+  dataUsed: [],
+})
+
+/**
+ * What was wrong with how it answered the first time, for the second. It is an order, so it is made of our
+ * words and of none of its own: it may have been repeating somebody from outside.
+ */
+export const correctionPiece = (title: string, text: string): ContextPiece => ({
+  part: { kind: 'instructions', title, text, trusted: true, sourceId: null },
   dataUsed: [],
 })
 
@@ -250,6 +259,16 @@ export async function compileContext(tx: OrgTx, turn: TurnToCompile): Promise<Tu
   return toContext(row, pieces)
 }
 
+/** Whether that step has already been given what it needs. */
+export async function hasContext(tx: OrgTx, stepIds: readonly string[]): Promise<Set<string>> {
+  if (stepIds.length === 0) return new Set()
+  const rows = await tx
+    .select({ stepId: stepContext.stepId })
+    .from(stepContext)
+    .where(inArray(stepContext.stepId, [...stepIds]))
+  return new Set(rows.map(({ stepId }) => stepId))
+}
+
 /** Adds what has come up during the turn, behind what there was. Also inside `flow.withOrg`: see above. */
 export async function addToContext(tx: OrgTx, stepId: string, pieces: readonly ContextPiece[]) {
   const [there] = await tx
@@ -270,6 +289,27 @@ export async function readContext(tx: OrgTx, stepId: string): Promise<TurnContex
     .where(eq(stepContextPart.stepId, stepId))
     .orderBy(asc(stepContextPart.position))
   return toContext(row, pieces)
+}
+
+/** The steps that had the record of somebody in front, or anything that was made from it. */
+export async function stepsAbout(tx: OrgTx, personId: string): Promise<string[]> {
+  const record = JSON.stringify([{ kind: 'person', id: personId }])
+  const rows = await tx
+    .selectDistinct({ stepId: stepContextPart.stepId })
+    .from(stepContextPart)
+    .where(sql`${stepContextPart.dataUsed} @> ${record}::jsonb`)
+  return rows.map(({ stepId }) => stepId)
+}
+
+/**
+ * Erases all that, once the record is not there any more, and gives back whose it was. It is the only thing that
+ * ever changes what somebody was given, and only the database can do it: see its migration.
+ */
+export async function eraseFromContext(tx: OrgTx, personId: string): Promise<string[]> {
+  const { rows } = await tx.execute<{ stepId: string }>(
+    sql`SELECT app.forget_person(${personId}) AS "stepId"`,
+  )
+  return rows.map(({ stepId }) => stepId)
 }
 
 const toContext = (

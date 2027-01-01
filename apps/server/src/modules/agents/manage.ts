@@ -5,13 +5,14 @@ import {
   AgentInput,
   type OrchestratorChange,
   type OrchestratorInput,
+  type Session,
 } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { requirePermission } from '../../http/api.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { quoted, writeAudit } from '../audit/index.ts'
+import { enumerated, quoted, writeAudit } from '../audit/index.ts'
 import { tidy, tidyLine } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
 import { noSuchAgent, readAgent } from './agents.ts'
@@ -31,6 +32,16 @@ export interface AgentDependencies {
   accountNames(context: OrgContext): Promise<string[]>
   /** Takes an agent off the plan, in the same transaction that deletes it. */
   leavePlan(tx: OrgTx, agent: { id: string; name: string }, actor: EventActor): Promise<unknown>
+  /** What an agent has in its hands or in its queue: what it is called, if they can read it, and how much more. */
+  workOfAgent(tx: OrgTx, session: Session, agentId: string): Promise<WorkLeft>
+  /** Makes these agents go on with what they had, in the same transaction that starts them again. */
+  resumeWork(tx: OrgTx, agentIds: readonly string[]): Promise<void>
+}
+
+interface WorkLeft {
+  titles: readonly string[]
+  /** The ones that whoever asks cannot read. They only get to know how many they are. */
+  others: number
 }
 
 /** What is decided about an agent. The rest of its row is not up to anybody. */
@@ -72,7 +83,7 @@ export async function updateAgent(
   context: OrgContext,
   agentId: string,
   { basedOn, ...input }: AgentChange,
-  { accountNames }: AgentDependencies,
+  { accountNames, resumeWork }: AgentDependencies,
 ): Promise<Agent> {
   const staff = await accountNames(context)
   return context.run(async (tx) => {
@@ -84,14 +95,14 @@ export async function updateAgent(
       )
     }
     requirePermission(context, 'agents.edit', input.departmentId)
-    return save(tx, context, row, { basedOn, input, staff })
+    return save(tx, context, row, { basedOn, input, staff, resumeWork })
   })
 }
 
 export async function updateOrchestrator(
   context: OrgContext,
   { basedOn, ...input }: OrchestratorChange,
-  { accountNames }: AgentDependencies,
+  { accountNames, resumeWork }: AgentDependencies,
 ): Promise<Agent> {
   requirePermission(context, 'agents.edit')
   const staff = await accountNames(context)
@@ -102,15 +113,28 @@ export async function updateOrchestrator(
       .where(eq(agent.orchestrator, true))
       .for('no key update')
     if (!row) throw new Error('La empresa no tiene orquestador')
-    return save(tx, context, row, { basedOn, input, staff })
+    return save(tx, context, row, { basedOn, input, staff, resumeWork })
   })
+}
+
+/** As many as somebody can read at once. */
+const TITLES_MAX = 3
+
+function leftInWords({ titles, others }: WorkLeft): string {
+  if (titles.length === 0 && others > 0) {
+    return `${others === 1 ? 'una tarea' : `${others} tareas`} a medias, que no puedes ver`
+  }
+  const shown = titles.slice(0, TITLES_MAX).map(quoted)
+  const rest = titles.length - shown.length + others
+  if (rest > 0) shown.push(rest === 1 ? 'otra tarea' : `otras ${rest} tareas`)
+  return `trabajo a medias${shown.length > 0 ? `: ${enumerated(shown, '')}` : ''}`
 }
 
 /** What it has spent stays, and so does «qué sabía cuando lo hizo». */
 export function deleteAgent(
   context: OrgContext,
   agentId: string,
-  { leavePlan }: AgentDependencies,
+  { leavePlan, workOfAgent }: AgentDependencies,
 ): Promise<void> {
   return context.run(async (tx) => {
     const row = await findToChange(tx, context, agentId, 'update')
@@ -126,10 +150,12 @@ export function deleteAgent(
       .from(agentState)
       .where(eq(agentState.agentId, row.id))
       .for('update')
-    if (now && now.state !== 'idle' && now.state !== 'done') {
+    const work = await workOfAgent(tx, context.session, row.id)
+    const isBusy = now && now.state !== 'idle' && now.state !== 'done'
+    if (isBusy || work.titles.length + work.others > 0) {
       throw new ApiFailure(
         'conflict',
-        `«${row.name}» tiene trabajo a medias. Bórralo cuando termine, o cancela antes su tarea.`,
+        `«${row.name}» tiene ${leftInWords(work)}. Bórralo cuando termine, o cancela antes lo que tiene.`,
       )
     }
     const fields = fieldsOf(row, await grantsOf(tx, row.id))
@@ -156,6 +182,7 @@ async function save(
     basedOn: string
     input: AgentInput | OrchestratorInput
     staff: readonly string[]
+    resumeWork: AgentDependencies['resumeWork']
   },
 ): Promise<Agent> {
   const before = fieldsOf(row, await grantsOf(tx, row.id))
@@ -182,7 +209,7 @@ async function save(
     .where(eq(agent.id, row.id))
   if (!row.orchestrator) await giveTools(tx, row.id, tools)
   // Where it goes there may be a stop, and where it was there may have been one.
-  if (isMoving) await showHalts(tx, context.actor)
+  if (isMoving) await change.resumeWork(tx, await showHalts(tx, context.actor))
   await writeAudit(tx, {
     topic: 'agents',
     actor: context.actor,

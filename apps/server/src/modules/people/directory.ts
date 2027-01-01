@@ -1,11 +1,11 @@
 import type { DataUsed, ToolInput, ToolOutput } from '@office/contracts'
 import type { DepartmentCard } from '@office/contracts/api'
-import { type SQL, sql } from 'drizzle-orm'
+import { inArray, type SQL, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { listDuties } from './duties.ts'
 import { readRows } from './records.ts'
 import { channelInWords, scheduleInWords } from './schedule.ts'
-import { type FoundBy, personLookup } from './tables.ts'
+import { type FoundBy, person, personLookup } from './tables.ts'
 import { labelOf } from './texts.ts'
 
 /** Everything that an agent can get to know of a person. */
@@ -87,9 +87,14 @@ export async function findInDirectory(
   })
   const complete = hits.filter(({ isComplete }) => isComplete)
   // Those with the same score stay as they came, by name.
-  const found = (complete.length > 0 ? complete : hits)
+  const ranked = (complete.length > 0 ? complete : hits)
     .toSorted((one, other) => other.score - one.score)
     .slice(0, FOUND_MAX)
+  const here = await keepHere(
+    tx,
+    ranked.map(({ entry }) => entry.personId),
+  )
+  const found = ranked.filter(({ entry }) => here.has(entry.personId))
 
   if (found.length > 0) {
     await tx.insert(personLookup).values(
@@ -112,6 +117,21 @@ export async function findInDirectory(
       trusted: true,
     })),
   }
+}
+
+/**
+ * Which of these are still here, and nobody deletes them until the transaction ends. Somebody who is being
+ * deleted right now is not here any more: to wait to know would be to keep waiting whoever deletes them, who has
+ * to erase what this same agent knows of them.
+ */
+async function keepHere(tx: OrgTx, personIds: readonly string[]): Promise<Set<string>> {
+  if (personIds.length === 0) return new Set()
+  const rows = await tx
+    .select({ id: person.id })
+    .from(person)
+    .where(inArray(person.id, [...personIds]))
+    .for('key share', { skipLocked: true })
+  return new Set(rows.map(({ id }) => id))
 }
 
 /**

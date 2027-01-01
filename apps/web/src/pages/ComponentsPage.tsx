@@ -650,7 +650,7 @@ function Waits() {
         </Blank>
       </Case>
       <Case name="Pendiente">
-        <Pending phase={3}>Los agentes todavía no trabajan.</Pending>
+        <Pending phase={3}>Pedirles algo y ver sus tareas.</Pending>
       </Case>
     </>
   )

@@ -64,3 +64,25 @@ export async function readDocument(
     dataUsed: [toDataUsed(row)],
   }
 }
+
+/**
+ * All of a document, part by part, for whoever has to look at it because of what they are doing and not of
+ * where they are: it is code who decides that, never a model. Nothing, when it has been deleted.
+ */
+export async function readWholeDocument(
+  tx: OrgTx,
+  documentId: string,
+): Promise<ToolRun<'documents.read'>[]> {
+  const row = (await rowsOf(tx, [documentId], null)).get(documentId)
+  if (!row) return []
+  const all: ToolRun<'documents.read'>[] = []
+  for (let part = 1, parts = 1; part <= parts; part++) {
+    const read = await readPart(tx, row.id, part)
+    parts = read.parts
+    all.push({
+      output: { documentId: row.id, title: row.title, trusted: row.trusted, part, ...read },
+      dataUsed: [toDataUsed(row)],
+    })
+  }
+  return all
+}

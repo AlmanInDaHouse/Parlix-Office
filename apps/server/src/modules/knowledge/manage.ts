@@ -14,6 +14,7 @@ import {
   findDocument,
   keepFile,
   removeFile,
+  rowsOf,
   toCard,
 } from './documents.ts'
 import { readApart } from './read-apart.ts'
@@ -29,6 +30,15 @@ export function reachOfReader({ session }: Pick<OrgContext, 'session'>): Reach {
   const grants = session.grants.filter(({ permission }) => permission === 'work.read')
   const everywhere = grants.some(({ departmentIds }) => departmentIds === null)
   return everywhere ? null : grants.flatMap(({ departmentIds }) => departmentIds ?? [])
+}
+
+/** Which of these somebody could open by themselves. One that has been deleted, nobody. */
+export async function documentsOpenTo(
+  tx: OrgTx,
+  context: Pick<OrgContext, 'session'>,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  return new Set((await rowsOf(tx, [...ids], reachOfReader(context))).keys())
 }
 
 export async function uploadDocument(

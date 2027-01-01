@@ -201,15 +201,6 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  * attack it. The attacks on the routes of 103 are already written.
  */
 const PENDING = {
-  '203': [
-    'listTasks',
-    'getTask',
-    'createTask',
-    'cancelTask',
-    'resumeTask',
-    'answerQuestion',
-    'getStepContext',
-  ],
   '204': ['getChat', 'clearChat', CHAT],
   '301': ['listWaiting', 'listApprovals', 'getApproval', 'decideApproval', 'reviseApproval'],
   '302': [
@@ -344,6 +335,16 @@ const plain = {
   },
   listHalts: async ({ owner }) => [await owner.browser.call('listHalts')],
   getUsage: async ({ owner }) => [await owner.browser.call('getUsage')],
+  createTask: async ({ owner, word }) => [
+    await owner.browser.call('createTask', { body: { text: `${word} encargo`, budgetUsd: null } }),
+  ],
+  // After the one that asks for something: until then there is none with our word.
+  listTasks: async ({ owner: { browser } }, { agentId, departmentId, taskId }) => [
+    await browser.call('listTasks'),
+    await browser.call('listTasks', { query: { agentId } }),
+    await browser.call('listTasks', { query: { departmentId } }),
+    await browser.call('listTasks', { query: { cursor: `9999999999999999_${taskId}` } }),
+  ],
 } satisfies Attacks
 
 /**
@@ -466,6 +467,30 @@ const aimed = {
   ],
   deleteAgent: async ({ owner }, { idleAgentId }) => [
     await owner.browser.call('deleteAgent', { params: { agentId: idleAgentId } }),
+  ],
+
+  getTask: async ({ owner }, { taskId }) => [
+    await owner.browser.call('getTask', { params: { taskId } }),
+  ],
+  getStepContext: async (us, them) => {
+    const read = (taskId: string, stepId: string) =>
+      us.owner.browser.call('getStepContext', { params: { taskId, stepId } })
+    return [await read(them.taskId, them.stepId), await read(us.taskId, them.stepId)]
+  },
+  answerQuestion: async ({ owner, word }, { questionId }) => [
+    await owner.browser.call('answerQuestion', {
+      params: { questionId },
+      body: { optionId: null, text: `${word} respuesta` },
+    }),
+  ],
+  resumeTask: async ({ owner }, { stuckTaskId }) => [
+    await owner.browser.call('resumeTask', {
+      params: { taskId: stuckTaskId },
+      body: { extraBudgetUsd: 1 },
+    }),
+  ],
+  cancelTask: async ({ owner }, { taskId }) => [
+    await owner.browser.call('cancelTask', { params: { taskId } }),
   ],
 
   updateDepartment: async (us, { departmentId }) => [

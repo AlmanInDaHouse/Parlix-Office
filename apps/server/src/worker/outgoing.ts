@@ -3,6 +3,7 @@ import { toDo, tryToSend } from '../outbox/attempt.ts'
 import { accountsBox, companyBox, type Hold, type OutgoingBox } from '../outbox/box.ts'
 import type { MailPort } from '../ports/mail.ts'
 import { report } from '../report.ts'
+import { openSlots } from '../slots.ts'
 import { looker } from './looker.ts'
 import type { Session } from './session.ts'
 
@@ -57,7 +58,7 @@ function sender(box: OutgoingBox, { mail, session }: OutgoingOptions): () => voi
   /** What is being sent, and whether somebody has asked meanwhile to look at it again. */
   const inHand = new Map<string, boolean>()
   const timers = new Map<string, NodeJS.Timeout>()
-  const few = atMost(AT_ONCE)
+  const few = openSlots(AT_ONCE)
   over.addEventListener('abort', () => {
     for (const timer of timers.values()) clearTimeout(timer)
   })
@@ -72,7 +73,7 @@ function sender(box: OutgoingBox, { mail, session }: OutgoingOptions): () => voi
     inHand.set(id, false)
     let next: number | null = null
     try {
-      next = await few(() => during(() => tryToSend(box, id, { mail, over, check })))
+      next = await few.use(() => during(() => tryToSend(box, id, { mail, over, check })))
     } catch (error) {
       report(`No se ha podido terminar el envío ${id}, y se mirará otra vez`, error)
     }
@@ -88,20 +89,4 @@ function sender(box: OutgoingBox, { mail, session }: OutgoingOptions): () => voi
       else plan(id, delaySeconds)
     }
   }, over)
-}
-
-function atMost(limit: number) {
-  let free = limit
-  const waiting: (() => void)[] = []
-  return async <T>(work: () => Promise<T>): Promise<T> => {
-    if (free > 0) free--
-    else await new Promise<void>((resolve) => waiting.push(resolve))
-    try {
-      return await work()
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else free++
-    }
-  }
 }

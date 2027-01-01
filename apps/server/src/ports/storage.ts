@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
@@ -13,6 +13,13 @@ export interface StoragePort {
   /** Null when this company has no such file. */
   get: (orgId: string, fileId: string) => Promise<Uint8Array | null>
   remove: (orgId: string, fileId: string) => Promise<void>
+  /** All that a company has, for whoever looks for what nobody uses. */
+  list: (orgId: string) => Promise<KeptFile[]>
+}
+
+export interface KeptFile {
+  fileId: string
+  keptAt: Date
 }
 
 /**
@@ -24,14 +31,16 @@ export const filesOf = ({ name }: { name: string }) =>
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-/** The only two pieces a path is made of. Anything else is a mistake of ours, or an attack. */
-function pathOf(orgId: string, fileId: string): string {
-  const ids = [orgId, fileId].map((id) => id.toLowerCase())
+/** The only pieces a path is made of. Anything else is a mistake of ours, or an attack. */
+function pathOf(...pieces: [orgId: string, fileId?: string]): string {
+  const ids = pieces.map((id = '') => id.toLowerCase())
   if (!ids.every((id) => UUID.test(id))) {
     throw new Error('Un fichero se guarda y se pide con el identificador de su empresa y el suyo')
   }
   return join(...ids)
 }
+
+const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 
 export function openDiskStorage(folder: string): StoragePort {
   return {
@@ -55,30 +64,51 @@ export function openDiskStorage(folder: string): StoragePort {
       try {
         return await readFile(join(folder, pathOf(orgId, fileId)))
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+        if (isMissing(error)) return null
         throw error
       }
     },
     remove: async (orgId, fileId) => {
       await rm(join(folder, pathOf(orgId, fileId)), { force: true })
     },
+    list: async (orgId) => {
+      const own = join(folder, pathOf(orgId))
+      const files: KeptFile[] = []
+      try {
+        for (const fileId of await readdir(own)) {
+          // What we have not put there is not ours to talk about.
+          if (!UUID.test(fileId)) continue
+          files.push({ fileId, keptAt: (await stat(join(own, fileId))).mtime })
+        }
+      } catch (error) {
+        // It has kept nothing yet. If one has just been removed, the next time will do.
+        if (!isMissing(error)) throw error
+      }
+      return files
+    },
   }
 }
 
 export function openMemoryStorage(): StoragePort {
-  const files = new Map<string, Uint8Array>()
+  const files = new Map<string, { content: Uint8Array; keptAt: Date }>()
   return {
     put: async (orgId, content) => {
       const fileId = randomUUID()
-      files.set(pathOf(orgId, fileId), new Uint8Array(content))
+      files.set(pathOf(orgId, fileId), { content: new Uint8Array(content), keptAt: new Date() })
       return fileId
     },
     get: async (orgId, fileId) => {
-      const content = files.get(pathOf(orgId, fileId))
-      return content ? new Uint8Array(content) : null
+      const kept = files.get(pathOf(orgId, fileId))
+      return kept ? new Uint8Array(kept.content) : null
     },
     remove: async (orgId, fileId) => {
       files.delete(pathOf(orgId, fileId))
+    },
+    list: async (orgId) => {
+      const own = pathOf(orgId)
+      return [...files].flatMap(([path, { keptAt }]) =>
+        dirname(path) === own ? [{ fileId: basename(path), keptAt }] : [],
+      )
     },
   }
 }

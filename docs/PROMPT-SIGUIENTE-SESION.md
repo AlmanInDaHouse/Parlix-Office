@@ -13,12 +13,10 @@ Lee, por este orden, antes de tocar nada: `CLAUDE.md`, `docs/ENCARGO.md` (manda 
 ## Por orden
 
 1. **Arranque.** `git status`, `git branch -a`, `git worktree list`, `pnpm install`, `pnpm infra:up` y `pnpm verify` en `main`. Dime el resultado. Puedes usar `pnpm db:reset --si` sin preguntarme: en este equipo solo hay datos de ejemplo.
-2. **Los contratos de la 103**, en `main` y tú solo. Son cinco puntos, decididos uno por uno en `docs/relevo/103-empresa.md` **de la rama `spec/103-empresa`**, en «Contratos: decidido, sin aplicar». El inspector de la 004 usa dos de esos campos.
-3. **La 203 y la 103, en paralelo**, cada una en su rama y su copia, con `main` juntado. Las dos tienen en su encargo de `docs/relevo/` una sección «Por dónde va»: qué está hecho, qué sigue y qué está decidido. Empieza por ahí.
-   - 203: están la prueba de matar el proceso, en rojo a propósito, y las tablas (migración 0022). Lo siguiente es su punto 3, los flujos. Antes, en `packages/testkit`, haz que el modelo simulado cierre el plan cuando el trabajo ya está hecho: lo pide su encargo.
-   - 103: está la auditoría en palabras (migración 0008). Lo siguiente son los departamentos.
-   - La que entre segunda se adapta a la primera: `writeAudit` exige ahora `topic`, `text` y `details`.
-4. **Después, la sección 2 del roadmap**: 301, 302 y 303, 305 y 205, 304, 206 y 306.
+2. **La 301**, la puerta y las aprobaciones. Encargo: `docs/relevo/301-puerta.md`. Si ya existe la rama `spec/301-puerta`, está empezada: sigue desde su último commit.
+3. **Después, el resto de la sección 2 del roadmap**: 302 y 303, 305 y 205, 304, 206 y 306.
+
+La 103 y la 203 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`.
 
 ## Cómo trabajar
 

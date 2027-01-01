@@ -71,13 +71,13 @@ Cuando algo no está claro se pregunta, y la pregunta dice para qué es la respu
 | Quién se encarga          | Nadie la tiene declarada, la tienen varias personas o se acabó el plazo | Va a esa persona. Si no la tenía, queda apuntada en su ficha: un traspaso sale siempre de algo declarado, y ella lo ve |
 | Qué dato falta            | Hace falta algo para seguir y alguien de la empresa puede saberlo       | Entra en el siguiente plan                                                                                             |
 
-La lista de las dos primeras la hace el código cada vez que se lee. El modelo no pregunta nunca por personas.
+La lista de las dos primeras la hace el código cada vez que se lee. El modelo no pregunta nunca por personas. Si la empresa no ha declarado ninguna responsabilidad, la primera se pregunta como un dato y se contesta con palabras: una lista vacía no tiene salida.
 
 ### Estado en la oficina
 
 Sale siempre de la base de datos, por prioridad: trabajando › esperando aprobación › esperando a una persona › terminado › libre. «Atascado» y «parado por presupuesto» los pone el código cuando pasan y se van cuando alguien los resuelve.
 
-Mientras dura un turno, el worker late cada diez segundos. Pasado el plazo y con latido, va lento. Sin latido, está atascado. El vigilante corre en los dos papeles, con un cerrojo de Postgres, para que también se note cuando lo que ha caído es el worker.
+Mientras el modelo piensa, el worker late cada diez segundos. Pasado el plazo y con latido, va lento. Sin latido, está atascado. El vigilante corre en los dos papeles, para que también se note cuando lo que ha caído es el worker. No hay turno entre ellos: antes de avisar, cada uno vuelve a mirar con la tarea en la mano, y solo avisa el primero.
 
 ### Qué sale y qué no
 
@@ -99,7 +99,11 @@ Todo el mundo ve moverse la oficina. Una tarea, con su hilo y los textos de sus 
 
 En los eventos de una tarea manda la tarea, no dónde esté hoy el agente: mudar a un agente de Ventas a IT no enseña a IT las ventas que hizo, ni se las quita a Ventas. Solo lo que no es de ninguna tarea va por el departamento del agente.
 
+Cómo está un agente (`agent.state`) lo lee quien lee el departamento donde está hoy y, mientras hace algo para una tarea, solo si puede leer también esa tarea. Así, quien recibe a un agente de otro departamento no lee lo que estaba haciendo allí. La foto de la oficina y los eventos se lo preguntan a la misma función, `sightOf`: si no coincidieran, aplicar los eventos a la foto no daría la siguiente.
+
 Poder leer una tarea no abre lo que sus agentes tenían delante. En «qué sabía cuando lo hizo», cada pieza pasa además el filtro de lo que trae: un documento que quien mira no podría abrir va sin título ni texto, y se dice que estaba.
+
+Lo que se le dio a un agente no se cambia nunca, con una excepción. Al borrar la ficha de una persona se borra, en la misma transacción, el texto de todo lo que los agentes consultaron de ella, aunque hable de más gente. Lo hace una función de la base de datos, `app.forget_person`, que no sirve para otra cosa: el servidor sigue sin permiso para cambiar esa tabla. Un turno a medias sigue en otro flujo, sin esas piezas y sin lo que el modelo había dicho hasta ahí, que podía repetirlas. Lo que ya había hecho no se repite. Se queda lo que un agente dejó escrito con sus palabras, también para quien lo tiene delante: un resultado, un encargo o un documento. Sin eso, un turno a medias no sabría qué se le pidió ni qué está hecho ya. Borrar un documento, en cambio, no borra lo que se dio de él: se queda, tapado.
 
 A los demás les llega el mismo evento con `withoutDetails`: sin textos, sin nombres, sin plazos y sin nada que ate un evento con otro o diga qué pasó después. Un paso de una tarea, por ejemplo, les llega siempre igual. Así nadie puede sacar del canal qué hizo un compañero con lo que le dieron, ni cuánto tardó. Por lo mismo, el orquestador no espera de pie en la mesa de nadie: deja la tarjeta y vuelve a la suya.
 

@@ -1,6 +1,6 @@
 # Encargo · 301, puerta y aprobaciones
 
-Haces la spec 301 (`docs/specs/301-puerta-y-aprobaciones.md`). Lee antes `docs/ENCARGO.md` (secciones 8 y 12), `docs/carriles.md`, «Tres flujos», «Decisiones de personas» y «Qué sale y qué no» en `docs/arquitectura.md`, y las ADRs 003 y 008. La 103 y la 203 ya están en `main`.
+Haces la spec 301 (`docs/specs/301-puerta-y-aprobaciones.md`). Lee antes `docs/ENCARGO.md` (secciones 8 y 12), `docs/carriles.md`, «Tres flujos», «Decisiones de personas» y «Qué sale y qué no» en `docs/arquitectura.md`, y las ADRs 003 y 008, y «Cómo está montado» en `docs/relevo/avisos-203.md`. La 103 y la 203 ya están en `main`.
 
 Colócate: `git switch -c spec/301-puerta main`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
 
@@ -10,7 +10,7 @@ Bastan los que hay: `action.ts` (`canonicalActionContent`, `breaksRuleOfTwo`), `
 
 ## Cómo encaja
 
-- **La puerta es una, y está donde se usan las herramientas**: `useTool`, en `modules/work/tools.ts`, que hoy pregunta a `mayUse` (`modules/agents/gate.ts`). El AI SDK no ejecuta ninguna: cada respuesta del modelo se guarda antes de hacer nada con ella, y por eso sobrevive a que maten el proceso. Que siga así. La prueba que busca otro camino mira que ninguna herramienta se le dé al SDK con `execute`, y que nadie más que `useTool` y el flujo de acción ejecute una.
+- **La puerta es una, y está donde se usan las herramientas**: `useTool`, en `modules/work/tools.ts`, que hoy pregunta a `mayUse` (`modules/agents/gate.ts`) y la llama `turn-use.ts`. El AI SDK no ejecuta ninguna: cada respuesta del modelo se guarda antes de hacer nada con ella, y por eso sobrevive a que maten el proceso. Que siga así. La prueba que busca otro camino mira que ninguna herramienta se le dé al SDK con `execute`, y que nadie más que `useTool` y el flujo de acción ejecute una.
 - **`approvals` no conoce `work`.** `work` usa `approvals`: propone, espera y retira. Lo que `approvals` necesita de una tarea (título, quién puede leerla, sus departamentos, despertarla) le llega desde fuera, como hace `http/server.ts` con los demás. Sin ciclos: `pnpm verify` los rechaza.
 - **Qué añade el código y cómo se ejecuta cada herramienta** también le llega: por cada una con efecto fuera, una función que da `resolved`, a quién va y si es la primera vez, y otra que la ejecuta dentro de la transacción del flujo. `mail.reply` la trae la 302. Tú pruebas con una de mentira, solo en las pruebas; hasta la 302, `mail.reply` dice que todavía no está hecho.
 - **Proponer no espera.** La acción se guarda en la transacción que usa la herramienta, y el agente recibe `queued` o `waiting_approval` y termina su parte. Quien espera es la tarea: `nextMove`, en `modules/work/next.ts`, no la cierra con una acción abierta.
@@ -24,14 +24,14 @@ Bastan los que hay: `action.ts` (`canonicalActionContent`, `breaksRuleOfTwo`), `
 - **Caducar** es lo mismo que un segundo rechazo, sin motivo: no se vuelve a pedir solo.
 - **Cambiar el contenido** (`reviseApproval`) solo toca los argumentos que escribe el agente y lee el cliente; en `mail.reply`, el texto. El código recalcula `resolved`, abre otra aprobación con la misma regla y los mismos datos usados, y la anterior queda `superseded`. Quien la cambia puede aprobar la nueva.
 - **La parada se mira dos veces**: al empezar el intento y en `confirm`, justo antes de la última palabra, junto a `isUnwanted` (`outbox/attempt.ts`). Lo que se retiene ahí vuelve a `pending` con su motivo, sin gastar intento. Lo mismo vale si el agente ya no existe: no sale, y lo decide una persona.
-- **`listWaiting`** junta lo que da cada módulo: tú, las aprobaciones; de `work`, las preguntas, las tareas atascadas y las paradas por dinero. Los traspasos (303) y el correo dudoso (302) se suman luego sin tocar lo tuyo. Primero lo que tiene plazo, por plazo; después lo demás, por antigüedad. Cada uno ve solo lo que puede resolver.
+- **`listWaiting`** junta lo que da cada módulo: tú, las aprobaciones; de `work`, las preguntas, las tareas atascadas y las paradas por dinero (los pasos con `stopped`). También si es una tarea hija: la madre sigue saliendo como «trabajando», y quien puede resolverlo tiene que enterarse. Con esto se cierra el criterio que le falta a la 203, «Lento no es atascado». Los traspasos (303) y el correo dudoso (302) se suman luego sin tocar lo tuyo. Primero lo que tiene plazo, por plazo; después lo demás, por antigüedad. Cada uno ve solo lo que puede resolver.
 - **Las horas se guardan y no se restan.** Una aprobación dice cuándo se pidió hasta que se decide, y desde entonces solo cuándo se decidió: lo exige el contrato. Ninguna ruta, texto ni auditoría dice cuánto se tardó, ni cuenta por persona, ni filtra por quién decidió.
 - Una aprobación la ve quien puede decidirla o puede leer la tarea. Un documento usado que quien mira no podría abrir va sin nombre, como en `getStepContext`.
 
 ## Orden
 
 1. La puerta sola, con la tabla de casos entera y qué regla contesta. Sin base de datos.
-2. Tablas y proponer. Migración desde la 0023; las que ya están en `main` no se cambian.
+2. Tablas y proponer. Migración desde la 0025; las que ya están en `main` no se cambian.
 3. El flujo de acción: esperar, decidir, caducar, ejecutar una vez. Matar el proceso en los tres sitios.
 4. Rechazar, cambiar, retirar y parar, con sus carreras: aprobar y retirar a la vez, dos personas a la vez, parar mientras sale.
 5. Las rutas de `decisionEndpoints` que son tuyas, y sus ataques en `two-companies.test.ts`.

@@ -140,7 +140,7 @@ describe('what is around every page', () => {
   })
 
   it.each([
-    ['/', 'Los agentes todavía no trabajan.', 3],
+    ['/', 'Pedirles algo y ver sus tareas.', 3],
     ['/', 'Salir y cambiar de empresa.', 2],
     ['/organigrama', 'Quién lleva cada departamento.', 2],
   ])('in %s, says that it is not done yet: %s', async (path, what, phase) => {

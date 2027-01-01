@@ -89,6 +89,16 @@ export const toCard = (row: DocumentRow, excerpt: string | null = null): Documen
   excerpt,
 })
 
+/** What has come out of a task, in the order in which it was made. */
+export async function documentsOfTask(tx: OrgTx, taskId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: document.id })
+    .from(document)
+    .where(eq(document.taskId, taskId))
+    .orderBy(document.createdAt, document.id)
+  return rows.map(({ id }) => id)
+}
+
 /** By title. With `q`, only what a search finds, in its order. */
 export async function listDocuments(
   tx: OrgTx,

@@ -1,6 +1,6 @@
 import { EVENT_STREAM_NAME, EVENT_STREAM_PATH } from '@office/contracts/api'
 import { streamSSE } from 'hono/streaming'
-import { type DepartmentsOf, type EventHub, lastSequence, readEvents } from '../events/index.ts'
+import { type EventHub, lastSequence, type OpenEvents, readEvents } from '../events/index.ts'
 import { report } from '../report.ts'
 import type { Api } from './api.ts'
 import { ApiFailure } from './failure.ts'
@@ -19,7 +19,7 @@ const BATCH = 200
  * Everybody sees the office move. What they cannot read of it goes without details, and that is also
  * decided with what they are at each delivery: a role that changes counts from the next event.
  */
-export function eventStream(api: Api, hub: EventHub, departmentsOf: DepartmentsOf) {
+export function eventStream(api: Api, hub: EventHub, openEvents: OpenEvents) {
   const route = { method: 'get', path: EVENT_STREAM_PATH } as const
   api.stream(route, {}, async (c, { orgId, run }) => {
     const asked = parseEventId(c.req.header('Last-Event-ID') ?? c.req.query('after'))
@@ -50,13 +50,13 @@ export function eventStream(api: Api, hub: EventHub, departmentsOf: DepartmentsO
         await stream.write(`retry: 1000\nid: ${idOf(cursor)}\n\n`)
         while (!stream.aborted && !stream.closed) {
           const filter = { after: cursor, limit: BATCH }
-          const eventsFor = await run((tx) => readEvents(tx, filter, departmentsOf), {
+          const eventsFor = await run((tx) => readEvents(tx, filter, openEvents), {
             readOnly: true,
           })
           // After reading and before sending: what goes out was written while they could still see it.
           const reader = await whoeverIsThere()
           if (!reader) break
-          const events = eventsFor(reader)
+          const events = await run((tx) => eventsFor(tx, reader), { readOnly: true })
           for (const event of events) {
             await stream.writeSSE({
               id: idOf(event.seq),

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { agent, agentState } from './tables.ts'
 
@@ -17,4 +18,10 @@ export async function createOrchestrator(tx: OrgTx) {
       'Recibes el trabajo, decides qué departamento lo hace y a qué responsabilidad se entrega. No haces el trabajo de los departamentos ni decides por las personas.',
   })
   await tx.insert(agentState).values({ agentId })
+}
+
+export async function findOrchestrator(tx: OrgTx): Promise<string> {
+  const [row] = await tx.select({ id: agent.id }).from(agent).where(eq(agent.orchestrator, true))
+  if (!row) throw new Error('La empresa no tiene orquestador')
+  return row.id
 }

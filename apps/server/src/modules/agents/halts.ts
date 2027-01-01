@@ -38,11 +38,15 @@ export async function isHalted(tx: OrgTx, agentId: string): Promise<boolean> {
 }
 
 /** Stops or starts again an agent, a department or the whole company, and leaves written who did it. */
-export function haltAgents(context: OrgContext, request: HaltRequest): Promise<Halt[]> {
+export function haltAgents(
+  context: OrgContext,
+  request: HaltRequest,
+  { resumeWork }: { resumeWork(tx: OrgTx, agentIds: readonly string[]): Promise<void> },
+): Promise<Halt[]> {
   return context.run(async (tx) => {
     const { subject, departmentId } = await findScope(tx, context, request.scope)
     const level = can(context.session, 'agents.halt') ? 'organization' : 'department'
-    const changed = await setHalt(tx, context.actor, level, request)
+    const { changed, resumed } = await setHalt(tx, context.actor, level, request)
     if (changed.length > 0) {
       const lifted = changed.map(({ level, haltedBy }) => ({ level, by: haltedBy.label }))
       await writeAudit(tx, {
@@ -56,6 +60,8 @@ export function haltAgents(context: OrgContext, request: HaltRequest): Promise<H
         data: { reason: request.reason || null, ...(!request.halted && { lifted }) },
       })
     }
+    // The last thing: whoever is woken has to find it all as it is going to be.
+    await resumeWork(tx, resumed)
     return listHalts(tx, context)
   })
 }
@@ -92,15 +98,15 @@ async function findScope(
 
 /**
  * Adds the stop of this level, or lifts the ones it has a say in: whoever may stop the whole company, all
- * of them; whoever runs the department, only those of that level. It gives back what has changed. What
- * somebody else has stopped, or in another scope, stays as it was.
+ * of them; whoever runs the department, only those of that level. It gives back what has changed, and who can
+ * go on working because of it. What somebody else has stopped, or in another scope, stays as it was.
  */
 export async function setHalt(
   tx: OrgTx,
   actor: EventActor,
   level: Halt['level'],
   { scope, halted, reason }: HaltRequest,
-): Promise<(typeof halt.$inferSelect)[]> {
+): Promise<{ changed: (typeof halt.$inferSelect)[]; resumed: string[] }> {
   await lockHalts(tx)
   const departmentId = scope.type === 'department' ? scope.id : null
   const agentId = scope.type === 'agent' ? scope.id : null
@@ -111,8 +117,7 @@ export async function setHalt(
         .onConflictDoNothing()
         .returning()
     : await lift(tx, level, { departmentId, agentId })
-  if (changed.length > 0) await showHalts(tx, actor)
-  return changed
+  return { changed, resumed: changed.length > 0 ? await showHalts(tx, actor) : [] }
 }
 
 async function lift(
@@ -181,17 +186,17 @@ export const lockHalts = (tx: OrgTx) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('halt'), hashtext(${tx.orgId}))`)
 
 /**
- * Leaves the office showing who is stopped today. Whoever adds or lifts a stop, or puts an agent in
- * another department, calls it afterwards.
+ * Leaves the office showing who is stopped today, and says who is not any more. Whoever adds or lifts a
+ * stop, or puts an agent in another department, calls it afterwards.
  */
-export async function showHalts(tx: OrgTx, actor: EventActor) {
+export async function showHalts(tx: OrgTx, actor: EventActor): Promise<string[]> {
   const outdated = await tx
     .select({ agentId: agentState.agentId, halted: isStopped(tx) })
     .from(agentState)
     .innerJoin(agent, eq(agent.id, agentState.agentId))
     .where(sql`${agentState.halted} <> ${isStopped(tx)}`)
     .orderBy(asc(agentState.agentId))
-  if (outdated.length === 0) return
+  if (outdated.length === 0) return []
   // All of them before the first event, and always in the same order: whoever writes an event holds the
   // counter of the company, and nobody can be waiting for an agent with it in their hands.
   const states = await tx
@@ -210,6 +215,7 @@ export async function showHalts(tx: OrgTx, actor: EventActor) {
     const halted = truth.get(agentId) ?? true
     await setAgentState(tx, { agentId, state, actor, slow, halted, detail, taskId, deadlineAt })
   }
+  return outdated.flatMap(({ agentId, halted }) => (halted ? [] : agentId))
 }
 
 /**

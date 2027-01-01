@@ -1,5 +1,5 @@
 import { OFFICE_EVENT_SCHEMA, OfficeEvent, withoutDetails } from '@office/contracts'
-import { can, type EventPage, type Session } from '@office/contracts/api'
+import type { EventPage, Session } from '@office/contracts/api'
 import { sql } from 'drizzle-orm'
 import type { OrgTx } from '../db/index.ts'
 
@@ -20,17 +20,15 @@ export interface EventFilter {
   to?: string | undefined
 }
 
-/**
- * The departments whose work each event tells, by its number. Decided when it is read and never kept with
- * it. One that is not here, or with none, is only for whoever reads the work of the whole company.
- */
-export type DepartmentsOf = (
+/** Which of these somebody can read whole, by their number. It is decided when they are read, and never kept. */
+export type OpenEvents = (
   tx: OrgTx,
+  who: Session,
   events: readonly OfficeEvent[],
-) => Promise<ReadonlyMap<number, ReadonlySet<string>>>
+) => Promise<ReadonlySet<number>>
 
-/** The events as somebody can read them: all of them, and those that are not theirs without details. */
-export type EventsFor = (reader: Pick<Session, 'grants'>) => OfficeEvent[]
+/** The events as somebody can read them: all of them, and those that are not open to them without details. */
+export type EventsFor = (tx: OrgTx, who: Session) => Promise<OfficeEvent[]>
 
 /** By its seconds, because an ISO date can be in the year 0 and Postgres refuses to read it. */
 const moment = (iso: string | undefined) =>
@@ -45,7 +43,7 @@ export async function lastSequence(tx: OrgTx): Promise<number> {
 export async function readEvents(
   tx: OrgTx,
   filter: EventFilter,
-  departmentsOf: DepartmentsOf,
+  openEvents: OpenEvents,
 ): Promise<EventsFor> {
   const { rows } = await tx.execute<EventRow>(sql`
     SELECT seq, at, type, actor, target, task_id, data
@@ -68,20 +66,18 @@ export async function readEvents(
       data: row.data,
     }),
   )
-  const departments = events.length > 0 ? await departmentsOf(tx, events) : new Map()
-  return (reader) => {
-    const reads = (departmentId: string | null) => can(reader, 'work.read', departmentId)
-    const isTheirs = ({ seq }: OfficeEvent) =>
-      reads(null) || [...(departments.get(seq) ?? [])].some(reads)
-    return events.map((event) => (isTheirs(event) ? event : withoutDetails(event)))
+  return async (now, who) => {
+    if (events.length === 0) return []
+    const open = await openEvents(now, who, events)
+    return events.map((event) => (open.has(event.seq) ? event : withoutDetails(event)))
   }
 }
 
 export async function readEventPage(
   tx: OrgTx,
   filter: EventFilter,
-  { reader, departmentsOf }: { reader: Pick<Session, 'grants'>; departmentsOf: DepartmentsOf },
+  { who, openEvents }: { who: Session; openEvents: OpenEvents },
 ): Promise<EventPage> {
-  const eventsFor = await readEvents(tx, filter, departmentsOf)
-  return { events: eventsFor(reader), lastSeq: await lastSequence(tx) }
+  const eventsFor = await readEvents(tx, filter, openEvents)
+  return { events: await eventsFor(tx, who), lastSeq: await lastSequence(tx) }
 }

@@ -1,5 +1,5 @@
 import type { Usage } from '@office/contracts/api'
-import { and, count, desc, gte, inArray, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, lt, or, type SQL, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { reachOf } from '../../http/api.ts'
 import type { OrgContext } from '../../http/context.ts'
@@ -52,6 +52,32 @@ export async function readSpentToday(tx: OrgTx, at: Date): Promise<Map<string, n
     .where(gte(usage.at, startOfDay(at)))
     .groupBy(usage.agentId)
   return new Map(rows.map(({ agentId, usd }) => [agentId, usd]))
+}
+
+/** What each of these steps has cost, with what is set aside for a call that has not finished. */
+export async function costOfSteps(
+  tx: OrgTx,
+  stepIds: readonly string[],
+): Promise<Map<string | null, number>> {
+  if (stepIds.length === 0) return new Map()
+  const rows = await tx
+    .select({ stepId: usage.stepId, usd: total })
+    .from(usage)
+    .where(inArray(usage.stepId, [...stepIds]))
+    .groupBy(usage.stepId)
+  return new Map(rows.map(({ stepId, usd }) => [stepId, usd]))
+}
+
+/** What a task has cost, with the ones that have come out of it when it is the one that pays. */
+export async function costOfTask(
+  tx: OrgTx,
+  { id, isPayer }: { id: string; isPayer: boolean },
+): Promise<number> {
+  const [row] = await tx
+    .select({ usd: total })
+    .from(usage)
+    .where(eq(isPayer ? usage.budgetTaskId : usage.taskId, id))
+  return row?.usd ?? 0
 }
 
 /** More than a year at once is not a question, it is an export. */

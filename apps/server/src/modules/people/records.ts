@@ -15,6 +15,8 @@ export interface PeopleDependencies {
   seats(tx: OrgTx): Promise<ReadonlyMap<string, NonNullable<Person['seat']>>>
   /** Takes somebody off the plan, in the same transaction that deletes their record. */
   leavePlan(tx: OrgTx, person: { id: string; label: string }, actor: EventActor): Promise<unknown>
+  /** Erases what agents had looked up of somebody, in the same transaction and once their record is gone. */
+  forgetPerson(tx: OrgTx, personId: string): Promise<void>
 }
 export type Account = Pick<Member, 'userId' | 'email' | 'role'>
 

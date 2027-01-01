@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import type { AuditEntry, Person } from '@office/contracts/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { findOrchestrator } from '../../src/modules/agents/index.ts'
 import { auditLog } from '../../src/modules/audit/tables.ts'
 import { prepareOffer } from '../../src/modules/knowledge/index.ts'
+import { question } from '../../src/modules/work/tables.ts'
 import { createRecord, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { createPerson, updateMine, updatePerson } from './people.ts'
+import { addStep, addTask } from './work.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -148,7 +151,7 @@ async function doEverything(company: TestCompany) {
   const uploaded = (await done(
     browser.call('uploadDocument', { body: { ...paper, ...file } }),
   )) as { id: string }
-  await test.database.withOrg(orgId, (tx) =>
+  await test.database.withOrg(orgId, async (tx) =>
     prepareOffer(
       tx,
       { id: randomUUID(), name: 'Agente de ventas', departmentId: sales },
@@ -167,7 +170,7 @@ async function doEverything(company: TestCompany) {
         conditions: [],
         assumptions: [],
       },
-      { storage: app.storage, taskId: randomUUID(), parts: [], dataUsed: [] },
+      { storage: app.storage, taskId: await addTask(tx), parts: [], dataUsed: [] },
     ),
   )
   await done(
@@ -220,6 +223,27 @@ async function doEverything(company: TestCompany) {
   await done(browser.call('deleteResponsibility', { params: { responsibilityId } }))
   await done(browser.call('deleteDepartment', { params: { departmentId } }))
 
+  // Tasks. Nobody does them here: how each one is has been put by hand.
+  const ask = async (text: string) =>
+    (await done(browser.call('createTask', { body: { text, budgetUsd: 0.1 } }))) as { id: string }
+  const { id: taskId } = await ask('Llama a Ana Ferrer, 600 11 22 33, que gana 21.000 €')
+  const questionId = randomUUID()
+  await test.database.withOrg(orgId, async (tx) => {
+    const agentId = await findOrchestrator(tx)
+    const stepId = await addStep(tx, { taskId, kind: 'plan', agentId, stopped: 'stuck' })
+    const about = 'information'
+    const text = '¿Qué le pasa a Rosa?'
+    await tx.insert(question).values({ id: questionId, taskId, stepId, agentId, about, text })
+  })
+  await done(
+    browser.call('answerQuestion', {
+      params: { questionId },
+      body: { optionId: null, text: 'Tiene lumbago.' },
+    }),
+  )
+  await done(browser.call('resumeTask', { params: { taskId }, body: { extraBudgetUsd: 0.5 } }))
+  await done(browser.call('cancelTask', { params: { taskId } }))
+
   return test.database.withOrg(orgId, (tx) => tx.select().from(auditLog).orderBy(auditLog.at))
 }
 
@@ -228,7 +252,7 @@ const said = ({ text, details }: Pick<AuditEntry, 'text' | 'details'>) =>
   [text, ...details.map(({ label, value }) => `${label}: ${value}`)].join(' · ')
 
 /** The modules whose words are looked at here. */
-const MODULES = ['agents', 'knowledge', 'office', 'org', 'people']
+const MODULES = ['agents', 'knowledge', 'office', 'org', 'people', 'work']
 function actionsInSource() {
   const all = MODULES.flatMap((name) => {
     const folder = new URL(`../../src/modules/${name}/`, import.meta.url)
@@ -248,6 +272,10 @@ it('says what each person has done as somebody would tell it, with the names of 
   const company = await app.company()
   const rows = await doEverything(company)
   expect([...new Set(rows.map(({ action }) => action))].toSorted()).toEqual(actionsInSource())
+
+  // Neither in what nobody gets to see: nothing can be taken out of the log.
+  const ofTasks = JSON.stringify(rows.filter(({ topic }) => topic === 'work'))
+  expect(ofTasks).not.toMatch(/Ana Ferrer|21\.000|lumbago/)
 
   const lines = rows.map((row) =>
     `${row.topic}: ${said(row)}`.replace(/ha invitado a [0-9a-f]{8}@/, 'ha invitado a laura@'),
@@ -289,13 +317,23 @@ it('says what each person has done as somebody would tell it, with the names of 
       "people: ha borrado la ficha de Rosa Gil · Departamento: Soporte",
       "people: ha borrado la responsabilidad «Cierre»",
       "people: ha borrado el departamento «Taller central»",
+      "work: ha pedido una tarea · Presupuesto: 0,10 $",
+      "work: ha contestado a una pregunta de una tarea · Qué se preguntaba: un dato",
+      "work: ha hecho seguir una tarea · Presupuesto que se añade: 0,50 $",
+      "work: ha cancelado una tarea",
     ]
   `)
 
-  // The only one of them that is done for a task.
+  // The ones that are done for a task.
   expect(rows.filter(({ taskId }) => taskId).map(({ action }) => action)).toEqual([
     'offer.prepared',
+    'task.requested',
+    'question.answered',
+    'task.resumed',
+    'task.cancelled',
   ])
+  // What somebody has written in one stays in it, where it can be deleted. Neither is it where only the code looks.
+  expect(JSON.stringify(rows)).not.toMatch(/espalda|lumbago|Qué le pasa/)
 
   // Neither an identifier, nor a word that only the code knows, nor something that nobody has filled in.
   const forMachines =

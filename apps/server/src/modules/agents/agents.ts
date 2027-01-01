@@ -21,6 +21,16 @@ export const canSee = (
   can(session, 'agents.edit', departmentId) ||
   (orchestrator && can(session, 'tasks.request'))
 
+/** The ones that somebody can look into. */
+export async function agentsSeenBy(
+  tx: OrgTx,
+  context: Pick<OrgContext, 'session'>,
+): Promise<Set<string>> {
+  const { id, departmentId, orchestrator } = agent
+  const rows = await tx.select({ id, departmentId, orchestrator }).from(agent)
+  return new Set(rows.filter((row) => canSee(context, row)).map((row) => row.id))
+}
+
 /** The agents with what really applies to each. The orchestrator first, and then by name. */
 export async function readAgents(
   tx: OrgTx,

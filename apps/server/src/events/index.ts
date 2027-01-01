@@ -1,8 +1,8 @@
 export { createEventHub, type EventHub, type Subscription } from './hub.ts'
 export {
-  type DepartmentsOf,
   type EventFilter,
   lastSequence,
+  type OpenEvents,
   readEventPage,
   readEvents,
 } from './read.ts'

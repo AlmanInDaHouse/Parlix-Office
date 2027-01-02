@@ -325,6 +325,7 @@ describe('approving', () => {
     expect(main().textContent).not.toContain('el martes a las diez')
     // Nobody can approve it with the press that was meant for the other one.
     expect(can('Aprobar')).toBe(false)
+    expect(document.activeElement?.textContent).toContain('Espera tu permiso')
     expect(sent).toHaveLength(1)
     await press('Ya lo he visto')
     await press('Aprobar')

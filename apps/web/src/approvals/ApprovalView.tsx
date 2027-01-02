@@ -53,7 +53,8 @@ export function ApprovalView({
   const hasChanged = isPending && seen.contentHash !== approval.contentHash
 
   const top = useRef<HTMLDivElement>(null)
-  const goToTop = useCallback(() => top.current?.focus({ preventScroll: true }), [])
+  // The page goes with the keyboard: what they have pressed is at the bottom, and what comes of it at the top.
+  const goToTop = useCallback(() => top.current?.focus(), [])
   const { decide, revise, hasActed } = useActs(approval)
   // What they have pressed goes away with the decision: the keyboard goes to how it is now, unless they have gone
   // on to something else. And whoever had it open without deciding anything is told.
@@ -68,6 +69,11 @@ export function ApprovalView({
     hasActed.current = false
   }, [status, approval, draft, goToTop, hasActed])
 
+  // It took the decision away from under their hands, and why is told at the top.
+  useEffect(() => {
+    if (hasChanged && document.activeElement === document.body) goToTop()
+  }, [hasChanged, goToTop])
+
   // Where the keyboard goes back to when they leave the text as it was.
   const [isBack, setBack] = useState(false)
   const canChange = isPending && mayDecide && action.tool === 'mail.reply'
@@ -79,7 +85,7 @@ export function ApprovalView({
       {/* With room, the decision goes under what it is about; without it, after everything there is to know. */}
       <div className="grid gap-x-12 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[auto_1fr]">
         <div className="min-w-0 space-y-6">
-          <div ref={top} tabIndex={-1} className="space-y-1 outline-none">
+          <div ref={top} tabIndex={-1} className="scroll-mt-24 space-y-1 outline-none">
             <StatusMark
               {...lookOf(approval, mayDecide)}
               waits={isPending && mayDecide}

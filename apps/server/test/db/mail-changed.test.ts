@@ -282,6 +282,14 @@ describe('a mail that somebody takes back', () => {
       const first = mails.find(({ status }) => status === 'discarded')
       expect(mails).toHaveLength(2)
       expect(await timesTold(first?.id ?? '')).toBe(2)
+      // With the change itself, and not by whoever came next.
+      const { rows } = await admin.query(
+        `SELECT event.xmin = outbox.xmin AS "isOne" FROM outbox JOIN event ON event.org_id = outbox.org_id
+           AND event.type = 'mail.changed' AND event.data ->> 'outgoingId' = outbox.id::text
+         WHERE outbox.id = $1 ORDER BY event.seq`,
+        [first?.id],
+      )
+      expect(rows.map(({ isOne }) => isOne)).toEqual([false, true])
       const inbox = bench.mail.inbox.filter(({ to }) => to === from.email)
       expect(inbox.map(({ text }) => text.includes('Hola otra vez'))).toEqual([true])
     } finally {

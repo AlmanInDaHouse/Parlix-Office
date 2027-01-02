@@ -11,7 +11,7 @@ import { goOn, holdTurn, type Next, pendingCall, type TurnDependencies } from '.
 export async function use(
   tx: OrgTx,
   turnId: string,
-  { storage, now }: TurnDependencies,
+  { storage, outside, now }: TurnDependencies,
 ): Promise<Next> {
   const turn = await holdTurn(tx, turnId, now())
   if (!turn) return { do: 'end' }
@@ -20,7 +20,7 @@ export async function use(
   const pending = await pendingCall(tx, step.id)
   if (!pending) return goOn(tx, step)
   const { round, call } = pending
-  const { result, dataUsed } = await useTool(tx, { held, step, storage }, call)
+  const { result, dataUsed } = await useTool(tx, { held, step, storage, outside }, call)
   const piece: ContextPiece = toolResultPiece(result, dataUsed)
   await addToContext(tx, step.id, [piece])
   await tx

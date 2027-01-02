@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { Avatar } from '../avatar.ts'
 import { HexColor, Id, IsoDateTime } from '../common.ts'
+import { waitsForPerson } from '../live.ts'
 import { AgentPlace, AgentState, EventActor, OfficeEvent } from '../office-event.ts'
 import { OfficePlan } from '../office-plan.ts'
 import { endpoint } from './endpoint.ts'
@@ -41,7 +42,7 @@ export const AgentLive = z
     /** Null while it waits for a person, and only then: see `sinceOf`. */
     since: IsoDateTime.nullable(),
   })
-  .refine(({ state, since }) => (since === null) === (state === 'waiting_person'), {
+  .refine(({ state, since }) => (since === null) === waitsForPerson(state), {
     path: ['since'],
     message: 'Desde cuándo está así se dice siempre, menos cuando espera a una persona',
   })

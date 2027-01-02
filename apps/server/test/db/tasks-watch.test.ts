@@ -3,7 +3,14 @@ import type { AgentLive } from '@office/contracts/api'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { haltAgents } from '../../src/modules/agents/halts.ts'
 import { beat, listAgentsLive, readHeartbeats } from '../../src/modules/agents/index.ts'
-import { answerQuestion, openWatcher, resumeWork } from '../../src/modules/work/index.ts'
+import { readWaiting } from '../../src/modules/approvals/index.ts'
+import {
+  answerQuestion,
+  openWatcher,
+  resumeWork,
+  tasksOfActions,
+  waitingInTasks,
+} from '../../src/modules/work/index.ts'
 import { cancelTask, resumeTask } from '../../src/modules/work/manage.ts'
 import { taskRound } from '../../src/modules/work/tables.ts'
 import { addAgent } from './agents.ts'
@@ -183,6 +190,10 @@ describe('an agent that takes longer than it should', () => {
       expect(await taskOf(taskId)).toMatchObject({ status: 'stuck' })
       const work = await workOf(taskId)
       expect(work?.summary).toContain('señales de vida')
+      const waiting = { tasks: tasksOfActions, others: [waitingInTasks] }
+      expect((await readWaiting(bench.marta, waiting)).items).toContainEqual(
+        expect.objectContaining({ kind: 'stuck_task', id: taskId, detail: work?.summary }),
+      )
       const told = (await eventsOf(bench.test.database, bench.orgId))
         .filter(isStep)
         .findLast(({ data }) => data.stepId === work?.id)

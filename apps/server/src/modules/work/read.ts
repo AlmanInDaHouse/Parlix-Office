@@ -5,6 +5,7 @@ import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
+import { approvalIdsOf } from '../approvals/index.ts'
 import { documentsOfTask, reachOfReader } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
@@ -74,6 +75,13 @@ export async function findTask(tx: OrgTx, context: Reader, taskId: string): Prom
   const [row] = isUuid(taskId) ? await tx.select().from(task).where(isIt) : []
   if (!row) throw new ApiFailure('not_found', 'Esa tarea no existe, o no puedes verla.')
   return row
+}
+
+/** The same, for the rows of somebody else that say which task they are of. */
+export function readableTask(session: Session, taskId: PgColumn): SQL {
+  const isReadable = readableBy({ session })
+  if (!isReadable) return sql`true`
+  return sql`EXISTS (SELECT FROM ${task} WHERE ${task.id} = ${taskId} AND ${isReadable})`
 }
 
 /** What these tasks are called, of those that somebody can read. The rest are not in it. */
@@ -153,8 +161,8 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         request: { text: row.request, trusted: row.trusted },
         steps: await readSteps(tx, await stepsOf(tx, row.id)),
         questions,
-        // Specs 301 and 303.
-        approvalIds: [],
+        approvalIds: await approvalIdsOf(tx, row.id),
+        // Spec 303.
         handoffIds: [],
         // Whoever cannot read one does not get to know that there is one.
         childTaskIds: daughters.filter((id) => readable.has(id)),

@@ -15,9 +15,11 @@ import {
 import { CUT_BEFORE_LEAVING, type Delivery, type MailPort } from '../../src/ports/mail.ts'
 import { createSimulatedMail, type Planned } from '../../src/ports/simulated-mail.ts'
 import type { WorkerOptions } from '../../src/worker/index.ts'
+import { addAction } from './actions.ts'
 import { ASKS_FOR_THE_TURN, openBench } from './bench.ts'
 import type { TestDatabase } from './harness.ts'
 import { openProxy } from './proxy.ts'
+import { addTask } from './work.ts'
 
 const bench = openBench([])
 const { ours, theirs, rest, cut } = bench
@@ -58,6 +60,9 @@ const write = (
   key: string,
   { orgId = ours, actionId }: { orgId?: string; actionId?: string } = {},
 ) => test.database.withOrg(orgId, (tx) => enqueueOutgoing(tx, key, messageFor(key), { actionId }))
+/** One for a mail to come from: what it is about is the business of others. */
+const newAction = (orgId = ours) =>
+  test.database.withOrg(orgId, async (tx) => addAction(tx, { taskId: await addTask(tx) }))
 const wake = (orgId = ours) => test.database.withOrg(orgId, wakeOutgoing)
 const plan = (key: string, next: Planned) => mail.plan(messageFor(key).to, next)
 const inbox = (key: string) => mail.inbox.filter(({ to }) => to === messageFor(key).to)
@@ -75,6 +80,16 @@ const settled = (key: string, status: string, table?: string) =>
 const DELIVERED = { outcome: 'delivered' } as const
 const POSTPONED = { outcome: 'postponed', reason: 'Ahora no lo aceptan.' } as const
 const UNKNOWN = { outcome: 'unknown' } as const
+
+/** One of an action, that is already being sent and takes as long as the test says. */
+async function writeSlowly(key: string, delivery?: Delivery) {
+  const slow = slowly(delivery)
+  const actionId = await newAction()
+  plan(key, slow.send)
+  await write(key, { actionId })
+  await slow.begun
+  return { ...slow, actionId }
+}
 
 /** For a mail that takes as long as the test says. */
 function slowly(delivery: Delivery = DELIVERED) {
@@ -254,10 +269,10 @@ describe('what a person decides', () => {
 
 describe('what has to wait', () => {
   it('does not leave until nothing holds it back', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     held.set(actionId, 'El agente está parado.')
     await write('held', { actionId })
-    await write('of another action', { actionId: randomUUID() })
+    await write('of another action', { actionId: await newAction() })
     await write('of none')
     for (const key of ['of another action', 'of none']) await settled(key, 'sent')
     const waiting = { status: 'pending', attempts: 0, detail: 'El agente está parado.' }
@@ -270,7 +285,7 @@ describe('what has to wait', () => {
   })
 
   it('is asked about again before each try', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     plan('stopped later', POSTPONED)
     await write('stopped later', { actionId })
     await expect.poll(() => rowOf('stopped later')).toMatchObject({ attempts: 1 })
@@ -282,7 +297,7 @@ describe('what has to wait', () => {
   })
 
   it('is not forgotten if what held it back is over while somebody was asking', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     const asking = Promise.withResolvers<void>()
     const answer = Promise.withResolvers<string>()
     held.set(actionId, async () => {
@@ -300,8 +315,52 @@ describe('what has to wait', () => {
     await settled('just in time', 'sent')
   })
 
+  it('is asked about once more right before its last word, and that try does not count', async () => {
+    const { actionId, end } = await writeSlowly('stopped half way')
+    expect(await rowOf('stopped half way')).toMatchObject({ status: 'sending', attempts: 1 })
+    held.set(actionId, 'El agente está parado.')
+    end()
+    await settled('stopped half way', 'pending')
+    expect(await rowOf('stopped half way')).toMatchObject({
+      attempts: 0,
+      detail: 'El agente está parado.',
+      // Nobody is waiting for its time to come: it waits for whoever stopped it.
+      delaySeconds: null,
+    })
+    expect(inbox('stopped half way')).toEqual([])
+    held.delete(actionId)
+    await wake()
+    await settled('stopped half way', 'sent')
+    expect(await rowOf('stopped half way')).toMatchObject({ attempts: 1, detail: null })
+    expect(inbox('stopped half way')).toHaveLength(1)
+  })
+
+  it('is not forgotten if what held it back is over right before its last word is written down', async () => {
+    const { actionId, end } = await writeSlowly('let go at the last moment')
+    held.set(actionId, async () => {
+      held.delete(actionId)
+      await wake()
+      // The notice of this one comes later: by now, that one has been heard.
+      await write('right behind it')
+      await settled('right behind it', 'sent')
+      return 'El agente está parado.'
+    })
+    end()
+    await settled('let go at the last moment', 'sent')
+    expect(inbox('let go at the last moment')).toHaveLength(1)
+  })
+
+  it('says that it was cancelled if it was stopped as well', async () => {
+    const { actionId, end } = await writeSlowly('stopped and cancelled')
+    held.set(actionId, 'El agente está parado.')
+    await test.database.withOrg(ours, (tx) => discardOutgoing(tx, [actionId]))
+    end()
+    await settled('stopped and cancelled', 'discarded')
+    expect(inbox('stopped and cancelled')).toEqual([])
+  })
+
   it('nor does it leave while nobody can tell', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     held.set(actionId, () => Promise.reject(new TypeError('no se puede mirar')))
     await write('who can tell', { actionId })
     await expect.poll(() => saidIn(complaints)).toMatch(/No se ha podido .* envío .*: TypeError/)
@@ -317,19 +376,10 @@ describe('what nobody wants any more, because its task has been cancelled', () =
   const CANCELLED = { status: 'discarded', detail: 'Se canceló antes de que saliera.' }
   const cancel = (actionIds: string[], orgId = ours) =>
     test.database.withOrg(orgId, (tx) => discardOutgoing(tx, actionIds))
-  /** One of an action, that is already being sent and takes as long as the test says. */
-  async function writeSlowly(key: string, delivery?: Delivery) {
-    const slow = slowly(delivery)
-    const actionId = randomUUID()
-    plan(key, slow.send)
-    await write(key, { actionId })
-    await slow.begun
-    return { ...slow, actionId }
-  }
 
   it('does not leave if it was waiting, for whatever reason, and what others want does', async () => {
-    const [stopped, unlucky] = [randomUUID(), randomUUID()]
-    const [unwanted, wanted] = [randomUUID(), randomUUID()]
+    const [stopped, unlucky] = [await newAction(), await newAction()]
+    const [unwanted, wanted] = [await newAction(), await newAction()]
     held.set(stopped, 'El agente está parado.')
     await write('cancelled while held', { actionId: stopped })
     plan('cancelled while waiting', POSTPONED)
@@ -363,7 +413,7 @@ describe('what nobody wants any more, because its task has been cancelled', () =
   })
 
   it('goes on saying what is known of it if it had left, or if nobody knew', async () => {
-    const [left, unclear, waiting] = [randomUUID(), randomUUID(), randomUUID()]
+    const [left, unclear, waiting] = [await newAction(), await newAction(), await newAction()]
     await write('had left', { actionId: left })
     await settled('had left', 'sent')
     mail.remembers = false
@@ -380,7 +430,7 @@ describe('what nobody wants any more, because its task has been cancelled', () =
   })
 
   it('is not cancelled if what cancels it is not saved', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     held.set(actionId, 'El agente está parado.')
     await write('not cancelled after all', { actionId })
     const halfWay = test.database.withOrg(ours, async (tx) => {
@@ -421,7 +471,7 @@ describe('what nobody wants any more, because its task has been cancelled', () =
   })
 
   it('is said to have left if it was already too late', async () => {
-    const actionId = randomUUID()
+    const actionId = await newAction()
     const [isThere, tell] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
     const send = mail.send.bind(mail)
     vi.spyOn(mail, 'send').mockImplementationOnce(async (letter, options) => {
@@ -638,7 +688,8 @@ describe('two that are sure that it is their turn', () => {
     expect(asked).toHaveBeenCalledOnce()
     answer.resolve(null)
     await Promise.all(both)
-    expect(asked).toHaveBeenCalledOnce()
+    // By the one that took it, and no other: when it takes it and right before its last word.
+    expect(asked).toHaveBeenCalledTimes(2)
     expect(await rowOf('taken once')).toMatchObject({ attempts: 1 })
   })
 

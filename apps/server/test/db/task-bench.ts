@@ -13,7 +13,18 @@ import { type OrgTx, openDatabase, openOutside } from '../../src/db/index.ts'
 import { createEventHub } from '../../src/events/index.ts'
 import type { OrgContext } from '../../src/http/context.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
-import { createTask, openWatcher, openWorkFlows, readTask } from '../../src/modules/work/index.ts'
+import {
+  holdStopped,
+  type OutsideTools,
+  openActionFlow,
+} from '../../src/modules/approvals/index.ts'
+import {
+  createTask,
+  openWatcher,
+  openWorkFlows,
+  readTask,
+  tasksOfActions,
+} from '../../src/modules/work/index.ts'
 import type { ModelPort } from '../../src/ports/model.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
@@ -36,7 +47,13 @@ type Answer = (
 export const USD_PER_CALL = 0.001
 
 /** The example company with a worker that does its tasks, and a model that each test can put words into. */
-export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] } = {}) {
+export async function openTaskBench({
+  waitsMs,
+  outside: outsideTools = {},
+}: {
+  waitsMs?: readonly number[]
+  outside?: OutsideTools
+} = {}) {
   const test = await createTestDatabase({ flows: true })
   const orgId = brisaNorte.id
   await seedCompany(test.config, test.database, brisaNorte)
@@ -82,6 +99,8 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
     },
   }
 
+  /** One and the same for every worker: what has left is not forgotten when one dies. */
+  const mail = createSimulatedMail()
   const database = openDatabase(test.config)
   const outside = openOutside(test.config)
   const hub = await createEventHub(test.database)
@@ -94,16 +113,21 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
       config: test.config,
       database,
       outside,
-      mail: createSimulatedMail(),
-      flows: openWorkFlows({
-        database,
-        hub,
-        models,
-        storage,
-        now,
-        beatMs: 25,
-        ...(waitsMs && { waitsMs }),
-      }),
+      mail,
+      hold: holdStopped,
+      flows: [
+        ...openWorkFlows({
+          database,
+          hub,
+          models,
+          storage,
+          outside: outsideTools,
+          now,
+          beatMs: 25,
+          ...(waitsMs && { waitsMs }),
+        }),
+        openActionFlow({ outside: outsideTools, tasks: tasksOfActions, now }),
+      ],
       askEveryMs: 50,
       checkEveryMs: 600_000,
       // Whatever a test holds back does not end by itself.
@@ -121,12 +145,15 @@ export async function openTaskBench({ waitsMs }: { waitsMs?: readonly number[] }
     test,
     orgId,
     marta,
+    mail,
     asked,
     inCompany: <T>(run: (tx: OrgTx) => Promise<T>) => test.database.withOrg(orgId, run),
     /** From now on, and until the next one. */
     model(next: Answer) {
       answer = next
     },
+    /** What it says now, for whoever wants to make it wait and no more. */
+    currentModel: () => answer,
     /** How long each call may take from now on; with null, as long as always. */
     timeout(ms: number | null) {
       timeoutMs = ms

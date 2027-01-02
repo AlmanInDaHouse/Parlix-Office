@@ -1,4 +1,3 @@
-import type { ToolName } from '@office/contracts'
 import { brisaNorte } from '@office/testkit'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -8,14 +7,13 @@ import {
   costOfTask,
   hasContext,
   lockAgents,
-  mayUse,
   readHeartbeats,
 } from '../../src/modules/agents/index.ts'
-import { agent, agentGrant, stepContext } from '../../src/modules/agents/tables.ts'
+import { stepContext } from '../../src/modules/agents/tables.ts'
 import { listDuties } from '../../src/modules/people/index.ts'
 import { personResponsibility } from '../../src/modules/people/tables.ts'
 import { seedCompany } from '../../src/seed/demo.ts'
-import { type AgentCompany, addSpending, agentCompany, setLimits } from './agents.ts'
+import { type AgentCompany, addSpending, agentCompany } from './agents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 import { untilWaiting } from './waiting.ts'
 import { addStep, addTask, dutyCalled } from './work.ts'
@@ -29,46 +27,6 @@ beforeAll(async () => {
   us = await agentCompany(test)
 })
 afterAll(() => test?.destroy())
-
-describe('whether an agent may use a tool', () => {
-  const ask = async (tool: string, agentId = us.seller) => {
-    const answer = await us.inCompany((tx) => mayUse(tx, agentId, tool))
-    return answer.allowed ? 'yes' : answer.why
-  }
-  const give = (...tools: ToolName[]) =>
-    us.inCompany(async (tx) => {
-      await tx.delete(agentGrant).where(eq(agentGrant.agentId, us.seller))
-      await tx.insert(agentGrant).values(tools.map((tool) => ({ agentId: us.seller, tool })))
-    })
-
-  it('goes by what it is allowed to use now, and not when its turn began', async () => {
-    await give('documents.search', 'offers.prepare')
-    expect(await ask('offers.prepare')).toBe('yes')
-    expect(await ask('documents.read')).toContain('Ya no tienes permiso para «Leer un documento»')
-    expect(await ask('borrar.todo')).toContain('No tienes ninguna herramienta que se llame así')
-    await us.inCompany((tx) => setLimits(tx, { forbiddenTools: ['offers.prepare'] }))
-    expect(await ask('offers.prepare')).toContain('Ya no tienes permiso')
-    await us.inCompany((tx) => setLimits(tx, { forbiddenTools: [] }))
-  })
-
-  it('is no for what leaves the company, however much it is trusted, until somebody can approve it', async () => {
-    await give('mail.reply')
-    await us.inCompany(async (tx) => {
-      await setLimits(tx, { autonomy: 'autonomous' })
-      await tx.update(agent).set({ autonomy: 'autonomous' }).where(eq(agent.id, us.seller))
-    })
-    expect(await ask('mail.reply')).toContain('hace falta que una persona lo apruebe')
-  })
-
-  it('lets one that is blocked look things up, and nothing else', async () => {
-    await give('documents.search', 'offers.prepare')
-    await us.inCompany((tx) =>
-      tx.update(agent).set({ autonomy: 'blocked' }).where(eq(agent.id, us.seller)),
-    )
-    expect(await ask('documents.search')).toBe('yes')
-    expect(await ask('offers.prepare')).toContain('Estás bloqueado')
-  })
-})
 
 describe('the agents that somebody is going to change', () => {
   it('wait for each other, and the ones that do not exist are not there', async () => {

@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { can, type TaskCard } from '@office/contracts/api'
+import type { TaskCard } from '@office/contracts/api'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { readOpenFlows, startFlow, wakeFlow } from '../../flows/index.ts'
 import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { dollars } from '../agents/index.ts'
-import { writeAudit } from '../audit/index.ts'
+import { ofTasks, withdrawActions } from '../approvals/index.ts'
+import { enumerated, writeAudit } from '../audit/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { mayGiveMore, mayManage } from './may.ts'
 import { isPending } from './questions.ts'
-import { departmentsOf, findTask, hasAskedForIt, toCard } from './read.ts'
+import { departmentsOf, findTask, toCard } from './read.ts'
 import { saveTask, show } from './show.ts'
 import {
   addStep,
@@ -23,6 +25,7 @@ import {
   toSummary,
 } from './steps.ts'
 import { question, type TaskRow, task, taskRound } from './tables.ts'
+import { quoted } from './words.ts'
 
 // What a person does with a task that is under way: cancelling it, or going on with one that was left for them.
 
@@ -34,10 +37,20 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
   return context.run(async (tx) => {
     const row = await findTask(tx, context, taskId)
     await requireSay(tx, context, row)
-    const all = await holdWithDaughters(tx, row.id)
+    const family = await lockFamily(tx, row.id)
+    const all = await holdTasks(tx, family)
     const [first] = all
     if (!first) throw new ApiFailure('conflict', 'Esta tarea ya está cerrada.')
-    for (const held of all) await cancel(tx, held, context)
+    const tooLate = await withdrawActions(tx, ofTasks(family), {
+      by: context.actor,
+      why: 'Se ha cancelado la tarea.',
+      isLeaving: 'stop',
+    })
+    for (const held of all) {
+      // One that was already closed says nothing else, so the one that somebody cancels says it in its place.
+      const own = tooLate.filter(({ taskId }) => held === first || taskId === held.row.id)
+      await cancel(tx, held, context, [...new Set(own.map(({ label }) => quoted(label)))])
+    }
     // Once all of them are closed: an agent may have something of more than one.
     await show(tx, first)
 
@@ -54,17 +67,28 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
   })
 }
 
-/** A task and the open ones that have come out of it, with everybody who has something to do with any of them. */
-async function holdWithDaughters(tx: OrgTx, taskId: string): Promise<HeldTask[]> {
+/**
+ * An open task and all that have come out of it, if it is open. Those that are closed too: one closes as soon as
+ * what it asked for is in the outbox, and from there it may not have left yet.
+ */
+async function lockFamily(tx: OrgTx, taskId: string): Promise<string[]> {
   const own = await lockTasks(tx, eq(task.id, taskId))
   if (own.length === 0) return []
   // Looked for with this one in hand: from here on nobody can ask for anything else from it.
-  return holdTasks(tx, [...own, ...(await lockTasks(tx, eq(task.parentTaskId, taskId)))])
+  const daughters = await lockTasks(tx, eq(task.parentTaskId, taskId), { closedToo: true })
+  return [...own, ...daughters]
 }
 
-async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext): Promise<void> {
+/** `tooLate` is what it had asked for outside and could not be taken back. */
+async function cancel(
+  tx: OrgTx,
+  held: HeldTask,
+  { actor, session }: OrgContext,
+  tooLate: readonly string[],
+): Promise<void> {
   held.by = actor
   const { id: taskId } = held.row
+  const left = enumerated(tooLate, '')
   await tx
     .update(question)
     .set({ status: 'withdrawn' })
@@ -83,7 +107,9 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
     kind: 'close',
     status: 'skipped',
     title: 'Tarea cancelada',
-    summary: toSummary(`La ha cancelado ${actor.label}.`),
+    summary: toSummary(
+      `La ha cancelado ${actor.label}.${left && ` No se ha podido retirar lo que ya había salido o estaba saliendo: ${left}.`}`,
+    ),
     party: session.personId ? { type: 'person', id: session.personId, label: actor.label } : null,
     startedAt: now,
     finishedAt: now,
@@ -92,7 +118,11 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
   await writeAudit(tx, {
     actor,
     action: 'task.cancelled',
-    ...toldOf(held.row, 'cancelled'),
+    ...toldOf(
+      held.row,
+      'cancelled',
+      left ? [{ label: 'Qué no se ha podido retirar', value: left }] : [],
+    ),
     departmentId: (await departmentsOf(tx, [taskId])).get(taskId)?.[0] ?? null,
   })
 }
@@ -166,28 +196,16 @@ export function resumeTask(
   })
 }
 
-/** Reading it is not enough: whoever only looks at how things are done does not decide which ones go on. */
 async function requireSay(tx: OrgTx, context: OrgContext, row: TaskRow) {
-  if (can(context.session, 'tasks.request') || (await hasAskedForIt(tx, context, row))) return
+  if (await mayManage(tx, context, row)) return
   throw new ApiFailure(
     'forbidden',
     'Solo puede hacerlo quien pidió la tarea, o quien puede encargar trabajo.',
   )
 }
 
-/**
- * It goes on top of every limit per task: the one of the company and those of each department. So whoever gives
- * it has to be able to change the budget of all those that this one and what has come out of it go through.
- */
-async function giveMore(tx: OrgTx, { session }: OrgContext, payerId: string, usd: number) {
-  const daughters = await tx
-    .select({ id: task.id })
-    .from(task)
-    .where(eq(task.parentTaskId, payerId))
-  const ids = [payerId, ...daughters.map(({ id }) => id)]
-  const departments = [...(await departmentsOf(tx, ids)).values()].flat()
-  const isAll = departments.length > 0 && departments.every((id) => can(session, 'budget.edit', id))
-  if (!isAll && !can(session, 'budget.edit')) {
+async function giveMore(tx: OrgTx, context: OrgContext, payerId: string, usd: number) {
+  if (!(await mayGiveMore(tx, context, payerId))) {
     throw new ApiFailure('forbidden', 'No tienes permiso para dar más dinero a esta tarea.')
   }
   await tx

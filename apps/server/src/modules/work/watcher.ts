@@ -3,6 +3,7 @@ import type { Database, OrgTx } from '../../db/index.ts'
 import { readOpenFlows } from '../../flows/index.ts'
 import { report } from '../../report.ts'
 import { findOrchestrator, readHeartbeats } from '../agents/index.ts'
+import { actionsOf, ofTask } from '../approvals/index.ts'
 import { TURN_FLOW } from './flows.ts'
 import { nextMove } from './next.ts'
 import { daughtersOf } from './open.ts'
@@ -208,7 +209,8 @@ async function findStandstills(
     const steps = await stepsOf(tx, taskId)
     const daughters = await daughtersOf(tx, taskId)
     // Whether the next one is still here changes what has to be done, and not that something has to.
-    const move = nextMove({ steps, isAsking: false, daughters, isHere: () => true })
+    const actions = await actionsOf(tx, ofTask(taskId))
+    const move = nextMove({ steps, isAsking: false, daughters, actions, isHere: () => true })
     if (move.do === 'wait') continue
     troubles.push({
       what: 'standstill',

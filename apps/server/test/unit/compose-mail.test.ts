@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeMail } from '../../src/outbox/index.ts'
+import { composeMail, composeSubject } from '../../src/outbox/index.ts'
 
 const mail = (over: Partial<Parameters<typeof composeMail>[0]> = {}) =>
   composeMail({
@@ -35,9 +35,30 @@ describe('composeMail', () => {
     expect(subject).toBe('Oferta = ?utf-8?B?SG9sYQ== ?= y = ?= ?')
   })
 
+  it('leaves as it is a subject that is already composed: somebody has approved it like that', () => {
+    for (const subject of [
+      'Oferta =?utf-8?B?SG9sYQ==?= y =?=?',
+      '  Hola\r\n\u202Eadiós  ',
+      `${'a'.repeat(149)} b`,
+      `${'a'.repeat(149)}😀`,
+      `${'a'.repeat(149)}=?`,
+    ]) {
+      const once = composeSubject(subject)
+      expect(mail({ subject: once }).subject).toBe(once)
+      expect(once.isWellFormed()).toBe(true)
+    }
+  })
+
   it('keeps the subject in one line: a line break would add headers to the message', () => {
     const { subject } = mail({ subject: 'Hola\r\nBcc: todos@malo.example\u2028\u202Eadiós' })
     expect(subject).toBe('Hola Bcc: todos@malo.example adiós')
     expect(mail({ subject: 'a'.repeat(500) }).subject.length).toBeLessThanOrEqual(150)
+  })
+
+  it('leaves nothing in the subject that nobody could see', () => {
+    for (const unseen of ['\u034F', '\u3164', '\u1160', '\uFFA0', '\u180B', '\uFE0F', '\u{E0100}'])
+      expect(composeSubject(`Oferta${unseen}de aire`)).toBe('Oferta de aire')
+    // Nor does taking it away leave something else in its place.
+    expect(composeSubject('=\u034F?utf-8?B?SG9sYQ==?\uFE0F=')).not.toContain('=?')
   })
 })

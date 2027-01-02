@@ -71,7 +71,7 @@ describe('an agent', () => {
   })
 
   it.each([
-    ['waiting for approval', { state: 'waiting_approval' }],
+    ['waiting for approval', { state: 'waiting_approval', since: null }],
     ['waiting for somebody', { state: 'waiting_person', since: null }],
     ['waiting for somebody who is not slow', { state: 'waiting_person', since: null, slow: true }],
     ['stopped by somebody', { halted: true }],

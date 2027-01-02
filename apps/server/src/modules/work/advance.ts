@@ -4,8 +4,15 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { startFlow, wakeFlow } from '../../flows/index.ts'
 import { isHalted } from '../agents/index.ts'
+import {
+  type ActionSoFar,
+  actionsOf,
+  ofSteps,
+  ofTask,
+  withdrawActions,
+} from '../approvals/index.ts'
 import { A_DAY_S, type Flow, TASK_FLOW, TURN_FLOW } from './flows.ts'
-import { type Move, nextMove } from './next.ts'
+import { goesOf, isWrong, type Move, nextMove, reviewOf } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
 import { resultOf, whyNot } from './result.ts'
@@ -17,6 +24,7 @@ import {
   holdTask,
   isStandstill,
   isVisit,
+  PARLIX,
   partyOf,
   passThrough,
   toSummary,
@@ -51,17 +59,19 @@ async function advance(tx: OrgTx, runId: string, clock: TaskClock): Promise<numb
   if (!held) return null
   const daughters = await daughtersOf(tx, held.row.id)
   const asking = await pendingQuestions(tx, eq(question.taskId, held.row.id))
+  const actions = await actionsOf(tx, ofTask(held.row.id))
   const move = nextMove({
     steps: held.steps,
     isAsking: asking.length > 0,
     daughters,
+    actions,
     isHere: (agentId) => held.agents.has(agentId),
   })
   await takeUpAgain(tx, held, clock)
   await endVisits(tx, held, clock, move)
   // To hand something out is to do something: whoever stops the orchestrator stops that too.
   if (move.do !== 'wait' && !(await isHalted(tx, held.orchestrator.id))) {
-    await make(tx, held, move, clock)
+    await make(tx, held, move, actions, clock)
   }
   await show(tx, held)
   if (held.row.closedAt) {
@@ -101,6 +111,7 @@ async function make(
   tx: OrgTx,
   held: HeldTask,
   move: Exclude<Move, { do: 'wait' }>,
+  actions: readonly ActionSoFar[],
   { now }: TaskClock,
 ): Promise<void> {
   const { orchestrator, steps } = held
@@ -143,6 +154,8 @@ async function make(
           startedAt: now(),
         })
       }
+      const review = again && reviewOf(steps, again)
+      if (review && isWrong(review)) await takeBack(tx, goesOf(steps, plan.id, position))
       await passThrough(tx, held.row.id, agent.departmentId)
       await startTurn(tx, held, {
         kind: 'work',
@@ -165,7 +178,7 @@ async function make(
       return
     case 'close': {
       const { status } = move
-      const result = status === 'done' ? await resultOf(tx, steps) : whyNot(steps)
+      const result = status === 'done' ? await resultOf(tx, steps, actions) : whyNot(steps, actions)
       await addStep(tx, held, {
         kind: 'close',
         status,
@@ -179,6 +192,17 @@ async function make(
     }
   }
 }
+
+/**
+ * What these had asked for outside the company and has not left. Whoever does it again will ask for something else,
+ * and until then nobody should approve what somebody has found something wrong with.
+ */
+const takeBack = (tx: OrgTx, goes: readonly StepRow[]) =>
+  withdrawActions(tx, ofSteps(goes.map(({ id }) => id)), {
+    by: PARLIX,
+    why: 'Al revisar el trabajo ha salido que algo falla, y se vuelve a hacer.',
+    isLeaving: 'leave',
+  })
 
 /** A step for an agent, and the flow that does it when its turn comes. */
 async function startTurn(

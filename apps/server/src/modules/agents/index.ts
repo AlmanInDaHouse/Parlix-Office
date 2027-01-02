@@ -21,7 +21,6 @@ export {
   taskPiece,
   toolResultPiece,
 } from './context.ts'
-export { mayUse } from './gate.ts'
 export { isHalted } from './halts.ts'
 export {
   type AgentNow,
@@ -45,7 +44,7 @@ export {
 export { openModels } from './model/open.ts'
 export { dollars } from './money.ts'
 export { createOrchestrator, findOrchestrator } from './orchestrator.ts'
-export { readPolicies } from './policy.ts'
+export { type Powers, readPolicies, readPowers } from './policy.ts'
 export { agentRoutes } from './routes.ts'
 export { costOfSteps, costOfTask } from './usage.ts'
 export { type Watch, watch } from './watch.ts'

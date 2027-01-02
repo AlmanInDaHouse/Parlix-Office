@@ -19,7 +19,7 @@ export function composeMail({ to, subject, paragraphs, action, closing }: MailDr
   return {
     kind: 'mail',
     to,
-    subject: oneLine(subject),
+    subject: composeSubject(subject),
     text: [...paragraphs, link, closing].filter(Boolean).join('\n\n'),
     html: `<!doctype html>
 <html lang="es"><body style="margin:0;padding:32px;background:#f4f2ee;color:#22303c;font:16px/1.5 Arial,sans-serif">
@@ -41,13 +41,20 @@ const ENTITIES: Record<string, string> = {
 const asText = (text: string) => text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
 
 /**
- * Without control characters nor the invisible ones that turn the direction of the text around. Nor `=?`, with
- * which a mail says that what follows is written in another way: whoever gets it would read something else.
+ * Without control characters nor any other that nobody sees, like those that turn the direction of the text around.
+ * Nor `=?`, with which a mail says that what follows is written in another way: whoever gets it would read something
+ * else.
+ *
+ * Whoever shows somebody the subject of a mail before it is composed shows this, and composing it again gives the
+ * same: what is approved is what will be read.
  */
-const oneLine = (text: string) =>
+export const composeSubject = (text: string) =>
   text
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{DI}\p{Zl}\p{Zp}]+/gu, ' ')
     .replaceAll('=?', '= ?')
     .replace(/ {2,}/g, ' ')
     .trim()
     .slice(0, 150)
+    // Without half a letter at the end, nor the space that was before it.
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()

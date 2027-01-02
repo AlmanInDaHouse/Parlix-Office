@@ -6,7 +6,7 @@ import type { OutgoingMessage } from './message.ts'
 import { outbox } from './tables.ts'
 
 export type { Hold } from './box.ts'
-export { composeMail, type MailDraft } from './compose.ts'
+export { composeMail, composeSubject, type MailDraft } from './compose.ts'
 export type { OutgoingMessage } from './message.ts'
 
 /**
@@ -28,11 +28,9 @@ export type { OutgoingMessage } from './message.ts'
  * way is never sent again unless it is certain that it did not get there: if nobody can tell, it is
  * `doubtful` and a person decides, with `resolveOutgoing`. We would rather ask than write twice.
  *
- * To hold something back, the worker is given a `Hold` in main.ts. It is asked about each message right before
- * sending it, and what it holds stays `pending`, with the reason where people see it:
- *
- *   export const holdStopped: Hold = async (tx, { actionId }) =>
- *     actionId && (await isStopped(tx, actionId)) ? 'El agente está parado.' : null
+ * To hold something back, the worker is given a `Hold` in main.ts: `holdStopped`, in `approvals`. It is asked about
+ * each message right before sending it and again right before its last word, and what it holds stays `pending`, with
+ * the reason where people see it.
  *
  * Whoever changes that answer calls `wakeOutgoing` in the transaction that changes it. And whoever cancels what
  * was going to be sent calls `discardOutgoing` in the one that cancels it.
@@ -58,14 +56,22 @@ export async function wakeOutgoing(tx: OrgTx): Promise<void> {
 }
 
 /**
- * Leaves unsent what these actions had to send, because nobody wants it any more: their task has been cancelled.
- * What waits or has failed is `discarded` at once. One that is being sent stops before its last word, and if it
- * was already too late it says that it has left. One that is `doubtful` goes on being so, because it may have got
- * there, but nobody can send it again.
+ * Leaves unsent what these actions had to send, because nobody wants it any more: their task has been cancelled, or
+ * it is going to be written again. What waits or has failed is `discarded` at once. Gives back those of which it is
+ * certain that nothing has left nor will.
+ *
+ * With `stop`, one that is being sent stops before its last word, and if it was already too late it says that it has
+ * left. One that is `doubtful` goes on being so, because it may have got there, but nobody can send it again. With
+ * `leave`, neither of them is touched: whoever asks takes them for sent.
  */
-export async function discardOutgoing(tx: OrgTx, actionIds: readonly string[]): Promise<void> {
+export async function discardOutgoing(
+  tx: OrgTx,
+  actionIds: readonly string[],
+  { isLeaving = 'stop' }: { isLeaving?: 'stop' | 'leave' } = {},
+): Promise<string[]> {
   const isUpToOthers = sql`${outbox.status} IN ('sending', 'doubtful')`
-  await tx
+  const isFrom = (ids: readonly string[]) => inArray(outbox.actionId, [...ids])
+  const touched = await tx
     .update(outbox)
     .set({
       unwanted: true,
@@ -74,10 +80,19 @@ export async function discardOutgoing(tx: OrgTx, actionIds: readonly string[]): 
     })
     .where(
       and(
-        inArray(outbox.actionId, [...actionIds]),
+        isFrom(actionIds),
         notInArray(outbox.status, ['sent', 'discarded']),
+        isLeaving === 'leave' ? sql`NOT ${isUpToOthers}` : undefined,
       ),
     )
+    .returning({ actionId: outbox.actionId })
+  const rows = await tx
+    .select({ actionId: outbox.actionId })
+    .from(outbox)
+    .where(isFrom(touched.flatMap(({ actionId }) => actionId ?? [])))
+    .groupBy(outbox.actionId)
+    .having(sql`bool_and(${outbox.status} = 'discarded')`)
+  return rows.flatMap(({ actionId }) => actionId ?? [])
 }
 
 /**

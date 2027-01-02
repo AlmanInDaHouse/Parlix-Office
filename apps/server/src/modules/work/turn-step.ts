@@ -5,6 +5,7 @@ import type { ModelPort, ModelRole } from '../../ports/model.ts'
 import type { StoragePort } from '../../ports/storage.ts'
 import type { Slots } from '../../slots.ts'
 import { type CallModel, isHalted } from '../agents/index.ts'
+import type { OutsideTools } from '../approvals/index.ts'
 import { wakeTask } from './advance.ts'
 import { show } from './show.ts'
 import { changeStep, type HeldTask, holdTask, toSummary } from './steps.ts'
@@ -18,6 +19,7 @@ export interface TurnDependencies {
   hub: Pick<EventHub, 'subscribe'>
   models: ModelPort
   storage: StoragePort
+  outside: OutsideTools
   callModel: CallModel
   slots: Slots
   now(): Date

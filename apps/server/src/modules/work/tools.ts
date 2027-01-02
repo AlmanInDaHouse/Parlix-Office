@@ -3,9 +3,10 @@ import {
   type JsonValue,
   TOOLS,
   type ToolInput,
-  type ToolName,
+  ToolName,
   type ToolOutput,
 } from '@office/contracts'
+import type * as z from 'zod'
 import { isOutage, type OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
@@ -14,14 +15,22 @@ import {
   type AgentNow,
   type ContextPiece,
   dataOf,
-  mayUse,
   readContext,
   type ToolCall,
   type ToolResult,
 } from '../agents/index.ts'
+import {
+  askFirst,
+  type Before,
+  isOutside,
+  type OutsideTools,
+  propose,
+  toldAgent,
+} from '../approvals/index.ts'
 import { prepareOffer, readDocument, searchDocuments } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { findInDirectory } from '../people/index.ts'
+import { goesBefore, isWrong, reviewOf } from './next.ts'
 import { daughtersOf, openTask } from './open.ts'
 import type { HeldTask } from './steps.ts'
 import type { StepRow } from './tables.ts'
@@ -33,6 +42,8 @@ export interface ToolTurn {
   held: HeldTask
   step: StepRow
   storage: StoragePort
+  /** How each tool that reaches outside the company is done. Here they are only proposed. */
+  outside: OutsideTools
 }
 
 interface Use extends ToolTurn {
@@ -47,7 +58,10 @@ type Run<T extends ToolName> = (
   input: ToolInput<T>,
 ) => Promise<{ output: ToolOutput<T>; dataUsed: readonly DataUsed[] }>
 
-/** The ones that there are. The rest are in the contract, and their specs bring them. */
+/**
+ * The ones that there are, of those that stay inside. The rest are in the contract, and their specs bring them.
+ * Nobody else may run one: what is not asked for through `useTool` has not been through the gate.
+ */
 const RUN: { [T in ToolName]?: Run<T> } = {
   'directory.find': async (tx, { agent, held: { row } }, input) =>
     findInDirectory(
@@ -68,8 +82,9 @@ const RUN: { [T in ToolName]?: Run<T> } = {
 }
 
 /**
- * Does what a model has asked for, if its agent may. Whatever goes wrong is for the model to know, and undoes
- * only what the tool was doing: neither the turn nor what is already written are its fault.
+ * Does what a model has asked for, if the gate lets its agent, or leaves it proposed when it reaches outside the
+ * company. Whatever goes wrong, also in the gate itself, is a no for the model to know, and undoes only what the
+ * tool was doing: neither the turn nor what is already written are its fault.
  */
 export async function useTool(
   tx: OrgTx,
@@ -79,18 +94,15 @@ export async function useTool(
   const no = (refused: string) => ({ result: { callId, tool, refused }, dataUsed: [] })
   const agent = turn.held.agents.get(turn.step.agentId ?? '')
   if (!agent) return no('Ya no trabajas aquí.')
-  const answer = await mayUse(tx, agent.id, tool)
-  if (!answer.allowed) return no(answer.why)
-  const name = tool as ToolName
-  const run = RUN[name] as Run<ToolName> | undefined
-  if (!run) return no(`«${TOOLS[name].label}» todavía no está hecho en Parlix. Dilo al terminar.`)
-  const given = (await readContext(tx, turn.step.id))?.pieces ?? []
+  const name = ToolName.safeParse(tool)
+  if (!name.success) return no('No tienes ninguna herramienta que se llame así.')
   try {
     const { output, dataUsed } = await tx.transaction((inner) =>
-      run(
+      throughTheGate(
         Object.assign(inner, { orgId: tx.orgId }),
-        { ...turn, agent, given },
-        input as ToolInput<ToolName>,
+        { ...turn, agent },
+        name.data,
+        input,
       ),
     )
     return { result: { callId, tool, output: output as unknown as JsonValue }, dataUsed }
@@ -101,6 +113,62 @@ export async function useTool(
     report(`Falla la herramienta ${tool}`, error)
     return no('La herramienta ha fallado, y no es por lo que has pedido. Sigue sin ella.')
   }
+}
+
+async function throughTheGate(
+  tx: OrgTx,
+  turn: ToolTurn & Pick<Use, 'agent'>,
+  tool: ToolName,
+  asked: JsonValue,
+): Promise<{ output: ToolOutput<ToolName>; dataUsed: readonly DataUsed[] }> {
+  const { agent, held, step, outside } = turn
+  const given = (await readContext(tx, step.id))?.pieces ?? []
+  const dataUsed = inFront(given, held.row.id)
+  const { label, effect, input: format } = TOOLS[tool]
+  if (isOutside(effect)) {
+    const taskId = held.row.id
+    const before = timesBefore(held.steps, step)
+    const wanted = { agent, taskId, stepId: step.id, tool, input: asked, dataUsed, before }
+    return { output: await propose(tx, outside, wanted), dataUsed: [] }
+  }
+  const verdict = await askFirst(tx, agent.id, tool, dataUsed)
+  if (verdict.answer === 'refuse') throw new ApiFailure('forbidden', toldAgent(verdict.rule, tool))
+  // Nothing that stays inside asks for a person. If it ever does, nobody is there to answer.
+  if (verdict.answer === 'ask') throw new Error(`«${label}» pide permiso y no sale de la empresa`)
+  const run = RUN[tool] as Run<ToolName> | undefined
+  if (!run) {
+    throw new ApiFailure(
+      'conflict',
+      `«${label}» todavía no está hecho en Parlix. Dilo al terminar.`,
+    )
+  }
+  const input = (format as z.ZodType<ToolInput<ToolName>>).safeParse(asked)
+  if (!input.success) throw new ApiFailure('invalid', `No es lo que pide «${label}».`)
+  return run(tx, { ...turn, given }, input.data)
+}
+
+/** The other times that somebody has done this part. */
+function timesBefore(steps: readonly StepRow[], step: StepRow): Before {
+  const goes = goesBefore(steps, step)
+  const last = goes.at(-1)
+  const review = last && reviewOf(steps, last)
+  return {
+    stepIds: goes.map(({ id }) => id),
+    isCorrection: review !== undefined && isWrong(review),
+  }
+}
+
+/**
+ * All the data that it has in front, for the gate. A piece that is not to be trusted and does not say where it
+ * comes from counts as well: what is asked for in a task may have been written outside.
+ */
+function inFront(given: readonly ContextPiece[], taskId: string): DataUsed[] {
+  const dataUsed = dataOf(given)
+  if (dataUsed.some(({ trusted }) => !trusted) || given.every(({ part }) => part.trusted)) {
+    return dataUsed
+  }
+  const label = 'Lo que se pide en la tarea, escrito fuera'
+  return [...dataUsed, { kind: 'task', id: taskId, label, sensitivity: 'internal', trusted: false }]
 }
 
 /** The only way to get something from another department (R12): through the orchestrator, like everybody. */

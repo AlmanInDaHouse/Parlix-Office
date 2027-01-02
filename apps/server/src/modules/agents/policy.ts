@@ -1,3 +1,4 @@
+import type { Autonomy, ToolName } from '@office/contracts'
 import type { OrganizationPolicy, Policy, PolicyLevel } from '@office/contracts/api'
 import { eq, sql } from 'drizzle-orm'
 import { isUuid, type OrgTx } from '../../db/index.ts'
@@ -15,6 +16,8 @@ import {
   beyond,
   beyondItself,
   DEFAULT_POLICY,
+  effectiveLimits,
+  forbiddenIn,
   inOrder,
   type Levels,
   NOTHING_OF_ITS_OWN,
@@ -52,6 +55,26 @@ export async function readLevels(
   const [row] = await tx.select().from(agent).where(eq(agent.id, agentId))
   if (!row) return null
   return { agent: row, levels: levelsOf(row, await grantsOf(tx, agentId), await readPolicies(tx)) }
+}
+
+/** What the gate has to know of an agent, with each thing apart for it to say which one answers. */
+export interface Powers {
+  autonomy: Autonomy
+  /** What it has been allowed to use. */
+  granted: ReadonlySet<ToolName>
+  /** What the company or its department do not let anybody use. */
+  forbidden: ReadonlySet<ToolName>
+}
+
+/** As they are right now, or null when there is no such agent. */
+export async function readPowers(tx: OrgTx, agentId: string): Promise<Powers | null> {
+  const found = await readLevels(tx, agentId)
+  if (!found) return null
+  return {
+    autonomy: effectiveLimits(found.levels).autonomy,
+    granted: new Set(found.levels.agent.tools),
+    forbidden: forbiddenIn(found.levels),
+  }
 }
 
 /** What an agent has been allowed to use, whatever is said above. */

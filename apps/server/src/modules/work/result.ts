@@ -1,22 +1,27 @@
 import type { OrchestratorPlan } from '@office/contracts'
 import type { OrgTx } from '../../db/index.ts'
+import type { ActionSoFar } from '../approvals/index.ts'
 import { listDuties } from '../people/index.ts'
-import { PLANS_MAX, partsDone } from './next.ts'
+import { type PartDone, PLANS_MAX, partsDone } from './next.ts'
 import type { StepRow } from './tables.ts'
 import { quoted } from './words.ts'
 
 const list = (items: readonly string[]) => items.map((item) => `- ${item}`).join('\n')
 
 /** What a task leaves for whoever asked for it: what has been done, what is still missing and who goes on. */
-export async function resultOf(tx: OrgTx, steps: readonly StepRow[]): Promise<string> {
-  const parts = partsDone(steps)
+export async function resultOf(
+  tx: OrgTx,
+  steps: readonly StepRow[],
+  actions: readonly ActionSoFar[],
+): Promise<string> {
+  const parts = partsDone(steps, actions)
   const plan = steps.findLast(({ kind }) => kind === 'plan')?.outcome as OrchestratorPlan | null
   const { closeReason = null, handoffTo = null } = plan ?? {}
   // The one who closes it has seen what the others were missing, and says what still is.
   const missing = closeReason ? [] : [...new Set(parts.flatMap(({ result }) => result.missing))]
   const problems = parts.flatMap(({ problems }) => problems)
   return [
-    ...parts.map(({ result }) => result.summary),
+    ...parts.flatMap(saidOf),
     closeReason,
     missing.length > 0 && `Falta:\n${list(missing)}`,
     problems.length > 0 && `Al revisarlo ha salido esto, y sigue sin arreglar:\n${list(problems)}`,
@@ -40,9 +45,12 @@ async function whoIsNext(tx: OrgTx, responsibilityId: string): Promise<string> {
   return `Aquí sigue ${who}. Parlix todavía no sabe dejarle la tarjeta: hay que avisarle a mano.`
 }
 
+/** What a part says of itself and, behind, what it asked to do and has not been done: it could not know. */
+const saidOf = ({ result, undone }: PartDone) => [result.summary, ...undone]
+
 /** Why it has not come out, for the same people. */
-export function whyNot(steps: readonly StepRow[]): string {
-  const parts = partsDone(steps).map(({ result }) => result.summary)
+export function whyNot(steps: readonly StepRow[], actions: readonly ActionSoFar[]): string {
+  const parts = partsDone(steps, actions).flatMap(saidOf)
   const failed = steps.findLast(({ kind }) => kind === 'plan' || kind === 'work')
   const why =
     failed?.status === 'failed'

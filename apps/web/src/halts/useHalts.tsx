@@ -1,4 +1,4 @@
-import { can, type Halt, type HaltScope, type Session } from '@office/contracts/api'
+import { type AgentLive, can, type Halt, type HaltScope, type Session } from '@office/contracts/api'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { read, write } from '../api/queries.ts'
@@ -90,33 +90,41 @@ export function useHaltOf({
   }
 }
 
+const namesOf = (agents: readonly AgentLive[]) => agents.map(({ name }) => name).join(', ')
+
 /** Before it happens: what each one had half way goes on by itself, and nobody presses anything else. */
 function WhatGoesOn({ goOn, stay }: ReturnType<typeof afterLifting>) {
   const agents = useOffice().snapshot?.agents ?? []
   const named = (ids: readonly string[]) => agents.filter(({ agentId }) => ids.includes(agentId))
   const [going, staying] = [named(goOn), named(stay)]
+  const isIdle = ({ state, detail }: AgentLive) => state === 'idle' && !detail
+  const busy = going.filter((agent) => !isIdle(agent))
+  const idle = going.filter(isIdle)
   return (
     <div className="space-y-3">
-      {going.length > 0 ? (
+      {busy.length > 0 && (
         <div>
-          <p>Siguen por donde iban:</p>
+          <p>
+            {busy.length === 1 ? 'Sigue' : 'Siguen'} por donde iba{busy.length === 1 ? '' : 'n'}:
+          </p>
           <ul className="list-disc pl-5">
-            {going.map(({ agentId, name, detail, state }) => (
+            {busy.map(({ agentId, name, detail }) => (
               <li key={agentId} className="wrap-break-word">
                 {name}
-                {detail ? `, con «${detail}»` : state === 'idle' ? ', sin nada pendiente' : ''}
+                {detail && `, con «${detail}»`}
               </li>
             ))}
           </ul>
         </div>
-      ) : (
-        <p>Nadie va a seguir todavía.</p>
       )}
-      {staying.length > 0 && (
+      {idle.length > 0 && (
         <p>
-          Siguen parados, porque alguien los ha parado aparte:{' '}
-          {staying.map(({ name }) => name).join(', ')}.
+          No tenía{idle.length === 1 ? '' : 'n'} nada a medias: {namesOf(idle)}.
         </p>
+      )}
+      {going.length === 0 && <p>Nadie va a seguir todavía.</p>}
+      {staying.length > 0 && (
+        <p>Siguen parados, porque alguien los ha parado aparte: {namesOf(staying)}.</p>
       )}
     </div>
   )

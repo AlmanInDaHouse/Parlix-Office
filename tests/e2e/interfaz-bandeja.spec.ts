@@ -205,7 +205,7 @@ test('se para a un agente a medias desde otra pantalla, y al ponerlo en marcha a
   const sheet = page.getByRole('region', { name: 'Agente de marketing' })
   await sheet.getByRole('button', { name: 'Volver a ponerlo en marcha' }).click()
   const question = page.getByRole('alertdialog')
-  await expect(question).toContainText('Siguen por donde iban')
+  await expect(question).toContainText('Sigue por donde iba')
   await expect(question).toContainText('Agente de marketing')
   await expect(question.getByRole('button', { name: 'Dejarlo parado' })).toBeFocused()
   await question.getByRole('button', { name: 'Ponerlo en marcha' }).click()
@@ -265,7 +265,7 @@ test('con toda la empresa parada se dice en todas las pantallas, y se vuelve a p
     await expect(strip).toContainText('Todos los agentes están parados')
   }
   await strip.getByRole('button', { name: 'Volver a ponerlos en marcha' }).click()
-  await page.getByRole('button', { name: 'Ponerlos en marcha' }).click()
+  await page.getByRole('button', { name: 'Ponerlos en marcha', exact: true }).click()
   await expect(strip).toBeHidden()
 })
 

@@ -69,8 +69,8 @@ function AgentSheet({ found: { agent, place, how }, office }: SheetProps<'agent'
         {agent.detail && <p>{agent.detail}</p>}
         <p className="text-soft">{slow ? SLOW : MEANS[key]}</p>
       </div>
-      <HaltOfAgent agent={agent} />
       <Asks agent={agent} />
+      <HaltOfAgent agent={agent} />
       <Facts>
         {/* The server only says which one it is to whoever can read it. */}
         {agent.taskId && !(agent.orchestrator && key === 'waiting_person') && (

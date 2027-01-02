@@ -1,5 +1,5 @@
 import type { AgentLive } from '@office/contracts/api'
-import { useLive } from '../live/store.ts'
+import { useDepartmentName } from '../inspector/parts.tsx'
 import { Button } from '../ui/index.ts'
 import { Why } from './Halts.tsx'
 import { useHaltOf, useHalts } from './useHalts.tsx'
@@ -48,9 +48,7 @@ export function HaltOfDepartment({
   /** It is on the sheet of one of its agents, which is stopped because of this. */
   isReached?: boolean
 }) {
-  const name = useLive(({ snapshot }) =>
-    snapshot?.departments.find(({ departmentId }) => departmentId === id),
-  )?.name
+  const name = useDepartmentName(id)
   const halts = useHalts() ?? []
   const isAll = halts.some(({ scope }) => scope.type === 'organization')
   const it = useHaltOf({ scope: { type: 'department', id }, name: name ?? 'este departamento' })

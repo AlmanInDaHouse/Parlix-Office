@@ -1,11 +1,10 @@
 import { can } from '@office/contracts/api'
 import { useQueries } from '@tanstack/react-query'
 import { useSession } from '../frame/session.ts'
-import { DepartmentName } from '../inspector/parts.tsx'
 import { buttonLook, cx, Notice, StatusMark, WHOLE_ROW } from '../ui/index.ts'
 import { Section } from '../work/Parts.tsx'
 import { isKept } from '../work/useTask.ts'
-import { ApprovalLink } from './links.tsx'
+import { ApprovalLink, WhoRuns } from './links.tsx'
 import { approvalQuery } from './useApproval.ts'
 import { lookOf, titleOf } from './words.ts'
 
@@ -50,8 +49,7 @@ export function AsksPermission({ approvalIds, isBeside }: OfTask) {
         title={`${agentName} ha pedido permiso para «${titleOf(approval)}»`}
         action={link}
       >
-        Puede dárselo quien lleva{' '}
-        {departmentId ? <DepartmentName id={departmentId} /> : 'la empresa en Parlix Office.'}
+        Puede dárselo <WhoRuns id={departmentId} />.
       </Notice>
     )
   })
@@ -65,33 +63,35 @@ export function PermissionsOfTask({ approvalIds, isBeside, level }: OfTask & { l
   return (
     <Section title="Permisos que ha pedido" level={level}>
       <ul className="divide-y divide-line border-line border-b">
-        {approvals.map(({ id, approval }) => (
-          <li key={id} className="wrap-break-word relative py-3 first:pt-0">
-            {approval ? (
-              <>
-                <ApprovalLink
-                  approvalId={id}
-                  isBeside={isBeside}
-                  className={cx('text-mat underline-offset-4 hover:underline', WHOLE_ROW)}
-                >
-                  {titleOf(approval)}
-                </ApprovalLink>
-                <div>
-                  <StatusMark
-                    {...lookOf(approval, can(session, 'approvals.decide', approval.departmentId))}
-                  />
-                </div>
-                {approval.decided?.by.type === 'user' && (
-                  <p className="text-sm text-soft">Lo decidió {approval.decided.by.label}</p>
-                )}
-              </>
-            ) : approval === null ? (
-              'Un permiso que no puedes ver'
-            ) : (
-              <span className="text-soft">Buscándolo…</span>
-            )}
-          </li>
-        ))}
+        {approvals.map(({ id, approval }) => {
+          const isPending = approval?.status === 'pending'
+          const isMine = can(session, 'approvals.decide', approval?.departmentId ?? null)
+          return (
+            <li key={id} className="wrap-break-word relative py-3 first:pt-0">
+              {approval ? (
+                <>
+                  <ApprovalLink
+                    approvalId={id}
+                    isBeside={isBeside}
+                    className={cx('text-mat underline-offset-4 hover:underline', WHOLE_ROW)}
+                  >
+                    {titleOf(approval)}
+                  </ApprovalLink>
+                  <div>
+                    <StatusMark {...lookOf(approval, isMine)} waits={isPending && isMine} />
+                  </div>
+                  {approval.decided?.by.type === 'user' && (
+                    <p className="text-sm text-soft">Lo decidió {approval.decided.by.label}</p>
+                  )}
+                </>
+              ) : approval === null ? (
+                'Un permiso que no puedes ver'
+              ) : (
+                <span className="text-soft">Buscándolo…</span>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </Section>
   )

@@ -75,6 +75,11 @@ export function AgentName({ agent }: { agent: AgentLive }) {
   )
 }
 
+/** What a department is called, to put it in a sentence. */
+export const useDepartmentName = (id: string | null) =>
+  useLive(({ snapshot }) => snapshot?.departments.find(({ departmentId }) => departmentId === id))
+    ?.name
+
 export function DepartmentName({ id }: { id: string | null }) {
   const department = useLive((state) =>
     state.snapshot?.departments.find(({ departmentId }) => departmentId === id),

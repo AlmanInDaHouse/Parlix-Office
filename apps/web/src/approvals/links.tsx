@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { writeApproval } from '../address.ts'
+import { useDepartmentName } from '../inspector/parts.tsx'
 
 /** To a request: next to where one is, in the office, or to its own page. */
 export function ApprovalLink({
@@ -27,4 +28,9 @@ export function ApprovalLink({
       {children}
     </Link>
   )
+}
+
+/** Who can decide something of this department, or of none: «quien lleva Atención al cliente». */
+export function WhoRuns({ id }: { id: string | null }) {
+  return <>quien lleva {useDepartmentName(id) ?? 'la empresa en Parlix Office'}</>
 }

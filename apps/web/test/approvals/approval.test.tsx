@@ -385,6 +385,7 @@ describe('turning it down', () => {
     await title()
     await write()
     await press('Volver')
+    expect(document.activeElement?.textContent).toBe('Rechazar')
     expect(can('Aprobar')).toBe(true)
     await press('Rechazar')
     expect(screen.getByRole('textbox')).toHaveProperty('value', 'Los martes no')
@@ -520,6 +521,7 @@ describe('changing the text', () => {
     expect(can('Rechazar')).toBe(false)
     await press('Dejarlo como estaba')
     expect(can('Aprobar')).toBe(true)
+    expect(document.activeElement?.textContent).toBe('Cambiar el texto')
     expect(main().textContent).toContain('el martes a las diez')
   })
 

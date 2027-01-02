@@ -18,6 +18,7 @@ export function Preview({
   canChange,
   hasChanged,
   onSave,
+  onLeave,
 }: {
   approval: Approval
   level: 2 | 3
@@ -26,6 +27,8 @@ export function Preview({
   /** It is not what they began to change, and they have not said yet that they have seen it. */
   hasChanged: boolean
   onSave: (body: string) => void
+  /** They leave it as it was. */
+  onLeave: () => void
 }) {
   const preview = previewOf(approval.action)
   const { text } = useDeciding(approval.id)
@@ -47,7 +50,7 @@ export function Preview({
   return (
     <Section title={isOver(approval) ? 'El correo' : 'El correo que saldrá'} level={level}>
       {/* A sheet on top of the sheet: this is what will leave the company, and everything around it will not. */}
-      <div className="rounded-sheet border border-rule">
+      <div className="max-w-3xl rounded-sheet border border-rule">
         <dl className="divide-y divide-line border-rule border-b">
           <Line name="Para">{to}</Line>
           <Line name="De">{from}</Line>
@@ -58,22 +61,13 @@ export function Preview({
         <div className="wrap-break-word space-y-4 p-4">
           {notice && <p className="whitespace-pre-wrap text-soft">{notice}</p>}
           {isChanging ? (
-            <Change {...{ approval, body, text, hasChanged, onSave }} />
+            <Change {...{ approval, body, text, hasChanged, onSave, onLeave }} />
           ) : (
             <p className="whitespace-pre-wrap">{body}</p>
           )}
           <p className="whitespace-pre-wrap text-soft">{signature}</p>
         </div>
       </div>
-      {canChange && !isChanging && (
-        <Button
-          isSmall
-          className="mt-3"
-          onClick={() => keepDeciding(approval.id, { text: body, from: approval })}
-        >
-          Cambiar el texto
-        </Button>
-      )}
     </Section>
   )
 }
@@ -96,12 +90,14 @@ function Change({
   text,
   hasChanged,
   onSave,
+  onLeave,
 }: {
   approval: Approval
   body: string
   text: string
   hasChanged: boolean
   onSave: (body: string) => void
+  onLeave: () => void
 }) {
   const { sending } = useDeciding(id)
   const [error, setError] = useState<string | null>(null)
@@ -141,7 +137,10 @@ function Change({
         </Button>
         <Button
           busy={sending === 'revise' && 'Dejarlo como estaba'}
-          onClick={() => dropDeciding(id)}
+          onClick={() => {
+            dropDeciding(id)
+            onLeave()
+          }}
         >
           Dejarlo como estaba
         </Button>

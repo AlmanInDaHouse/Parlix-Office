@@ -34,6 +34,7 @@ const agentCalled = (name: string) => {
   return found
 }
 export const CARE = agentCalled('Agente de atención')
+const CHIEF = agentCalled('Orquestador')
 /** One that the example company does not have: whoever looks at it is told that there was something else. */
 const GONE = '0a0000ff-0000-4000-8000-00000000dead'
 
@@ -70,7 +71,7 @@ export async function askPermission({
   ]
   try {
     return await database.withOrg(brisaNorte.id, async (tx) => {
-      const [taskId, stepId] = [randomUUID(), randomUUID()]
+      const [taskId, planId, stepId] = [randomUUID(), randomUUID(), randomUUID()]
       await tx.insert(task).values({
         id: taskId,
         runId: taskId,
@@ -81,15 +82,56 @@ export async function askPermission({
         requestedBy: { type: 'external', id: null, label: 'Marina Ruiz' },
         budgetUsd: 0.25,
       })
-      await tx.insert(taskStep).values({
-        id: stepId,
-        taskId,
-        index: 0,
-        kind: 'work',
-        status: 'started',
-        title: 'Contestar al cliente',
-        agentId: CARE.id,
+      // What the agents have already done when somebody gets to see what one of them asks.
+      const [part, at] = ['Contestar al cliente', new Date()]
+      const done = { taskId, status: 'done', startedAt: at, finishedAt: at } as const
+      const by = ({ id, name }: { id: string; name: string }) => ({
+        agentId: id,
+        party: { type: 'agent' as const, id, label: name },
       })
+      await tx.insert(taskStep).values([
+        {
+          ...done,
+          ...by(CHIEF),
+          id: planId,
+          index: 0,
+          kind: 'plan',
+          title: 'Repartir el trabajo',
+          summary: 'Lo lleva atención al cliente.',
+          outcome: {
+            title,
+            summary: 'Lo lleva atención al cliente.',
+            decision: 'work',
+            steps: [{ agentId: CARE.id, title: part, instruction: 'Propón una visita.' }],
+            handoffTo: null,
+            question: null,
+            closeReason: null,
+          },
+        },
+        {
+          ...done,
+          ...by(CARE),
+          id: stepId,
+          index: 1,
+          kind: 'work',
+          title: part,
+          summary: 'He preparado la respuesta. Falta el permiso para enviarla.',
+          planStepId: planId,
+          planPosition: 0,
+          outcome: { summary: 'He preparado la respuesta.', missing: [], documentIds: [] },
+        },
+        {
+          ...done,
+          ...by(CHIEF),
+          index: 2,
+          kind: 'review',
+          title: part,
+          summary: 'Está bien.',
+          reviewsStepId: stepId,
+          reviewsAgentId: CARE.id,
+          outcome: { ok: true, problems: [] },
+        },
+      ])
       const row = await tasksOfActions.change(tx, taskId, () =>
         openAction(
           tx,

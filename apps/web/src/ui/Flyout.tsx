@@ -44,8 +44,10 @@ export function Flyout({ label, name, title, children, look, className }: Flyout
         popover="auto"
         aria-labelledby={`${id}-title`}
         style={{ positionAnchor: anchor }}
-        // Before it is seen, and not once it is there: it would open empty and then jump.
-        onBeforeToggle={(event) => setOpen(event.newState === 'open')}
+        // Before it is seen: it would open empty and then jump. And it is emptied once it is closed, not before: the
+        // browser gives the keyboard back to the button only if it finds it still inside.
+        onBeforeToggle={(event) => event.newState === 'open' && setOpen(true)}
+        onToggle={(event) => event.newState === 'closed' && setOpen(false)}
         onClick={({ target, currentTarget }) => {
           const link = target instanceof Element && target.closest('a')
           // Not the ones of a question that has been opened from here.

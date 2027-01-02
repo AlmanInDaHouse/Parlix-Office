@@ -17,7 +17,7 @@ export function Halts() {
   return (
     <Flyout
       title="Parar agentes"
-      look={cx(buttonLook('quiet'), 'max-lg:text-sm')}
+      look={cx(buttonLook('quiet'), 'max-lg:text-sm max-sm:px-1.5')}
       label={
         <>
           Parar
@@ -39,23 +39,29 @@ function Board() {
   const { agents, departments } = snapshot
   const isAll = halts.some(({ scope }) => scope.type === 'organization')
   const isStopped = (id: string) =>
-    halts.some(({ scope }) => scope.type === 'department' && scope.id === id)
+    halts.some(({ scope }) => scope.type !== 'organization' && scope.id === id)
   const row = { reason: reason.trim() || null, onStopped: () => setReason('') }
-  const agentRows = (departmentId: string | null, isWith: string | null) =>
-    agents
-      .filter((agent) => agent.departmentId === departmentId)
-      .map((agent) => (
-        <Row
-          key={agent.agentId}
-          {...row}
-          scope={{ type: 'agent', id: agent.agentId }}
-          name={agent.name}
-          agentDepartmentId={departmentId}
-          stops={`Parar a ${agent.name}`}
-          starts={`Poner en marcha a ${agent.name}`}
-          isWith={isWith}
-        />
-      ))
+  // With everybody stopped, of each one there is only something to say if somebody has stopped it apart.
+  const agentsOf = (id: string | null) =>
+    agents.filter(
+      ({ agentId, departmentId }) => departmentId === id && (!isAll || isStopped(agentId)),
+    )
+  const shown = departments.filter(
+    ({ departmentId: id }) => !isAll || isStopped(id) || agentsOf(id).length > 0,
+  )
+  const agentRows = (departmentId: string | null, isWith: string | null = null) =>
+    agentsOf(departmentId).map((agent) => (
+      <Row
+        key={agent.agentId}
+        {...row}
+        scope={{ type: 'agent', id: agent.agentId }}
+        name={agent.name}
+        agentDepartmentId={departmentId}
+        stops={`Parar a ${agent.name}`}
+        starts={`Poner en marcha a ${agent.name}`}
+        isWith={isWith}
+      />
+    ))
   return (
     <div className="mt-2 space-y-4">
       <p className="text-soft">
@@ -80,8 +86,8 @@ function Board() {
           starts="Poner en marcha a todos los agentes"
           isStrong
         />
-        {agentRows(null, isAll ? 'los demás' : null)}
-        {departments.map(({ departmentId, name, color }) => (
+        {agentRows(null)}
+        {shown.map(({ departmentId, name, color }) => (
           <Row
             key={departmentId}
             {...row}
@@ -93,10 +99,7 @@ function Board() {
             isWith={isAll ? 'los demás' : null}
             isStrong
           >
-            {agentRows(
-              departmentId,
-              isAll ? 'los demás' : isStopped(departmentId) ? 'su departamento' : null,
-            )}
+            {agentRows(departmentId, isStopped(departmentId) ? 'su departamento' : null)}
           </Row>
         ))}
       </ul>
@@ -141,12 +144,12 @@ function Row({
       <div
         className={cx('flex items-start gap-3 py-2', !isStrong && scope.type === 'agent' && 'pl-5')}
       >
-        <div className="min-w-0 flex-1 pt-1">
-          <p className={cx('wrap-break-word flex gap-2', isStrong && 'font-[560]')}>
-            {mark}
-            {name}
-          </p>
-          <Why halts={own} isWith={isWith ?? null} mayStart={mayStart} />
+        <div className="flex min-w-0 flex-1 gap-2 pt-1">
+          {mark}
+          <div className="min-w-0">
+            <p className={cx('wrap-break-word', isStrong && 'font-[560]')}>{name}</p>
+            <Why halts={own} isWith={isWith ?? null} mayStart={mayStart} />
+          </div>
         </div>
         {own.length > 0
           ? mayStart && (

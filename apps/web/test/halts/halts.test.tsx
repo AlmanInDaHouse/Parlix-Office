@@ -144,6 +144,29 @@ describe('stopping from any page', () => {
     expect(text).not.toMatch(/\d:\d\d|desde/)
   })
 
+  it('gives the keyboard back to its button on closing, also from a button that has changed inside', async () => {
+    start('/lista')
+    const panel = await look()
+    await press(panel, 'Parar a Agente de IT')
+    const inside = await within(panel).findByRole('button', {
+      name: 'Poner en marcha a Agente de IT',
+    })
+    expect(document.activeElement).toBe(inside)
+    act(() => panel.hidePopover())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Parar agentes/ }))
+    // Nobody reads what is closed.
+    expect(panel.querySelector('button')).toBeNull()
+  })
+
+  it('with everybody stopped, of the rest it only says who has been stopped apart', async () => {
+    halts = [halt(), own(IT, { reason: 'Está de pruebas' })]
+    start('/lista')
+    const rows = within(await look())
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('p')?.textContent)
+    expect(rows).toEqual(['Todos los agentes', 'Ciberseguridad e IT', 'Agente de IT'])
+  })
+
   it('when it is cut, does not say that it is done nor that it is not', async () => {
     start('/lista', { 'POST /api/halts': cut })
     const panel = await look()
@@ -190,6 +213,15 @@ describe('starting again', () => {
       expect(sent).toEqual([{ scope: { type: 'agent', id: IT }, halted: false, reason: null }]),
     )
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('of who had nothing half way it does not say that they go on with it', async () => {
+    halts = [halt({ scope: { type: 'department', id: CARE }, agentIds: [ASKS] })]
+    start('/lista')
+    await press(await look(), 'Poner en marcha a todo Atención al cliente')
+    const text = (await screen.findByRole('alertdialog')).textContent
+    expect(text).toContain('No tenía nada a medias: Agente de atención.')
+    expect(text).not.toMatch(/Siguen? por donde/)
   })
 
   it('says who will go on being stopped, because somebody stopped them apart', async () => {

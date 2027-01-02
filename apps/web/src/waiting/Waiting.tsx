@@ -22,7 +22,7 @@ export function Waiting() {
         label={failure ? 'No se sabe si te espera algo' : howMany(items?.length)}
         look={cx(
           buttonLook('quiet'),
-          'max-lg:text-sm',
+          'max-lg:text-sm max-sm:px-1.5',
           isMine ? 'font-[620] text-pencil' : 'text-soft',
         )}
       >

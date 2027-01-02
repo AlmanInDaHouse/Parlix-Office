@@ -9,7 +9,6 @@ import { write } from '../api/queries.ts'
 import { isSameText } from '../drafts.ts'
 import { when } from '../format.ts'
 import { useSession } from '../frame/session.ts'
-import { DepartmentName } from '../inspector/parts.tsx'
 import { announce, Button, Fact, Facts, Notice, StatusMark } from '../ui/index.ts'
 import { PartyLink, TaskLink } from '../work/links.tsx'
 import { Section } from '../work/Parts.tsx'
@@ -24,6 +23,7 @@ import {
   useDeciding,
   useDecidings,
 } from './draft.ts'
+import { WhoRuns } from './links.tsx'
 import { Preview } from './Preview.tsx'
 import { Used } from './Used.tsx'
 import { approvalQuery, useIsHalted } from './useApproval.ts'
@@ -68,11 +68,16 @@ export function ApprovalView({
     hasActed.current = false
   }, [status, approval, draft, goToTop, hasActed])
 
+  // Where the keyboard goes back to when they leave the text as it was.
+  const [isBack, setBack] = useState(false)
+  const canChange = isPending && mayDecide && action.tool === 'mail.reply'
+
   const level = isBeside ? 3 : 2
   const at = decidedWhen(approval)
   return (
     <div className="@container">
-      <div className="grid gap-x-12 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* With room, the decision goes under what it is about; without it, after everything there is to know. */}
+      <div className="grid gap-x-12 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[auto_1fr]">
         <div className="min-w-0 space-y-6">
           <div ref={top} tabIndex={-1} className="space-y-1 outline-none">
             <StatusMark
@@ -93,6 +98,7 @@ export function ApprovalView({
               isWriting={draft.text !== null}
               onSeen={() => {
                 setSeen(approval)
+                setBack(false)
                 keepDeciding(id, { from: approval, failure: null })
                 goToTop()
               }}
@@ -104,13 +110,14 @@ export function ApprovalView({
           <Preview
             approval={approval}
             level={level}
-            canChange={isPending && mayDecide && action.tool === 'mail.reply'}
+            canChange={canChange}
             hasChanged={hasChanged}
             onSave={revise}
+            onLeave={() => setBack(true)}
           />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-6 @3xl:row-span-2">
           <Facts>
             <Fact name="Lo pide">
               <PartyLink
@@ -146,30 +153,27 @@ export function ApprovalView({
           <Section title="Con qué datos" level={level}>
             <Used data={action.dataUsed} isBeside={isBeside} />
           </Section>
-          {isPending &&
-            (!mayDecide ? (
-              <Notice title="No te toca decidirlo a ti">
-                Puede decidirlo quien lleva{' '}
-                {departmentId ? (
-                  <DepartmentName id={departmentId} />
-                ) : (
-                  'la empresa en Parlix Office'
-                )}
-                .
-              </Notice>
-            ) : (
-              // While the text is being changed, to approve would let out the other one.
-              !hasChanged &&
-              draft.text === null && (
-                <div className="space-y-4">
-                  {draft.failure && draft.failure.act !== 'revise' && (
-                    <Failed approvalId={id} {...draft.failure} />
-                  )}
-                  <Decision approval={approval} onDecide={decide} />
-                </div>
-              )
-            ))}
         </div>
+
+        {isPending && !mayDecide && (
+          <Notice title="No te toca decidirlo a ti" className="max-w-3xl self-start">
+            Puede decidirlo <WhoRuns id={departmentId} />.
+          </Notice>
+        )}
+        {/* While the text is being changed, to approve would let out the other one. */}
+        {isPending && mayDecide && !hasChanged && draft.text === null && (
+          <div className="min-w-0 max-w-3xl space-y-4">
+            {draft.failure && draft.failure.act !== 'revise' && (
+              <Failed approvalId={id} {...draft.failure} />
+            )}
+            <Decision
+              approval={approval}
+              body={canChange ? String(action.args.body ?? '') : null}
+              isBack={isBack}
+              onDecide={decide}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

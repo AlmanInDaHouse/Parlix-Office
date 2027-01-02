@@ -61,7 +61,7 @@ function Inside({ session }: { session: OpenSession }) {
           >
             Saltar al contenido
           </a>
-          <p className="lettering-title flex h-14 min-w-0 items-center gap-3 border-line bg-card px-4 text-lg [grid-area:company] lg:max-w-88 lg:border-b lg:px-6">
+          <p className="lettering-title flex h-14 min-w-0 items-center gap-3 border-line bg-card px-4 text-lg [grid-area:company] max-sm:gap-2 max-sm:text-base lg:max-w-88 lg:border-b lg:px-6">
             <Mark className="size-6 shrink-0" />
             <span className="truncate">{session.organization.name}</span>
           </p>

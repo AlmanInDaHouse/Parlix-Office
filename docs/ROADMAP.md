@@ -2,7 +2,7 @@
 
 A 2/1/2027. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 10 están en `main` (001, 002, 004, 101, 102, 103, 201, 202, 203 y 301), y la primera entrega de la 205. En marcha, cada una en su rama: la 302 y la 305. La 005 está empezada. Las demás están escritas y sin empezar.
+De las 29 specs, 10 están en `main` (001, 002, 004, 101, 102, 103, 201, 202, 203 y 301), y la primera entrega de la 205. Hechas en su rama y sin revisar: la 302 entera y la primera entrega de la 305. La 005 está empezada. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 
@@ -18,8 +18,8 @@ Lo que quedó sin arreglar de la 201, que no bloquea, está en `relevo/avisos-20
 
 El correo del cliente que acaba en la tarjeta de Laura. Es el camino más largo y lo que da sentido al producto: **no se para por nada de lo que viene después.**
 
-1. **302 Correo con clientes.** Hecha en `spec/302-correo`; se está juntando con la 301, y le falta el revisor. Encargo: `relevo/302-correo.md`.
-2. **303 Traspasos.** Detrás de la 302, porque tocan los mismos ficheros. Encargo: `relevo/303-traspasos.md`.
+1. **302 Correo con clientes.** Hecha en `spec/302-correo`, ya junta con la 301 y en verde. Le falta el revisor: `relevo/para-revisar.md`.
+2. **303 Traspasos.** Sin empezar. Detrás de la 302, porque tocan los mismos ficheros. Encargo: `relevo/303-traspasos.md`.
 3. **205 Pantallas de trabajo** y **305 Bandeja y control.** De la 205 está en `main` la primera entrega: pedir, seguir, contestar y leer. Ahora va la primera mitad de la 305 (lo que te espera, aprobar y parar), que hace más falta para el caso guía que la segunda entrega de la 205 (agentes, límites y documentos). Encargos: `relevo/305-bandeja.md` y `relevo/205-pantallas.md`.
 4. **304 Repetición y transparencia.**
 5. **206 Elección de modelos** y **306 Evals.** Necesitan la clave de OpenRouter.

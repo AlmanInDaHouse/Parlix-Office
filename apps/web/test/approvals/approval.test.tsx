@@ -72,7 +72,7 @@ const becomes = (next: Approval) => {
 const said = () => document.querySelector('[aria-live="polite"]')?.textContent ?? ''
 /** What has the keyboard says. The page itself says everything, so that nothing has it is nothing. */
 const focused = () =>
-  document.activeElement === document.body ? '' : (document.activeElement?.textContent ?? '')
+  document.activeElement?.matches('body, main') ? '' : (document.activeElement?.textContent ?? '')
 const HASH = 'a'.repeat(64)
 const OTHER_HASH = 'b'.repeat(64)
 

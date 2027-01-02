@@ -451,6 +451,9 @@ describe('what was in front of the agent', () => {
       ],
     })
     expect(await labelsFor(elena, id)).toEqual(['Oferta para Elena', CLOSED])
+    // And not to whoever reads the task because it goes through their department.
+    await inCompany((tx) => tx.insert(taskDepartment).values({ taskId, departmentId: elsewhere }))
+    expect(await labelsFor(ivan, id)).toEqual([CLOSED, CLOSED])
   })
 
   it('is told without its name to whoever could not open it, whatever it is', async () => {

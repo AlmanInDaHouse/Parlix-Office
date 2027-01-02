@@ -214,6 +214,11 @@ describe('a turn that is half way', () => {
   it('does not do what it had asked for with it in front, although it is stopped meanwhile', async () => {
     const { surname, gone } = await newPeople()
     const agentId = await newAgent()
+    const halt = async (halted: boolean) => {
+      const scope = { type: 'agent', id: agentId } as const
+      const { status } = await marta.call('haltAgents', { body: { scope, halted, reason: null } })
+      expect(status).toBe(200)
+    }
     // It is stopped in the same moment in which what it has asked for is written down. A bit earlier the call would
     // be cut, and there would be nothing written; a bit later, it would be already done.
     const [admin] = admins
@@ -221,7 +226,7 @@ describe('a turn that is half way', () => {
       CREATE FUNCTION public.stop_it() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.calls::text LIKE '%${CHANNEL}%' THEN
           INSERT INTO halt (org_id, agent_id, level, halted_by)
-          VALUES (NEW.org_id, '${agentId}', 'organization', '{"type":"system","id":null,"label":"Prueba"}');
+          VALUES (NEW.org_id, '${agentId}', 'department', '{"type":"system","id":null,"label":"Prueba"}');
         END IF;
         RETURN NEW;
       END $$;
@@ -250,6 +255,9 @@ describe('a turn that is half way', () => {
         [1, 0],
       ])
 
+    // And now as people do, for everybody to know it.
+    await halt(true)
+
     await removed(gone)
     // Nobody is waiting for it to go on: what it has said so far is gone all the same.
     await expect.poll(whereIs).toEqual([])
@@ -260,9 +268,7 @@ describe('a turn that is half way', () => {
         .where(and(eq(flow.name, 'work.turn'), inArray(flow.state, ['waiting', 'running']))),
     )
     expect(open, 'uno, y en la fila de su agente').toEqual([{ queue: agentId }])
-    const scope = { type: 'agent', id: agentId } as const
-    const again = await marta.call('haltAgents', { body: { scope, halted: false, reason: null } })
-    expect(again.status).toBe(200)
+    await halt(false)
     await bench.until(taskId, 'done')
     const daughters = await bench.inCompany((tx) =>
       tx.select().from(task).where(eq(task.parentTaskId, taskId)),

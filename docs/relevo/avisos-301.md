@@ -10,13 +10,12 @@ Propuesta, para la 304: que los eventos ya pasados digan el día y el orden, no 
 
 ## Sin arreglar
 
-Por importancia. Los tres primeros van en la 302, que es la que trae el correo:
+Arreglado en la 302: dos hilos de la misma clienta en una parte son dos respuestas, del correo que el servidor rechaza se dice que no ha salido, y una firma con un emoji como ☎️ no se toma por texto invisible.
 
-1. **Dos hilos de la misma clienta en una misma parte: solo sale el último** (`approvals/again.ts`). Se compara a quién va, y no en qué hilo. Al agente se le avisa, pero la tarea acaba diciendo que ha contestado a todo.
-2. **Aprobado, y luego rechazado por el servidor de correo**: si el agente lo reescribe, se le dice «ya le has escrito», y no es verdad.
-3. **Una firma con un emoji como ☎️** se toma por texto invisible (`hasHidden`, `approvals/content.ts`), y ese agente no podría proponer correos.
-4. **Cancelar a mitad de un envío y llegar a tiempo**: el correo no sale, pero la tarea y la auditoría siguen diciendo que no se pudo retirar.
-5. **El cursor de la lista de aprobaciones** dice entre qué dos pendientes se pidió una ya decidida (`approvals/list.ts`).
+Queda, por importancia:
+
+1. **Cancelar a mitad de un envío y llegar a tiempo**: el correo no sale, pero la tarea y la auditoría siguen diciendo que no se pudo retirar. No es barato: al cancelar aún no se sabe, y quien lo sabe después es el worker, con la tarea ya cerrada.
+2. **El cursor de la lista de aprobaciones** dice entre qué dos pendientes se pidió una ya decidida (`approvals/list.ts`).
 
 Sin comprobar: dos workers a la vez y un correo de verdad por este camino, que llega con la 302.
 

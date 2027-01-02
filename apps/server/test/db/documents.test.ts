@@ -240,21 +240,6 @@ describe('uploading a document', () => {
   })
 })
 
-it('only an offer comes out of a task: what agents consult would be opened by whoever asked for it', async () => {
-  const taskId = await test.database.withOrg(company.orgId, (tx) => addTask(tx))
-  const addOne = (kind: 'reference' | 'offer') =>
-    test.database
-      .withOrg(company.orgId, (tx) =>
-        addDocuments(tx, [{ kind, taskId, departmentId: company.sales }]),
-      )
-      .then(
-        () => null,
-        (error: Error) => (error.cause as { constraint?: string }).constraint,
-      )
-  expect(await addOne('reference')).toBe('document_of_a_task_is_an_offer')
-  expect(await addOne('offer')).toBeNull()
-})
-
 describe('the file and its row', () => {
   it('are written in that order, and if the row fails the file goes', async () => {
     const storage = openMemoryStorage()
@@ -622,4 +607,19 @@ describe('downloading the original', () => {
     expect(told).toHaveBeenCalled()
     told.mockRestore()
   })
+})
+
+it('only an offer comes out of a task: what agents consult would be opened by whoever asked for it', async () => {
+  const taskId = await test.database.withOrg(company.orgId, (tx) => addTask(tx))
+  const addOne = (kind: 'reference' | 'offer') =>
+    test.database
+      .withOrg(company.orgId, (tx) =>
+        addDocuments(tx, [{ kind, taskId, departmentId: company.sales }]),
+      )
+      .then(
+        () => null,
+        (error: Error) => (error.cause as { constraint?: string }).constraint,
+      )
+  expect(await addOne('reference')).toBe('document_of_a_task_is_an_offer')
+  expect(await addOne('offer')).toBeNull()
 })

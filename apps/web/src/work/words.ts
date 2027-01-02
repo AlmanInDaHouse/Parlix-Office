@@ -109,7 +109,8 @@ export function wayOut(stop: BudgetStop | null): { takesMore: boolean; text: str
     return { takesMore: true, text }
   }
   if (stop.period === 'day') {
-    const text = `Es el tope de hoy de ${WHOSE_DAY[stop.scope]}: añadir dinero a la tarea no sirve. Podrá seguir mañana, o cuando suba el tope quien lo lleva.`
+    // It is also read on the days after, so it does not say «hoy» nor «mañana».
+    const text = `Es el tope diario de ${WHOSE_DAY[stop.scope]}: añadir dinero a la tarea no sirve. Puede seguir al día siguiente, o antes si sube el tope quien lo lleva.`
     return { takesMore: false, text }
   }
   // Up to the next cent. Rounded first, or what is exact in the database would not be here.

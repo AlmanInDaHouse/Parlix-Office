@@ -46,7 +46,7 @@ export async function reserve(
   const spent = await readSpent(tx, agent, turn.task?.budgetTaskId ?? null, at)
   const fits = ({ spentUsd, limitUsd }: Limit) =>
     micros(spentUsd) + micros(amount) <= micros(limitUsd)
-  const full = limitsOf(turn, levels, spent).find((limit) => !fits(limit))
+  const full = worstOf(limitsOf(turn, levels, spent).filter((limit) => !fits(limit)))
   if (full) {
     if (turn.task) await park(tx, agent, turn.task.id, full)
     const { said: _, ...stop } = full
@@ -99,9 +99,18 @@ interface Limit extends Omit<BudgetStop, 'neededUsd'> {
 }
 
 /**
- * Every limit that applies, from the widest to the narrowest: with nothing left for today, more money
- * for the task would be of no use, so that is what has to be said first.
+ * The one to tell, of those that it does not fit in. With nothing left for today more money for the task would be of
+ * no use, so that is first. Of the ones of the task, the one that takes more: with that, it fits in all of them.
  */
+function worstOf(full: Limit[]): Limit | undefined {
+  const over = ({ spentUsd, limitUsd }: Limit) => micros(spentUsd) - micros(limitUsd)
+  return (
+    full.find(({ period }) => period === 'day') ??
+    full.toSorted((one, other) => over(other) - over(one))[0]
+  )
+}
+
+/** Every limit that applies, from the widest to the narrowest. */
 function limitsOf(
   { task }: TurnRef,
   { organization, department, agent }: Levels,
@@ -111,21 +120,21 @@ function limitsOf(
     {
       scope: 'day',
       period: 'day',
-      said: 'La empresa ha llegado a su tope de hoy',
+      said: 'La empresa ha llegado a su tope diario',
       limitUsd: organization.perDayUsd,
       spentUsd: spent.today,
     },
     {
       scope: 'department',
       period: 'day',
-      said: 'Su departamento ha llegado a su tope de hoy',
+      said: 'Su departamento ha llegado a su tope diario',
       limitUsd: department?.perDayUsd,
       spentUsd: spent.departmentToday,
     },
     {
       scope: 'agent',
       period: 'day',
-      said: 'Ha llegado a su tope de hoy',
+      said: 'Ha llegado a su tope diario',
       limitUsd: agent.perDayUsd,
       spentUsd: spent.agentToday,
     },

@@ -79,9 +79,16 @@ async function idsOf(browser: Browser, query: Record<string, string | number> = 
 }
 
 /** What the agent had in front when it worked in it, as somebody gets to see it, and as it was. */
-const contextOf = async (browser: Browser, taskId: string, agentId: string) => {
+const contextOf = async (
+  browser: Browser,
+  taskId: string,
+  agentId: string | null,
+  kind: 'work' | 'review' = 'work',
+) => {
   const steps = await stepsOf(bench.test.database, bench.orgId, taskId)
-  const step = steps.find((one) => one.kind === 'work' && one.agentId === agentId)
+  const step = steps.find(
+    (one) => one.kind === kind && (agentId === null || one.agentId === agentId),
+  )
   const stepId = step?.id ?? ''
   const answer = await browser.call('getStepContext', { params: { taskId, stepId } })
   expect(answer.status).toBe(200)
@@ -273,8 +280,9 @@ describe('what comes out of a task', () => {
     expect([await opens(nuria, documentId), await downloads(nuria, documentId)]).toEqual([404, 404])
 
     const title = 'Climatización para Elena'
+    // Whoever reviews it is given all of it.
     const knew = async ({ browser }: Person) =>
-      (await contextOf(browser, taskId, marketing.id)).text.includes(title)
+      (await contextOf(browser, taskId, null, 'review')).text.includes(title)
     expect([await knew(elena), await knew(nuria)]).toEqual([true, false])
   })
 

@@ -70,6 +70,9 @@ const becomes = (next: Approval) => {
   return act(() => changed('approvals'))
 }
 const said = () => document.querySelector('[aria-live="polite"]')?.textContent ?? ''
+/** What has the keyboard says. The page itself says everything, so that nothing has it is nothing. */
+const focused = () =>
+  document.activeElement === document.body ? '' : (document.activeElement?.textContent ?? '')
 const HASH = 'a'.repeat(64)
 const OTHER_HASH = 'b'.repeat(64)
 
@@ -223,7 +226,7 @@ describe('approving', () => {
     expect(main().textContent).toContain('Lo ha aprobado Marta Quiroga')
     expect(can('Aprobar')).toBe(false)
     // Whoever has pressed it is taken to how it is now, and not to the top of the page.
-    expect(document.activeElement?.textContent).toContain('Aprobado')
+    expect(focused()).toContain('Aprobado')
   })
 
   it('sends it once although it is pressed again before the page has had time to change', async () => {
@@ -325,7 +328,7 @@ describe('approving', () => {
     expect(main().textContent).not.toContain('el martes a las diez')
     // Nobody can approve it with the press that was meant for the other one.
     expect(can('Aprobar')).toBe(false)
-    expect(document.activeElement?.textContent).toContain('Espera tu permiso')
+    expect(focused()).toContain('Espera tu permiso')
     expect(sent).toHaveLength(1)
     await press('Ya lo he visto')
     await press('Aprobar')
@@ -386,7 +389,7 @@ describe('turning it down', () => {
     await title()
     await write()
     await press('Volver')
-    expect(document.activeElement?.textContent).toBe('Rechazar')
+    expect(focused()).toBe('Rechazar')
     expect(can('Aprobar')).toBe(true)
     await press('Rechazar')
     expect(screen.getByRole('textbox')).toHaveProperty('value', 'Los martes no')
@@ -522,7 +525,7 @@ describe('changing the text', () => {
     expect(can('Rechazar')).toBe(false)
     await press('Dejarlo como estaba')
     expect(can('Aprobar')).toBe(true)
-    expect(document.activeElement?.textContent).toBe('Cambiar el texto')
+    expect(focused()).toBe('Cambiar el texto')
     expect(main().textContent).toContain('el martes a las diez')
   })
 

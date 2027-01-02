@@ -160,6 +160,8 @@ it('with another agent goes on from where it was, and with another address nothi
   await set({ address, agentId: other })
   expect(await boxOf()).toMatchObject({ agentId: other, since: first?.since })
 
+  // It has had that one for a while: what gets to the next one meanwhile is for somebody else.
+  await inCompany((tx) => tx.update(mailbox).set({ since: new Date(Date.now() - 60_000) }))
   const next = newAddress()
   const before = inbox.arrive({ to: next, from: client, at: new Date(Date.now() - 1000) })
   await set({ address: next, agentId })

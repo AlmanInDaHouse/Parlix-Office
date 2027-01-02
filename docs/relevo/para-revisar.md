@@ -10,8 +10,22 @@ Primera entrega de la 305. Mira `git diff 635743f spec/305-bandeja`.
 
 - **Pasado:** `pnpm verify` en verde en `9635729`, el commit anterior al último. Del navegador, 118 bien y 1 mal, ya corregida; luego, bandeja, tareas y accesibilidad, 37 bien y 1 mal.
 - **Esa última era un fallo de verdad**, que también está en `main`: lo que cambiaba mientras se abría una página no se veía hasta el siguiente evento. Lo arregla el último commit (`live/connect.ts`), con su prueba. **Falta comprobarlo en el navegador**: repite ocho veces «se para a un agente a medias» de `interfaz-bandeja`.
-- **Falta:** acabar la revisión, y `pnpm verify` y `pnpm e2e` completos en el último commit.
-- **Dónde atacar:** que alguien apruebe algo distinto de lo que lee; un corte al aprobar; una parada que no se ve o que no es verdad; que algo diga cuánto tardó alguien; aprobar y rechazar solo con teclado.
+- **Falta:** arreglar lo de abajo, acabar la revisión, y `pnpm verify` y `pnpm e2e` completos en el último commit.
+
+**La revisión se quedó a medias.** Ningún bloqueante demostrado. Arréglalo antes de juntar, con su prueba:
+
+1. **Parar puede fallar en silencio** (`halts/useHalts.tsx:50`, `ui/Flyout.tsx:66`): si se pulsa «Parar a todos los agentes», se cierra la hoja mientras pone «Parando…» y se corta la petición, nadie avisa, ni al reabrirla. Es el que más importa.
+2. **Si falla `GET /api/halts` no se puede parar desde la hoja** (`halts/Halts.tsx:38`): se queda en «Mirando quién está parado…», sin botones ni error.
+3. **Sección 12** (`approvals/ApprovalView.tsx:142`): quien no decide lee cuándo caduca. Restando siete días sabe desde cuándo espera, y luego lee cuándo se decidió. Enséñalo solo a quien decide.
+4. **Pruebas que no notan un cambio grave** en `test/approvals`: «Para» y «De» cambiados, el destinatario recortado, el aviso de IA oculto en el móvil y un cambio de firma que no se dice. No se probó si las del navegador lo notan.
+5. Menores: por debajo de 1280 px «Parar» no dice cuántos hay parados (`Halts.tsx:24`); traspasos y correo dicen «fase 3» y son de la 4 (`Waiting.tsx:105`); si un correo va sin aviso de IA, no se dice.
+
+**Ya mirado y bien:** aprobar y rechazar en Chrome solo con teclado, de principio a fin; una vez decidida, una sola hora en cada pantalla. El arreglo de `connect.ts`, solo leído, parece bastar.
+
+**Sin mirar:** en Chrome, un correo con HTML, muy largo, con caracteres invisibles o con un destinatario que imita a otro; dos personas a la vez, doble pulsación y respuesta perdida; quién ve y reanuda cada parada; si al abrir una página se pierde lo escrito, salta el foco o parpadea; si se dice que hoy ningún agente propone correos; y las capturas.
+
+Sus guiones están en este equipo, en `data/revisor-305/`; `dos.log` y `tres.log` no los ha leído nadie. Antes de usarlos, `pnpm db:reset --si`. Para sabotear sin tocar ficheros, pon `fsModuleCache: false`: con la caché de Vitest salen verdes falsos.
+
 - **Para después:** un dato oculto se reconoce por el texto «Algo que no puedes abrir», y haría falta una marca `withheld` en la respuesta; `WaitingItem` no dice qué tope paró una tarea; la burbuja de «Esperando aprobación» sale en rojo para cualquiera, no solo para quien puede aprobar; una vez, al cambiar el tamaño de la ventana, el encuadre se quedó a medias.
 
 ## `spec/302-correo` (`0bafcd6`): el correo con clientes

@@ -216,6 +216,17 @@ describe('whoever decides', () => {
     expect((await bench.mailOf(row.id))?.message.subject).toBe(subject)
   })
 
+  it('has in front the signature with its emoji, and that is what is sent', async () => {
+    const to = bench.newClient()
+    bench.world.envelope.signature = 'Ana \u260E\uFE0F · Brisa Norte'
+    const { taskId, row } = await bench.proposed()
+    expect(row.resolved.signature).toBe('Ana \u260E\uFE0F · Brisa Norte')
+    await bench.decide(row)
+    await bench.until(taskId, 'done')
+    await expect.poll(() => bench.inbox(to)).toHaveLength(1)
+    expect(bench.inbox(to)[0]?.text).toContain('Ana \u260E\uFE0F · Brisa Norte')
+  })
+
   it('is the first one of two, and only that one', async () => {
     const { taskId, row } = await bench.proposed()
     await bench.admin.query('BEGIN')

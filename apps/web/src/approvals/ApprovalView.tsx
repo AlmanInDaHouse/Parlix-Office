@@ -59,7 +59,8 @@ export function ApprovalView({
   // What they have pressed goes away with the decision: the keyboard goes to how it is now, unless they have gone
   // on to something else. And whoever had it open without deciding anything is told.
   const last = useRef(status)
-  useEffect(() => {
+  // As soon as it is drawn: a moment later the app gives the keyboard to whatever was around what has gone.
+  useLayoutEffect(() => {
     if (last.current === status) return
     last.current = status
     const { activeElement } = document
@@ -70,7 +71,7 @@ export function ApprovalView({
   }, [status, approval, draft, goToTop, hasActed])
 
   // It took the decision away from under their hands, and why is told at the top.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hasChanged && document.activeElement === document.body) goToTop()
   }, [hasChanged, goToTop])
 

@@ -1,6 +1,6 @@
 import type { TaskDetail } from '@office/contracts/api'
 import { can } from '@office/contracts/api'
-import { useEffect, useId, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { AsksPermission, PermissionsOfTask } from '../approvals/OfTask.tsx'
 import { money } from '../format.ts'
 import { useSession } from '../frame/session.ts'
@@ -52,7 +52,8 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
   const waiting = questions.find((question) => question.status === 'pending')?.id
   const state = `${status} ${waiting ?? ''}`
   const last = useRef(state)
-  useEffect(() => {
+  // As soon as it is drawn: a moment later the app gives the keyboard to whatever was around what has gone.
+  useLayoutEffect(() => {
     if (last.current === state) return
     last.current = state
     // They may have gone on to something else while it was on its way, and then nothing has gone from under them.

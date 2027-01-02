@@ -242,14 +242,14 @@ it('the same answer, left to be sent twice, is one: whatever does it again adds 
   expect(sentTo(from.email)).toHaveLength(1)
 })
 
-it('two drafts in one thread are one answer, however the second one writes which thread it is', async () => {
+it('two drafts in one thread are one answer, however each of them writes which thread it is', async () => {
   bench.model(({ kind, parts, used }) => {
     if (kind !== 'work' || !parts.some(({ title }) => title === 'Contestar al cliente')) return
     const threadId = parts.find((part) => part.kind === 'reading')?.sourceId ?? ''
     const says = (body: string, id: string) =>
       uses('mail.reply', { threadId: id, body, reason: 'Ha escrito.' })
     return (
-      [says('La primera.', threadId), says('La segunda.', threadId.toUpperCase())][used.length] ??
+      [says('La primera.', threadId.toUpperCase()), says('La segunda.', threadId)][used.length] ??
       finishes('Hecho.')
     )
   })

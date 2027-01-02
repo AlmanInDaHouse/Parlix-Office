@@ -320,7 +320,8 @@ describe('when the two are for the same client, each in a thread of hers', () =>
           [SECOND, 'pending'],
         ]),
       )
-    expect(toldIn(taskId)).toMatchObject({ failed: null })
+    // It gets to know in its next go, which is after it was asked for.
+    await expect.poll(() => toldIn(taskId)).toMatchObject({ failed: null })
     expect(bodiesOf(to)).toEqual([])
     await cancelTask(bench.marta, taskId)
   })
@@ -360,6 +361,22 @@ describe('when the two are for the same client, each in a thread of hers', () =>
     await cancelTask(bench.marta, taskId)
     expect(bodiesOf(to)).toEqual([])
   })
+})
+
+it('what is for somebody else is never the same, although it is not known in which thread it was', async () => {
+  const [ines, other] = [bench.newClient(), 'otra@cliente.example']
+  bench.world.writers.set('hilo-de-otra', other)
+  const taskId = await writesTwice(
+    ({ id }) => bench.admin.query('UPDATE action SET answering = NULL WHERE id = $1', [id]),
+    reply(SECOND, { threadId: 'hilo-de-otra' }),
+  )
+  await bench.until(taskId, 'waiting_approval')
+  const asked = (await bench.actionsOf(taskId)).map(({ recipient, status }) => [recipient, status])
+  expect(asked).toEqual([
+    [ines, 'pending'],
+    [other, 'pending'],
+  ])
+  await cancelTask(bench.marta, taskId)
 })
 
 it('when somebody approved the first one and it was turned down where it was going, a person decides what to do', async () => {

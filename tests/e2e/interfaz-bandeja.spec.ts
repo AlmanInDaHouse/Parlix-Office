@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { captureEverywhere, rest } from './helpers/captures.ts'
 import { settle, tooWide } from './helpers/faults.ts'
 import { api, closeTasks, enter, faults } from './helpers/people.ts'
@@ -342,12 +342,16 @@ test('sin conexión no se pierde lo escrito, y al volver se sabe si llegó', asy
   await expect(page.getByText(/Ya lo ha|No se sabe/)).toHaveCount(0)
 })
 
+type Shot = { isOffice?: boolean; shown?: Locator }
 const SIZES = [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ]
-/** Of a screen as it is now: that it fits, that axe has nothing to say, and its pictures to be looked at. */
-async function check(page: Page, name: string, isOffice = false) {
+/**
+ * Of a screen as it is now: that it fits, that axe has nothing to say, and its pictures to be looked at.
+ * The scroll is kept when the size changes: `shown` is what has to be in the picture at every size.
+ */
+async function check(page: Page, name: string, { isOffice = false, shown }: Shot = {}) {
   for (const size of SIZES) {
     await page.setViewportSize(size)
     // The model takes a moment to get to its new size.
@@ -358,6 +362,7 @@ async function check(page: Page, name: string, isOffice = false) {
     }
   }
   await captureEverywhere(page, `bandeja-${name}`, async () => {
+    await shown?.scrollIntoViewIfNeeded()
     await settle(page)
     if (isOffice) await rest(page)
   })
@@ -378,28 +383,29 @@ test('se lee y cabe en el móvil y en el escritorio, en claro y en oscuro', asyn
   await rest(page)
   await button(page, 'Te espera una cosa').click()
   await expect(tray(page)).toBeVisible()
-  await check(page, 'te-esperan', true)
+  await check(page, 'te-esperan', { isOffice: true })
   await page.keyboard.press('Escape')
   await button(page, 'Parar agentes').click()
-  await check(page, 'parar', true)
+  await check(page, 'parar', { isOffice: true })
   await page.keyboard.press('Escape')
 
   await live(page, `/?ver=approval:${approvalId}`)
   await expect(page.getByText('Podemos pasar el martes')).toBeVisible()
-  await check(page, 'aprobacion-mesa', true)
+  await check(page, 'aprobacion-mesa', { isOffice: true })
   await live(page, `/lista?ver=agent:${CARE.id}`)
   await expect(page.getByText('Te espera a ti')).toBeVisible()
   await check(page, 'ficha')
   await live(page, `/aprobaciones/${approvalId}`)
   await expect(button(page, 'Aprobar')).toBeVisible()
   await check(page, 'aprobacion')
+  await check(page, 'decidir', { shown: button(page, 'Cambiar el texto') })
   await button(page, 'Cambiar el texto').click()
-  await check(page, 'cambiar')
+  await check(page, 'cambiar', { shown: button(page, 'Guardar el cambio') })
   await button(page, 'Dejarlo como estaba').click()
   await button(page, 'Rechazar').click()
   await button(page, 'Rechazar').click()
   await expect(page.getByText(/Escribe por qué/)).toBeVisible()
-  await check(page, 'rechazar')
+  await check(page, 'rechazar', { shown: button(page, 'Volver') })
   await live(page, `/tareas/${taskId}`)
   await expect(page.getByText('Permisos que ha pedido')).toBeVisible()
   await page.getByText('Ver quién hizo qué en esta tarea').click()

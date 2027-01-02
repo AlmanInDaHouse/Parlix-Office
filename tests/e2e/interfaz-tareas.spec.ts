@@ -204,7 +204,10 @@ test('cada una de las cuatro cuentas ve lo suyo, y de lo demás se le explica po
     await expect(theirs.getByRole('textbox', { name: '¿Qué necesitas?' })).toHaveCount(
       canAsk ? 1 : 0,
     )
-    await expect(main).toContainText(reads ? OFFER : 'Ninguna tarea así.')
+    // Other tests leave finished ones behind, and some did go through their department.
+    await expect(main.getByText(/^(Pedida|Ninguna tarea así)/).first()).toBeVisible()
+    if (reads) await expect(main.getByText(OFFER).first()).toBeVisible()
+    else await expect(main.getByText(OFFER)).toHaveCount(0)
     await expect(main).not.toContainText('Te espera a ti')
 
     await theirs.goto(`/tareas/${id}`)

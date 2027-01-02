@@ -54,8 +54,9 @@ export async function takeIn(
       return goOn(tx, step)
     case 'over_budget': {
       const { detail, state } = held.agents.get(step.agentId ?? '') ?? {}
-      const why = state === 'budget_stopped' ? detail : null
-      return leave(tx, held, step, 'budget_stopped', why ?? 'Ha llegado a un tope de gasto.')
+      const why = (state === 'budget_stopped' ? detail : null) ?? 'Ha llegado a un tope de gasto.'
+      const { status: _, ...stop } = answer
+      return leave(tx, held, step, 'budget_stopped', why, stop)
     }
     case 'timed_out':
       return tryAgain(tx, held, step, 'El modelo tarda demasiado en contestar.', dependencies)

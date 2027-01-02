@@ -16,6 +16,7 @@ import { writePdf } from '../pdf.ts'
 import { type Browser, openTestApp, type TestApp, type TestCompany } from './app.ts'
 import { addDocuments, deleteWhileReading } from './documents.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { addTask } from './work.ts'
 
 let test: TestDatabase
 let app: TestApp
@@ -110,7 +111,7 @@ describe('uploading a document', () => {
       excerpt: null,
     })
     const read = await seller.browser.call('getDocument', { params: { documentId: data.id } })
-    expect(read.data).toEqual({ document: data, text: table })
+    expect(read.data).toEqual({ document: data, text: table, sources: [] })
     const file = await original(seller.browser, data.id)
     expect(Buffer.from(await file.arrayBuffer()).equals(csv)).toBe(true)
     expect(await foundBy(company.sales, 'precios de invierno')).toEqual(['Precios de invierno'])
@@ -606,4 +607,19 @@ describe('downloading the original', () => {
     expect(told).toHaveBeenCalled()
     told.mockRestore()
   })
+})
+
+it('only an offer comes out of a task: what agents consult would be opened by whoever asked for it', async () => {
+  const taskId = await test.database.withOrg(company.orgId, (tx) => addTask(tx))
+  const addOne = (kind: 'reference' | 'offer') =>
+    test.database
+      .withOrg(company.orgId, (tx) =>
+        addDocuments(tx, [{ kind, taskId, departmentId: company.sales }]),
+      )
+      .then(
+        () => null,
+        (error: Error) => (error.cause as { constraint?: string }).constraint,
+      )
+  expect(await addOne('reference')).toBe('document_of_a_task_is_an_offer')
+  expect(await addOne('offer')).toBeNull()
 })

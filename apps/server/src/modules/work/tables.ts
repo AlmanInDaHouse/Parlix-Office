@@ -7,7 +7,7 @@ import type {
   Review,
   WorkResult,
 } from '@office/contracts'
-import type { Question, TaskParty, TaskStatus } from '@office/contracts/api'
+import type { BudgetStop, Question, TaskParty, TaskStatus } from '@office/contracts/api'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
@@ -90,6 +90,7 @@ export const taskStep = pgTable('task_step', {
   reviewsAgentId: uuid('reviews_agent_id'),
   turnId: uuid('turn_id'),
   stopped: text().$type<'stuck' | 'budget_stopped'>(),
+  budgetStop: jsonb('budget_stop').$type<BudgetStop>(),
   tries: integer().notNull().default(0),
   outcome: jsonb().$type<Outcome>(),
   deadlineAt: moment('deadline_at'),

@@ -45,6 +45,8 @@ describe('one that somebody has to approve', () => {
       state: 'waiting_approval',
       taskId,
       detail: 'Responder a un cliente',
+      // Not even for whoever runs the company: it would say how long somebody takes.
+      since: null,
     })
     expect(await readApproval(bench.marta, row.id, tasksOfActions)).toMatchObject({
       status: 'pending',

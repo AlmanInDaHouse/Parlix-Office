@@ -1,5 +1,5 @@
 export { agentsSeenBy } from './agents.ts'
-export type { BudgetStop, TurnRef } from './budget.ts'
+export type { TurnRef } from './budget.ts'
 export {
   addToContext,
   answerPieces,

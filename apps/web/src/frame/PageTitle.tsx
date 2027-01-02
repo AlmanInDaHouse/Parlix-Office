@@ -6,22 +6,25 @@ import { useSession } from './session.ts'
 export function PageTitle({
   children,
   tab = children,
+  page = children,
   isHidden,
 }: {
   children: string
   /** What the window is called, before the name of the company, when it is not the same. */
   tab?: string
+  /** For one whose title can change while somebody is in it. See `useArrival`. */
+  page?: string
   isHidden?: boolean
 }) {
   const { organization } = useSession()
-  const heading = useArrival(children, `${tab} · ${organization.name}`)
+  const heading = useArrival(page, `${tab} · ${organization.name}`)
   return (
     <h1
       ref={heading}
       tabIndex={-1}
       className={cx(
         // Also when a panel covers the page on a phone: for whoever hears it, it is still this page.
-        'visible outline-none',
+        'wrap-break-word visible outline-none',
         isHidden ? 'sr-only' : 'lettering-title text-2xl',
       )}
     >

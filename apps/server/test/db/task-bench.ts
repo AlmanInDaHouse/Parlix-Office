@@ -154,6 +154,7 @@ export async function openTaskBench({
 
   return {
     test,
+    storage,
     orgId,
     marta,
     mail,

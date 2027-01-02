@@ -1,8 +1,8 @@
 import type { OfficePlan } from '@office/contracts'
-import type { AgentLive } from '@office/contracts/api'
+import { type AgentLive, can } from '@office/contracts/api'
 import { CatchBoundary, Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
-import { readThing, type Thing, writeThing } from '../address.ts'
+import { readThing, type Thing, writeTask, writeThing } from '../address.ts'
 import { PageTitle } from '../frame/PageTitle.tsx'
 import { ReloadButton } from '../frame/Reload.tsx'
 import { canSomewhere, useSession } from '../frame/session.ts'
@@ -19,10 +19,11 @@ import {
   Loading,
   Middle,
   Notice,
-  Pending,
   SidePanel,
   WithPanel,
 } from '../ui/index.ts'
+import { Ask } from '../work/Ask.tsx'
+import { Simulated } from '../work/Simulated.tsx'
 
 // Three.js weighs more than the rest of the app together: it only loads when there is an office to draw.
 const OfficeCanvas = lazy(() => import('../office3d/OfficeCanvas.tsx'))
@@ -33,8 +34,10 @@ const NOBODY: AgentLive[] = []
 const MOUNTING = <Loading className="px-6 pt-20">Montando la oficina…</Loading>
 
 export function OfficePage() {
-  const { organization } = useSession()
-  const { panel, gone, found, show } = useInspector()
+  const session = useSession()
+  const { organization } = session
+  const navigate = useNavigate()
+  const { panel, gone, found, taskId, show } = useInspector()
   return (
     <>
       <PageTitle isHidden tab="Oficina">{`Oficina de ${organization.name}`}</PageTitle>
@@ -43,9 +46,23 @@ export function OfficePage() {
           <>
             {/* It is still there under what is open: on closing, one is where one was. */}
             <div hidden={panel !== null} className="h-full">
-              <SidePanel title="Agentes">
+              <SidePanel title={can(session, 'tasks.request') ? 'Pedir algo' : 'Agentes'}>
                 {gone}
-                <Pending phase={3}>Pedirles algo y ver sus tareas.</Pending>
+                {can(session, 'tasks.request') && (
+                  <div className="mb-2 space-y-4">
+                    <Ask
+                      onAsked={({ id }) =>
+                        // Next to the office: what has been asked for starts moving right there.
+                        void navigate({
+                          to: '.',
+                          search: (now) => ({ ...now, ver: writeTask(id) }),
+                        })
+                      }
+                    />
+                    <Simulated />
+                    <h3 className="lettering-title pt-4">Agentes</h3>
+                  </div>
+                )}
                 <Agents />
               </SidePanel>
             </div>
@@ -53,7 +70,7 @@ export function OfficePage() {
           </>
         }
       >
-        <Model found={found} onSelect={show} />
+        <Model found={found} taskId={taskId} onSelect={show} />
       </WithPanel>
     </>
   )
@@ -61,10 +78,12 @@ export function OfficePage() {
 
 function Model({
   found,
+  taskId,
   onSelect,
 }: {
   /** What is open next to it. */
   found: Found | null
+  taskId: string | null
   onSelect: (thing: Thing | null) => void
 }) {
   const canEdit = canSomewhere(useSession(), 'office.edit')
@@ -100,6 +119,7 @@ function Model({
           plan={plan}
           agents={snapshot?.agents ?? NOBODY}
           found={found}
+          taskId={taskId}
           onSelect={onSelect}
         />
       </Suspense>
@@ -111,11 +131,13 @@ function Drawing({
   plan,
   agents,
   found,
+  taskId,
   onSelect,
 }: {
   plan: OfficePlan
   agents: AgentLive[]
   found: Found | null
+  taskId: string | null
   onSelect: (thing: Thing | null) => void
 }) {
   const { ver, vista } = useSearch({ strict: false })
@@ -132,6 +154,20 @@ function Drawing({
   useEffect(() => {
     if (selected) pressed.current = null
   }, [selected])
+
+  // With a task open, whoever has it is marked, and the mark goes from one to another with the work. The
+  // camera stays: it would be moving all the time without anybody having asked for it.
+  const having = agents.filter((agent) => taskId !== null && agent.taskId === taskId)
+  // The orchestrator stays next to whoever it has taken it to, and it is not the one who is doing it.
+  const worker = (
+    having.find(({ state, orchestrator }) => state === 'working' && !orchestrator) ??
+    having.find(({ state }) => state === 'working') ??
+    having[0]
+  )?.agentId
+  const marked = useMemo(
+    () => selected ?? (worker ? ({ type: 'agent', id: worker } as const) : null),
+    [selected, worker],
+  )
 
   return (
     <div className="relative h-full">
@@ -166,7 +202,7 @@ function Drawing({
         floorId={found?.place?.floor.id}
         view={vista === 'planta' ? 'top' : 'isometric'}
         agents={agents}
-        selected={selected}
+        selected={marked}
         focus={focus}
         onSelect={(selection) => {
           const thing = selection && writeThing(selection)
@@ -217,7 +253,7 @@ function Agents() {
   if (!agents) return <Loading className="mt-6">Buscando a los agentes…</Loading>
   if (agents.length === 0) return <p className="mt-6">Todavía no hay ningún agente.</p>
   return (
-    <ul className="mt-6 divide-y divide-line border-line border-y">
+    <ul className="divide-y divide-line border-line border-y">
       {agents.map((agent) => (
         <li
           key={agent.agentId}

@@ -80,19 +80,23 @@ export async function holdTask(
 }
 
 /** Takes the open ones of these, always in the same order. A mother has to be taken before its daughters. */
-export async function lockTasks(tx: OrgTx, which: SQL | undefined): Promise<string[]> {
+export async function lockTasks(
+  tx: OrgTx,
+  which: SQL | undefined,
+  { closedToo = false }: { closedToo?: boolean } = {},
+): Promise<string[]> {
   const rows = await tx
     .select({ id: task.id })
     .from(task)
-    .where(and(which, isNull(task.closedAt)))
+    .where(and(which, closedToo ? undefined : isNull(task.closedAt)))
     .orderBy(asc(task.id))
     .for('update')
   return rows.map(({ id }) => id)
 }
 
 /**
- * Several that are already taken, each with everybody who has something to do with any of them: once the first
- * one has changed, it would be too late to wait for the agents of another.
+ * Several that are already taken, those that are open, each with everybody who has something to do with any of them:
+ * once the first one has changed, it would be too late to wait for the agents of another.
  */
 export async function holdTasks(tx: OrgTx, taskIds: readonly string[]): Promise<HeldTask[]> {
   const rows = await tx
@@ -145,6 +149,7 @@ export async function changeStep(
       | 'summary'
       | 'turnId'
       | 'stopped'
+      | 'budgetStop'
       | 'tries'
       | 'outcome'
       | 'deadlineAt'
@@ -156,7 +161,9 @@ export async function changeStep(
 ): Promise<StepRow> {
   const at = held.steps.findIndex((step) => step.id === id)
   const before = held.steps[at]
-  const [row] = await tx.update(taskStep).set(fields).where(eq(taskStep.id, id)).returning()
+  // Whoever says how it stops, or that it goes on, leaves nothing behind of why it had stopped before.
+  const change = 'stopped' in fields ? { budgetStop: null, ...fields } : fields
+  const [row] = await tx.update(taskStep).set(change).where(eq(taskStep.id, id)).returning()
   if (!row || !before) throw new Error('Ese paso no es de esta tarea')
   held.steps[at] = row
   if (row.status !== before.status || row.stopped !== before.stopped) {

@@ -1,5 +1,13 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
-import { listSearch, officeSearch, parseSearch, stringifySearch, thingSearch } from './address.ts'
+import {
+  listSearch,
+  officeSearch,
+  parseSearch,
+  stringifySearch,
+  taskSearch,
+  tasksSearch,
+  thingSearch,
+} from './address.ts'
 import { Frame } from './frame/Frame.tsx'
 import { lazyPage } from './frame/lazy-page.tsx'
 import { Root } from './frame/Root.tsx'
@@ -9,6 +17,9 @@ import { Crashed, NotFound } from './pages/Trouble.tsx'
 const ListPage = lazyPage(() => import('./pages/ListPage.tsx'))
 const ChartPage = lazyPage(() => import('./pages/ChartPage.tsx'))
 const EditPage = lazyPage(() => import('./pages/EditPage.tsx'))
+const TasksPage = lazyPage(() => import('./pages/TasksPage.tsx'))
+const TaskPage = lazyPage(() => import('./pages/TaskPage.tsx'))
+const DocumentPage = lazyPage(() => import('./pages/DocumentPage.tsx'))
 
 const root = createRootRoute({ component: Root, notFoundComponent: NotFound })
 /** What belongs to a company: it has the menu, and it knows who is looking. */
@@ -18,7 +29,8 @@ const frame = createRoute({
   component: Frame,
   // They weigh almost nothing. Once they are here, going from one to another needs no connection.
   onEnter: () => {
-    for (const page of [ListPage, ChartPage, EditPage]) page.bring().catch(() => {})
+    const pages = [ListPage, ChartPage, EditPage, TasksPage, TaskPage, DocumentPage]
+    for (const page of pages) page.bring().catch(() => {})
   },
 })
 const office = createRoute({
@@ -39,6 +51,23 @@ const chart = createRoute({
   validateSearch: thingSearch,
   component: ChartPage,
 })
+const tasks = createRoute({
+  getParentRoute: () => frame,
+  path: '/tareas',
+  validateSearch: tasksSearch,
+  component: TasksPage,
+})
+const task = createRoute({
+  getParentRoute: () => frame,
+  path: '/tareas/$taskId',
+  validateSearch: taskSearch,
+  component: TaskPage,
+})
+const document = createRoute({
+  getParentRoute: () => frame,
+  path: '/documentos/$documentId',
+  component: DocumentPage,
+})
 const editor = createRoute({ getParentRoute: () => frame, path: '/editor', component: EditPage })
 const lab = createRoute({
   getParentRoute: () => root,
@@ -57,7 +86,11 @@ const workshop = import.meta.env.DEV
   : []
 
 export const router = createRouter({
-  routeTree: root.addChildren([frame.addChildren([office, list, chart, editor]), lab, ...workshop]),
+  routeTree: root.addChildren([
+    frame.addChildren([office, list, chart, tasks, task, document, editor]),
+    lab,
+    ...workshop,
+  ]),
   defaultErrorComponent: Crashed,
   parseSearch,
   stringifySearch,

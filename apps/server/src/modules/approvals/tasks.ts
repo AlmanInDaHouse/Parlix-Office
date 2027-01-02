@@ -16,6 +16,8 @@ export interface TasksOfActions {
   change<T>(tx: OrgTx, taskId: string, change: (isOver: boolean) => Promise<T>): Promise<T>
   /** Whether somebody can read the task of a row, for lists, which ask it of many at once. */
   isReadable(session: Session, taskId: PgColumn): SQL
+  /** Whether somebody has asked for the task of a row, or for the one that it came out of: it opens what comes out. */
+  isAskedBy(session: Session, taskId: PgColumn): SQL
   /** What these are called, of those that somebody can read. */
   titles(tx: OrgTx, session: Session, taskIds: readonly string[]): Promise<Map<string, string>>
 }

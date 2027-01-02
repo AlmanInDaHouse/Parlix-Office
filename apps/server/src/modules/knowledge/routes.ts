@@ -7,16 +7,21 @@ import {
 import { type Api, DONE } from '../../http/api.ts'
 import { withFile } from '../../http/body.ts'
 import type { StoragePort } from '../../ports/storage.ts'
-import { findDocument, listDocuments, readText, toCard } from './documents.ts'
+import { type AskedFor, listDocuments, readText, toCard } from './documents.ts'
 import {
   deleteDocument,
+  documentsOpenTo,
+  openDocument,
   openOriginal,
   reachOfReader,
   updateDocument,
   uploadDocument,
 } from './manage.ts'
 
-export function knowledgeRoutes(api: Api, { storage }: { storage: StoragePort }) {
+export function knowledgeRoutes(
+  api: Api,
+  { storage, askedFor }: { storage: StoragePort; askedFor: AskedFor },
+) {
   api.route(knowledgeEndpoints.listDocuments, {}, async ({ query }, context) => {
     const { departmentId, kind, q } = query
     const own = reachOfReader(context)
@@ -31,16 +36,20 @@ export function knowledgeRoutes(api: Api, { storage }: { storage: StoragePort })
     return { documents }
   })
 
-  api.route(knowledgeEndpoints.getDocument, {}, ({ params }, context) => {
-    const reach = reachOfReader(context)
-    return context.run(
+  api.route(knowledgeEndpoints.getDocument, {}, ({ params }, context) =>
+    context.run(
       async (tx) => {
-        const row = await findDocument(tx, params.documentId, reach)
-        return { document: toCard(row), text: await readText(tx, row.id) }
+        const row = await openDocument(tx, context, params.documentId, askedFor)
+        const sources = await documentsOpenTo(tx, context, row.sourceIds, askedFor)
+        return {
+          document: toCard(row),
+          text: await readText(tx, row.id),
+          sources: [...sources].map(([id, title]) => ({ id, title })),
+        }
       },
       { readOnly: true },
-    )
-  })
+    ),
+  )
 
   const limit = withFile(DOCUMENT_MAX_BYTES)
   api.route(knowledgeEndpoints.uploadDocument, { limit }, ({ body }, context) =>
@@ -59,7 +68,7 @@ export function knowledgeRoutes(api: Api, { storage }: { storage: StoragePort })
   const original = { method: 'get', path: DOCUMENT_ORIGINAL_PATH } as const
   api.stream(original, {}, async (c, context) => {
     const documentId = c.req.param('documentId') ?? ''
-    const { row, content } = await openOriginal(context, storage, documentId)
+    const { row, content } = await openOriginal(context, { storage, askedFor }, documentId)
     // Somebody from outside may have written it. The browser keeps it and never gets to open it here,
     // whatever it says it is.
     return c.body(new Uint8Array(content), 200, {

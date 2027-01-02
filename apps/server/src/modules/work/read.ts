@@ -7,7 +7,7 @@ import { ApiFailure } from '../../http/failure.ts'
 import { costOfSteps, costOfTask, hasContext } from '../agents/index.ts'
 import { approvalIdsOf } from '../approvals/index.ts'
 import { threadsOpenTo } from '../comms/index.ts'
-import { documentsOfTask, reachOfReader } from '../knowledge/index.ts'
+import { documentsOfTask, documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { listDuties } from '../people/index.ts'
 import { daughtersOf } from './open.ts'
@@ -68,6 +68,11 @@ export async function hasAskedForIt(
 ): Promise<boolean> {
   const isIt = and(eq(task.id, id), askedBy(context))
   return (await tx.select({ id: task.id }).from(task).where(isIt)).length > 0
+}
+
+/** The same, for the rows of somebody else that say which task they came out of. */
+export function askedForTask(session: Session, taskId: PgColumn): SQL {
+  return sql`EXISTS (SELECT FROM ${task} WHERE ${task.id} = ${taskId} AND ${askedBy({ session })})`
 }
 
 /** Whoever cannot read a task gets the same as if there were none: not even that is told. */
@@ -151,8 +156,20 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         .where(eq(question.taskId, row.id))
         .orderBy(asc(question.askedAt))
       const payer = await payerOf(tx, row)
-      const daughters = (await daughtersOf(tx, row.id)).map(({ id }) => id)
-      const readable = await readableTitles(tx, context.session, daughters)
+      const daughters = await daughtersOf(tx, row.id)
+      const readable = await readableTitles(
+        tx,
+        context.session,
+        daughters.map(({ id }) => id),
+      )
+      const documents = await documentsOfTask(tx, row.id)
+      const open = await documentsOpenTo(
+        tx,
+        context,
+        documents.map(({ id }) => id),
+        askedForTask,
+      )
+      const steps = await stepsOf(tx, row.id)
       const questions: Question[] = []
       for (const one of asked) questions.push(await toQuestion(tx, one))
       return {
@@ -161,19 +178,21 @@ export function readTask(context: OrgContext, taskId: string): Promise<TaskDetai
         budgetUsd: payer.budgetUsd + payer.extraUsd,
         spentUsd: await costOfTask(tx, { id: row.id, isPayer: row.parentTaskId === null }),
         request: { text: row.request, trusted: row.trusted },
-        steps: await readSteps(tx, await stepsOf(tx, row.id)),
+        budgetStop: steps.find(({ stopped }) => stopped === 'budget_stopped')?.budgetStop ?? null,
+        steps: await readSteps(tx, steps),
         questions,
         approvalIds: await approvalIdsOf(tx, row.id),
         // Spec 303.
         handoffIds: [],
-        // Whoever cannot read one does not get to know that there is one.
-        childTaskIds: daughters.filter((id) => readable.has(id)),
+        children: (await toCards(tx, daughters))
+          .filter(({ id }) => readable.has(id))
+          .map(({ id, title, status, departmentIds }) => ({ id, title, status, departmentIds })),
         // Whoever reads the task reads its thread too: it goes through all the departments that the task does.
         threadId:
           threadId && (await threadsOpenTo(tx, context, [threadId])).has(threadId)
             ? threadId
             : null,
-        documentIds: await documentsOfTask(tx, row.id),
+        documents: documents.map((one) => ({ ...one, title: open.get(one.id) ?? null })),
         result: row.result,
       }
     },

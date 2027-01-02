@@ -1,6 +1,4 @@
-import { JsonValue } from '@office/contracts'
 import type { Session } from '@office/contracts/api'
-import * as z from 'zod'
 import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
@@ -20,6 +18,7 @@ import {
 import { listDepartmentCards, listMembers, orgRoutes, sessionReader } from '../modules/org/index.ts'
 import { peopleRoutes } from '../modules/people/index.ts'
 import {
+  askedForTask,
   forgetPerson,
   readableTitles,
   resumeWork,
@@ -32,9 +31,6 @@ import {
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
-
-// It has itself inside, so whoever describes the API would never end if it could not call it by its name.
-z.globalRegistry.add(JsonValue, { id: 'JsonValue' })
 
 interface HttpDependencies {
   database: Database
@@ -81,7 +77,7 @@ export async function createHttpApp(
     workOfAgent,
     resumeWork,
   })
-  knowledgeRoutes(api, dependencies)
+  knowledgeRoutes(api, { ...dependencies, askedFor: askedForTask })
   workRoutes(api)
   const mails = { actions: actionsOfMail, tasks: tasksOfMails }
   commsRoutes(api, mails)

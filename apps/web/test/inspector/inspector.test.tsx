@@ -46,12 +46,11 @@ const items = (sheet: HTMLElement, title: string) =>
     .map((item) => item.textContent)
 
 describe('an agent', () => {
-  it('says how it is, since when, what it says and where it is, and goes on saying it live', async () => {
+  it('says how it is, what it says and where it is, and goes on saying it live', async () => {
     serve(withAgents({ 'de IT': { state: 'working', detail: 'Copias de seguridad' } }))
     open(`/?ver=agent:${who('de IT')}`)
     const sheet = await panel('Agente de IT')
     expect(sheet.textContent).toContain('Trabajando')
-    expect(sheet.textContent).toMatch(/Desde (las|el) /)
     expect(sheet.textContent).toContain('Copias de seguridad')
     expect(facts(sheet)).toEqual({
       'Dónde está': 'Ciberseguridad e ITEn su mesa',
@@ -72,21 +71,24 @@ describe('an agent', () => {
   })
 
   it.each([
-    ['approval', { state: 'waiting_approval' }],
-    ['somebody', { state: 'waiting_person', since: null }],
-    ['somebody, who is not slow either', { state: 'waiting_person', since: null, slow: true }],
-    ['nothing, because somebody stopped it', { halted: true }],
-  ] as const)(
-    'waiting for %s, does not say since when: a person would be timed',
-    async (_what, change) => {
-      serve(withAgents({ 'de IT': change }))
-      open(`/?ver=agent:${who('de IT')}`)
-      const sheet = await panel('Agente de IT')
-      expect(sheet.textContent).not.toMatch(/desde/i)
-      expect(sheet.textContent).not.toMatch(/\d:\d\d/)
-      expect(sheet.textContent).not.toMatch(/lento|tarda/i)
-    },
-  )
+    ['waiting for approval', { state: 'waiting_approval', since: null }],
+    ['waiting for somebody', { state: 'waiting_person', since: null }],
+    ['waiting for somebody who is not slow', { state: 'waiting_person', since: null, slow: true }],
+    ['stopped by somebody', { halted: true }],
+    // It starts right when a person answers, and the task says when it was asked for.
+    ['working', { state: 'working', detail: 'Preparar la oferta' }],
+    ['done', { state: 'done' }],
+    ['with nothing to do', { state: 'idle' }],
+    ['stuck', { state: 'stuck' }],
+    ['out of money', { state: 'budget_stopped' }],
+  ] as const)('%s, does not say since when: a person would be timed', async (_what, change) => {
+    serve(withAgents({ 'de IT': change }))
+    open(`/?ver=agent:${who('de IT')}`)
+    const sheet = await panel('Agente de IT')
+    expect(sheet.textContent).not.toMatch(/desde/i)
+    expect(sheet.textContent).not.toMatch(/\d:\d\d/)
+    expect(sheet.textContent).not.toMatch(/lento|tarda/i)
+  })
 
   it('at the desk of a person, says whose desk it is and not that they are together', async () => {
     const visit = { kind: 'visiting', type: 'person', id: who('Laura') } as const

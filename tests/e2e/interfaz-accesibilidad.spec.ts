@@ -1,38 +1,15 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { settle, tooWide } from './helpers/faults.ts'
 
 const PHONE = { width: 390, height: 844 }
 const DESK = { width: 1440, height: 900 }
-
-/**
- * What does not fit across. The page itself and also whatever scrolls on its own inside: a table that
- * is cut at the edge of a phone does not make the page any wider, and nobody would find the rest.
- */
-const tooWide = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('html, body *')]
-      // What is only to be read aloud is one pixel wide, and it does not matter.
-      .filter((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1)
-      .filter((node) => node.matches('html') || getComputedStyle(node).overflowX !== 'visible')
-      .filter((node) => getComputedStyle(node).textOverflow !== 'ellipsis')
-      .map((node) => `${node.tagName.toLowerCase()} «${node.textContent?.trim().slice(0, 40)}»`),
-  )
 
 /** What axe finds in the page as it is now, in light and in dark. */
 async function expectNoFaults(page: Page, where: string) {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
-    // Half way from one colour to the other, or while it shows up, nothing has enough contrast. The
-    // little scale of what is on its way never ends, and is not waited for.
-    await page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter(({ effect }) => effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
-          // What leaves the page half way does not finish either.
-          .map(({ finished }) => finished.catch(() => {})),
-      ),
-    )
+    await settle(page)
     const { violations } = await new AxeBuilder({ page }).analyze()
     // An open bubble of the office has no space between one word and the next, and axe reads
     // «ITLibre», which is not in its name. It is asked for to the scene. Meanwhile it is let through
@@ -94,7 +71,7 @@ const STATES = [
   { state: 'waiting_person', since: null, detail: 'Laura tiene la oferta de Clínica Sol' },
   { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
   { state: 'idle', halted: true },
-  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+  { state: 'waiting_approval', since: null, detail: 'Responder a Hotel Miramar' },
   { state: 'done' },
 ]
 test('con los agentes en todos los estados tampoco hay faltas de accesibilidad', async ({
@@ -130,7 +107,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
   await page.goto('/')
   await expect(page.getByRole('status')).toHaveText('En directo')
   expect(await tooWide(page)).toEqual([])
-  for (const name of ['Oficina', 'Lista', 'Organigrama', 'Editar planta']) {
+  for (const name of ['Oficina', 'Lista', 'Organigrama', 'Tareas', 'Editar planta']) {
     const link = page.getByRole('link', { name, exact: true })
     await link.focus()
     await expect(link).toBeInViewport({ ratio: 1 })
@@ -147,7 +124,7 @@ test('con mucho aumento, o en un móvil tumbado, se llega a todo', async ({ page
 test('en un móvil con la letra grande no se queda nada fuera', async ({ page }) => {
   await page.setViewportSize(PHONE)
   for (const size of ['150%', '200%']) {
-    for (const path of ['/', '/lista']) {
+    for (const path of ['/', '/lista', '/tareas']) {
       await page.goto(path)
       await page.addStyleTag({ content: `html { font-size: ${size} }` })
       await expect(page.getByRole('status')).toHaveText('En directo')

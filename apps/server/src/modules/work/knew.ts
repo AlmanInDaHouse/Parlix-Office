@@ -8,7 +8,7 @@ import { agentsSeenBy, type ContextPiece, readContext } from '../agents/index.ts
 import { threadsOpenTo } from '../comms/index.ts'
 import { documentsOpenTo, reachOfReader } from '../knowledge/index.ts'
 import { listPersonCards } from '../people/index.ts'
-import { findTask, readableBy } from './read.ts'
+import { askedForTask, findTask, readableBy } from './read.ts'
 import { stepsOf } from './steps.ts'
 import { task } from './tables.ts'
 
@@ -63,6 +63,7 @@ async function whatCanOpen(
     tx,
     context,
     used.filter(({ kind }) => kind === 'document').map(({ id }) => id),
+    askedForTask,
   )
   // A mail and what came out of reading it are for whoever can read its thread, and for nobody else.
   const threads = await threadsOpenTo(tx, context, [

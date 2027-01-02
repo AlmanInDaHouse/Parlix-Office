@@ -19,7 +19,7 @@
         "type": "string"
       },
       "additionalProperties": {
-        "$ref": "#/$defs/__schema0"
+        "$ref": "#/$defs/JsonValue"
       }
     },
     "resolved": {
@@ -28,7 +28,7 @@
         "type": "string"
       },
       "additionalProperties": {
-        "$ref": "#/$defs/__schema0"
+        "$ref": "#/$defs/JsonValue"
       }
     },
     "effect": {
@@ -109,7 +109,7 @@
   ],
   "additionalProperties": false,
   "$defs": {
-    "__schema0": {
+    "JsonValue": {
       "anyOf": [
         {
           "type": "string"
@@ -126,7 +126,7 @@
         {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema0"
+            "$ref": "#/$defs/JsonValue"
           }
         },
         {
@@ -135,7 +135,7 @@
             "type": "string"
           },
           "additionalProperties": {
-            "$ref": "#/$defs/__schema0"
+            "$ref": "#/$defs/JsonValue"
           }
         }
       ]

@@ -615,6 +615,13 @@ describe('whoever has something from outside in front', () => {
     expect(text.includes('de fuera de la empresa')).toBe(!how.trusted)
   })
 
+  it('and like it is now, when somebody has made it sensitive since the agent read it', async () => {
+    const [read = ''] = await add({ sensitivity: 'sensitive' })
+    const before = used({ id: read, sensitivity: 'internal' })
+    const { output } = await prepare(draft(), { dataUsed: [before] })
+    expect(await rowOf(output.documentId)).toMatchObject({ sensitivity: 'sensitive' })
+  })
+
   it('makes a sensitive offer when a price comes from a sensitive document', async () => {
     const [list = ''] = await add({ sensitivity: 'sensitive', text: 'Precio especial: 555 €' })
     const { output } = await prepare(

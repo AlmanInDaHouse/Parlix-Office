@@ -197,9 +197,9 @@ it('a tool that breaks half way spoils nothing else, and nobody gets to see with
     const taskId = await bench.ask(
       'Prepara una oferta para climatizar un local de 60 m² con falso techo.',
     )
-    const { result, documentIds } = await bench.until(taskId, 'done')
+    const { result, documents } = await bench.until(taskId, 'done')
     expect(failures).toEqual([expect.stringContaining('La herramienta ha fallado')])
-    expect(documentIds).toEqual([])
+    expect(documents).toEqual([])
     expect(result).toContain('La oferta')
     // What a database says of a failure has what was being saved in it.
     expect(written).toHaveBeenCalled()
@@ -242,8 +242,8 @@ it('when it is the database that has no room, it is done again later, and nobody
     await expect.poll(async () => (await admin.query(times)).rowCount).toBe(1)
     expect(failures).toEqual([])
     await admin.query('DROP TRIGGER no_room ON task')
-    const { childTaskIds } = await bench.until(taskId, 'done')
-    expect(childTaskIds).toHaveLength(1)
+    const { children } = await bench.until(taskId, 'done')
+    expect(children).toHaveLength(1)
     expect(failures).toEqual([null])
   } finally {
     await admin.query('DROP FUNCTION no_room CASCADE')

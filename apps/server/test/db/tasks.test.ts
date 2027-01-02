@@ -90,7 +90,7 @@ it('answers at once, begins within two seconds, and ends with everybody back at 
   // Nobody said how much: what the company lets each one spend.
   expect(detail.budgetUsd).toBe(0.25)
   expect(detail.result).toContain('He preparado')
-  expect(detail.documentIds).toHaveLength(1)
+  expect(detail.documents).toHaveLength(1)
   // What each step has cost, and what all of them have.
   const calls = bench.turnsOf(taskId).length
   expect(detail.spentUsd).toBeCloseTo(calls * 0.001, 6)
@@ -320,9 +320,9 @@ describe('an agent that somebody stops', () => {
     await admin.query('COMMIT')
     await halting
     await wait(300)
-    expect((await bench.read(mother)).childTaskIds).toEqual([])
+    expect((await bench.read(mother)).children).toEqual([])
     await halt(false, accountant)
-    expect((await bench.until(mother, 'done')).childTaskIds).toHaveLength(1)
+    expect((await bench.until(mother, 'done')).children).toHaveLength(1)
   })
 
   it('if it is the orchestrator, nothing goes on to the next one', async () => {
@@ -427,9 +427,9 @@ describe('what an agent needs from another department', () => {
     let mother = ''
     askForIt(() => mother)
     mother = await bench.ask(OFFER)
-    const { childTaskIds } = await bench.until(mother, 'done')
-    expect(childTaskIds).toHaveLength(1)
-    const [child = ''] = childTaskIds
+    const { children } = await bench.until(mother, 'done')
+    expect(children).toHaveLength(1)
+    const child = children[0]?.id ?? ''
     const detail = await bench.read(child)
     expect(detail.task).toMatchObject({
       status: 'done',
@@ -482,9 +482,9 @@ describe('what an agent needs from another department', () => {
     })
     let mother = ''
     mother = await bench.ask(OFFER)
-    const { childTaskIds } = await bench.until(mother, 'done')
-    expect(childTaskIds).toHaveLength(1)
-    expect((await bench.read(childTaskIds[0] ?? '')).childTaskIds).toEqual([])
+    const { children } = await bench.until(mother, 'done')
+    expect(children).toHaveLength(1)
+    expect((await bench.read(children[0]?.id ?? '')).children).toEqual([])
     expect(refused).toEqual([expect.stringContaining('ya salió de otra')])
   })
 
@@ -503,8 +503,8 @@ describe('what an agent needs from another department', () => {
       return { kind: 'tools', calls }
     })
     mother = await bench.ask(OFFER)
-    const { childTaskIds } = await bench.until(mother, 'done')
-    expect(childTaskIds).toHaveLength(5)
+    const { children } = await bench.until(mother, 'done')
+    expect(children).toHaveLength(5)
     expect(refused).toEqual([...Array(5).fill(null), expect.stringContaining('ya han salido 5')])
   })
 
@@ -519,12 +519,12 @@ describe('what an agent needs from another department', () => {
       return finishes('Mi parte está.')
     })
     mother = await bench.ask(OFFER)
-    const { childTaskIds } = await bench.until(mother, 'done')
+    const { children } = await bench.until(mother, 'done')
     const [child] = await bench.inCompany((tx) =>
       tx
         .select()
         .from(task)
-        .where(eq(task.id, childTaskIds[0] ?? '')),
+        .where(eq(task.id, children[0]?.id ?? '')),
     )
     expect(child).toMatchObject({ trusted: false, dataUsed: [{ id: documentId, trusted: false }] })
     // And whoever plans it is told so.

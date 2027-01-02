@@ -70,6 +70,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000)
+/** The office is there, and what comes from here on is what is being looked at. */
+async function opened() {
+  stop = connectLive(fresh)
+  await minutes(0)
+  fresh.everything.mockClear()
+}
 
 const agentId = '0a000001-0000-4000-8000-000000000003'
 const agent: AgentLive = {
@@ -116,6 +122,13 @@ describe('staying connected', () => {
     expect(useLive.getState().connection).toBe('closed')
   })
 
+  it('tells the lists also the first time: what the first office brings inside never comes as an event', async () => {
+    answer = () => Response.json(snapshot)
+    stop = connectLive(fresh)
+    await minutes(0)
+    expect(fresh.everything).toHaveBeenCalledOnce()
+  })
+
   it('goes on from the snapshot, and says in the address of which company', async () => {
     workIn('o-1')
     answer = () => Response.json(snapshot)
@@ -140,8 +153,7 @@ describe('staying connected', () => {
 
   it('keeps trying when it is the server that fails, with the last office still there', async () => {
     answer = () => Response.json(snapshot)
-    stop = connectLive(fresh)
-    await minutes(0)
+    await opened()
     answer = refuse(500, 'internal')
     FakeStream.opened[0]?.drop()
     await minutes(1)
@@ -160,8 +172,7 @@ describe('staying connected', () => {
 describe('what arrives through the channel', () => {
   beforeEach(async () => {
     answer = () => Response.json({ ...snapshot, agents: [agent] })
-    stop = connectLive(fresh)
-    await minutes(0)
+    await opened()
   })
 
   it('moves the office, and is passed on so that the lists find out', async () => {
@@ -230,8 +241,7 @@ describe('an office that takes its time to arrive', () => {
 describe('changes in what the office has, which are not events', () => {
   it('are asked for without a blink: same connection on screen, and one stream at a time', async () => {
     answer = () => Response.json(snapshot)
-    stop = connectLive(fresh)
-    await minutes(0)
+    await opened()
     FakeStream.opened[0]?.onopen?.()
     const seen: string[] = []
     const unsubscribe = useLive.subscribe(({ connection }) => seen.push(connection))
@@ -253,8 +263,7 @@ describe('changes in what the office has, which are not events', () => {
     ['another story, when the data has been made again', 2],
   ])('may bring along %s, and the lists have to know', async (_what, seq) => {
     answer = () => Response.json(snapshot)
-    stop = connectLive(fresh)
-    await minutes(0)
+    await opened()
     answer = () => Response.json({ ...snapshot, seq })
     reloadOffice()
     await minutes(0)

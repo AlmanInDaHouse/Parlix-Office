@@ -71,7 +71,8 @@ export function connectLive(fresh?: Freshness): () => void {
       useLive.setState({ snapshot })
       follow(snapshot.seq)
       // What came inside the snapshot has not gone through `fresh.event`.
-      if (lost || (seen !== null && snapshot.seq !== seen)) fresh?.everything()
+      // Not even the first time: the lists were asked for on their own, maybe just before it happened.
+      if (lost || snapshot.seq !== seen) fresh?.everything()
       lost = false
     } catch (error) {
       if (isOld()) return

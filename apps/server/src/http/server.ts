@@ -1,6 +1,4 @@
-import { JsonValue } from '@office/contracts'
 import type { Session } from '@office/contracts/api'
-import * as z from 'zod'
 import { type Auth, accountRoutes } from '../accounts/index.ts'
 import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
@@ -31,9 +29,6 @@ import {
 import type { StoragePort } from '../ports/storage.ts'
 import { Api } from './api.ts'
 import { eventStream } from './event-stream.ts'
-
-// It has itself inside, so whoever describes the API would never end if it could not call it by its name.
-z.globalRegistry.add(JsonValue, { id: 'JsonValue' })
 
 interface HttpDependencies {
   database: Database

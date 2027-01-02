@@ -188,8 +188,8 @@ describe('when its task is cancelled', () => {
         return finishes('Hecho.')
       })
       const taskId = await bench.ask('Que alguien conteste a Inés, y mira otra cosa.')
-      await expect.poll(async () => (await bench.read(taskId)).childTaskIds).toHaveLength(1)
-      const [daughterId = ''] = (await bench.read(taskId)).childTaskIds
+      await expect.poll(async () => (await bench.read(taskId)).children).toHaveLength(1)
+      const daughterId = (await bench.read(taskId)).children[0]?.id ?? ''
       await bench.until(daughterId, 'waiting_approval')
       const row = await bench.actionOf(daughterId)
       await bench.decide(row)

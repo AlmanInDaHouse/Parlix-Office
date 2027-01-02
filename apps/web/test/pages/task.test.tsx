@@ -333,7 +333,10 @@ describe('what its agents ask permission for, and what is written down of it', (
     me = as([{ permission: 'work.read', departmentIds: null }])
     asks()
     await screen.findByRole('link', { name: 'Ver qué quiere hacer' })
-    expect(main().querySelector('.cloud, [data-mine]')).toBeNull()
+    await within(screen.getByRole('region', { name: 'Permisos que ha pedido' })).findByText(
+      'Espera un permiso',
+    )
+    expect(main().querySelector('.cloud, [data-mine], [data-waits]')).toBeNull()
     expect(main().textContent).toMatch(/Puede dárselo quien lleva.*Atención al cliente/)
   })
 
@@ -345,6 +348,8 @@ describe('what its agents ask permission for, and what is written down of it', (
     const [no, pending] = within(list).getAllByRole('listitem')
     expect(no?.textContent).toContain('Lo decidió Nuria Campos')
     expect(pending?.textContent).toContain('Espera tu permiso')
+    expect(list.querySelectorAll('[data-waits]')).toHaveLength(1)
+    expect(pending?.querySelector('[data-waits]')).toBeTruthy()
     expect(hoursIn(main().textContent)).toEqual(hoursIn(when('2027-01-01T09:00:00Z')))
   })
 

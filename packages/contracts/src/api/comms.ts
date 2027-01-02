@@ -54,8 +54,11 @@ export const MailThreadCard = z.strictObject({
   id: Id,
   subject: z.string(),
   client: MailParty,
-  /** First that of the agent who gets it; then, those its tasks go through. It only grows. */
-  departmentIds: z.array(Id).min(1),
+  /**
+   * First that of the agent who gets it; then, those its tasks go through. It only grows. Empty when that agent is of
+   * no department: only whoever reads the work of the whole company reads it then.
+   */
+  departmentIds: z.array(Id),
   /** The last task it gave rise to. */
   taskId: Id.nullable(),
   messageCount: z.int().min(1),

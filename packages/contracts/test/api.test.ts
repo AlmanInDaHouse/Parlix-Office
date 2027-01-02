@@ -10,6 +10,7 @@ import {
   HandoffCard,
   inOrganization,
   MailParty,
+  MailThreadCard,
   Question,
   QuestionAnswer,
   Scan,
@@ -304,4 +305,18 @@ describe('who writes from outside', () => {
       expect(MailParty.safeParse({ name: null, email }).success).toBe(true)
     },
   )
+
+  it('has a thread although whoever reads the address is of no department', () => {
+    const thread = {
+      id: '00000000-0000-4000-8000-000000000001',
+      subject: 'Aire',
+      client: { name: null, email: 'ane@talleres.example' },
+      departmentIds: [],
+      taskId: null,
+      messageCount: 1,
+      lastMessageAt: '2027-01-02T10:00:00.000Z',
+      waitingFor: 'nobody',
+    }
+    expect(MailThreadCard.safeParse(thread).error).toBeUndefined()
+  })
 })

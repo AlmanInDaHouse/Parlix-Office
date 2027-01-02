@@ -5,7 +5,10 @@ import { eq } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { haltAgents } from '../../src/modules/agents/halts.ts'
+import { lockAgents } from '../../src/modules/agents/index.ts'
 import { agent, agentGrant } from '../../src/modules/agents/tables.ts'
+import type { OutsideTool } from '../../src/modules/approvals/index.ts'
+import { mailReply } from '../../src/modules/comms/index.ts'
 import { mailbox } from '../../src/modules/comms/tables.ts'
 import { resumeWork, waitingInTasks } from '../../src/modules/work/index.ts'
 import { readStepContext } from '../../src/modules/work/knew.ts'
@@ -212,6 +215,30 @@ describe('whom it goes to', () => {
       expect(sentTo('otro@trampa.example')).toEqual([])
     }
   })
+})
+
+it('the same answer, left to be sent twice, is one: whatever does it again adds nothing', async () => {
+  const from = newClient()
+  const taskId = await bench.taskOf(
+    bench.write({ from, subject: 'Aire', text: 'El aire no enfría.' }),
+  )
+  await bench.until(taskId, 'waiting_approval')
+  const { id, args, resolved } = await bench.decide(taskId, 'approved')
+  await expect.poll(() => sentTo(from.email)).toHaveLength(1)
+  const agentNow = await bench.inCompany((tx) => lockAgents(tx, [support.id]))
+  const again = { id, taskId, args, resolved, byItself: false, agent: agentNow.get(support.id) }
+  // As when a flow is taken up from before, or somebody puts back a copy of the database.
+  await expect(
+    bench.inCompany((tx) =>
+      mailReply.carryOut(tx, again as Parameters<OutsideTool['carryOut']>[1]),
+    ),
+  ).rejects.toThrow(/ya estaba en la bandeja|ya se usó/)
+  expect((await bench.outbox()).filter(({ actionId }) => actionId === id)).toHaveLength(1)
+  const { threadId } = await bench.read(taskId)
+  const messages = await bench.messagesIn(threadId ?? '')
+  expect(messages.map(({ direction }) => direction)).toEqual(['in', 'out'])
+  await bench.until(taskId, 'done')
+  expect(sentTo(from.email)).toHaveLength(1)
 })
 
 describe('the notice that an AI writes it', () => {

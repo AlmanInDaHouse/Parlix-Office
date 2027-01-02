@@ -2,7 +2,7 @@
 
 Haces la spec 302 (`docs/specs/302-correo-con-clientes.md`): un cliente escribe, un agente lo lee sin peligro, se le contesta cuando alguien lo aprueba y el trabajo sigue. Es la entrada del caso guía. Lee antes `docs/ENCARGO.md` (secciones 3, 8 y 12), «Cómo trabaja un agente» en `docs/arquitectura.md` entero, las ADRs 003, 008 y 010, `docs/relevo/avisos-102.md`, `avisos-203.md` y lo que quede de la 301. La 301 está en revisión: sales de su rama, y cuando entre en `main` te aviso para que la juntes.
 
-Colócate: `git switch -c spec/302-correo spec/301-puerta`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
+Colócate: `git switch spec/302-correo`, `pnpm install --prefer-offline`, `pnpm worktree:env`, `pnpm db:reset --si`. En Git Bash, `export PATH="$HOME/.local/bin:$PATH"` y `pnpm exec`, no `npx`.
 
 ## Contratos
 

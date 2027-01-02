@@ -6,6 +6,8 @@ Carril: agentes · Cubre R8 y la sección 12 · Necesita 303
 
 Las rutas `getReplayStart` y `getTransparencySheet`.
 
+**Por decidir antes de empezar:** si los eventos pasados dicen la hora o solo el día y el orden. Con la hora se saca cuánto tardó una persona en contestar. La propuesta, en `docs/relevo/avisos-301.md`.
+
 ## Criterios
 
 - [ ] La repetición de un tramo o de una tarea empieza en el estado exacto de ese momento. Se comprueba contra fotos guardadas en diez momentos al azar.

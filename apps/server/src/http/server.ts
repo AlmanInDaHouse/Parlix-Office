@@ -6,8 +6,9 @@ import type { Accounts } from '../db/accounts.ts'
 import type { Database } from '../db/index.ts'
 import type { EventHub } from '../events/index.ts'
 import { agentRoutes, listAgentsLive } from '../modules/agents/index.ts'
-import { approvalRoutes, type OutsideTools } from '../modules/approvals/index.ts'
+import { actionsOfMail, approvalRoutes, type OutsideTools } from '../modules/approvals/index.ts'
 import { auditRoutes } from '../modules/audit/index.ts'
+import { commsRoutes, waitingInOutbox } from '../modules/comms/index.ts'
 import { knowledgeRoutes } from '../modules/knowledge/index.ts'
 import {
   listSeats,
@@ -23,6 +24,7 @@ import {
   readableTitles,
   resumeWork,
   tasksOfActions,
+  tasksOfMails,
   waitingInTasks,
   workOfAgent,
   workRoutes,
@@ -81,10 +83,12 @@ export async function createHttpApp(
   })
   knowledgeRoutes(api, dependencies)
   workRoutes(api)
+  const mails = { actions: actionsOfMail, tasks: tasksOfMails }
+  commsRoutes(api, mails)
   approvalRoutes(api, {
     tasks: tasksOfActions,
     outside: dependencies.outside,
-    others: [waitingInTasks],
+    others: [waitingInTasks, waitingInOutbox(mails)],
   })
   auditRoutes(api)
 

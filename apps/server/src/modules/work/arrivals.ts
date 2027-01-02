@@ -1,9 +1,10 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { readPolicies } from '../agents/index.ts'
 import { answersOf, withdrawActions } from '../approvals/index.ts'
-import type { TasksOfMail } from '../comms/index.ts'
+import type { TasksOfMail, TasksOfMails } from '../comms/index.ts'
 import { wakeTask } from './advance.ts'
 import { openTask } from './open.ts'
+import { readableTitles } from './read.ts'
 import { show } from './show.ts'
 import { holdTask, PARLIX, passThrough } from './steps.ts'
 import { task } from './tables.ts'
@@ -12,6 +13,20 @@ import { task } from './tables.ts'
 const REQUEST = `Correo de un cliente
 Un cliente ha escrito a la dirección de la empresa. Qué quiere está en la lectura de su correo.
 A él ya le contesta quien lee la dirección: reparte solo el trabajo que haya que hacer además.`
+
+/** What `comms` has to know of the tasks that its threads are about, for whoever looks at them. */
+export const tasksOfMails: TasksOfMails = {
+  async statuses(tx, taskIds) {
+    if (taskIds.length === 0) return new Map()
+    const { id, status } = task
+    const rows = await tx
+      .select({ id, status })
+      .from(task)
+      .where(inArray(id, [...taskIds]))
+    return new Map(rows.map((row) => [row.id, row.status]))
+  },
+  titles: readableTitles,
+}
 
 /** What `comms` has to ask of the tasks. It cannot do it itself, because work is done with it: see its `intake.ts`. */
 export const tasksOfMail: TasksOfMail = {

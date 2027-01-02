@@ -43,12 +43,15 @@ export async function tryToSend(
   const what = `el envío ${id}`
   const taken = await insist(what, () => take(box, id), over)
   if ('delaySeconds' in taken) return taken.delaySeconds
-  const { letter, attempt, triedAt, wasCut } = taken
+  const { letter, attempt, triedAt, wasCut, triedBefore } = taken
 
   let delivery: Delivery = { outcome: 'unknown' }
   /** Why it was held back at the last moment, if it was. */
   let heldBack: string | null = null
-  if (!wasCut) {
+  // Whoever said to send it again did not know whether it had got there. Whoever receives them may know by now.
+  const isThere = triedBefore !== null && (await mail.hasArrived(letter.messageId, triedBefore))
+  if (isThere) delivery = { outcome: 'delivered' }
+  else if (!wasCut) {
     const signal = AbortSignal.any([over, AbortSignal.timeout(tryMs)])
     delivery = await mail.send(letter, {
       signal,
@@ -125,16 +128,25 @@ interface Row extends Record<string, unknown> {
   status: OutgoingStatus
   attempts: number
   attemptedAt: Date | string | null
+  isInsisted: boolean
   delaySeconds: number
 }
 type Taken =
-  | { letter: Letter; attempt: number; triedAt: Date; wasCut: boolean }
+  | {
+      letter: Letter
+      attempt: number
+      triedAt: Date
+      wasCut: boolean
+      /** When the time before was, if a person has said to send it again since. */
+      triedBefore: Date | null
+    }
   | { delaySeconds: number | null }
 
 const take = (box: OutgoingBox, id: string) =>
   box.within(async (tx, { whyWait, whyNot }): Promise<Taken> => {
     const { rows } = await tx.execute<Row>(sql`
-      SELECT message, status, attempts, attempted_at AS "attemptedAt", ${DELAY} AS "delaySeconds"
+      SELECT message, status, attempts, attempted_at AS "attemptedAt",
+        ${box.isInsisted} AS "isInsisted", ${DELAY} AS "delaySeconds"
       FROM ${box.table} WHERE id = ${id} FOR UPDATE`)
     const [row] = rows
     if (!row || !['pending', 'sending'].includes(row.status)) return { delaySeconds: null }
@@ -142,7 +154,7 @@ const take = (box: OutgoingBox, id: string) =>
     const letter: Letter = { ...message, messageId: messageIdOf(id) }
     if (row.status === 'sending') {
       const triedAt = new Date(row.attemptedAt ?? 0)
-      return { letter, attempt: row.attempts, triedAt, wasCut: true }
+      return { letter, attempt: row.attempts, triedAt, wasCut: true, triedBefore: null }
     }
     if (row.delaySeconds > 0) return { delaySeconds: row.delaySeconds }
 
@@ -163,7 +175,8 @@ const take = (box: OutgoingBox, id: string) =>
                               not_before = NULL, detail = NULL
       WHERE id = ${id} RETURNING attempted_at AS at`)
     const triedAt = new Date(now.rows[0]?.at ?? 0)
-    return { letter, attempt: row.attempts + 1, triedAt, wasCut: false }
+    const triedBefore = row.isInsisted && row.attemptedAt ? new Date(row.attemptedAt) : null
+    return { letter, attempt: row.attempts + 1, triedAt, wasCut: false, triedBefore }
   })
 
 /** How the row is left, and when to try again. */

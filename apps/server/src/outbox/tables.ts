@@ -19,4 +19,5 @@ export const outbox = pgTable('outbox', {
   attemptedAt: moment('attempted_at'),
   sentAt: moment('sent_at'),
   unwanted: boolean().notNull().default(false),
+  insisted: boolean().notNull().default(false),
 })

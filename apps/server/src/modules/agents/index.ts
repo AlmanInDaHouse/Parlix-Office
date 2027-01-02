@@ -21,7 +21,7 @@ export {
   taskPiece,
   toolResultPiece,
 } from './context.ts'
-export { isHalted } from './halts.ts'
+export { isHalted, isPlaceHalted } from './halts.ts'
 export {
   type AgentNow,
   type AgentStateChange,

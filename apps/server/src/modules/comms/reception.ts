@@ -27,6 +27,10 @@ export function openReception({ database, listCompanies, inbox, tasks }: Recepti
   let from: Date | null = null
   /** The ones that it has already attended to, with when they came. */
   const done = new Map<string, Date>()
+  /** Of those, the ones that were for nobody that it knew. */
+  const strangers = new Set<string>()
+  /** What addresses there were, and since when, the last time. */
+  let known = ''
   /** The ones that have not got in, and how many times. */
   const failed = new Map<string, number>()
 
@@ -69,6 +73,14 @@ export function openReception({ database, listCompanies, inbox, tasks }: Recepti
       const mark = await inbox.mark(signal)
       if (mark === seen && failed.size === 0) return
       const addresses = await findAddresses()
+      const now = addresses.map((box) => `${box.orgId} ${box.address} ${+box.since}`).toSorted()
+      if (now.join() !== known) {
+        // Somebody may have set one just before a client wrote to it: what was for nobody is looked at again.
+        for (const id of strangers) done.delete(id)
+        strangers.clear()
+        from = null
+        known = now.join()
+      }
       const since = from?.getTime() ?? Math.min(...addresses.map((box) => box.since.getTime()))
       // Whoever sets the first one later does not get what had come before.
       if (addresses.length > 0) {
@@ -77,8 +89,10 @@ export function openReception({ database, listCompanies, inbox, tasks }: Recepti
           const to = new Set(envelope.to.map((one) => one.trim().toLowerCase()))
           const its = addresses.filter((box) => to.has(box.address) && envelope.at > box.since)
           // What is for somebody else is not even opened: everybody's mail is there.
-          if (its.length === 0) done.set(envelope.id, envelope.at)
-          else {
+          if (its.length === 0) {
+            done.set(envelope.id, envelope.at)
+            strangers.add(envelope.id)
+          } else {
             const orgIds = its.map(({ orgId }) => orgId)
             await attend(envelope, orgIds, signal)
           }
@@ -93,7 +107,11 @@ export function openReception({ database, listCompanies, inbox, tasks }: Recepti
   function forget(since: number) {
     const last = Math.max(since, ...[...done.values()].map((at) => at.getTime() - OVERLAP_MS))
     from = new Date(last)
-    for (const [id, at] of done) if (at <= from) done.delete(id)
+    for (const [id, at] of done) {
+      if (at > from) continue
+      done.delete(id)
+      strangers.delete(id)
+    }
   }
 }
 

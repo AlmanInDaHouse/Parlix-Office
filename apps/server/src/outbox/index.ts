@@ -104,24 +104,29 @@ export async function discardOutgoing(
  * What a person decides about one that failed, or that nobody can tell how it went: that it did arrive, to
  * send it again or to leave it unsent. Says whether it was one of those: what has been cancelled is not sent
  * again. Who may decide it is for whoever calls this.
+ *
+ * With `isHeld`, also about one that is waiting, which cannot have arrived: whoever calls this says that it is not
+ * going to leave by itself.
  */
 export async function resolveOutgoing(
   tx: OrgTx,
   id: string,
   outcome: 'sent' | 'retry' | 'discard',
+  { isHeld = false }: { isHeld?: boolean } = {},
 ): Promise<boolean> {
   const change = {
     sent: { status: 'sent', sentAt: sql`coalesce(attempted_at, now())`, detail: null },
-    retry: { status: 'pending', notBefore: null, detail: null },
-    discard: { status: 'discarded' },
+    retry: { status: 'pending', notBefore: null, detail: null, insisted: true },
+    discard: { status: 'discarded', notBefore: null },
   } as const
+  const isWaiting = isHeld && outcome !== 'sent'
   const { rowCount } = await tx
     .update(outbox)
     .set(change[outcome])
     .where(
       and(
         eq(outbox.id, id),
-        inArray(outbox.status, ['failed', 'doubtful']),
+        inArray(outbox.status, ['failed', 'doubtful', ...(isWaiting ? ['pending' as const] : [])]),
         outcome === 'retry' ? eq(outbox.unwanted, false) : undefined,
       ),
     )

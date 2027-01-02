@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { DEFAULT_AVATAR, type OfficePlan, type PlanSubject } from '@office/contracts'
 import {
   DOCUMENT_ORIGINAL_PATH,
@@ -8,13 +9,23 @@ import {
   ORGANIZATION_HEADER,
   streamRoutes,
 } from '@office/contracts/api'
+import { eq } from 'drizzle-orm'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { member as membership } from '../../src/accounts/tables.ts'
+import type { OrgTx } from '../../src/db/index.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agentGrant } from '../../src/modules/agents/tables.ts'
+import {
+  mailbox,
+  mailMessage,
+  mailThread,
+  mailThreadDepartment,
+} from '../../src/modules/comms/tables.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
+import { enqueueOutgoing } from '../../src/outbox/index.ts'
+import { outbox } from '../../src/outbox/tables.ts'
 import { addAction } from './actions.ts'
 import { addSpending } from './agents.ts'
 import {
@@ -118,6 +129,7 @@ async function fullCompany(word: string, version: number) {
     await tx.insert(agentGrant).values({ agentId, tool: 'mail.reply' }).onConflictDoNothing()
     return addAction(tx, { taskId, stepId, agentId, departmentId, agentName: `${word} agente` })
   })
+  const mail = await test.database.withOrg(orgId, (tx) => fillMail(tx, word, departmentId))
   await test.database.withOrg(orgId, async (tx) => {
     const actor = { type: 'user' as const, id: owner.userId, label: owner.name }
     await tx.insert(floorPlan).values({ version, plan, note: word, savedBy: actor })
@@ -138,9 +150,35 @@ async function fullCompany(word: string, version: number) {
     idleAgentId: idle.id,
     emptyDepartmentId: empty.id,
     proposalId,
+    ...mail,
     plan,
     version,
   }
+}
+
+/** A client who has written, and a mail that could not leave. */
+async function fillMail(tx: OrgTx, word: string, departmentId: string) {
+  const [threadId, outgoingId] = [randomUUID(), randomUUID()]
+  const clientEmail = `${word}@cliente.example`
+  await tx.update(mailbox).set({ address: `${word}-clientes@prueba.example` })
+  await tx.insert(mailThread).values({ id: threadId, clientEmail, subject: `${word} asunto` })
+  await tx.insert(mailThreadDepartment).values({ threadId, departmentId })
+  await tx.insert(mailMessage).values({
+    threadId,
+    direction: 'in',
+    messageId: clientEmail,
+    subject: `${word} asunto`,
+    text: `${word} texto`,
+    fromEmail: clientEmail,
+    unanswered: 'Es una prueba.',
+  })
+  const message = { kind: 'mail' as const, to: clientEmail, subject: word, text: word, html: word }
+  await enqueueOutgoing(tx, `de ${word}`, message, { id: outgoingId })
+  await tx
+    .update(outbox)
+    .set({ status: 'failed', detail: `${word} motivo` })
+    .where(eq(outbox.id, outgoingId))
+  return { threadId, outgoingId }
 }
 
 /** What a company would ask for, asked for from this browser, which says it works in that company. */
@@ -211,14 +249,7 @@ const REAL_VIEW = 'GET /api/scans/:scanId/real-view'
  */
 const PENDING = {
   '204': ['getChat', 'clearChat', CHAT],
-  '302': [
-    'getMailbox',
-    'setMailbox',
-    'listMailThreads',
-    'getMailThread',
-    'listOutgoing',
-    'resolveOutgoing',
-  ],
+
   '303': ['listHandoffs', 'getHandoff', 'resolveHandoff'],
   '304': ['getReplayStart', 'getTransparencySheet'],
   '501': ['listScans', 'getScan', 'createScan', 'retryScan', 'acceptScan', 'deleteScan', VIDEO],
@@ -365,6 +396,17 @@ const plain = {
       query: { view: 'decided', cursor: `9999999999999999_${approvalId}` },
     }),
   ],
+  getMailbox: async ({ owner }) => [await owner.browser.call('getMailbox')],
+  listMailThreads: async ({ owner: { browser } }, { threadId, departmentId }) => [
+    await browser.call('listMailThreads'),
+    await browser.call('listMailThreads', { query: { departmentId } }),
+    await browser.call('listMailThreads', { query: { cursor: `9999999999999999_${threadId}` } }),
+  ],
+  listOutgoing: async ({ owner: { browser } }, { outgoingId }) => [
+    await browser.call('listOutgoing'),
+    await browser.call('listOutgoing', { query: { status: 'failed' } }),
+    await browser.call('listOutgoing', { query: { cursor: `9999999999999999_${outgoingId}` } }),
+  ],
 } satisfies Attacks
 
 /**
@@ -483,6 +525,24 @@ const aimed = {
     await owner.browser.call('updateDepartmentPolicy', {
       params: { departmentId },
       body: nothingOfItsOwn,
+    }),
+  ],
+  // After that one, which leaves the agent of the fixtures with what it needs to answer.
+  setMailbox: async ({ owner: { browser }, word, agentId }, them) => {
+    const set = (address: string, readerId: string) =>
+      browser.call('setMailbox', { body: { address, agentId: readerId } })
+    return [
+      await set(`${word}-clientes@prueba.example`, them.agentId),
+      await set(`${them.word}-clientes@prueba.example`, agentId),
+    ]
+  },
+  getMailThread: async ({ owner }, { threadId }) => [
+    await owner.browser.call('getMailThread', { params: { threadId } }),
+  ],
+  resolveOutgoing: async ({ owner }, { outgoingId }) => [
+    await owner.browser.call('resolveOutgoing', {
+      params: { outgoingId },
+      body: { outcome: 'discard' },
     }),
   ],
   deleteAgent: async ({ owner }, { idleAgentId }) => [

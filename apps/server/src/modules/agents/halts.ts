@@ -37,6 +37,17 @@ export async function isHalted(tx: OrgTx, agentId: string): Promise<boolean> {
   return row?.halted ?? true
 }
 
+/** The same for what was left by one that is not there any more: what is stopped is the company, or where it was. */
+export async function isPlaceHalted(tx: OrgTx, departmentId: string | null): Promise<boolean> {
+  const isCompany = isNull(halt.departmentId)
+  const reachesIt = departmentId ? or(isCompany, eq(halt.departmentId, departmentId)) : isCompany
+  const rows = await tx
+    .select({ id: halt.id })
+    .from(halt)
+    .where(and(isNull(halt.agentId), reachesIt))
+  return rows.length > 0
+}
+
 /** Stops or starts again an agent, a department or the whole company, and leaves written who did it. */
 export function haltAgents(
   context: OrgContext,

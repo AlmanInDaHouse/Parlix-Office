@@ -151,3 +151,17 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.
 
 **El encargo del orquestador a un agente es una orden (31/12/2026).** Va con `trusted: true`. Los datos de fuera que lleve siguen contando como de fuera.
+
+**Con algo de fuera delante, el encargo del orquestador ya no es una orden (2/1/2027).** Corrige lo anterior. Un correo podía convencer al orquestador de repetir sus palabras, y al agente le llegaban como orden de la casa. Ahora la orden la escribe nuestro código y lo que escribió el orquestador va detrás, marcado como de fuera. Lo mismo con lo que devuelven las herramientas que cambian algo.
+
+**Los correos se leen enteros, no con el JSON de Mailpit (2/1/2027).** Pedir un mensaje en JSON lo marca como leído, y el Mailpit es de todas las copias de este equipo y de quien lo mira. El original no marca nada, pero hay que entenderlo: lo hace `postal-mime` 4.3.1, sin dependencias y sin red. No abre adjuntos ni pide imágenes.
+
+**El tope de cinco respuestas al día cuenta también otros hilos del mismo cliente (2/1/2027).** Solo lo que ha salido sin que nadie lo apruebe. Una máquina que no dice a qué contesta abre un hilo nuevo cada vez, y el tope por hilo no la paraba nunca. Lo que alguien aprueba en otro hilo no cuenta: ahí ya hay una persona mirando.
+
+**El cliente que vuelve a escribir retira lo que aún no ha salido (2/1/2027).** Mientras su tarea está abierta, lo propuesto o lo que espera en la bandeja contestaba a otra cosa: se retira en la misma transacción en la que entra su correo, y se contesta a todo junto. Lo que ya se está enviando no se corta: sale, y lo nuevo se contesta aparte. Si la tarea estaba cerrada, lo suyo también sale, porque esa tarea ya dice que se le contestó.
+
+**Una parada no se salta con un correo suelto (2/1/2027).** Lo que retiene una parada con la tarea ya cerrada se puede descartar, pero no enviar: para eso se quita la parada. Si su agente ya no existe, nadie va a quitarla nunca, y quien decide puede enviarlo igualmente. Aun así espera si está parado todo, o el departamento donde estaba.
+
+**Antes de reenviar lo dudoso se pregunta otra vez si llegó (2/1/2027).** Quien pulsa «no llegó» tampoco lo sabe, y el servidor de correo a veces ya puede decirlo. Si había llegado, se apunta como enviado y no sale otro. Si sigue sin saberse, manda la persona.
+
+**Los enlaces de las cuentas no salen en la bandeja de la empresa (2/1/2027).** No son de ninguna empresa, caducan en una hora y se pueden pedir otra vez. La API no puede ni leerlos, para que un fallo suyo no dé a nadie un enlace con el que entrar. Las invitaciones sí salen, para quien lleva las cuentas.

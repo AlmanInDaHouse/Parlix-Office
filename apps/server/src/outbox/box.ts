@@ -47,6 +47,8 @@ export interface OutgoingBox {
   readonly isWorthIt: SQL
   /** Which ones somebody has cancelled while they were being sent. */
   readonly isUnwanted: SQL
+  /** Which ones a person has said to send, whatever had happened with them until then. */
+  readonly isInsisted: SQL
 }
 
 /** What everybody else has to say of one of these messages. */
@@ -91,6 +93,7 @@ export const companyBox = (
   waits: [5, 30, 120, 600, 1800, 3600, 3600],
   isWorthIt: sql`true`,
   isUnwanted: sql`unwanted`,
+  isInsisted: sql`insisted`,
 })
 
 /** Nobody goes on trying for longer than its links are good for. */
@@ -101,4 +104,5 @@ export const accountsBox = (outside: Outside): OutgoingBox => ({
   waits: [5, 30, 120, 600, 1800],
   isWorthIt: sql`created_at > now() - ${LINK_LASTS}`,
   isUnwanted: sql`false`,
+  isInsisted: sql`false`,
 })

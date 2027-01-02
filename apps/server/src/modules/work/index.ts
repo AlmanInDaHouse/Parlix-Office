@@ -10,7 +10,7 @@ import { openTaskFlow } from './advance.ts'
 import { openTurnFlow } from './turn.ts'
 
 export { tasksOfActions } from './actions.ts'
-export { tasksOfMail } from './arrivals.ts'
+export { tasksOfMail, tasksOfMails } from './arrivals.ts'
 export { answerQuestion, createTask } from './ask.ts'
 export { forgetPerson } from './forget.ts'
 export { readableTitles, readTask } from './read.ts'

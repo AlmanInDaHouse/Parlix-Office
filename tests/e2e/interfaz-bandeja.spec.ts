@@ -92,6 +92,7 @@ test('un agente pide permiso: se oye una vez, se llega a su mesa con el teclado,
   await page.keyboard.press('Enter')
   // What they have pressed is at the bottom of a long panel, and what comes of it at the top.
   await expect(panel.getByText(/Lo ha aprobado Marta Quiroga/)).toBeInViewport({ ratio: 1 })
+  await expect(panel.locator(':focus')).toContainText('Aprobado')
   // It is done by another process, and the screen says what it has answered: no more and no less.
   await expect.poll(async () => (await asked(page, approvalId)).outcome, WORK).not.toBeNull()
   const { status, outcome } = await asked(page, approvalId)

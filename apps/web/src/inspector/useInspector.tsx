@@ -1,7 +1,8 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { readThing, type Thing, writeThing } from '../address.ts'
+import { readTask, readThing, type Thing, writeThing } from '../address.ts'
 import { announce, Failure, Loading, Notice, SidePanel } from '../ui/index.ts'
+import { TaskPanel } from '../work/TaskPanel.tsx'
 import { type Found, find, goneText } from './find.ts'
 import { Sheet } from './Sheet.tsx'
 import { useOffice } from './useOffice.ts'
@@ -20,18 +21,22 @@ const kindOf = (found: Found) =>
 /**
  * What the address asks to see, `?ver=agent:…`, as a panel to put next to the page. The same one in the
  * office, in the list and in the chart. When what it asks for is not there, it says so and closes.
+ *
+ * A task, `?ver=task:…`, is no thing of the office: it has its own panel, and it says by itself that it
+ * cannot be seen.
  */
 export function useInspector({ foot }: { foot?: (found: Found) => ReactNode } = {}) {
   const { ver } = useSearch({ strict: false })
   const navigate = useNavigate()
   const { snapshot, plan, failure } = useOffice()
   const asked = readThing(ver)
+  const taskId = readTask(ver)
   // Of an agent or of a person there is something to say also without the plan.
   const isEnough =
     plan !== undefined || (failure && (asked?.type === 'agent' || asked?.type === 'person'))
   const office = snapshot && isEnough ? { snapshot, plan } : null
   const found = asked && office && find(asked, office)
-  const isGone = ver !== undefined && !found && (!asked || office !== null)
+  const isGone = ver !== undefined && !taskId && !found && (!asked || office !== null)
 
   const last = useRef<{ ver: string; name: string } | null>(null)
   const [gone, setGone] = useState<string | null>(null)
@@ -60,25 +65,28 @@ export function useInspector({ foot }: { foot?: (found: Found) => ReactNode } = 
   }
   return {
     found,
+    /** The task that is open, if that is what there is. */
+    taskId,
     show,
     /** For the top of what is next to the panel. */
     gone: gone && !ver && <Notice title={gone} className="mb-6" />,
     /** Null when nothing is asked for, and then all the room is for the page. */
-    panel:
-      asked && !isGone ? (
-        <SidePanel
-          key={ver}
-          kind={found ? kindOf(found) : undefined}
-          title={found?.name ?? KINDS[asked.type]}
-          onClose={() => show(null)}
-          footer={found?.place && foot?.(found)}
-        >
-          <div className="space-y-6">
-            {found && office && <Sheet found={found} office={office} />}
-            {failure && <Failure {...failure} title="La planta no se ha podido cargar" />}
-            {!found && !failure && <Loading>Buscándolo en la oficina…</Loading>}
-          </div>
-        </SidePanel>
-      ) : null,
+    panel: taskId ? (
+      <TaskPanel key={ver} taskId={taskId} onClose={() => show(null)} />
+    ) : asked && !isGone ? (
+      <SidePanel
+        key={ver}
+        kind={found ? kindOf(found) : undefined}
+        title={found?.name ?? KINDS[asked.type]}
+        onClose={() => show(null)}
+        footer={found?.place && foot?.(found)}
+      >
+        <div className="space-y-6">
+          {found && office && <Sheet found={found} office={office} />}
+          {failure && <Failure {...failure} title="La planta no se ha podido cargar" />}
+          {!found && !failure && <Loading>Buscándolo en la oficina…</Loading>}
+        </div>
+      </SidePanel>
+    ) : null,
   }
 }

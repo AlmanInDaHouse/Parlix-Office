@@ -1,26 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { captureEverywhere } from './helpers/captures.ts'
+import { captureEverywhere, rest } from './helpers/captures.ts'
 
 /**
  * Every screen of the interface and every state that is hard to get to, to be looked at. On demand:
  * CAPTURAS=1 pnpm e2e interfaz-capturas
  */
 test.skip(!process.env.CAPTURAS, 'Las capturas se piden con CAPTURAS=1')
-
-/** Until nothing else moves. The model says how many times it has been drawn; the boxes before, no. */
-async function rest(page: Page) {
-  const drawn = () =>
-    page.evaluate(() => {
-      const { officeSceneStats } = window as { officeSceneStats?: { frames: number } }
-      return officeSceneStats?.frames ?? 1
-    })
-  let [before, now] = [-1, await drawn()]
-  while (now === 0 || now !== before) {
-    before = now
-    await page.waitForTimeout(600)
-    now = await drawn()
-  }
-}
 
 /** `about` is what has to be in the picture when the page is longer than the screen, and where. */
 const shoot = (page: Page, name: string, about?: Locator, block: 'start' | 'nearest' = 'nearest') =>

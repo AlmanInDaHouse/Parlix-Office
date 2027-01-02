@@ -82,7 +82,9 @@ if (config.role !== 'api') {
   const { sweepOnTime } = await import('./modules/knowledge/index.ts')
   const { holdStopped, openActionFlow } = await import('./modules/approvals/index.ts')
   const { leavingMail, openReception } = await import('./modules/comms/index.ts')
-  const { openWorkFlows, tasksOfActions, tasksOfMail } = await import('./modules/work/index.ts')
+  const { mailFacts, openWorkFlows, tasksOfActions, tasksOfMail } = await import(
+    './modules/work/index.ts'
+  )
   const { filesOf, openDiskStorage } = await import('./ports/storage.ts')
   beforeEnding = closeItsFlow
   const database = openDatabase(config.database)
@@ -99,7 +101,7 @@ if (config.role !== 'api') {
     outside,
     mail: createMailpit({ smtpPort: config.smtpPort, apiPort: config.mailpitPort }),
     hold: holdStopped,
-    leaving: leavingMail,
+    leaving: leavingMail(mailFacts),
     rounds: [{ name: 'mirar si han escrito los clientes', everyMs: 2000, look: reception.look }],
     // The ones that each module exports from its index.ts.
     flows: [

@@ -14,6 +14,8 @@ const id = '0a000001-0000-4000-8000-000000000001'
 const answers: Record<string, unknown> = {
   '/api/tasks': { tasks: [], nextCursor: null },
   '/api/mail/threads': { threads: [], nextCursor: null },
+  '/api/outbox': { mails: [], nextCursor: null },
+  '/api/waiting': { items: [] },
   '/api/departments': { departments: [] },
   '/api/people': { people: [] },
   '/api/tools': { tools: [] },
@@ -44,7 +46,7 @@ async function onScreen(...reads: { queryKey: readonly unknown[] }[]) {
   await vi.advanceTimersByTimeAsync(1)
   asked = []
 }
-const event = (seq: number, type: 'task.created' | 'mail.received') =>
+const event = (seq: number, type: 'task.created' | 'mail.received' | 'mail.changed') =>
   ({ seq, type }) as OfficeEvent
 
 describe('what an event leaves out of date', () => {
@@ -53,6 +55,17 @@ describe('what an event leaves out of date', () => {
     keepFresh(queries).event(event(1, 'task.created'))
     await vi.advanceTimersByTimeAsync(1000)
     expect(asked).toEqual(['GET /api/tasks'])
+  })
+
+  it('is, when a mail could not leave, who waits for somebody and what has not left', async () => {
+    await onScreen(
+      read('listWaiting'),
+      read('listOutgoing', { query: {} }),
+      read('listTasks', { query: {} }),
+    )
+    keepFresh(queries).event(event(1, 'mail.changed'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(asked.sort()).toEqual(['GET /api/outbox', 'GET /api/waiting'])
   })
 
   it('is asked once, however many events arrive together', async () => {
@@ -103,6 +116,11 @@ describe('what each event is news for', () => {
     ],
     ['mail.received', 'a client writes', ['listMailThreads', 'getMailThread']],
     ['mail.sent', 'it has left', ['getMailThread', 'listOutgoing']],
+    [
+      'mail.changed',
+      'one that could not leave waits for somebody, or not any more',
+      ['listWaiting', 'listOutgoing', 'listMailThreads', 'getMailThread'],
+    ],
     [
       'budget.stopped',
       'somebody has to decide whether to go on',

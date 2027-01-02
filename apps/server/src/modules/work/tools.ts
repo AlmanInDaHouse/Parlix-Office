@@ -30,6 +30,7 @@ import {
 import { prepareOffer, readDocument, searchDocuments } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { findInDirectory } from '../people/index.ts'
+import { tellMailWaiting } from './mails.ts'
 import { goesBefore, isWrong, reviewOf } from './next.ts'
 import { daughtersOf, openTask } from './open.ts'
 import type { HeldTask } from './steps.ts'
@@ -129,7 +130,10 @@ async function throughTheGate(
     const taskId = held.row.id
     const before = timesBefore(held.steps, step)
     const wanted = { agent, taskId, stepId: step.id, tool, input: asked, dataUsed, before }
-    return { output: await propose(tx, outside, wanted), dataUsed: [] }
+    const output = await propose(tx, outside, wanted)
+    // What it takes the place of may have been waiting for a person in the outbox.
+    await tellMailWaiting(tx)
+    return { output, dataUsed: [] }
   }
   const verdict = await askFirst(tx, agent.id, tool, dataUsed)
   if (verdict.answer === 'refuse') throw new ApiFailure('forbidden', toldAgent(verdict.rule, tool))

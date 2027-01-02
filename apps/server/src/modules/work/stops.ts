@@ -2,18 +2,30 @@ import type { Session } from '@office/contracts/api'
 import { and, asc, eq, exists, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { wakeFlow } from '../../flows/index.ts'
+import { wakeOutgoing } from '../../outbox/index.ts'
 import { findOrchestrator } from '../agents/index.ts'
 import { actionsOf, openOf, resumeActions } from '../approvals/index.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
+import { tellMailWaiting } from './mails.ts'
 import { readableTitles } from './read.ts'
 import { task, taskStep } from './tables.ts'
 
 // What `agents` needs to know about their work. It cannot ask for it, because work is done with it, so
 // `http/server.ts` takes it there.
 
-/** Whoever starts these agents again calls it in the same transaction, and they go on from where they were. */
+/**
+ * Whoever stops agents, starts them again, moves them or deletes them calls it last, in the same transaction. The ones
+ * that start again, which may be none, go on from where they were. And what had been left to be sent leaves, or begins
+ * to wait for a person.
+ */
 export async function resumeWork(tx: OrgTx, agentIds: readonly string[]): Promise<void> {
-  if (agentIds.length === 0) return
+  if (agentIds.length > 0) await wakeThem(tx, agentIds)
+  // Also without any of them: what one that is not there any more had left can have been held by the same stop.
+  await wakeOutgoing(tx)
+  await tellMailWaiting(tx)
+}
+
+async function wakeThem(tx: OrgTx, agentIds: readonly string[]): Promise<void> {
   const turns = await tx
     .select({ turnId: taskStep.turnId })
     .from(taskStep)

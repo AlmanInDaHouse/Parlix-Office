@@ -13,6 +13,7 @@ const MARKED: ReadonlySet<OfficeEventType> = new Set([
   'approval.resolved',
   'mail.received',
   'mail.sent',
+  'mail.changed',
   'budget.stopped',
 ])
 

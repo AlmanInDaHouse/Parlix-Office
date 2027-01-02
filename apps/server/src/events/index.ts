@@ -6,5 +6,5 @@ export {
   readEventPage,
   readEvents,
 } from './read.ts'
-export { recordEvent } from './record.ts'
+export { holdEvents, recordEvent } from './record.ts'
 export { wakeStreams } from './wake.ts'

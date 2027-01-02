@@ -5,7 +5,12 @@ import { createEventHub } from '../../src/events/index.ts'
 import { openSimulatedModels } from '../../src/modules/agents/model/simulated.ts'
 import { holdStopped, openActionFlow } from '../../src/modules/approvals/index.ts'
 import { leavingMail, mailReply, openReception } from '../../src/modules/comms/index.ts'
-import { openWorkFlows, tasksOfActions, tasksOfMail } from '../../src/modules/work/index.ts'
+import {
+  mailFacts,
+  openWorkFlows,
+  tasksOfActions,
+  tasksOfMail,
+} from '../../src/modules/work/index.ts'
 import { createMailpit } from '../../src/ports/mailpit.ts'
 import { openMailpitInbox } from '../../src/ports/mailpit-inbox.ts'
 import { openMemoryStorage } from '../../src/ports/storage.ts'
@@ -36,7 +41,7 @@ await startWorker({
   outside,
   mail: createMailpit({ smtpPort, apiPort: mailpitPort }),
   hold: holdStopped,
-  leaving: leavingMail,
+  leaving: leavingMail(mailFacts),
   rounds: [{ name: 'mirar el correo', everyMs: 200, look }],
   flows: [
     ...openWorkFlows({

@@ -21,6 +21,7 @@ import {
 import { leavingMail, openReception } from '../../src/modules/comms/index.ts'
 import {
   createTask,
+  mailFacts,
   openWatcher,
   openWorkFlows,
   readTask,
@@ -124,7 +125,7 @@ export async function openTaskBench({
       mail,
       hold: holdStopped,
       // What the tests of the gate send says to be of no mail, and ours does not let that go.
-      ...(reception && { leaving: leavingMail }),
+      ...(reception && { leaving: leavingMail(mailFacts) }),
       rounds: reception ? [{ name: 'mirar el correo', everyMs: 25, look: reception.look }] : [],
       flows: [
         ...openWorkFlows({

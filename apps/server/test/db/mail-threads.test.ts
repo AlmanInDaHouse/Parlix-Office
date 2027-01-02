@@ -119,6 +119,8 @@ async function addThread(
       status: 'approved',
       decidedBy: nuria.actor,
       decidedAt: new Date(),
+      outcome: 'done',
+      carriedOutAt: new Date(),
     })
     const outboxId = randomUUID()
     const message = { kind: 'mail' as const, to: email, subject: 'Re: Aire', text: 'Hola.' }

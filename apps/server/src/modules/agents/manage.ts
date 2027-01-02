@@ -34,7 +34,10 @@ export interface AgentDependencies {
   leavePlan(tx: OrgTx, agent: { id: string; name: string }, actor: EventActor): Promise<unknown>
   /** What an agent has in its hands or in its queue: what it is called, if they can read it, and how much more. */
   workOfAgent(tx: OrgTx, session: Session, agentId: string): Promise<WorkLeft>
-  /** Makes these agents go on with what they had, in the same transaction that starts them again. */
+  /**
+   * Makes these agents go on with what they had. It is called last, in the transaction that changes who is stopped or
+   * who there is, also when nobody goes on because of it: what was going to leave may not leave any more.
+   */
   resumeWork(tx: OrgTx, agentIds: readonly string[]): Promise<void>
 }
 
@@ -134,7 +137,7 @@ function leftInWords({ titles, others }: WorkLeft): string {
 export function deleteAgent(
   context: OrgContext,
   agentId: string,
-  { leavePlan, workOfAgent }: AgentDependencies,
+  { leavePlan, workOfAgent, resumeWork }: AgentDependencies,
 ): Promise<void> {
   return context.run(async (tx) => {
     const row = await findToChange(tx, context, agentId, 'update')
@@ -171,6 +174,7 @@ export function deleteAgent(
       departmentId: row.departmentId,
       data: fields,
     })
+    await resumeWork(tx, [])
   })
 }
 

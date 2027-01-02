@@ -4,7 +4,7 @@ import {
   type OutgoingMail,
   type WaitingItem,
 } from '@office/contracts/api'
-import { and, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type * as z from 'zod'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import type { OrgContext } from '../../http/context.ts'
@@ -12,10 +12,11 @@ import { ApiFailure } from '../../http/failure.ts'
 import { resolveOutgoing } from '../../outbox/index.ts'
 import { outbox } from '../../outbox/tables.ts'
 import { writeAudit } from '../audit/index.ts'
-import { type ActionOfMail, isOver, type MailFacts } from './facts.ts'
-import { leavingMail } from './leaving.ts'
-import { isBehind, placeOf, toPage } from './paging.ts'
-import { mailMessage, mailThread } from './tables.ts'
+import type { MailFacts } from './facts.ts'
+import { tellSent } from './leaving.ts'
+import { MAY_WAIT, needsPerson, type Row, rowsOf, tellWaiting, withFacts } from './on-their-way.ts'
+import { isBehind, toPage } from './paging.ts'
+import { mailThread } from './tables.ts'
 import { readableBy } from './threads.ts'
 
 // What leaves the company, and what has stopped on its way: a person decides what to do with it.
@@ -39,83 +40,6 @@ const visibleTo = (tx: OrgTx, context: Who, facts: MailFacts): SQL | undefined =
     resolvableBy(context, facts),
     and(isNotNull(mailThread.id), readableBy(tx, context) ?? sql`true`),
   )
-
-const rowsOf = (tx: OrgTx, which: SQL | undefined) =>
-  tx
-    .select({
-      mail: outbox,
-      threadId: mailMessage.threadId,
-      taskId: mailMessage.taskId,
-      agentId: mailMessage.agentId,
-      agentName: mailMessage.agentName,
-      place: placeOf(outbox.createdAt),
-    })
-    .from(outbox)
-    .leftJoin(mailMessage, eq(mailMessage.outboxId, outbox.id))
-    .leftJoin(mailThread, eq(mailThread.id, mailMessage.threadId))
-    .where(which)
-    .orderBy(desc(outbox.createdAt), desc(outbox.id))
-type Row = Awaited<ReturnType<typeof rowsOf>>[number] & {
-  /** What it comes from, when it is from an action. */
-  action: ActionOfMail | null
-  /** Why it waits for a person although nothing has gone wrong, for people. Null when it does not. */
-  held: string | null
-}
-
-/** With what the others have to say of them. */
-async function withFacts(
-  tx: OrgTx,
-  found: Awaited<ReturnType<typeof rowsOf>>,
-  { actions, tasks }: MailFacts,
-): Promise<Row[]> {
-  const actionIds = found.flatMap(({ mail }) => mail.actionId ?? [])
-  const taskIds = found.flatMap(({ taskId }) => taskId ?? [])
-  const from = await actions.of(tx, actionIds)
-  const statuses = await tasks.statuses(tx, taskIds)
-  return found.map((row) => {
-    const action = from.get(row.mail.actionId ?? '') ?? null
-    return {
-      ...row,
-      action,
-      held: heldFor(row.mail, action, isOver(statuses.get(row.taskId ?? ''))),
-    }
-  })
-}
-
-/** What has been left to be sent in each of these threads, by its id. */
-export async function outgoingIn(
-  tx: OrgTx,
-  threadIds: readonly string[],
-  facts: MailFacts,
-): Promise<Map<string, Row>> {
-  const which = inArray(mailMessage.threadId, [...threadIds])
-  const rows = await withFacts(tx, await rowsOf(tx, which), facts)
-  return new Map(rows.map((row) => [row.mail.id, row]))
-}
-
-/** It has stopped on its way, and there it stays until somebody decides. */
-export const needsPerson = (row: Pick<Row, 'mail' | 'held'> | undefined) =>
-  row !== undefined && (['failed', 'doubtful'].includes(row.mail.status) || row.held !== null)
-
-/**
- * Nothing has gone wrong, and it is not going to leave. Nobody lets go an agent that is not there any more: it takes a
- * person to say that it leaves all the same. One that is stopped will be let go, and its task can be cancelled
- * meanwhile; but if that is over, there is nowhere else to say that nobody wants this to leave.
- */
-function heldFor(
-  { status, insisted }: typeof outbox.$inferSelect,
-  action: ActionOfMail | null,
-  isTaskOver: boolean,
-): string | null {
-  if (status !== 'pending' || !action) return null
-  if (!action.isHere && !insisted) {
-    return 'El agente que lo escribió ya no existe. Puedes enviarlo igualmente, o descartarlo.'
-  }
-  if (action.isStopped && isTaskOver) {
-    return 'Lo retiene una parada. Saldrá cuando se quite, si antes no lo descartas.'
-  }
-  return null
-}
 
 const toOutgoing = ({ mail, threadId, held }: Row): OutgoingMail => ({
   id: mail.id,
@@ -167,7 +91,8 @@ export function resolveMail(
     if (!(await find(visibleTo(tx, context, facts)))) {
       throw new ApiFailure('not_found', 'Ese envío no existe, o no puedes verlo.')
     }
-    await tx.select({ id: outbox.id }).from(outbox).where(isIt).for('update')
+    // Not `update`: see `take`, in the outbox.
+    await tx.select({ id: outbox.id }).from(outbox).where(isIt).for('no key update')
     // As they are now: while they waited for their turn, they may have been left with less.
     const row = await find(resolvableBy(await context.again(tx), facts))
     if (!row) {
@@ -178,7 +103,8 @@ export function resolveMail(
     if (!(await resolveOutgoing(tx, row.mail.id, outcome, { isHeld: row.held !== null }))) {
       throw new Error('El envío no se ha podido resolver, y lo teníamos en la mano')
     }
-    if (outcome === 'sent') await leavingMail.sent(tx, row.mail)
+    if (outcome === 'sent') await tellSent(tx, row.mail)
+    await tellWaiting(tx, facts)
     await writeAudit(tx, { actor: context.actor, ...toldOf(row, outcome) })
     const after = await find(undefined)
     if (!after) throw new Error('El envío no está')
@@ -245,12 +171,7 @@ function toldOf(row: Row, outcome: Outcome) {
 export const waitingInOutbox =
   (facts: MailFacts) =>
   async (tx: OrgTx, context: OrgContext): Promise<WaitingItem[]> => {
-    const which = and(
-      resolvableBy(context, facts),
-      inArray(outbox.status, ['failed', 'doubtful', 'pending']),
-      // An invitation that waits leaves by itself.
-      or(isNotNull(outbox.actionId), inArray(outbox.status, ['failed', 'doubtful'])),
-    )
+    const which = and(resolvableBy(context, facts), MAY_WAIT)
     const rows = await withFacts(tx, await rowsOf(tx, which), facts)
     const stopped = rows.filter(needsPerson)
     const taskIds = stopped.flatMap(({ taskId }) => taskId ?? [])

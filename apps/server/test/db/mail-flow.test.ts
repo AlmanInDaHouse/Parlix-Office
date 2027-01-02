@@ -13,6 +13,7 @@ import { mailbox } from '../../src/modules/comms/tables.ts'
 import { resumeWork, waitingInTasks } from '../../src/modules/work/index.ts'
 import { readStepContext } from '../../src/modules/work/knew.ts'
 import { resumeTask } from '../../src/modules/work/manage.ts'
+import { wakeOutgoing } from '../../src/outbox/index.ts'
 import { demoMail, type MailBench, openMailBench } from './mail-bench.ts'
 import { finishes, uses } from './task-bench.ts'
 import { agentCalled, eventsOf, personIn } from './work.ts'
@@ -240,6 +241,49 @@ it('the same answer, left to be sent twice, is one: whatever does it again adds 
   await bench.until(taskId, 'done')
   expect(sentTo(from.email)).toHaveLength(1)
 })
+
+it('whoever writes another one in its place does not go past what can be answered in a day: the first one leaves', async () => {
+  await autonomy('autonomous')
+  const from = newClient()
+  const write = (after?: string) =>
+    bench.write({
+      from,
+      subject: 'Aire',
+      text: 'El aire no enfría.',
+      headers: after ? { 'In-Reply-To': after } : {},
+    })
+  for (let times = 1; times <= 4; times++) {
+    write(sentTo(from.email).at(-1)?.messageId)
+    await expect.poll(() => sentTo(from.email)).toHaveLength(times)
+  }
+  // The fifth one is still on its way out when whoever wrote it thinks better of it.
+  bench.mail.plan(from.email, { outcome: 'postponed', reason: 'Ahora no lo aceptan.' })
+  const told: unknown[] = []
+  const mails = async () =>
+    (await bench.outbox()).filter(({ message }) => message.to === from.email)
+  const waiting = async () => (await mails()).find(({ status }) => status === 'pending')
+  bench.model(async ({ kind, parts, used }) => {
+    if (kind !== 'work' || !parts.some(({ title }) => title === 'Contestar al cliente')) return
+    const threadId = parts.find((part) => part.kind === 'reading')?.sourceId ?? ''
+    const says = (body: string) => uses('mail.reply', { threadId, body, reason: 'Ha escrito.' })
+    if (used.length === 0) return says('La quinta.')
+    if (used.length > 1) {
+      told.push(used[1]?.failed)
+      return finishes('Hecho.')
+    }
+    await expect.poll(waiting).toMatchObject({ attempts: 1 })
+    return says('Otra en su lugar.')
+  })
+  const taskId = await bench.taskOf(write(sentTo(from.email).at(-1)?.messageId))
+  await bench.until(taskId, 'done')
+  expect(told).toEqual([expect.stringContaining('Ya se le ha contestado 5 veces')])
+  const fifth = await waiting()
+  await admin.query('UPDATE outbox SET not_before = NULL WHERE id = $1', [fifth?.id])
+  await bench.inCompany(wakeOutgoing)
+  await expect.poll(() => sentTo(from.email), { timeout: 15_000 }).toHaveLength(5)
+  expect(sentTo(from.email).at(-1)?.text).toContain('La quinta.')
+  expect(await mails()).toHaveLength(5)
+}, 30_000)
 
 describe('the notice that an AI writes it', () => {
   it('is in the first one that gets there and not in the next, and is back if that one did not get there', async () => {

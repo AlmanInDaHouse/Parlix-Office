@@ -70,3 +70,9 @@ export const mailMessage = pgTable('mail_message', {
   taskId: uuid('task_id'),
 })
 export type MessageRow = typeof mailMessage.$inferSelect
+
+export const mailWaiting = pgTable(
+  'mail_waiting',
+  { orgId: orgId(), outboxId: uuid('outbox_id').notNull(), why: text().notNull() },
+  (table) => [primaryKey({ columns: [table.orgId, table.outboxId] })],
+)

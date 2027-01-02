@@ -1,8 +1,20 @@
 import type { MailReading } from '@office/contracts'
+import { inArray } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
-import { findReader, hasTooMany, mailsOfTask, type Reader, TOO_MANY } from '../comms/index.ts'
+import { actionsOfMail } from '../approvals/index.ts'
+import {
+  findReader,
+  hasTooMany,
+  type MailFacts,
+  mailsOfTask,
+  type Reader,
+  type TasksOfMails,
+  TOO_MANY,
+  tellWaiting,
+} from '../comms/index.ts'
 import { type MailInTask, NO_MAIL } from './next.ts'
-import type { TaskRow } from './tables.ts'
+import { readableTitles } from './read.ts'
+import { type TaskRow, task } from './tables.ts'
 import { line, words } from './words.ts'
 
 // What a task has to do with a client who writes. What comes in, and how it is answered, is up to `comms`.
@@ -23,6 +35,26 @@ export async function mailIn(
     enough: (await hasTooMany(tx, threadId)) ? TOO_MANY : null,
   }
 }
+
+/** What `comms` has to know of the tasks that its threads are about, for whoever looks at them. */
+export const tasksOfMails: TasksOfMails = {
+  async statuses(tx, taskIds) {
+    if (taskIds.length === 0) return new Map()
+    const { id, status } = task
+    const rows = await tx
+      .select({ id, status })
+      .from(task)
+      .where(inArray(id, [...taskIds]))
+    return new Map(rows.map((row) => [row.id, row.status]))
+  },
+  titles: readableTitles,
+}
+
+/** All that `comms` cannot know by itself of what it sends: see its `facts.ts`. */
+export const mailFacts: MailFacts = { actions: actionsOfMail, tasks: tasksOfMails }
+
+/** For whoever closes a task, takes back what it was going to send or changes who can go on. See `tellWaiting`. */
+export const tellMailWaiting = (tx: OrgTx) => tellWaiting(tx, mailFacts)
 
 /** As each kind of matter is called in the title of its task, until the orchestrator gives it a better one. */
 const MATTERS: Record<MailReading['intent'], string> = {

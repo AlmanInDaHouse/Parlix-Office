@@ -314,6 +314,28 @@
           "spentUsd": 2.004
         }
       }
+    },
+    {
+      "title": "Un correo que no ha podido salir espera a alguien, o ya no",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 13,
+        "at": "2026-12-26T09:05:00Z",
+        "type": "mail.changed",
+        "actor": {
+          "type": "system",
+          "id": null,
+          "label": "Parlix Office"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
+        "taskId": "t-1",
+        "data": {
+          "outgoingId": "env-1"
+        }
+      }
     }
   ],
   "invalid": [
@@ -499,6 +521,29 @@
           "halted": false,
           "detail": null,
           "deadlineAt": null
+        }
+      }
+    },
+    {
+      "title": "Quién ha decidido sobre un correo: diría cuánto ha tardado",
+      "rejectedBy": "schema",
+      "document": {
+        "schema": "office-event/1",
+        "seq": 2,
+        "at": "2026-12-26T09:05:00Z",
+        "type": "mail.changed",
+        "actor": {
+          "type": "user",
+          "id": "u-nuria",
+          "label": "Nuria Campos"
+        },
+        "target": {
+          "type": "agent",
+          "id": "ag-atencion"
+        },
+        "taskId": "t-1",
+        "data": {
+          "outgoingId": "env-1"
         }
       }
     }

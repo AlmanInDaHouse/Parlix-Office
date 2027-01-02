@@ -172,5 +172,7 @@ export const EVENT_TOPICS: Record<OfficeEventType, readonly Topic[]> = {
   'approval.resolved': ['approvals', 'tasks', 'waiting', 'mail', 'outgoing', 'audit'],
   'mail.received': ['mail', 'audit'],
   'mail.sent': ['mail', 'outgoing', 'waiting', 'audit'],
+  // It says no more than this: a mail on its way out waits for somebody, or not any more.
+  'mail.changed': ['mail', 'outgoing', 'waiting', 'audit'],
   'budget.stopped': ['tasks', 'waiting', 'usage', 'audit'],
 }

@@ -142,12 +142,16 @@ type Taken =
     }
   | { delaySeconds: number | null }
 
+/**
+ * It takes it without `FOR UPDATE`: whoever tells that this one waits for somebody refers to it, and would wait for
+ * this with the events of the company in hand, which this may need as well.
+ */
 const take = (box: OutgoingBox, id: string) =>
-  box.within(async (tx, { whyWait, whyNot }): Promise<Taken> => {
+  box.within(async (tx, { whyWait, whyNot, settled }): Promise<Taken> => {
     const { rows } = await tx.execute<Row>(sql`
       SELECT message, status, attempts, attempted_at AS "attemptedAt",
         ${box.isInsisted} AS "isInsisted", ${DELAY} AS "delaySeconds"
-      FROM ${box.table} WHERE id = ${id} FOR UPDATE`)
+      FROM ${box.table} WHERE id = ${id} FOR NO KEY UPDATE`)
     const [row] = rows
     if (!row || !['pending', 'sending'].includes(row.status)) return { delaySeconds: null }
     const { kind: _, ...message } = row.message
@@ -168,6 +172,7 @@ const take = (box: OutgoingBox, id: string) =>
       await tx.execute(
         sql`UPDATE ${box.table} SET status = 'failed', detail = left(${wrong}, 500) WHERE id = ${id}`,
       )
+      await settled()
       return { delaySeconds: null }
     }
     const now = await tx.execute<{ at: Date | string }>(sql`
@@ -213,7 +218,7 @@ const close = (
   attempt: number,
   { change, hasLeft }: { change: SQL; hasLeft: boolean },
 ) =>
-  box.within(async (tx, { sent }): Promise<'as it went' | 'corrected' | 'not ours'> => {
+  box.within(async (tx, { sent, settled }): Promise<'as it went' | 'corrected' | 'not ours'> => {
     const { rowCount } = await tx.execute(sql`
       UPDATE ${box.table} SET ${change}
       WHERE id = ${id} AND status = 'sending' AND attempts = ${attempt}`)
@@ -224,6 +229,7 @@ const close = (
         WHERE id = ${id} AND status NOT IN ('sending', 'sent') AND attempts = ${attempt}`)
       if (late.rowCount === 1) {
         await sent(id)
+        await settled()
         return 'corrected'
       }
     }
@@ -231,6 +237,7 @@ const close = (
     await tx.execute(sql`
       UPDATE ${box.table} SET status = 'discarded', detail = ${CANCELLED}, not_before = NULL
       WHERE id = ${id} AND status IN ('pending', 'failed') AND ${box.isUnwanted}`)
+    await settled()
     if (rowCount === 1) return 'as it went'
     // It may be ours from before a cut: that it was saved is something that one does not get to hear.
     const same = await tx.execute(

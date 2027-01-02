@@ -16,6 +16,7 @@ import { member as membership } from '../../src/accounts/tables.ts'
 import type { OrgTx } from '../../src/db/index.ts'
 import { setAgentState } from '../../src/modules/agents/index.ts'
 import { agentGrant } from '../../src/modules/agents/tables.ts'
+import { tellWaiting } from '../../src/modules/comms/index.ts'
 import {
   mailbox,
   mailMessage,
@@ -24,6 +25,7 @@ import {
 } from '../../src/modules/comms/tables.ts'
 import { floorPlan } from '../../src/modules/office/tables.ts'
 import { person } from '../../src/modules/people/tables.ts'
+import { mailFacts } from '../../src/modules/work/index.ts'
 import { enqueueOutgoing } from '../../src/outbox/index.ts'
 import { outbox } from '../../src/outbox/tables.ts'
 import { addAction } from './actions.ts'
@@ -178,6 +180,8 @@ async function fillMail(tx: OrgTx, word: string, departmentId: string) {
     .update(outbox)
     .set({ status: 'failed', detail: `${word} motivo` })
     .where(eq(outbox.id, outgoingId))
+  // So that there is an event that says which one it is.
+  await tellWaiting(tx, mailFacts)
   return { threadId, outgoingId }
 }
 
@@ -697,13 +701,14 @@ const apart = {
       })
     const results = [await ask(us.owner.browser, them.orgId)]
     expect(results[0]).toMatchObject({ status: 403, error: { code: 'not_member' } })
-    for (const { owner, word, orgId } of [us, mineForBoth]) {
+    for (const { owner, word, orgId, outgoingId } of [us, mineForBoth]) {
       const continued = await ask(owner.browser, orgId, `${them.orgId}:0`)
       expect(continued.status).toBe(409)
       const stream = await listen(owner.browser, '?after=0')
       await expect.poll(stream.text).toContain(`${word} detalle`)
       await stream.close()
       const data = stream.text()
+      expect(data, 'dice qué correo espera').toContain(outgoingId)
       results.push(continued, { status: 200, data, error: null, headers: new Headers() })
     }
     return results

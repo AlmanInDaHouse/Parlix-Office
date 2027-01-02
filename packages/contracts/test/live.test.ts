@@ -34,7 +34,7 @@ const threads = ({ taskId, data }: OfficeEvent): unknown[] =>
   [
     taskId,
     ...Object.entries(data)
-      .filter(([key]) => /^(step|handoff|approval|thread|message)Id$/.test(key))
+      .filter(([key]) => /^(step|handoff|approval|thread|message|outgoing)Id$/.test(key))
       .map(([, id]) => id),
   ].filter((id) => id !== null)
 
@@ -75,8 +75,11 @@ describe('an event for somebody who cannot read the work', () => {
   it('does not say who asked, approved or stopped anything', () => {
     for (const type of ['person', 'user'] as const) {
       const actor = { type, id: 'u-1', label: 'Nuria Campos' }
-      for (const { event } of events)
+      for (const { event } of events) {
+        // Of a mail that waits for somebody, that cannot even be said: see below.
+        if (event.type === 'mail.changed') continue
         expect(JSON.stringify(withoutDetails({ ...event, actor }))).not.toMatch(/Nuria|u-1/)
+      }
     }
   })
 })
@@ -141,6 +144,28 @@ describe('what a colleague did with what they were given (section 12)', () => {
     ]
     expect(one).not.toEqual(other)
     expect(seen(one)).toEqual(seen(other))
+  })
+
+  it('a mail that somebody has decided about does not say who it was, not even to who reads it', () => {
+    const changed = example('mail.changed')
+    for (const type of ['person', 'user', 'agent', 'external'] as const) {
+      const actor = { type, id: 'u-1', label: 'Nuria Campos' }
+      expect(OfficeEvent.safeParse({ ...changed, actor }).success, type).toBe(false)
+    }
+    // Nor with the name of somebody behind what looks like the system.
+    const actor = { type: 'system', id: 'u-1', label: 'Parlix Office' }
+    expect(OfficeEvent.safeParse({ ...changed, actor }).success).toBe(false)
+  })
+
+  it('a mail that began to wait and the one that somebody decided about look like any two', () => {
+    const changed = example('mail.changed')
+    const other = {
+      ...changed,
+      target: { type: 'agent' as const, id: 'ag-otro' },
+      taskId: 't-otra',
+      data: { outgoingId: 'e-otro' },
+    }
+    expect(withoutDetails(changed)).toEqual(withoutDetails(other))
   })
 
   it('does not say by when they had to answer', () => {

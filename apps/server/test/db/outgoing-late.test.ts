@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { ensureOrganization, type OrgTx } from '../../src/db/index.ts'
+import { leavingMail } from '../../src/modules/comms/index.ts'
+import { mailFacts } from '../../src/modules/work/index.ts'
 import { tryToSend } from '../../src/outbox/attempt.ts'
 import { companyBox, type Leaving } from '../../src/outbox/box.ts'
 import { enqueueOutgoing } from '../../src/outbox/index.ts'
@@ -9,6 +11,7 @@ import { outbox } from '../../src/outbox/tables.ts'
 import type { Delivery } from '../../src/ports/mail.ts'
 import { createSimulatedMail } from '../../src/ports/simulated-mail.ts'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
+import { eventsOf } from './work.ts'
 
 // What another module has to say of what leaves, and what becomes of one that has left when somebody had already
 // given it up: whoever decides about it sees what has happened, and not the console only (review of 102).
@@ -75,6 +78,30 @@ it.each([
     expect(mail.inbox).toHaveLength(1)
   },
 )
+
+it('whoever had been told that nobody could tell how it went is told that it is not so any more', async () => {
+  const mail = createSimulatedMail()
+  mail.remembers = false
+  const { id, to, row } = await write()
+  const box = companyBox(test.database, orgId, undefined, leavingMail(mailFacts))
+  const told = async () =>
+    (await eventsOf(test.database, orgId)).filter(
+      (event) => event.type === 'mail.changed' && event.data.outgoingId === id,
+    ).length
+  const begun = Promise.withResolvers<void>()
+  const end = Promise.withResolvers<Delivery>()
+  mail.plan(to, () => {
+    begun.resolve()
+    return end.promise
+  })
+  const late = tryToSend(box, id, { ...surely, mail })
+  await begun.promise
+  await tryToSend(box, id, { ...surely, mail })
+  expect([(await row())?.status, await told()]).toEqual(['doubtful', 1])
+  end.resolve({ outcome: 'delivered' })
+  await late
+  expect([(await row())?.status, await told()]).toEqual(['sent', 2])
+})
 
 it('one that must not leave has failed, saying why, without anybody having tried', async () => {
   const mail = createSimulatedMail()

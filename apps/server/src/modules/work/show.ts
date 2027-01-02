@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { type AgentStateChange, setAgentState } from '../agents/index.ts'
 import { type ActionSoFar, actionsOf, ofTask, pendingOf } from '../approvals/index.ts'
-import { mailIn } from './mails.ts'
+import { mailIn, tellMailWaiting } from './mails.ts'
 import { nextMove, type TaskSoFar } from './next.ts'
 import { daughtersOf } from './open.ts'
 import { pendingQuestions } from './questions.ts'
@@ -20,6 +20,7 @@ import { cut } from './words.ts'
 export async function show(tx: OrgTx, held: HeldTask) {
   if (held.hasMoved && !held.row.closedAt) await showTask(tx, held)
   await showAgents(tx, [...held.agents.keys()])
+  await tellMailWaiting(tx)
 }
 
 async function showTask(tx: OrgTx, held: HeldTask) {

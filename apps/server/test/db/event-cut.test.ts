@@ -156,6 +156,13 @@ const everyEventOf = (agentId: string, taskId: string, word: string): OfficeEven
     },
     {
       ...common,
+      type: 'mail.changed',
+      actor: system,
+      target,
+      data: { outgoingId: `envio-${word}` },
+    },
+    {
+      ...common,
       type: 'budget.stopped',
       target,
       data: { scope: 'task', limitUsd: 1, spentUsd: 1 },
@@ -194,7 +201,7 @@ describe('somebody curious with the live channel open', () => {
       const picture = await snapshotOf(browser)
 
       // Nothing is missing: the numbers go one after another, and each agent is where it is.
-      expect(live).toHaveLength(3 + 3 * 9)
+      expect(live).toHaveLength(3 + 3 * 10)
       expect(live).toEqual(history.filter(({ seq }) => seq >= (live[0]?.seq ?? 0)))
       expect(picture.agents.map(({ state }) => state)).toEqual(['working', 'working', 'working'])
 

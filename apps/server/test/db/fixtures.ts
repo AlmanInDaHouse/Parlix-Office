@@ -23,6 +23,7 @@ import {
   mailMessage,
   mailThread,
   mailThreadDepartment,
+  mailWaiting,
 } from '../../src/modules/comms/tables.ts'
 import { document, documentPassage } from '../../src/modules/knowledge/tables.ts'
 import { floorPlan, placement } from '../../src/modules/office/tables.ts'
@@ -190,13 +191,20 @@ export async function fillEveryTable(tx: OrgTx) {
     details: [],
     subject: { type: 'test', id: null, label: 'Prueba' },
   })
-  await enqueueOutgoing(tx, 'prueba', {
-    kind: 'mail',
-    to: 'nadie@prueba.example',
-    subject: 'Prueba',
-    text: 'Prueba',
-    html: '<p>Prueba</p>',
-  })
+  const outboxId = randomUUID()
+  await enqueueOutgoing(
+    tx,
+    'prueba',
+    {
+      kind: 'mail',
+      to: 'nadie@prueba.example',
+      subject: 'Prueba',
+      text: 'Prueba',
+      html: '<p>Prueba</p>',
+    },
+    { id: outboxId },
+  )
+  await tx.insert(mailWaiting).values({ outboxId, why: 'failed' })
   const threadId = randomUUID()
   const clientEmail = `${threadId}@cliente.example`
   await tx

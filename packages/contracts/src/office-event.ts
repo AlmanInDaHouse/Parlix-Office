@@ -215,6 +215,20 @@ export const MailSentEvent = z.strictObject({
   }),
 })
 
+/**
+ * A mail on its way out has begun to wait for a person, or does not any more. It does not say which of the two, nor
+ * whom it is for: whoever gets this asks for the list again, and that says what each one can see.
+ */
+export const MailChangedEvent = z.strictObject({
+  ...base,
+  type: z.literal('mail.changed'),
+  /** Never whoever decided about it: with when it began to wait, it would say how long they took (section 12). */
+  actor: EventActor.extend({ type: z.literal('system'), id: z.null() }),
+  target: targetOf('agent').nullable(),
+  taskId: Id.nullable(),
+  data: z.strictObject({ outgoingId: Id }),
+})
+
 export const BudgetStoppedEvent = z.strictObject({
   ...base,
   type: z.literal('budget.stopped'),
@@ -237,6 +251,7 @@ export const OfficeEvent = z.discriminatedUnion('type', [
   ApprovalResolvedEvent,
   MailReceivedEvent,
   MailSentEvent,
+  MailChangedEvent,
   BudgetStoppedEvent,
 ])
 export type OfficeEvent = z.infer<typeof OfficeEvent>

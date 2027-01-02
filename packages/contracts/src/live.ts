@@ -134,6 +134,9 @@ export function withoutDetails(event: OfficeEvent): OfficeEvent {
           approvalId: null,
         },
       }
+    case 'mail.changed':
+      // Nor whose it is: two of the same agent would be when it began to wait for somebody and when they decided.
+      return { ...event, target: null, taskId: null, data: { outgoingId: HIDDEN } }
     case 'budget.stopped':
       return { ...event, actor, taskId: null }
   }

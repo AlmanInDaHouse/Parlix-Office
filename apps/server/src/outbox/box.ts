@@ -29,6 +29,8 @@ export interface Leaving {
   ): Promise<string | null>
   /** It has left. It is written down with that, in the same transaction. */
   sent(tx: OrgTx, outgoing: { readonly id: string }): Promise<void>
+  /** How one is has been saved, and it may have stopped there. It is the last thing in that transaction. */
+  settled?(tx: OrgTx): Promise<void>
 }
 
 /** For people, of what somebody cancelled and has not left. */
@@ -56,11 +58,13 @@ interface Others {
   whyWait(id: string): Promise<string | null>
   whyNot(id: string, letter: Letter): Promise<string | null>
   sent(id: string): Promise<void>
+  settled(): Promise<void>
 }
 const NOBODY_ELSE: Others = {
   whyWait: async () => null,
   whyNot: async () => null,
   sent: async () => {},
+  settled: async () => {},
 }
 
 export const companyBox = (
@@ -88,6 +92,7 @@ export const companyBox = (
           return row ? leaving.check(tx, { ...row, letter }) : null
         },
         sent: async (id) => leaving?.sent(tx, { id }),
+        settled: async () => leaving?.settled?.(tx),
       })
     }),
   waits: [5, 30, 120, 600, 1800, 3600, 3600],

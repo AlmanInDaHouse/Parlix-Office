@@ -5,6 +5,12 @@ import type { OrgTx } from '../db/index.ts'
 const json = (value: unknown) => (value === null ? null : JSON.stringify(value))
 
 /**
+ * For whoever has to compare how everything is with what has been told: until the end of this transaction nobody else
+ * writes an event of the company. Whoever calls it cannot wait for anything else afterwards, as after `recordEvent`.
+ */
+export const holdEvents = (tx: OrgTx) => tx.execute(sql`SELECT app.hold_events()`)
+
+/**
  * Writes an event in the transaction of the change that causes it: both are saved or neither is.
  * The sequence comes from the database, and an event that breaks the contract undoes the change.
  */

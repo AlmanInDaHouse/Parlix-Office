@@ -44,7 +44,8 @@ export function Sheet({ found, office }: SheetProps) {
  * about it.
  */
 const MEANS: Record<StatusKey, string> = {
-  idle: 'No tiene nada pendiente.',
+  // Not that nothing is pending: it may have asked something and be waiting for the answer.
+  idle: 'Ahora no está haciendo nada.',
   working: 'Está con una tarea.',
   waiting_approval: 'Quiere hacer algo y no lo hará hasta que una persona lo apruebe.',
   waiting_person: 'No sigue con esto hasta que una persona le conteste.',

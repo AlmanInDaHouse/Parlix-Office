@@ -350,7 +350,8 @@ const SIZES = [
 async function check(page: Page, name: string, isOffice = false) {
   for (const size of SIZES) {
     await page.setViewportSize(size)
-    expect(await tooWide(page), `${name} a ${size.width}`).toEqual([])
+    // The model takes a moment to get to its new size.
+    await expect.poll(() => tooWide(page), `${name} a ${size.width}`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       expect(await faults(page), `${name} a ${size.width}, ${colorScheme}`).toEqual([])

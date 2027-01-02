@@ -3,7 +3,7 @@ import { loadConfig } from '../../../apps/server/src/config.ts'
 import { openDatabase } from '../../../apps/server/src/db/index.ts'
 import { openAction } from '../../../apps/server/src/modules/approvals/open.ts'
 import { tasksOfActions } from '../../../apps/server/src/modules/work/index.ts'
-import { task, taskStep } from '../../../apps/server/src/modules/work/tables.ts'
+import { task, taskDepartment, taskStep } from '../../../apps/server/src/modules/work/tables.ts'
 import type { DataUsed } from '../../../packages/contracts/src/index.ts'
 import { brisaNorte } from '../../../packages/testkit/src/index.ts'
 
@@ -82,6 +82,10 @@ export async function askPermission({
         requestedBy: { type: 'external', id: null, label: 'Marina Ruiz' },
         budgetUsd: 0.25,
       })
+      // Whoever runs the department that has it can read it, as with any other one.
+      if (CARE.departmentId) {
+        await tx.insert(taskDepartment).values({ taskId, departmentId: CARE.departmentId })
+      }
       // What the agents have already done when somebody gets to see what one of them asks.
       const [part, at] = ['Contestar al cliente', new Date()]
       const done = { taskId, status: 'done', startedAt: at, finishedAt: at } as const

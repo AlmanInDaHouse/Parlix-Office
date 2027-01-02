@@ -116,8 +116,9 @@ test('lo que no es de nadie se pregunta, se contesta en la tarea y se termina', 
   await page.goto('/?ver=agent:0a000005-0000-4000-8000-000000000001')
   await page
     .getByRole('region', { name: 'Orquestador', exact: true })
-    .getByRole('link', { name: 'Quiero cambiar las plantas de la entrada' })
-    .first()
+    .getByRole('listitem')
+    .filter({ hasText: 'Quiero cambiar las plantas de la entrada' })
+    .getByRole('link', { name: '¿De quién es?' })
     .click()
   expect(taskIdIn(page)).toBe(address.split('/').at(-1))
 

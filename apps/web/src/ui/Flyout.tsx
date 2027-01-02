@@ -56,6 +56,8 @@ export function Flyout({ label, name, title, children, look, className }: Flyout
         className={cx(
           'menu max-h-[min(40rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto',
           'rounded-sheet border border-line bg-card p-6 text-ink shadow-float',
+          // On a phone it goes from side to side: it does not fit under its button, and would stick to one of them.
+          'max-[30rem]:w-screen max-[30rem]:rounded-none max-[30rem]:border-x-0',
         )}
       >
         <h2 id={`${id}-title`} className="lettering-title text-lg">

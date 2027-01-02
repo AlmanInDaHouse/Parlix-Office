@@ -117,14 +117,14 @@ async function carryOut(
   const verdict = await askGate(tx, agent.id, tool, { dataUsed: asked.dataUsed, ...prepared })
   if (verdict.answer === 'refuse') throw new ApiFailure('forbidden', toldPeople(verdict.rule, tool))
 
-  const { resolved, recipient } = prepared
+  const { resolved, recipient, answering } = prepared
   const isSame = hashOf({ ...contentOf(asked), resolved }) === asked.contentHash
   const isLet = asked.status === 'approved' || verdict.answer === 'allow'
   let row = asked
   if (!isSame || !isLet) {
     // What was approved is not what would be done. A person who had to be asked is asked again.
     const rule = verdict.answer === 'ask' ? verdict.rule : asked.rule
-    row = await openAction(tx, { ...proposalOf(asked), resolved, recipient }, rule)
+    row = await openAction(tx, { ...proposalOf(asked), resolved, recipient, answering }, rule)
     await settle(tx, asked, { status: 'superseded', by: PARLIX, supersededBy: row.id })
     if (row.status === 'pending') return null
   }

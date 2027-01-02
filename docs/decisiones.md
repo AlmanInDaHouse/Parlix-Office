@@ -170,4 +170,10 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **Que un correo empieza o deja de esperar a alguien se avisa sin decir cuál de las dos (2/1/2027).** `mail.changed` lleva solo el número del envío y quien lo recibe vuelve a pedir la lista. Lo firma siempre el sistema: con quién lo ha resuelto y las dos horas se sabría cuánto tardó esa persona. Si un correo espera depende de cómo salió, de su tarea, de su agente y de las paradas, y varias pueden cambiar a la vez. Por eso se guarda qué se avisó la última vez, sin la hora, y se compara al final de cada cambio con los eventos de la empresa en la mano. Un sitio que se olvide de avisar no pierde el aviso: lo da el siguiente.
 
+**Dos hilos del mismo cliente son dos respuestas (2/1/2027).** Un agente deja un solo correo por hilo en cada parte: el último. Antes se miraba solo a quién iba, y la respuesta al segundo hilo quitaba la del primero sin que nadie lo notara. Cada acción guarda ahora el hilo que encontró el código, no el que escribió el modelo, y nadie puede cambiarlo. De las de antes no se sabe, y cuentan como el mismo.
+
+**Un correo que no ha podido salir no se escribe otra vez (2/1/2027).** Al agente se le dice que no ha salido y que lo resuelve una persona en «te esperan». Si propusiera otro y la persona reenviara el primero, llegarían dos. La excepción es la de antes: lo que nadie tuvo que aprobar y se reescribe en el mismo turno, que se descarta y deja su sitio al nuevo.
+
+**Un emoji no esconde nada, salvo en una dirección (2/1/2027).** «☎️» lleva detrás un signo que por sí solo no se ve, y se tomaba por texto oculto. Ahora vale donde forma parte de un emoji. En una palabra con arroba no vale nunca: dos direcciones que se leen igual serían de dos personas.
+
 **La quinta respuesta del día no se puede cambiar por otra (2/1/2027).** Si un agente reescribe la que ya ha dejado en la bandeja, el tope cuenta la primera y la segunda no se propone. Sale la primera. Se podría afinar, pero así el tope no se pasa nunca y solo ocurre cuando ese día ya se han escrito cinco.

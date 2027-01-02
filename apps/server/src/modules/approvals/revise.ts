@@ -53,8 +53,8 @@ export function reviseApproval(
       if (verdict.answer === 'refuse') {
         throw new ApiFailure('conflict', toldPeople(verdict.rule, tool))
       }
-      const { resolved, recipient } = prepared
-      const after = await openAction(tx, { ...wanted, resolved, recipient }, row.rule)
+      const { resolved, recipient, answering } = prepared
+      const after = await openAction(tx, { ...wanted, resolved, recipient, answering }, row.rule)
       const by = context.actor
       await settle(tx, row, { status: 'superseded', by, supersededBy: after.id })
       await writeAudit(tx, {

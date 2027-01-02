@@ -14,7 +14,7 @@ import { composeSubject } from '../../outbox/index.ts'
 import type { AgentNow } from '../agents/index.ts'
 import { writeAudit } from '../audit/index.ts'
 import { cut } from '../knowledge/index.ts'
-import { type Before, makeRoom } from './again.ts'
+import { type Before, makeRoom, whereOf } from './again.ts'
 import { toldOf } from './audit-words.ts'
 import { hasHidden, hashOf, mostImportant, visible } from './content.ts'
 import { askFirst, askGate } from './gate.ts'
@@ -35,7 +35,8 @@ const TOLD: Record<Proposed['status'], string> = {
   waiting_approval: 'Solo se hará si una persona lo aprueba.',
   queued: 'Se hace solo, sin que nadie tenga que aprobarlo.',
 }
-const REPLACES = 'Ocupa el lugar de lo que habías pedido antes para el mismo destinatario.'
+const replaces = (answering: string | null) =>
+  `Ocupa el lugar de lo que habías pedido antes ${whereOf(answering)}.`
 
 /**
  * What using a tool that reaches outside the company is: nothing happens, and what is asked for stays written
@@ -78,7 +79,7 @@ export async function propose(
   const prepared = await prepare(tx, how, { agent, taskId, args }, tool)
   const verdict = letThrough(await askGate(tx, agent.id, tool, { dataUsed, ...prepared }), tool)
   const content = { tool, effect, args, resolved: prepared.resolved }
-  const { recipient } = prepared
+  const { recipient, answering } = prepared
   const contentHash = hashOf(content)
   // Asked for twice in the same turn, it is the same one: also if it was done between one time and the other.
   const isSame = and(eq(action.stepId, stepId), eq(action.contentHash, contentHash))
@@ -89,7 +90,8 @@ export async function propose(
   if (same?.outcome === 'done') {
     return { status: 'queued', detail: 'Ya lo habías pedido, y no se hace dos veces.' }
   }
-  const replaced = same ? [] : await makeRoom(tx, { tool, stepId, recipient, contentHash }, before)
+  const what = { tool, stepId, recipient, answering, contentHash }
+  const replaced = same ? [] : await makeRoom(tx, what, before)
   const { id, status } =
     same ??
     (await openAction(
@@ -104,6 +106,7 @@ export async function propose(
         reason: typeof reason === 'string' && reason ? cut(reason, 1000) : 'No dice por qué.',
         dataUsed: mostImportant(dataUsed),
         recipient,
+        answering,
       },
       verdict.answer === 'ask' ? verdict.rule : null,
     ))
@@ -123,7 +126,7 @@ export async function propose(
   const told = status === 'pending' ? 'waiting_approval' : 'queued'
   return {
     status: told,
-    detail: [TOLD[told], ...(replaced.length > 0 ? [REPLACES] : [])].join(' '),
+    detail: [TOLD[told], ...(replaced.length > 0 ? [replaces(answering)] : [])].join(' '),
   }
 }
 

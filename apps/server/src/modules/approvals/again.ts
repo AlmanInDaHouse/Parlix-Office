@@ -2,7 +2,7 @@ import type { JsonValue, ToolName } from '@office/contracts'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
-import { discardOutgoing } from '../../outbox/index.ts'
+import { discardOutgoing, failedOutgoing } from '../../outbox/index.ts'
 import { labelOf } from './so-far.ts'
 import { type ActionRow, action } from './tables.ts'
 
@@ -24,6 +24,8 @@ export interface Before {
  * To the fingerprint, a comma of difference is another one. Here it is the same one, because the client would get two.
  * So for each of them there is one: the last that was asked for, until it leaves or a person has had their say. And
  * whoever has been told no has one more chance, with something else.
+ *
+ * One client in two threads has asked for two things, and each has its answer.
  */
 export async function makeRoom(
   tx: OrgTx,
@@ -31,8 +33,9 @@ export async function makeRoom(
     tool,
     stepId,
     recipient,
+    answering,
     contentHash,
-  }: Pick<ActionRow, 'stepId' | 'recipient' | 'contentHash'> & { tool: ToolName },
+  }: Pick<ActionRow, 'stepId' | 'recipient' | 'answering' | 'contentHash'> & { tool: ToolName },
   { stepIds, isCorrection }: Before,
 ): Promise<ActionRow[]> {
   const rows = await tx
@@ -42,8 +45,12 @@ export async function makeRoom(
     .orderBy(asc(action.id))
     .for('update')
   const label = labelOf({ tool })
+  const where = whereOf(answering)
   const isNow = (one: ActionRow) => one.stepId === stepId
-  const isForThem = (one: ActionRow) => one.recipient === recipient
+  // One of which it is not known in which thread it is counts as the same: it is better not to write than to write twice.
+  const isForThem = (one: ActionRow) =>
+    one.recipient === recipient &&
+    (one.answering === answering || one.answering === null || answering === null)
 
   const isNo = ({ status }: ActionRow) => status === 'rejected' || status === 'expired'
   if (rows.some((one) => one.contentHash === contentHash && isNo(one))) {
@@ -56,7 +63,7 @@ export async function makeRoom(
   if (rows.some((one) => isNow(one) && isForThem(one) && one.status === 'rejected')) {
     throw new ApiFailure(
       'conflict',
-      `Una persona acaba de decir que no a «${label}» para este destinatario. Termina tu parte sin ello: si puedes proponer otra cosa, se te dirá por qué.`,
+      `Una persona acaba de decir que no a «${label}» ${where}. Termina tu parte sin ello: si puedes proponer otra cosa, se te dirá por qué.`,
     )
   }
 
@@ -70,9 +77,21 @@ export async function makeRoom(
   }
 
   const standing = rows.filter((one) => isForThem(one) && (isDone(one) || isWaiting(one)))
+  const writtenTo = `«${label}» ya está hecho ${where}: ya le has escrito, y no se hace dos veces. Sigue sin ello.`
   // From the outbox only what the gate let by itself can still be taken back. What a person has approved stays.
   const isOut = (one: ActionRow) => isDone(one) && (!isNow(one) || one.status === 'approved')
-  if (standing.some(isOut)) throw new ApiFailure('conflict', writtenTo(label))
+  const out = standing.filter(isOut).map(({ id }) => id)
+  if (out.length > 0) {
+    // Nobody has written to them, and it would end up saying so. Nor can it write another one: whoever decides about
+    // this one may send it again, and they would get both.
+    const hasFailed = (await failedOutgoing(tx, out)).length > 0
+    throw new ApiFailure(
+      'conflict',
+      hasFailed
+        ? `«${label}» ${where} no ha podido salir, así que no le ha llegado nada. Lo resuelve una persona en «te esperan»: no propongas otro, que podrían llegarle los dos. Sigue sin ello, y al terminar di que no ha salido.`
+        : writtenTo,
+    )
+  }
   const hasHadSay = (one: ActionRow) =>
     !isNow(one) ||
     one.status === 'approved' ||
@@ -82,7 +101,7 @@ export async function makeRoom(
   if (standing.some(hasHadSay)) {
     throw new ApiFailure(
       'conflict',
-      `Una persona ya ha decidido cómo queda «${label}» para este destinatario. Sigue sin ello.`,
+      `Una persona ya ha decidido cómo queda «${label}» ${where}. Sigue sin ello.`,
     )
   }
 
@@ -100,17 +119,18 @@ export async function makeRoom(
 
   const done = standing.filter(isDone).map(({ id }) => id)
   const back = await discardOutgoing(tx, done, { isLeaving: 'leave' })
-  if (back.length < done.length) throw new ApiFailure('conflict', writtenTo(label))
+  // Also what is leaving right now, or may have got there: it is better not to write than to write twice.
+  if (back.length < done.length) throw new ApiFailure('conflict', writtenTo)
   return standing
 }
+
+/** What tells apart what is asked for twice from what is asked for two things, for the agent. */
+export const whereOf = (answering: string | null) =>
+  answering === null ? 'para este destinatario' : 'en este hilo'
 
 /** Nobody has carried it out yet, and somebody or the gate still may let it. */
 const isWaiting = ({ status, outcome }: ActionRow) =>
   outcome === null && (status === 'pending' || status === 'allowed' || status === 'approved')
-
-/** Also of what is leaving right now, or may have got there: it is better not to write than to write twice. */
-const writtenTo = (label: string) =>
-  `«${label}» ya está hecho para este destinatario: ya le has escrito, y no se hace dos veces. Sigue sin ello.`
 
 /** What somebody turned down of what a step had asked for, with why: for whoever does it again, and for nobody else. */
 export async function rejectedIn(

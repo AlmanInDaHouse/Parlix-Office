@@ -100,6 +100,15 @@ export async function discardOutgoing(
   return rows.flatMap(({ actionId }) => actionId ?? [])
 }
 
+/** Which of these actions have something that could not leave, and that a person has not decided about yet. */
+export async function failedOutgoing(tx: OrgTx, actionIds: readonly string[]): Promise<string[]> {
+  const rows = await tx
+    .select({ actionId: outbox.actionId })
+    .from(outbox)
+    .where(and(inArray(outbox.actionId, [...actionIds]), eq(outbox.status, 'failed')))
+  return rows.flatMap(({ actionId }) => actionId ?? [])
+}
+
 /**
  * What a person decides about one that failed, or that nobody can tell how it went: that it did arrive, to
  * send it again or to leave it unsent. Says whether it was one of those: what has been cancelled is not sent

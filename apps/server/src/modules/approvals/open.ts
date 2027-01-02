@@ -25,6 +25,7 @@ export type NewAction = Pick<
   | 'reason'
   | 'dataUsed'
   | 'recipient'
+  | 'answering'
 >
 
 /**
@@ -80,7 +81,7 @@ export const proposalOf = ({
   args,
   reason,
   dataUsed,
-}: ActionRow): Omit<NewAction, 'resolved' | 'recipient'> => ({
+}: ActionRow): Omit<NewAction, 'resolved' | 'recipient' | 'answering'> => ({
   taskId,
   stepId,
   agentId,

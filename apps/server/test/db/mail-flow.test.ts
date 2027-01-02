@@ -242,6 +242,32 @@ it('the same answer, left to be sent twice, is one: whatever does it again adds 
   expect(sentTo(from.email)).toHaveLength(1)
 })
 
+it('two drafts in one thread are one answer, however the second one writes which thread it is', async () => {
+  bench.model(({ kind, parts, used }) => {
+    if (kind !== 'work' || !parts.some(({ title }) => title === 'Contestar al cliente')) return
+    const threadId = parts.find((part) => part.kind === 'reading')?.sourceId ?? ''
+    const says = (body: string, id: string) =>
+      uses('mail.reply', { threadId: id, body, reason: 'Ha escrito.' })
+    return (
+      [says('La primera.', threadId), says('La segunda.', threadId.toUpperCase())][used.length] ??
+      finishes('Hecho.')
+    )
+  })
+  const from = newClient()
+  const taskId = await bench.taskOf(
+    bench.write({ from, subject: 'Aire', text: 'El aire no enfría.' }),
+  )
+  await bench.until(taskId, 'waiting_approval')
+  expect((await bench.actionsOf(taskId)).map(({ args, status }) => [args.body, status])).toEqual([
+    ['La primera.', 'superseded'],
+    ['La segunda.', 'pending'],
+  ])
+  await bench.decide(taskId, 'approved')
+  await bench.until(taskId, 'done')
+  await expect.poll(() => sentTo(from.email)).toHaveLength(1)
+  expect(sentTo(from.email)[0]?.text).toContain('La segunda.')
+})
+
 it('whoever writes another one in its place does not go past what can be answered in a day: the first one leaves', async () => {
   await autonomy('autonomous')
   const from = newClient()

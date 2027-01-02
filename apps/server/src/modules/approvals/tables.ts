@@ -24,6 +24,7 @@ export const action = pgTable('action', {
   reason: text().notNull(),
   dataUsed: jsonb('data_used').$type<DataUsed[]>().notNull(),
   recipient: text(),
+  answering: text(),
   rule: text().$type<AskingRule>(),
   status: text().$type<ApprovalStatus | 'allowed'>().notNull(),
   requestedAt: moment('requested_at').notNull().default(sql`clock_timestamp()`),

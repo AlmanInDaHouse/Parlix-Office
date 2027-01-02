@@ -1,6 +1,6 @@
 import { brisaNorteDocuments } from '@office/testkit'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { flowsDatabase } from '../../src/db/index.ts'
 import { flow } from '../../src/flows/tables.ts'
 import {
@@ -214,19 +214,28 @@ describe('a turn that is half way', () => {
   it('does not do what it had asked for with it in front, although it is stopped meanwhile', async () => {
     const { surname, gone } = await newPeople()
     const agentId = await newAgent()
-    const halt = async (halted: boolean) => {
-      const scope = { type: 'agent', id: agentId } as const
-      const { status } = await marta.call('haltAgents', { body: { scope, halted, reason: null } })
-      expect(status).toBe(200)
-    }
+    // It is stopped in the same moment in which what it has asked for is written down. A bit earlier the call would
+    // be cut, and there would be nothing written; a bit later, it would be already done.
+    const [admin] = admins
+    await admin?.query(`
+      CREATE FUNCTION public.stop_it() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.calls::text LIKE '%${CHANNEL}%' THEN
+          INSERT INTO halt (org_id, agent_id, level, halted_by)
+          VALUES (NEW.org_id, '${agentId}', 'organization', '{"type":"system","id":null,"label":"Prueba"}');
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER stop_it AFTER INSERT ON task_round FOR EACH ROW EXECUTE FUNCTION public.stop_it()`)
+    onTestFinished(async () => {
+      await admin?.query('DROP TRIGGER stop_it ON task_round; DROP FUNCTION public.stop_it()')
+    })
     let calls = 0
-    bench.model(async ({ kind }) => {
+    bench.model(({ kind }) => {
       if (kind === 'plan') return plansFor(agentId)
       if (kind !== 'work') return undefined
       calls += 1
       if (calls === 1) return uses('directory.find', { query: surname })
       if (calls > 2) return finishes('Hecho.')
-      await halt(true)
       return uses('work.request', { text: `Pregunta a la ${JOB}, en ${CHANNEL}.` })
     })
     const taskId = await bench.ask('¿Quién lleva esto?')
@@ -251,7 +260,9 @@ describe('a turn that is half way', () => {
         .where(and(eq(flow.name, 'work.turn'), inArray(flow.state, ['waiting', 'running']))),
     )
     expect(open, 'uno, y en la fila de su agente').toEqual([{ queue: agentId }])
-    await halt(false)
+    const scope = { type: 'agent', id: agentId } as const
+    const again = await marta.call('haltAgents', { body: { scope, halted: false, reason: null } })
+    expect(again.status).toBe(200)
     await bench.until(taskId, 'done')
     const daughters = await bench.inCompany((tx) =>
       tx.select().from(task).where(eq(task.parentTaskId, taskId)),

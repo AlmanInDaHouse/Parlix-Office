@@ -24,6 +24,7 @@ Bastan los que hay: `handoff/1`, `HandoffCard`, `HandoffAnswer` y `HandoffCorrec
 - **Quién la ve**: quien puede contestarla y quien puede leer la tarea. Los demás ven en la oficina que hubo un traspaso, y nada de qué pasó con él.
 - **Al aceptar o corregir, la tarea queda en `done`** y `assignee` sigue siendo esa persona. Ahora se vacía al cerrar: cámbialo, o dejaría de poder leerla.
 - **El adjunto que la persona no puede abrir** por su departamento se abre por la tarjeta, salvo los documentos `sensitive`. Es la misma regla que ya tiene quien pide la tarea (`AskedFor`, en `knowledge`): amplíala desde fuera, no hagas otra.
+- **Quien recibe la tarjeta lee el hilo del cliente** aunque no tenga `work.read` en ese departamento: sin él no puede seguir. Solo ese hilo, y solo mientras la tarjeta o la tarea sean suyas. El evento `mail.received` lleva el asunto al pie de la letra: mira que quien no puede leer el hilo no lo reciba.
 - **Devolver** lleva el motivo al plan siguiente, y solo a ese. A la tercera vez, pregunta.
 - **Caducar** lo hace el vigilante, con la tarea en la mano y mirando otra vez antes de hacerlo.
 - **Borrar una ficha** con una tarjeta sin contestar retira la tarjeta y pregunta quién sigue. En las contestadas pierde el nombre, como el resto (`0024_forget_person.sql`).

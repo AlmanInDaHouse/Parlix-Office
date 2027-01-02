@@ -63,7 +63,7 @@ const DAY = [
   { state: 'waiting_person', since: null, detail: 'Laura tiene la oferta de Clínica Sol' },
   { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
   { state: 'idle', halted: true },
-  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+  { state: 'waiting_approval', since: null, detail: 'Responder a Hotel Miramar' },
 ]
 test('un día con de todo, y con algo abierto al lado', async ({ page }) => {
   await page.route('**/api/office/snapshot', async (route) => {

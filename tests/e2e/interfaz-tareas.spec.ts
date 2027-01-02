@@ -495,6 +495,8 @@ test('en la lista, la que termina se queda en su sitio con el teclado, y una que
   test.setTimeout(120_000)
   const nuria = await enter(browser, 'nuria.campos')
   await page.goto('/tareas')
+  // What changes while the page is still opening is another matter: see `connectLive`.
+  await expect(page.getByRole('status')).toHaveText('En directo')
   const { id } = await asksWhose(nuria)
   const row = page.getByRole('row').filter({ has: page.locator(`a[href$="${id}"]`) })
   await expect(row).toContainText('Espera una respuesta')

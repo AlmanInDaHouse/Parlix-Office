@@ -1,3 +1,4 @@
+import { sinceOf } from '@office/contracts'
 import type { AgentLive, OfficeSnapshot, Session } from '@office/contracts/api'
 import { brisaNorte } from '@office/testkit'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -67,7 +68,8 @@ export const withAgents = (changes: Record<string, Partial<AgentLive>>): OfficeS
   ...snapshot,
   agents: snapshot.agents.map((agent) => {
     const change = Object.entries(changes).find(([text]) => agent.name.includes(text))
-    return { ...agent, ...change?.[1] }
+    const now = { ...agent, ...change?.[1] }
+    return { ...now, since: sinceOf(now.state, now.since) }
   }),
 })
 /** As when an event arrives. */

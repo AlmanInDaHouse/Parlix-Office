@@ -852,6 +852,21 @@ describe('one that has stopped', () => {
 })
 
 describe('cancelling', () => {
+  it('says what could not be taken back any more, whole', async () => {
+    const left =
+      'La ha cancelado Marta Quiroga. No se ha podido retirar lo que ya había salido o estaba saliendo: Responder a un cliente.'
+    look(
+      detail({
+        task: { status: 'cancelled', closedAt: '2027-01-01T10:00:00Z' },
+        steps: [
+          step({ kind: 'close', status: 'skipped', title: 'Tarea cancelada', summary: left }),
+        ],
+      }),
+    )
+    await title('Oferta para 90 m²')
+    expect(within(main()).getByText(left)).toBeTruthy()
+  })
+
   it('asks first, says what happens, and does it', async () => {
     look(
       detail(),

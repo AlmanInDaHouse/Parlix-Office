@@ -182,7 +182,7 @@ describe('what waits for whoever is looking', () => {
     cleanup()
     start('/lista', broke({ ...stop, scope: 'day', period: 'day' }))
     const day = await look()
-    expect(await within(day).findByText(/Es el tope de hoy de toda la empresa/)).toBeTruthy()
+    expect(await within(day).findByText(/Es el tope diario de toda la empresa/)).toBeTruthy()
     // Nobody can do anything about it now: it is there, but it is not in red.
     expect(day.querySelector('[data-waits]')).toBeNull()
   })

@@ -66,12 +66,12 @@ export function whatHappened(approval: Approval, isHalted = false): string {
 }
 
 /**
- * When a person decided. It is the only hour that a decided one has, and never of one that has been changed: the
- * one that took its place says when it was asked for. It may not come, and then it is not said.
+ * When a person decided. It is the only hour that a decided one has. Of one that has been changed it does not come:
+ * it would be when the one that took its place was asked for.
  */
 export function decidedWhen({ status, decided }: Pick<Approval, 'status' | 'decided'>) {
-  const at: string | null | undefined = decided?.at
-  return at && (status === 'approved' || status === 'rejected') ? when(at) : null
+  const isOfAPerson = status === 'approved' || status === 'rejected'
+  return isOfAPerson && decided?.at ? when(decided.at) : null
 }
 
 const PARTS: Partial<Record<keyof Extract<ActionPreview, { kind: 'mail' }>, string>> = {

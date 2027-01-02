@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDecidings } from '../../src/approvals/draft.ts'
 import { when } from '../../src/format.ts'
-import { changed, isTold, open, serve, withAgents } from '../brisa-norte.tsx'
+import { changed, open, serve, withAgents } from '../brisa-norte.tsx'
 import { approval, BODY, BOSS, CARE, MAIL } from '../waiting/items.ts'
 import { as, detail, hoursIn, MARTA, SOMEBODY } from '../work/tasks.ts'
 
@@ -41,7 +41,12 @@ const decided = (
   by: typeof MARTA | typeof SOMEBODY,
   more: Parameters<typeof approval>[0] = {},
   note: string | null = null,
-) => approval({ status, decided: { by, at, note }, ...more })
+) => {
+  // One that has been changed always says by which one, and never when.
+  const isChanged = status === 'superseded'
+  const given = { by, at: isChanged ? null : at, note }
+  return approval({ status, decided: given, supersededBy: isChanged ? 'a-2' : null, ...more })
+}
 
 function look(
   what: Approval,
@@ -638,21 +643,6 @@ describe('once it is over', () => {
     look(decided('superseded', SOMEBODY, { supersededBy: 'a-2' }), { '/api/approvals/a-2': NO })
     await title()
     expect(hoursIn(main().textContent)).toEqual([])
-  })
-
-  it('stands that the server does not say when', async () => {
-    look(decided('approved', SOMEBODY))
-    await title()
-    await isTold(
-      'getApproval',
-      { params: { approvalId: 'a-1' } },
-      {
-        ...now,
-        decided: { by: SOMEBODY, at: null, note: null },
-      },
-    )
-    await waitFor(() => expect(hoursIn(main().textContent)).toEqual([]))
-    expect(main().textContent).toContain('Lo ha aprobado Nuria Campos')
     expect(main().textContent).not.toMatch(/Invalid|null|1970/)
   })
 

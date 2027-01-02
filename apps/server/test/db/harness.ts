@@ -30,11 +30,10 @@ export function baseConfig(): Config['database'] {
 }
 
 /** Changes with any migration, so a stale template is never used. */
-function templateName() {
-  const digest = readMigrations()
-    .map((migration) => migration.checksum.slice(0, 12))
-    .join('')
-  return `${TEMPLATE_PREFIX}${digest.slice(-24)}_${readMigrations().length}`
+export function templateName(migrations = readMigrations()) {
+  const all = migrations.map(({ checksum }) => checksum).join('')
+  const digest = createHash('sha256').update(all).digest('hex')
+  return `${TEMPLATE_PREFIX}${digest.slice(0, 24)}_${migrations.length}`
 }
 
 async function asAdmin<T>(fn: (client: pg.Client) => Promise<T>) {

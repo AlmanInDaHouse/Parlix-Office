@@ -337,16 +337,61 @@ describe('the list of approvals', () => {
     expect(await idsIn(marta, { agentId })).toEqual([])
   })
 
+  it('does not say when one was changed for another, which is when that one was asked for', async () => {
+    const agentId = randomUUID()
+    const by = { type: 'user', id: marta.session.user.id, label: 'Marta Quiroga' } as const
+    const changedAt = new Date(Date.UTC(2034, 2, 4, 5, 6, 7))
+    const all = { agentId, decidedBy: by, expiresAt: new Date(Date.UTC(2034, 3)) }
+    const approved = { status: 'approved', decidedAt: new Date(Date.UTC(2034, 2, 5)) } as const
+    const { id: next, taskId } = await propose({ ...all, ...approved, requestedAt: changedAt })
+    const changed = { status: 'superseded', supersededBy: next, decidedAt: changedAt } as const
+    await propose({ ...all, ...changed, taskId })
+    await propose({ ...all, ...changed, taskId })
+    let cursor: string | undefined
+    const pages: string[] = []
+    do {
+      // One by one: where a page ends may say when what is in it was.
+      const page = await list(marta, {
+        agentId,
+        view: 'decided',
+        limit: 1,
+        ...(cursor && { cursor }),
+      })
+      pages.push(JSON.stringify(page))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    expect(pages).toHaveLength(3)
+    const said = pages.join()
+    expect(said).toContain('2034-03-05')
+    expect(said).not.toContain('2034-03-04')
+    expect(said).not.toContain(String(changedAt.getTime()).slice(0, -3))
+  })
+
+  it('goes on from where it was although that one is not there any more', async () => {
+    const agentId = randomUUID()
+    const [first, second] = [await propose({ agentId }), await propose({ agentId })]
+    const { nextCursor } = await list(marta, { agentId, limit: 1 })
+    const by = { decidedBy: marta.actor, decidedAt: new Date() }
+    await inCompany((tx) =>
+      tx
+        .update(action)
+        .set({ status: 'approved', ...by })
+        .where(eq(action.id, first.id)),
+    )
+    expect(await idsIn(marta, { agentId, cursor: nextCursor ?? '' })).toEqual([second.id])
+  })
+
   it('does not take as a page what is not one, nor an id that is not one', async () => {
-    for (const cursor of [
-      '',
-      'nada',
-      `1_${'z'.repeat(36)}`,
-      `1_${randomUUID()}_2`,
-      '99999999999999999999_x',
-    ]) {
+    const { id: unseen } = await propose()
+    for (const cursor of ['', 'nada', 'z'.repeat(36), `1_${unseen}`, `${unseen}_2`, randomUUID()]) {
       await expect(list(marta, { cursor }), cursor).rejects.toMatchObject({ code: 'invalid' })
     }
+    // Nor is it for whoever could not see the one where it ends.
+    const other = list(ivan, { cursor: unseen })
+    await expect(other).rejects.toMatchObject({ code: 'invalid' })
+    // One that nobody has decided about has no place among those that are decided.
+    const undecided = list(marta, { view: 'decided', cursor: unseen })
+    await expect(undecided).rejects.toMatchObject({ code: 'invalid' })
     expect(await idsIn(marta, { agentId: 'no-es-un-id' })).toEqual([])
   })
 })
@@ -451,6 +496,9 @@ describe('what was in front of the agent', () => {
       ],
     })
     expect(await labelsFor(elena, id)).toEqual(['Oferta para Elena', CLOSED])
+    // And not to whoever reads the task because it goes through their department.
+    await inCompany((tx) => tx.insert(taskDepartment).values({ taskId, departmentId: elsewhere }))
+    expect(await labelsFor(ivan, id)).toEqual([CLOSED, CLOSED])
   })
 
   it('is told without its name to whoever could not open it, whatever it is', async () => {

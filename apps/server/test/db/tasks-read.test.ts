@@ -78,6 +78,24 @@ async function idsOf(browser: Browser, query: Record<string, string | number> = 
   return data.tasks.map(({ id }) => id)
 }
 
+/** What the agent had in front when it worked in it, as somebody gets to see it, and as it was. */
+const contextOf = async (
+  browser: Browser,
+  taskId: string,
+  agentId: string | null,
+  kind: 'work' | 'review' = 'work',
+) => {
+  const steps = await stepsOf(bench.test.database, bench.orgId, taskId)
+  const step = steps.find(
+    (one) => one.kind === kind && (agentId === null || one.agentId === agentId),
+  )
+  const stepId = step?.id ?? ''
+  const answer = await browser.call('getStepContext', { params: { taskId, stepId } })
+  expect(answer.status).toBe(200)
+  const given = await bench.inCompany((tx) => readContext(tx, stepId))
+  return { ...answer.data, text: JSON.stringify(answer.data), given: given?.pieces ?? [] }
+}
+
 /** The guide case, without the mail: support looks at how to answer, and sales at what can be offered. */
 const SALE = 'Prepara una oferta para climatizar un local de 60 m² con falso techo.'
 function guideCase() {
@@ -248,6 +266,35 @@ describe('what comes out of a task', () => {
     expect(await opens(elena, documentId)).toBe(200)
   })
 
+  it('is not for whoever can only read the task, nor does any of it tell them what it is called', async () => {
+    const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
+    const { taskId, documentId } = await offerFor(elena)
+    await bench.inCompany((tx) =>
+      tx.insert(taskDepartment).values({ taskId, departmentId: SUPPORT }),
+    )
+    const nuria = await person('Nuria Campos', { role: 'manager', manages: [SUPPORT] })
+    // They read all of the task, so it is not for that that they cannot open it.
+    expect((await getTask(nuria.browser, taskId)).data.result).toContain('La oferta está lista.')
+    const paper = { id: documentId, title: null, departmentId: SALES }
+    expect(await papersFor(nuria, taskId)).toEqual([paper])
+    expect([await opens(nuria, documentId), await downloads(nuria, documentId)]).toEqual([404, 404])
+
+    const title = 'Climatización para Elena'
+    // Whoever reviews it is given all of it.
+    const knew = async ({ browser }: Person) =>
+      (await contextOf(browser, taskId, null, 'review')).text.includes(title)
+    expect([await knew(elena), await knew(nuria)]).toEqual([true, false])
+  })
+
+  it('is not among the documents of whoever asked for it: it is in their task', async () => {
+    const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
+    const { documentId } = await offerFor(elena)
+    const listed = async (query: Record<string, string>) =>
+      (await elena.browser.call('listDocuments', { query })).data.documents.map(({ id }) => id)
+    expect(await listed({})).not.toContain(documentId)
+    expect(await listed({ kind: 'offer', q: 'climatización' })).not.toContain(documentId)
+  })
+
   it('also when another task that came out of theirs has done it', async () => {
     const elena = await person('Elena Rivas', { role: 'employee', worksIn: IT })
     const { taskId } = await offerFor(elena)
@@ -285,15 +332,6 @@ describe('what comes out of a task', () => {
 })
 
 describe('what an agent knew when it did it', () => {
-  const contextOf = async (browser: Browser, taskId: string, agentId: string) => {
-    const steps = await stepsOf(bench.test.database, bench.orgId, taskId)
-    const step = steps.find((one) => one.kind === 'work' && one.agentId === agentId)
-    const stepId = step?.id ?? ''
-    const answer = await browser.call('getStepContext', { params: { taskId, stepId } })
-    expect(answer.status).toBe(200)
-    const given = await bench.inCompany((tx) => readContext(tx, stepId))
-    return { ...answer.data, text: JSON.stringify(answer.data), given: given?.pieces ?? [] }
-  }
   const SECRET = /Márgenes y descuentos|31 %|12 %, solo Dirección/
 
   it('is told word for word to whoever could open all of it by themselves', async () => {

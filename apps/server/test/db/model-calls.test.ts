@@ -342,7 +342,7 @@ const LIMITS: Record<string, LimitCase> = {
     inTask: false,
     stop: { scope: 'day', period: 'day', limitUsd: 0.25 },
     target: (us) => ({ type: 'organization', id: us.orgId }),
-    detail: 'La empresa ha llegado a su tope de hoy: 0,25 $',
+    detail: 'La empresa ha llegado a su tope diario: 0,25 $',
   },
   'the day of its department': {
     department: { perDayUsd: 0.25 },
@@ -350,7 +350,7 @@ const LIMITS: Record<string, LimitCase> = {
     inTask: false,
     stop: { scope: 'department', period: 'day', limitUsd: 0.25 },
     target: theDepartment,
-    detail: 'Su departamento ha llegado a su tope de hoy: 0,25 $',
+    detail: 'Su departamento ha llegado a su tope diario: 0,25 $',
   },
   'its own day': {
     own: { perDayUsd: 0.25 },
@@ -358,7 +358,7 @@ const LIMITS: Record<string, LimitCase> = {
     inTask: false,
     stop: { scope: 'agent', period: 'day', limitUsd: 0.25 },
     target: theSeller,
-    detail: 'Ha llegado a su tope de hoy: 0,25 $',
+    detail: 'Ha llegado a su tope diario: 0,25 $',
   },
   'the task': {
     by: support,
@@ -451,6 +451,26 @@ describe('each limit', () => {
       expect(await budgetStops()).toEqual([])
     },
   )
+
+  it('says the one that takes more money, when there are several of the task', async () => {
+    const turn = await prepare({
+      company: { perTaskUsd: 0.25 },
+      department: { perTaskUsd: 0.23 },
+      own: { perTaskUsd: 0.21 },
+      by: seller,
+      inTask: true,
+      stop: { scope: 'agent', period: 'task', limitUsd: 0.21 },
+      target: theSeller,
+      detail: '',
+    })
+    const call = open({ usdPerCall: 0.1 })
+    const stop = await call(us.orgId, turn, ask())
+    expect(stop).toMatchObject({ status: 'over_budget', scope: 'agent', limitUsd: 0.21 })
+    // With what it says that is missing it goes on, and does not stop again at another one.
+    if (stop.status !== 'over_budget' || !turn.task) throw new Error('No se ha parado por dinero')
+    turn.task.extraUsd = Number((stop.spentUsd + stop.neededUsd - stop.limitUsd).toFixed(6))
+    expect(await call(us.orgId, turn, ask())).toMatchObject({ status: 'done' })
+  })
 
   it('counts what a call spends in the department of whoever makes it', async () => {
     await us.inCompany((tx) => setLimits(tx, { departmentId: us.sales, perDayUsd: 0.15 }))

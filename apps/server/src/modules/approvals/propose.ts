@@ -8,16 +8,20 @@ import {
 import { and, eq, or } from 'drizzle-orm'
 import type * as z from 'zod'
 import type { OrgTx } from '../../db/index.ts'
+import { wakeFlow } from '../../flows/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { composeSubject } from '../../outbox/index.ts'
 import type { AgentNow } from '../agents/index.ts'
+import { writeAudit } from '../audit/index.ts'
 import { cut } from '../knowledge/index.ts'
-import { type Before, checkItIsNew } from './again.ts'
+import { type Before, makeRoom } from './again.ts'
+import { toldOf } from './audit-words.ts'
 import { hasHidden, hashOf, mostImportant, visible } from './content.ts'
 import { askFirst, askGate } from './gate.ts'
-import { openAction } from './open.ts'
+import { ACTION_FLOW, openAction } from './open.ts'
 import { isOutside, type OutsideTools, type Prepared } from './outside.ts'
 import type { Verdict } from './rules.ts'
+import { PARLIX, settle } from './settle.ts'
 import { isOpen } from './so-far.ts'
 import { action } from './tables.ts'
 import { toldAgent } from './words.ts'
@@ -31,6 +35,7 @@ const TOLD: Record<Proposed['status'], string> = {
   waiting_approval: 'Solo se hará si una persona lo aprueba.',
   queued: 'Se hace solo, sin que nadie tenga que aprobarlo.',
 }
+const REPLACES = 'Ocupa el lugar de lo que habías pedido antes para el mismo destinatario.'
 
 /**
  * What using a tool that reaches outside the company is: nothing happens, and what is asked for stays written
@@ -84,8 +89,8 @@ export async function propose(
   if (same?.outcome === 'done') {
     return { status: 'queued', detail: 'Ya lo habías pedido, y no se hace dos veces.' }
   }
-  if (!same) await checkItIsNew(tx, { tool, stepId, recipient, contentHash }, before)
-  const { status } =
+  const replaced = same ? [] : await makeRoom(tx, { tool, stepId, recipient, contentHash }, before)
+  const { id, status } =
     same ??
     (await openAction(
       tx,
@@ -102,8 +107,24 @@ export async function propose(
       },
       verdict.answer === 'ask' ? verdict.rule : null,
     ))
+  for (const one of replaced) {
+    await settle(tx, one, { status: 'superseded', by: PARLIX, supersededBy: id })
+    // The log may say that it was done: it was in the outbox, and it has not left.
+    await writeAudit(tx, {
+      actor: PARLIX,
+      action: 'approval.superseded',
+      ...toldOf(one, 'replaced', [
+        { label: 'Por qué', value: 'El agente lo ha redactado otra vez.' },
+      ]),
+    })
+    // It finds out that there is nothing left to do, and ends.
+    if (one.outcome === null) await wakeFlow(tx, ACTION_FLOW, one.id)
+  }
   const told = status === 'pending' ? 'waiting_approval' : 'queued'
-  return { status: told, detail: TOLD[told] }
+  return {
+    status: told,
+    detail: [TOLD[told], ...(replaced.length > 0 ? [REPLACES] : [])].join(' '),
+  }
 }
 
 /** Stops here whoever the gate does not let through, with what it has to know. */

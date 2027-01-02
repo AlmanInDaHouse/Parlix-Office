@@ -41,15 +41,16 @@ const ENTITIES: Record<string, string> = {
 const asText = (text: string) => text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
 
 /**
- * Without control characters nor the invisible ones that turn the direction of the text around. Nor `=?`, with
- * which a mail says that what follows is written in another way: whoever gets it would read something else.
+ * Without control characters nor any other that nobody sees, like those that turn the direction of the text around.
+ * Nor `=?`, with which a mail says that what follows is written in another way: whoever gets it would read something
+ * else.
  *
  * Whoever shows somebody the subject of a mail before it is composed shows this, and composing it again gives the
  * same: what is approved is what will be read.
  */
 export const composeSubject = (text: string) =>
   text
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{DI}\p{Zl}\p{Zp}]+/gu, ' ')
     .replaceAll('=?', '= ?')
     .replace(/ {2,}/g, ' ')
     .trim()

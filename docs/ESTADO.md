@@ -1,12 +1,13 @@
 # Estado
 
-Al día a 1/1/2027. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
+Al día a 2/1/2027. Lo lee Manuel y lo lee la siguiente. Lo que queda, en orden, está en `docs/ROADMAP.md`; cómo seguir, en `docs/PROMPT-SIGUIENTE-SESION.md`.
 
 ## Para probarlo
 
 ```
 pnpm install && pnpm dev        abre http://localhost:5173/api/dev/entrar: entras como Marta
-pnpm demo:task                  en otra terminal: Marta pide una oferta, y se ve en la oficina cómo se hace
+                                en «Tareas», o pulsando al orquestador, pide algo y míralo hacerse
+pnpm demo:task                  lo mismo desde otra terminal
 pnpm demo:pulse                 cambia la base de datos y la oficina se mueve
 pnpm demo:mail                  cuatro clientes escriben a Brisa Norte: se ven en http://localhost:8025
 ```
@@ -22,7 +23,7 @@ Esa dirección solo existe con `pnpm dev`, mientras no haya pantalla de entrada 
 
 Si `pnpm` no se encuentra, abre una terminal nueva: está en `~/.local/bin`.
 
-La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas, la planta, la auditoría, las fichas y las tareas. Una planta guardada nunca se pisa sola.
+La primera vez después de actualizar, rehaz la base de datos de ejemplo con `pnpm db:reset --si`: han cambiado las tablas de las cuentas, la planta, la auditoría, las fichas, las tareas y el correo que sale. Una planta guardada nunca se pisa sola.
 
 Si al arrancar dice que hay otro servidor de correo, es el Mailpit de antes del 31/12: `pnpm infra:down` y otra vez `pnpm dev`.
 
@@ -52,11 +53,15 @@ Para cerrar la fase 1 falta el editor (003).
 
 **De las fases 3 y 4 · Los trabajos largos y el correo que sale (102), ya en `main`.** Un trabajo puede durar días, y ni un reinicio ni un corte de la base de datos lo pierden o lo repiten. Los correos esperan en una bandeja y salen en segundos: si el proceso muere a mitad de un envío, no salen dos veces, y lo que no se puede saber se deja a una persona. Lo que se cancela o se retiene no sale. El único destino es Mailpit, en este ordenador. No se ve en pantalla: es la base de las tareas, las aprobaciones y el correo.
 
-**De la fase 3 · Los documentos (202), ya en `main`.** Cada departamento tiene los suyos: Markdown, texto, CSV o PDF. Al buscar sale el apartado que contesta; en 19 de 20 preguntas, entre los tres primeros. Un agente solo encuentra lo de su departamento y lo común. En una oferta, cada precio dice de qué documento sale; el código comprueba que está ahí, hace las sumas y avisa cuando no está claro si ya llevaba el IVA. Falta la pantalla (205).
+**De la fase 3 · Los documentos (202), ya en `main`.** Cada departamento tiene los suyos: Markdown, texto, CSV o PDF. Al buscar sale el apartado que contesta; en 19 de 20 preguntas, entre los tres primeros. Un agente solo encuentra lo de su departamento y lo común. En una oferta, cada precio dice de qué documento sale; el código comprueba que está ahí, hace las sumas y avisa cuando no está claro si ya llevaba el IVA. Falta la pantalla (205, segunda entrega).
 
-**De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa, ni esquivarla moviendo o borrando al agente. Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205).
+**De la fase 3 · Los agentes y sus límites (201), ya en `main`.** Cada agente tiene instrucciones, herramientas, nivel de autonomía y techo de gasto, y nadie puede darle más de lo que tiene arriba. El dinero se reserva antes de llamar al modelo; si no cabe, no se llama. Se puede parar a uno, a un departamento o a toda la empresa: en menos de dos segundos deja de trabajar, y un responsable no puede quitar la parada de quien lleva la empresa, ni esquivarla moviendo o borrando al agente. Se guarda, palabra por palabra, lo que tenía delante en cada turno. La conexión con OpenRouter está hecha y no se ha usado nunca: sin clave, contesta el modelo simulado. Falta la pantalla (205, segunda entrega).
 
-**De la fase 3 · Las tareas y el orquestador (203), ya en `main`.** Se pide algo, el orquestador decide quién lo hace, se lo lleva a su mesa, el agente lo hace y otro modelo lo revisa. Se ve en la oficina en directo. Si no está claro de quién es, pregunta. Si un agente necesita algo de otro departamento, sale otra tarea que paga la primera. Se puede matar el proceso a mitad y al volver termina, sin repetir pasos. Lo que se atasca se avisa en menos de dos minutos; se cancela en dos segundos y se sigue desde donde estaba. Cada tarea la lee solo quien tiene que leerla, y nadie puede saber cuánto tarda una persona en contestar. Al borrar una ficha se borra también lo que los agentes consultaron de ella. El revisor encontró cinco bloqueantes, ya arreglados. Se prueba con `pnpm demo:task`, o con `pnpm demo:task "lo que quieras pedir"`; contesta el modelo simulado, que solo sabe hacer unas pocas cosas. Falta la pantalla (205), y que lo atascado salga en «te esperan» (301).
+**De la fase 3 · Las tareas y el orquestador (203), ya en `main`.** Se pide algo, el orquestador decide quién lo hace, se lo lleva a su mesa, el agente lo hace y otro modelo lo revisa. Se ve en la oficina en directo. Si no está claro de quién es, pregunta. Si un agente necesita algo de otro departamento, sale otra tarea que paga la primera. Se puede matar el proceso a mitad y al volver termina, sin repetir pasos. Lo que se atasca se avisa en menos de dos minutos; se cancela en dos segundos y se sigue desde donde estaba. Cada tarea la lee solo quien tiene que leerla, y nadie puede saber cuánto tarda una persona en contestar. Al borrar una ficha se borra también lo que los agentes consultaron de ella. El revisor encontró cinco bloqueantes, ya arreglados. Se prueba con `pnpm demo:task`, o con `pnpm demo:task "lo que quieras pedir"`; contesta el modelo simulado, que solo sabe hacer unas pocas cosas. Lo atascado y lo que se queda sin dinero sale ya en la lista de lo que te espera; su pantalla es la 305.
+
+**De la fase 3 · Las pantallas de trabajo (205), primera entrega, ya en `main`.** Se pide algo desde «Tareas» o pulsando al orquestador en la oficina, y se ve repartirse, hacerse y revisarse sin recargar. Cada tarea dice en qué está con una frase, quién ha hecho cada paso, cuánto ha costado y qué ha salido. Si el orquestador pregunta, se contesta ahí o en su mesa. De cada paso se abre qué sabía el agente cuando lo hizo, y lo que no se puede abrir se ve como tal. La oferta se lee con lo que es para el cliente separado de lo que es para revisarla. Si otra persona contesta antes, lo que estabas escribiendo no se pierde; si se corta la conexión, dice que no se sabe si llegó, para que no lo pidas dos veces. Dos rondas de revisión: tres bloqueantes, ya arreglados. Faltan las pantallas de agentes, límites y documentos, que son su segunda entrega. No se ha probado con un lector de pantalla de verdad.
+
+**De la fase 3 · La puerta y las aprobaciones (301), ya en `main`.** Nada con efecto fuera de la empresa se hace mientras el agente piensa: lo propone, la puerta mira si puede, y si hace falta espera a una persona. Se aprueba el texto exacto que va a salir: cambiar una coma abre otra aprobación. Si se rechaza, el agente recibe el motivo y puede proponer otra cosa una vez. Lo aprobado se hace una sola vez, aunque se apruebe dos veces o muera el proceso. Al cancelar una tarea o parar a un agente, lo que no ha salido ya no sale. Un agente nunca puede aprobar: lo impide la base de datos. Dos rondas de revisión: tres bloqueantes, ya arreglados. **Todavía no se puede probar a mano**: la primera acción que pide permiso es contestar un correo, que llega con la 302, y la pantalla para aprobar, con la 305. Cuánto tardó alguien en aprobar no sale en ninguna pantalla, pero se puede sacar de los eventos; está por decidir en `docs/relevo/avisos-301.md`.
 
 **Preparado para las fases 3, 4 y 6.** Todavía no hay nada de esto en pantalla.
 
@@ -83,14 +88,14 @@ Por dónde va está en su encargo, `docs/relevo/005-escaneo-tramo2.md`.
 
 ## Siguiente
 
-Dos a la vez. La 301: la puerta y las aprobaciones, para que nada salga de la empresa sin permiso. Y la 205: las pantallas para pedir algo, seguirlo y ver qué sabía cada agente. Todo, en `docs/ROADMAP.md`.
+Tres a la vez. La 301, la puerta y las aprobaciones, para que nada salga de la empresa sin permiso: hecha y en revisión. La 302, el correo con clientes, sobre ella. Y la primera mitad de la 305, las pantallas para ver lo que te espera, aprobar y parar. Todo, en `docs/ROADMAP.md`.
 
 ## Comprobado y no comprobado
 
 |               |                                                                                                                                                                                                                                                                                     |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Comprobado    | `pnpm verify`, `pnpm e2e`, `pnpm dev` (también que Ctrl+C lo para sin dejar procesos), `pnpm demo:task` y `pnpm demo:pulse` en este equipo, con Postgres 17 y Mailpit nativos. Las fronteras, el aislamiento, los contratos y el modelo simulado, además, saboteándolos a propósito |
-| El 1/1/2027   | Lo que hay en `main`, con la 103 y la 203: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 99, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                                            |
+| El 1/1/2027   | Lo que hay en `main`, con la 103, la 203 y la 205: `pnpm verify` en verde, 17 de 17, y en el navegador pasan 111, ninguna falla y 34 se saltan, que son las de capturas y medidas                                                                                                   |
 | No comprobado | `infra/compose.yaml`: aquí no hay Docker. El workflow de GitHub: es opcional y no se ha lanzado                                                                                                                                                                                     |
 | Sin saber     | Si un modelo de verdad hará el caso guía tan bien como el simulado. Se mide con la spec 206, y necesita la clave                                                                                                                                                                    |
 

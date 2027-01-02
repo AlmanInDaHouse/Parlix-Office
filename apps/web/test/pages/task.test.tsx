@@ -774,9 +774,9 @@ describe('one that has stopped', () => {
   })
 
   it.each([
-    ['day', 'de hoy de toda la empresa'],
-    ['department', 'de hoy de su departamento'],
-    ['agent', 'de hoy de ese agente'],
+    ['day', 'diario de toda la empresa'],
+    ['department', 'diario de su departamento'],
+    ['agent', 'diario de ese agente'],
   ] as const)(
     'for the one of the day (%s), does not ask for money that would not help',
     async (scope, whose) => {
@@ -784,7 +784,9 @@ describe('one that has stopped', () => {
       await title('Oferta para 90 m²')
       expect(screen.queryByRole('textbox')).toBeNull()
       expect(main().textContent).toContain(whose)
-      expect(main().textContent).toContain('mañana')
+      // It is read on the next day too, and then «hoy» and «mañana» are not true any more.
+      expect(main().textContent).toContain('al día siguiente')
+      expect(main().textContent).not.toMatch(/\b(hoy|mañana)\b/)
       // It can be tried all the same: the limit may have been raised.
       expect(screen.getByRole('button', { name: 'Seguir con la tarea' })).toBeTruthy()
       expect(document.querySelector('.cloud')).toBeNull()

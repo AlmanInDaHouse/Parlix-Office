@@ -52,7 +52,12 @@ export const Approval = z
     requestedAt: IsoDateTime.nullable(),
     expiresAt: IsoDateTime.nullable(),
     decided: z
-      .strictObject({ by: EventActor, at: IsoDateTime, note: z.string().nullable() })
+      .strictObject({
+        by: EventActor,
+        /** Null when another one took its place: that was when that one was asked for. */
+        at: IsoDateTime.nullable(),
+        note: z.string().nullable(),
+      })
       .nullable(),
     /**
      * Whether what was approved has been done. Null while it has not, and always when nobody approved it. Of a mail,
@@ -80,6 +85,14 @@ export const Approval = z
     path: ['expiresAt'],
     message: 'Una aprobación decidida ya no caduca, y su plazo diría cuándo se pidió',
   })
+  .refine(
+    ({ decided, supersededBy }) =>
+      decided === null || (decided.at === null) === (supersededBy !== null),
+    {
+      path: ['decided', 'at'],
+      message: 'De la que tiene otra en su lugar no se dice cuándo fue, y de las demás sí',
+    },
+  )
   .refine(({ outcome, status }) => outcome === null || status === 'approved', {
     path: ['outcome'],
     message: 'Solo se hace lo que alguien ha aprobado',

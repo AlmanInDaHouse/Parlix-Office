@@ -13,11 +13,11 @@ Lee, por este orden, antes de tocar nada: `CLAUDE.md`, `docs/ENCARGO.md` (manda 
 ## Por orden
 
 1. **Arranque.** `git status`, `git branch -a`, `git worktree list`, `pnpm install`, `pnpm infra:up` y `pnpm verify` en `main`. Dime el resultado. Puedes usar `pnpm db:reset --si` sin preguntarme: en este equipo solo hay datos de ejemplo.
-2. **La 301**, la puerta y las aprobaciones. Encargo: `docs/relevo/301-puerta.md`. Si ya existe la rama `spec/301-puerta`, está empezada: sigue desde su último commit.
-3. **La 205 a la vez**, sin el chat. Encargo: `docs/relevo/205-pantallas.md`; rama, `spec/205-trabajo`.
-4. **Después, el resto de la sección 2 del roadmap**: 302 y 303, 305, 304, 206 y 306.
+2. **`spec/205-contratos`**: lo que les faltaba a las pantallas de trabajo (qué tope paró una tarea, abrir lo que sale de lo que uno pide, títulos y de dónde sale cada precio). Hecha y revisada, sin bloqueantes. Le faltan `pnpm verify` y `pnpm e2e` ya junta con `main`.
+3. **La 302** (`spec/302-correo`), hecha: se está juntando con la 301 y le falta el revisor. **La primera entrega de la 305** (`spec/305-bandeja`), a medias. Después, la segunda entrega de la 205.
+4. **Después, el resto de la sección 2 del roadmap**: 303, con su encargo ya escrito, 305, 304, 206 y 306.
 
-La 103 y la 203 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`.
+La 103, la 203, la 301 y la primera entrega de la 205 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`; cómo están montadas sus pantallas, en `avisos-205.md`; y la puerta, en `avisos-301.md`, con una decisión pendiente mía.
 
 ## Cómo trabajar
 

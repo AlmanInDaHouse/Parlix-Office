@@ -21,7 +21,11 @@ const STATES: [name: string, color: string, extra: Partial<AgentLive>][] = [
     '#79a361',
     { state: 'working', slow: true, detail: 'Leo un contrato de 80 páginas' },
   ],
-  ['Pide permiso', '#e07a4f', { state: 'waiting_approval', detail: 'Enviar la oferta por correo' }],
+  [
+    'Pide permiso',
+    '#e07a4f',
+    { state: 'waiting_approval', since: null, detail: 'Enviar la oferta por correo' },
+  ],
   [
     'Espera',
     '#5f7fbf',

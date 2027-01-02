@@ -71,7 +71,7 @@ const STATES = [
   { state: 'waiting_person', since: null, detail: 'Laura tiene la oferta de Clínica Sol' },
   { state: 'stuck', detail: 'No consigo abrir la copia del lunes' },
   { state: 'idle', halted: true },
-  { state: 'waiting_approval', detail: 'Responder a Hotel Miramar' },
+  { state: 'waiting_approval', since: null, detail: 'Responder a Hotel Miramar' },
   { state: 'done' },
 ]
 test('con los agentes en todos los estados tampoco hay faltas de accesibilidad', async ({

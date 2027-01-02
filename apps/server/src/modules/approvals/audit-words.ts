@@ -44,6 +44,7 @@ const DONE = {
   expired: 'ha dado por caducado',
   withdrawn: 'ha retirado',
   revised: 'ha cambiado',
+  replaced: 'ha puesto otra en lugar de',
   done: 'ha hecho',
   failed: 'no ha podido hacer',
 }

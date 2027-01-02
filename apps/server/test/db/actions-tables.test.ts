@@ -109,6 +109,58 @@ describe('nothing is carried out', () => {
   })
 })
 
+describe('what is decided stays as it was decided', () => {
+  const ended = { decidedBy: parlix, ...at }
+  const rejected = { status: 'rejected', note: 'No', decidedBy: marta, ...at } as const
+  const STAYS = 'action_stays_decided'
+
+  it.each<[string, Fields]>([
+    ['turned down', rejected],
+    ['expired', { status: 'expired', ...ended }],
+    ['taken back', { status: 'withdrawn', ...ended }],
+  ])('and nobody approves what was %s', async (_how, before) => {
+    expect(await changing({ ...approved, note: null }, before)).toBe(STAYS)
+    expect(
+      await changing({ status: 'pending', decidedBy: null, decidedAt: null, note: null }, before),
+    ).toBe(STAYS)
+    expect(
+      await changing({ status: 'withdrawn', ...ended, note: null, decidedAt: new Date(0) }, before),
+    ).toBe(STAYS)
+  })
+
+  it('nor what has another one in its place', async () => {
+    const other = await us.inCompany((tx) => addAction(tx, { taskId }))
+    const before = { status: 'superseded', supersededBy: other, ...ended } as const
+    expect(await changing({ ...approved, supersededBy: null }, before)).toBe(STAYS)
+    const another = await us.inCompany((tx) => addAction(tx, { taskId }))
+    expect(await changing({ supersededBy: another }, before)).toBe(STAYS)
+  })
+
+  it('nor does anybody turn down what was approved, or say that it was somebody else', async () => {
+    expect(await changing({ ...rejected }, approved)).toBe(STAYS)
+    expect(await changing({ status: 'expired', ...ended }, approved)).toBe(STAYS)
+    expect(await changing({ decidedBy: { ...marta, id: 'u-2', label: 'Otra' } }, approved)).toBe(
+      STAYS,
+    )
+    expect(await changing({ decidedAt: new Date(at.decidedAt.getTime() - 5000) }, approved)).toBe(
+      STAYS,
+    )
+    expect(await changing({ note: 'Otra nota' }, approved)).toBe(STAYS)
+    const allowed = { status: 'allowed', rule: null } as const
+    expect(await changing({ status: 'expired', ...ended }, allowed)).toBe(STAYS)
+  })
+
+  it('but what was let can still be taken back, or be changed for another one', async () => {
+    const other = await us.inCompany((tx) => addAction(tx, { taskId }))
+    for (const before of [approved, { status: 'allowed', rule: null }] as const) {
+      expect(await changing({ status: 'withdrawn', ...ended }, before)).toBeNull()
+      expect(
+        await changing({ status: 'superseded', supersededBy: other, ...ended }, before),
+      ).toBeNull()
+    }
+  })
+})
+
 it('says why it was turned down, why it failed and what took its place', async () => {
   const rejected = { status: 'rejected', decidedBy: marta, ...at } as const
   expect(await changing(rejected)).toBe('action_is_rejected_with_a_reason')

@@ -340,13 +340,21 @@ test('parada, atascada, de un correo o con una pieza que no se abre, también se
       documents: []
     }) => {
       Object.assign(detail, { result: null, documents: [], steps: detail.steps.slice(0, 3) })
+      const stop = {
+        scope: 'task',
+        period: 'task',
+        limitUsd: 0.25,
+        spentUsd: 0.2,
+        neededUsd: 0.083,
+      }
+      Object.assign(detail, { budgetStop: status === 'budget_stopped' ? stop : null })
       Object.assign(detail.task, { status, closedAt: null })
       Object.assign(detail.steps[2] ?? {}, { status: 'waiting', summary, finishedAt: null })
     }
   for (const [name, text, next] of [
     [
       'parada',
-      'Dinero que le añades',
+      'Con 0,04 $ más puede dar el siguiente paso.',
       open('budget_stopped', 'Esta tarea ha llegado a su tope: 0,25 $.'),
     ],
     [

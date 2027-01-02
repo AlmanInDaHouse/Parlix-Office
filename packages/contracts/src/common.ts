@@ -22,6 +22,9 @@ export const Usd = z.number().nonnegative()
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 export const JsonValue = z.json() as z.ZodType<JsonValue>
+// It has itself inside, so whoever describes the API would never end if it could not call it by its name. Not with
+// `meta`: that gives a copy, and the one inside would still be without one.
+z.globalRegistry.add(JsonValue, { id: 'JsonValue' })
 
 /** Where a plan element comes from. `scan` elements always say how sure the scan was. */
 export const Source = z.enum(['manual', 'template', 'scan'])

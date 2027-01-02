@@ -91,6 +91,21 @@ const actionsOf = ({ stepId }: { stepId: string }) =>
 
 const search = { query: 'precio de una máquina' }
 
+/** One of each kind of what is there and nobody sees. */
+const UNSEEN = {
+  'espacio de ancho cero': '\u200B',
+  'giro de la dirección': '\u202E',
+  'unión de grafemas': '\u034F',
+  'relleno hangul': '\u3164',
+  'relleno hangul de media anchura': '\uFFA0',
+  'vocal hangul vacía': '\u1160',
+  'selector mongol': '\u180B',
+  'selector de variación': '\uFE0F',
+  'selector de variación, de los otros': '\u{E0100}',
+  'salto de línea': '\u2028',
+  'salto de párrafo': '\u2029',
+}
+
 describe('what stays inside', () => {
   it('goes by what the agent is allowed to use now, and not when its turn began', async () => {
     const now = await turn()
@@ -227,8 +242,52 @@ describe('what reaches outside', () => {
     await use('mail.reply', reply('Hola'), now)
     await use('mail.reply', reply('Hola', { reason: 'Por otra cosa' }), now)
     expect(await actionsOf(now)).toHaveLength(1)
-    await use('mail.reply', reply('Hola,'), now)
-    expect(await actionsOf(now)).toHaveLength(2)
+  })
+
+  it.each([
+    ['somebody had to approve it', 'supervised', 'pending'],
+    ['nobody had to', 'autonomous', 'allowed'],
+  ] as const)(
+    'asked for with a comma of difference, takes the place of the first one: %s',
+    async (_who, level, status) => {
+      await autonomy(level)
+      const now = await turn()
+      await use('mail.reply', reply('Hola'), now)
+      expect(await use('mail.reply', reply('Hola,'), now)).toMatchObject({
+        detail: expect.stringContaining('Ocupa el lugar'),
+      })
+      const all = await actionsOf(now)
+      const [first, second] = ['Hola', 'Hola,'].map((body) =>
+        all.find(({ args }) => args.body === body),
+      )
+      expect(all).toHaveLength(2)
+      expect(first).toMatchObject({ status: 'superseded', supersededBy: second?.id })
+      expect(second).toMatchObject({ status })
+    },
+  )
+
+  it('asked for again once somebody has approved it, stays as they approved it', async () => {
+    const now = await turn()
+    await use('mail.reply', reply('Hola'), now)
+    const by = { type: 'user', id: 'u-1', label: 'Marta' } as const
+    await us.inCompany((tx) =>
+      tx
+        .update(action)
+        .set({ status: 'approved', decidedBy: by, decidedAt: new Date() })
+        .where(eq(action.stepId, now.stepId)),
+    )
+    // Nobody has carried it out yet: its agent may be stopped.
+    const answer = await use('mail.reply', reply('Hola,'), now)
+    expect(answer).toContain('Una persona ya ha decidido')
+    expect(await actionsOf(now)).toMatchObject([{ status: 'approved', args: { body: 'Hola' } }])
+  })
+
+  it('asked for somebody else, has nothing to do with the first one', async () => {
+    const now = await turn()
+    world.writers.set('hilo-luis', 'luis@cliente.example')
+    await use('mail.reply', reply('Hola'), now)
+    await use('mail.reply', reply('Hola', { threadId: 'hilo-luis' }), now)
+    expect((await actionsOf(now)).map(({ status }) => status)).toEqual(['pending', 'pending'])
   })
 
   it('has nothing that whoever approves it could not see', async () => {
@@ -238,11 +297,25 @@ describe('what reaches outside', () => {
     expect(row?.args.body).toBe('Hola, Inés')
     expect(await use('mail.reply', reply('\u200b'), now)).toContain('No es lo que pide')
     // In what code adds it is not taken away: an address without it may be that of somebody else.
-    const { to } = world.envelope
-    world.envelope.to = 'ines\u200b@cliente.example'
-    expect(await use('mail.reply', reply('Otra'), now)).toContain('La herramienta ha fallado')
-    world.envelope.to = to
+    const before = { ...world.envelope }
+    for (const [what, char] of Object.entries(UNSEEN)) {
+      for (const field of ['to', 'from', 'signature'] as const) {
+        world.envelope[field] = before[field].replace('a', `a${char}`)
+        const answer = await use('mail.reply', reply('Otra'), now)
+        expect(answer, `${what} en ${field}`).toContain('La herramienta ha fallado')
+        world.envelope[field] = before[field]
+      }
+    }
     expect(await actionsOf(now)).toHaveLength(1)
+  })
+
+  it('shows the subject that the client will read, without what they could not see', async () => {
+    const before = world.envelope.subject
+    world.envelope.subject = `Re: Aire${Object.values(UNSEEN).join('')}para todos ❤\uFE0F`
+    const now = await turn()
+    await use('mail.reply', reply(), now)
+    world.envelope.subject = before
+    expect((await actionsOf(now))[0]?.resolved.subject).toBe('Re: Aire para todos ❤')
   })
 
   it.each([

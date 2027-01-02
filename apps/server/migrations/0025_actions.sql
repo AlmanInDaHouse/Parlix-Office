@@ -82,6 +82,29 @@ CREATE TABLE action (
     (outcome IS NOT DISTINCT FROM 'failed') = (detail IS NOT NULL)
   )
 );
+
+-- Whoever has decided has decided. Without this, a mistake in our code could turn a no into a yes, and it would be
+-- carried out. What was let can still be taken back, or changed for another one that somebody has to let as well.
+CREATE FUNCTION app.keep_decision() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.status IN ('allowed', 'approved') AND NEW.status IN ('superseded', 'withdrawn') THEN
+    RETURN NEW;
+  END IF;
+  IF (NEW.status, NEW.decided_by, NEW.decided_at, NEW.note, NEW.superseded_by)
+    IS DISTINCT FROM (OLD.status, OLD.decided_by, OLD.decided_at, OLD.note, OLD.superseded_by)
+  THEN
+    RAISE EXCEPTION 'action % is already %', OLD.id, OLD.status
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'action_stays_decided';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER keep_decision
+  BEFORE UPDATE OF status, decided_by, decided_at, note, superseded_by ON action
+  FOR EACH ROW WHEN (OLD.status <> 'pending') EXECUTE FUNCTION app.keep_decision();
+
 CREATE INDEX action_of_task ON action (org_id, task_id, requested_at);
 CREATE INDEX action_pending ON action (org_id, agent_id) WHERE status = 'pending';
 SELECT app.isolate('action', 'SELECT, INSERT');

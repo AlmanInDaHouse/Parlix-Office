@@ -226,6 +226,35 @@ describe('approving', () => {
     expect(document.activeElement?.textContent).toContain('Aprobado')
   })
 
+  it('sends it once although it is pressed again before the page has had time to change', async () => {
+    look(
+      approval(),
+      post('decision', () => Response.json(decided('approved', MARTA))),
+    )
+    await title()
+    const button = screen.getByRole('button', { name: 'Aprobar' })
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await screen.findByText('Aprobado, aún sin hacer')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('what they had already approved in another window does not pass for this press', async () => {
+    look(
+      approval(),
+      post('decision', () => {
+        now = decided('approved', MARTA)
+        return refuse('conflict', 'Esta petición ya está decidida.', 409)
+      }),
+    )
+    await title()
+    await press('Aprobar')
+    expect(await screen.findByText('Ya lo habías decidido')).toBeTruthy()
+    expect(said()).not.toContain('Tu decisión ha llegado')
+  })
+
   it('leaves the keyboard alone if they have gone somewhere else meanwhile', async () => {
     let arrive = () => {}
     const slow = new Promise<void>((resolve) => {
@@ -515,6 +544,29 @@ describe('changing the text', () => {
     const link = await screen.findByRole('link', { name: 'Ver la petición nueva' })
     expect(link.getAttribute('href')).toBe('/aprobaciones/a-2')
     await waitFor(() => expect(main().textContent).toMatch(/Ha cambiado:.*El texto/))
+  })
+
+  it('does not save it over something else that has come meanwhile until it has been seen', async () => {
+    look(
+      approval(),
+      post('revision', () => Response.json(next)),
+    )
+    await title()
+    await rewrite('Mejor el viernes')
+    await becomes(
+      approval({
+        contentHash: OTHER_HASH,
+        action: { resolved: { ...MAIL, to: 'otra@clinicasol.example' } },
+      }),
+    )
+    await screen.findByText('Ha cambiado lo que se va a hacer')
+    await press('Guardar el cambio')
+    expect(screen.getByText(/Míralo arriba antes de guardar/)).toBeTruthy()
+    expect(sent).toEqual([])
+    await press('Ya lo he visto')
+    await press('Guardar el cambio')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]?.body).toEqual({ contentHash: OTHER_HASH, args: { body: 'Mejor el viernes' } })
   })
 
   it('that was cut and had arrived, takes to the new one; if it is of somebody else, it does not', async () => {

@@ -16,12 +16,15 @@ export function Preview({
   approval,
   level,
   canChange,
+  hasChanged,
   onSave,
 }: {
   approval: Approval
   level: 2 | 3
   /** Whoever is looking can put it in other words. */
   canChange: boolean
+  /** It is not what they began to change, and they have not said yet that they have seen it. */
+  hasChanged: boolean
   onSave: (body: string) => void
 }) {
   const preview = previewOf(approval.action)
@@ -55,7 +58,7 @@ export function Preview({
         <div className="wrap-break-word space-y-4 p-4">
           {notice && <p className="whitespace-pre-wrap text-soft">{notice}</p>}
           {isChanging ? (
-            <Change approval={approval} body={body} text={text} onSave={onSave} />
+            <Change {...{ approval, body, text, hasChanged, onSave }} />
           ) : (
             <p className="whitespace-pre-wrap">{body}</p>
           )}
@@ -91,11 +94,13 @@ function Change({
   approval: { id },
   body,
   text,
+  hasChanged,
   onSave,
 }: {
   approval: Approval
   body: string
   text: string
+  hasChanged: boolean
   onSave: (body: string) => void
 }) {
   const { sending } = useDeciding(id)
@@ -106,7 +111,9 @@ function Change({
       ? 'Escribe el texto del correo.'
       : text.trim() === body.trim()
         ? 'No has cambiado nada. Si está bien así, déjalo como estaba.'
-        : null
+        : hasChanged
+          ? 'Mientras escribías ha cambiado lo que se va a hacer. Míralo arriba antes de guardar.'
+          : null
     setError(wrong)
     if (!wrong) onSave(text.trim())
   }

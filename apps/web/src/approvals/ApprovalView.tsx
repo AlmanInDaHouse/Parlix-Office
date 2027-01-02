@@ -105,7 +105,8 @@ export function ApprovalView({
             approval={approval}
             level={level}
             canChange={isPending && mayDecide && action.tool === 'mail.reply'}
-            onSave={(body) => !hasChanged && revise(body)}
+            hasChanged={hasChanged}
+            onSave={revise}
           />
         </div>
 

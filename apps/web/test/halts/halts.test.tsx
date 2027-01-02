@@ -153,7 +153,7 @@ describe('stopping from any page', () => {
     halts = [own(IT)]
     await userEvent.click(within(notice).getByRole('button', { name: 'Mirar cómo está' }))
     await within(panel).findByText(/Lo ha parado Nuria Campos/)
-    expect(within(panel).queryByText(/No se sabe/)).toBeNull()
+    await waitFor(() => expect(within(panel).queryByRole('alert')).toBeNull())
   })
 
   it('says it when the server does not let it', async () => {

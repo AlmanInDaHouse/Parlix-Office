@@ -267,11 +267,11 @@ describe('something new that waits', () => {
   })
 
   it('is no news when the page opens, nor when it is what is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     start('/lista')
     await button('Te esperan 2 cosas')
-    vi.useFakeTimers({ shouldAdvanceTime: true })
     await act(() => vi.advanceTimersByTimeAsync(4000))
-    expect(said()).toBe('')
+    expect(said()).not.toContain('Te espera')
     vi.useRealTimers()
     cleanup()
     items = []

@@ -48,6 +48,9 @@ export async function actionsOf(tx: OrgTx, which: SQL | undefined): Promise<Acti
 
 export const ofTask = (taskId: string) => eq(action.taskId, taskId)
 export const ofTasks = (taskIds: readonly string[]) => inArray(action.taskId, [...taskIds])
+/** Every answer to a client that a task has asked for. It can only be in the thread that it is about: see `mail.reply`. */
+export const answersOf = (taskId: string) =>
+  and(ofTask(taskId), eq(action.tool, 'mail.reply' satisfies ToolName))
 export const ofSteps = (stepIds: readonly string[]) => inArray(action.stepId, [...stepIds])
 /** What these agents are waiting for a person to decide. */
 export const pendingOf = (agentIds: readonly string[]) =>

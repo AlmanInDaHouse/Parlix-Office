@@ -14,7 +14,7 @@ import {
   readingPiece,
   taskPiece,
 } from '../agents/index.ts'
-import { actionsOf, ofTask, rejectedIn } from '../approvals/index.ts'
+import { actionsOf, answersOf, ofTask, rejectedIn } from '../approvals/index.ts'
 import { mailsOfTask, mailToRead } from '../comms/index.ts'
 import { readWholeDocument } from '../knowledge/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
@@ -64,19 +64,33 @@ const READ_IT =
 
 /** Who answers has the tools and has never seen the mail: what it says gets here only as it was read. */
 async function forReply(tx: OrgTx, { row, steps }: HeldTask, step: StepRow): Promise<Turn> {
-  const own = goesBefore(steps, step).at(-1)
-  const rejected = own ? await rejectedIn(tx, own.id) : []
-  const order = [ANSWER_IT, rejected.length > 0 && ASK_FOR_SOMETHING_ELSE].filter(Boolean)
+  const before = steps.filter(({ mailPart, index }) => mailPart === 'reply' && index < step.index)
+  const actions = await actionsOf(tx, answersOf(row.id))
+  const asksIn = ({ id }: StepRow) => actions.filter(({ stepId }) => stepId === id)
+  // What somebody said when they turned one down holds until another one takes its place. One that has been taken
+  // back because the client wrote again has not: it is not among those.
+  const heard = before.findLast((go) => asksIn(go).length > 0)
+  const rejected = heard ? await rejectedIn(tx, heard.id) : []
+  const own = goesBefore(steps, step).at(-1) ?? (rejected.length > 0 ? heard : undefined)
+  const isOnlyOne = (await mailsOfTask(tx, row.id)).length === 1
+  const order = [
+    ANSWER_IT,
+    !isOnlyOne && (actions.some(({ state }) => state === 'done') ? IS_ANSWERED : NOT_YET_ANSWERED),
+    rejected.length > 0 && ASK_FOR_SOMETHING_ELSE,
+  ].filter(Boolean)
   return {
     output: null,
     pieces: [
       ownPiece(row.id, 'Contestar al cliente', order.join('\n\n')),
       ...(await readingsIn(tx, row.id)),
       ...(own?.outcome ? [await donePiece(tx, own, own.outcome as WorkDone)] : []),
-      ...(await rejectedPieces(tx, own, rejected)),
+      ...(await rejectedPieces(tx, heard, rejected)),
     ],
   }
 }
+const IS_ANSWERED = 'A lo de antes ya se le ha contestado: contesta solo a lo nuevo.'
+const NOT_YET_ANSWERED =
+  'A lo de antes no se le ha contestado todavía: contesta a todo en un solo correo.'
 const ANSWER_IT = `Contesta al cliente una sola vez, con «${TOOLS['mail.reply'].label}» y en el hilo de la lectura. Su correo lo ha leído otro turno: tú tienes lo que salió de él, y la última lectura es la de ahora.
 Di que lo hemos recibido y pregunta lo que falte para poder ayudarle. No des precios, plazos ni citas, ni prometas nada: de eso se encargan otros. El aviso de que eres una IA y la firma los pone Parlix.`
 

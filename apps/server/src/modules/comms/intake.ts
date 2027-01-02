@@ -57,11 +57,12 @@ export async function receive(
     (await threadItAnswers(tx, email, answeredBy(mail.headers))) ??
     (await addThread(tx, { clientEmail: email, clientName: name, subject }))
   const departmentId = (await findReader(tx))?.departmentId ?? null
-  await takeThreadThrough(tx, thread.id, departmentId)
 
   const unanswered = whyUnanswered(mail, box.address)
   const people = (await listPersonCards(tx)).map((person) => person.name)
+  // The task before the thread: whoever has it in their hands may be about to take the thread through there too.
   const taskId = unanswered ? null : await tasks.take(tx, { threadId: thread.id, departmentId })
+  await takeThreadThrough(tx, thread.id, departmentId)
   const id = randomUUID()
   await tx.insert(mailMessage).values({
     id,

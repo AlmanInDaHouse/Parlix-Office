@@ -12,6 +12,7 @@ export { approvalRoutes } from './routes.ts'
 export {
   type ActionSoFar,
   actionsOf,
+  answersOf,
   approvalIdsOf,
   ofSteps,
   ofTask,

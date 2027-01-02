@@ -52,6 +52,17 @@ export async function openMailBench({
       tx.select().from(action).where(eq(action.taskId, taskId)).orderBy(asc(action.requestedAt)),
     )
 
+  /** As it was when somebody looked at it. */
+  const decideOn = async (
+    { id, contentHash }: { id: string; contentHash: string },
+    decision: ApprovalDecision['decision'],
+    note = 'Dilo de otra forma.',
+  ) => {
+    const said = { contentHash, note }
+    const how = decision === 'approved' ? { decision, ...said } : { decision, ...said }
+    await decideApproval(marta, id, how, tasksOfActions)
+  }
+
   return {
     ...bench,
     inbox,
@@ -98,12 +109,10 @@ export async function openMailBench({
       const pending = (await actionsOf(taskId)).filter(({ status }) => status === 'pending')
       const [row] = pending
       if (!row || pending.length > 1) throw new Error(`Esperan ${pending.length} acciones`)
-      const { id, contentHash } = row
-      const said = { contentHash, note }
-      const how = decision === 'approved' ? { decision, ...said } : { decision, ...said }
-      await decideApproval(marta, id, how, tasksOfActions)
+      await decideOn(row, decision, note)
       return row
     },
+    decideOn,
   }
 }
 export type MailBench = Awaited<ReturnType<typeof openMailBench>>

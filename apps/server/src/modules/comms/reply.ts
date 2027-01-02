@@ -16,6 +16,7 @@ import {
   TOO_MANY,
 } from './answers.ts'
 import { findMailbox } from './mailbox.ts'
+import { mailsOfTask } from './readings.ts'
 import { mailMessage, mailThread } from './tables.ts'
 
 const Reply = TOOLS['mail.reply'].input.omit({ reason: true }).extend(MailEnvelope.shape)
@@ -27,6 +28,14 @@ const Reply = TOOLS['mail.reply'].input.omit({ reason: true }).extend(MailEnvelo
 export const mailReply: OutsideTool = {
   async prepare(tx, { agent, taskId, args }) {
     const { thread } = await threadOfTask(tx, taskId, String(args.threadId))
+    // They wrote while somebody was thinking about what to answer. What they say now takes back what was proposed, and
+    // this has not been proposed yet.
+    if ((await mailsOfTask(tx, taskId)).some(({ reading }) => reading === null)) {
+      throw new ApiFailure(
+        'conflict',
+        'El cliente ha vuelto a escribir, y eso aún no lo ha leído nadie. Termina sin contestarle: se le contestará a todo cuando se lea.',
+      )
+    }
     const box = await findMailbox(tx)
     if (!box || !isOneAddress(thread.clientEmail)) {
       throw new ApiFailure('conflict', 'A este cliente no se le puede contestar por correo.')

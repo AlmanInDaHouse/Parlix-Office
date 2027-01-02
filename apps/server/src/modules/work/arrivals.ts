@@ -1,9 +1,11 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { readPolicies } from '../agents/index.ts'
+import { answersOf, withdrawActions } from '../approvals/index.ts'
 import type { TasksOfMail } from '../comms/index.ts'
 import { wakeTask } from './advance.ts'
 import { openTask } from './open.ts'
-import { holdTask, passThrough } from './steps.ts'
+import { show } from './show.ts'
+import { holdTask, PARLIX, passThrough } from './steps.ts'
 import { task } from './tables.ts'
 
 /** In our words: whoever gets this has not read the mail, and what it says is in what came out of reading it. */
@@ -22,6 +24,15 @@ export const tasksOfMail: TasksOfMail = {
     const held = open && (await holdTask(tx, eq(task.id, open.id)))
     if (held) {
       await passThrough(tx, held.row, departmentId)
+      // It answered what they had said until now. What is leaving right then is left alone: it leaves, and what is new
+      // is answered apart. The card of somebody who has not answered yet, which has to say this as well, is spec 303.
+      await withdrawActions(tx, answersOf(held.row.id), {
+        by: PARLIX,
+        why: 'El cliente ha vuelto a escribir, y esto contestaba a lo de antes.',
+        isLeaving: 'leave',
+      })
+      held.hasMoved = true
+      await show(tx, held)
       await wakeTask(tx, held.row.id)
       return held.row.id
     }

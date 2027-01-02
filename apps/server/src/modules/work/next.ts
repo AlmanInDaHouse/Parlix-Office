@@ -136,7 +136,8 @@ function nextWithMail({
   if (!last) return null
   const goes = goesWith(steps, last.id, 'reply')
   const again = turnedDownIn(goes, actions)
-  if (goes.length > 0 && !again && !isLost(goes, actions)) return null
+  const isAnswered = goes.length > 0 && !isLost(goes, actions) && !isTakenBack(steps, goes, actions)
+  if (isAnswered && !again) return null
   const why = nobody ?? enough
   return why ? { do: 'leave', why } : { do: 'reply', mailId: last.id, again }
 }
@@ -145,6 +146,23 @@ function nextWithMail({
 const isLost = (goes: readonly StepRow[], actions: TaskSoFar['actions']) => {
   const last = goes.at(-1)
   return last?.status === 'failed' && !actions.some(({ stepId }) => stepId === last.id)
+}
+
+/**
+ * They wrote again, which takes back what was going to be answered, and that has turned out to ask for nothing: what
+ * they had asked for before is still to be answered. Once for each time that they write.
+ */
+const isTakenBack = (
+  steps: readonly StepRow[],
+  goes: readonly StepRow[],
+  actions: TaskSoFar['actions'],
+) => {
+  const last = goes.at(-1)
+  return (
+    last !== undefined &&
+    steps.some(({ mailPart, index }) => mailPart === 'read' && index > last.index) &&
+    !actions.some(({ stepId }) => stepId === last.id)
+  )
 }
 
 /**

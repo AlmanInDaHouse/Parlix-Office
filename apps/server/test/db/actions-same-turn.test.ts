@@ -169,6 +169,30 @@ describe('when somebody has to approve it', () => {
     await expect.poll(() => bodiesOf(to)).toEqual([[FIRST]])
   })
 
+  it('and they approve the first one at the very moment when the second is asked for, only one goes', async () => {
+    for (let i = 0; i < 4; i++) {
+      const to = bench.newClient()
+      let approving: Promise<unknown> = Promise.resolve()
+      const taskId = await writesTwice(async (first) => {
+        // Not waited for: whichever of the two takes the task first wins, and the other one gets to know.
+        approving = bench.decide(first).then(
+          () => 'approved',
+          ({ code }) => code,
+        )
+      })
+      await expect.poll(() => toldIn(taskId)).toBeDefined()
+      const isFirst = (await approving) === 'approved'
+      if (!isFirst) expect(await approving).toBe('conflict')
+      const waiting = (await bench.actionsOf(taskId)).filter(({ status }) => status === 'pending')
+      expect(waiting.map(({ args }) => args.body)).toEqual(isFirst ? [] : [SECOND])
+      for (const one of waiting) await bench.decide(one)
+      await bench.until(taskId, 'done')
+      await expect.poll(() => bodiesOf(to)).toEqual([[isFirst ? FIRST : SECOND]])
+      const went = (await wentIn(taskId)).filter(([, , outcome]) => outcome === 'done')
+      expect(went).toHaveLength(1)
+    }
+  })
+
   it('and they have changed the first one, what they wrote is not taken away', async () => {
     const to = bench.newClient()
     const theirs = 'Hola, Inés. Te llamo mañana.'

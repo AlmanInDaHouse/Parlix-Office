@@ -9,6 +9,7 @@ import { reply } from './actions.ts'
 import { openTestApp, type TestApp } from './app.ts'
 import { type Browser, createPerson } from './people.ts'
 import { finishes, plansFor, uses } from './task-bench.ts'
+import { untilWaiting } from './waiting.ts'
 
 // An agent writes to the same client twice in the same turn, each time with other words (spec 301). To the
 // fingerprint they are two mails. To the client they would be too, and only one of them gets there.
@@ -169,28 +170,60 @@ describe('when somebody has to approve it', () => {
     await expect.poll(() => bodiesOf(to)).toEqual([[FIRST]])
   })
 
-  it('and they approve the first one at the very moment when the second is asked for, only one goes', async () => {
-    for (let i = 0; i < 4; i++) {
+  it('and they approve the first one while the second is being asked for, it is too late', async () => {
+    const { admin } = bench
+    await admin.query(`CREATE FUNCTION public.stop_here() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN PERFORM pg_advisory_xact_lock(301); RETURN NEW; END $$`)
+    await admin.query(`CREATE TRIGGER stop_here BEFORE INSERT ON action FOR EACH ROW
+      WHEN (NEW.args ->> 'body' = '${SECOND}') EXECUTE FUNCTION public.stop_here()`)
+    await admin.query('SELECT pg_advisory_lock(301)')
+    try {
       const to = bench.newClient()
-      let approving: Promise<unknown> = Promise.resolve()
-      const taskId = await writesTwice(async (first) => {
-        // Not waited for: whichever of the two takes the task first wins, and the other one gets to know.
-        approving = bench.decide(first).then(
-          () => 'approved',
-          ({ code }) => code,
-        )
-      })
-      await expect.poll(() => toldIn(taskId)).toBeDefined()
-      const isFirst = (await approving) === 'approved'
-      if (!isFirst) expect(await approving).toBe('conflict')
-      const waiting = (await bench.actionsOf(taskId)).filter(({ status }) => status === 'pending')
-      expect(waiting.map(({ args }) => args.body)).toEqual(isFirst ? [] : [SECOND])
-      for (const one of waiting) await bench.decide(one)
+      const first = Promise.withResolvers<ActionRow>()
+      const taskId = await writesTwice(async (row) => first.resolve(row))
+      const row = await first.promise
+      // The agent has already seen that nobody had decided, and it has not said yet that the first one is over.
+      await untilWaiting(bench.test, 1)
+      const approved = bench.decide(row).then(
+        () => 'approved',
+        ({ code }) => code,
+      )
+      await untilWaiting(bench.test, 2, approved)
+      await admin.query('SELECT pg_advisory_unlock(301)')
+      expect(await approved).toBe('conflict')
+      await bench.until(taskId, 'waiting_approval')
+      expect(await wentIn(taskId)).toEqual([
+        [FIRST, 'superseded', null],
+        [SECOND, 'pending', null],
+      ])
+      for (const one of await bench.actionsOf(taskId)) {
+        if (one.status === 'pending') await bench.decide(one)
+      }
       await bench.until(taskId, 'done')
-      await expect.poll(() => bodiesOf(to)).toEqual([[isFirst ? FIRST : SECOND]])
-      const went = (await wentIn(taskId)).filter(([, , outcome]) => outcome === 'done')
-      expect(went).toHaveLength(1)
+      await expect.poll(() => bodiesOf(to)).toEqual([[SECOND]])
+    } finally {
+      await admin.query('SELECT pg_advisory_unlock_all()')
+      await admin.query('DROP FUNCTION public.stop_here CASCADE')
     }
+  })
+
+  it('and they approve the first one right before, the second one is not asked for', async () => {
+    const to = bench.newClient()
+    let approved: Promise<unknown> = Promise.resolve()
+    let free: Promise<unknown> = Promise.resolve()
+    const taskId = await writesTwice(async (row) => {
+      await bench.admin.query('BEGIN')
+      await bench.admin.query('SELECT FROM task WHERE id = $1 FOR UPDATE', [row.taskId])
+      approved = bench.decide(row)
+      await untilWaiting(bench.test, 1, approved)
+      // The agent is the second one in the queue, and by then whoever approves is the first.
+      free = untilWaiting(bench.test, 2).then(() => bench.admin.query('COMMIT'))
+    })
+    await bench.until(taskId, 'done')
+    await Promise.all([approved, free])
+    expect(toldIn(taskId)?.failed).toMatch(/ya ha decidido|ya le has escrito/)
+    expect(await wentIn(taskId)).toEqual([[FIRST, 'approved', 'done']])
+    await expect.poll(() => bodiesOf(to)).toEqual([[FIRST]])
   })
 
   it('and they have changed the first one, what they wrote is not taken away', async () => {

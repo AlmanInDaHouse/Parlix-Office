@@ -2,11 +2,11 @@
 
 La puerta por la que pasa cada herramienta, las aprobaciones y la ejecución de lo aprobado. Dos rondas. La primera encontró tres bloqueantes: cancelar no retiraba el correo de una tarea hija ya cerrada, podían salir dos correos al mismo cliente, y se decía desde cuándo esperaba una aprobación. Los tres están arreglados, y la segunda ronda la dio por buena.
 
-## Por decidir
+## Decidido, y por hacer en la 304
 
 **Cuánto tardó alguien en aprobar se puede sacar de los eventos.** Ninguna pantalla ni consulta hace la cuenta, pero quien pida `GET /api/events` tiene la hora de «se pidió» y la de «se decidió», con el mismo `approvalId`, al milisegundo. Quien puede leer la tarea ve además quién decidió. Quien no, ve «Alguien», y si solo hay una persona que decide, sabe quién es. Desde el 31/12 está escrito que los eventos conservan su hora, porque la repetición la necesita. El revisor lo ha medido, y es más fino de lo que se suponía.
 
-Propuesta, para la 304: que los eventos ya pasados digan el día y el orden, no la hora. La repetición se ve igual, a ritmo fijo, y solo se sabría en cuántos días contestó alguien, como ya pasa con las tareas. A cambio, no se podría leer a qué hora pasó algo. Lo decide Manuel.
+Manuel lo decidió el 2/1/2027: los eventos ya pasados dicen el día y el orden, no la hora. La repetición se ve igual, a ritmo fijo, y solo se sabe en cuántos días contestó alguien, como ya pasa con las tareas. A cambio, no se puede leer a qué hora pasó algo.
 
 ## Sin arreglar
 

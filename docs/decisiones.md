@@ -124,7 +124,7 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 
 **El repo sigue siendo público (Manuel, 31/12/2026).** Es por GitHub Actions. Por eso importa más que nunca la regla 9: ni claves ni datos reales en git, tampoco en una rama.
 
-**Cuánto tarda una persona en contestar no sale en ningún sitio (31/12/2026).** Cuando un agente espera a una persona, no se dice desde cuándo ni que va lento: lo prohíbe el contrato, para todo el mundo. Los eventos conservan su hora, porque sin ella no hay repetición, pero ninguna pantalla ni consulta hace esa cuenta.
+**Cuánto tarda una persona en contestar no sale en ningún sitio (31/12/2026).** Cuando un agente espera a una persona, no se dice desde cuándo ni que va lento: lo prohíbe el contrato, para todo el mundo. Los eventos conservan su hora, porque sin ella no hay repetición, pero ninguna pantalla ni consulta hace esa cuenta. _Cambia el 2/1/2027: ver «Los eventos pasados dicen el día y el orden»._
 
 **Cada persona puede quitarse una responsabilidad, pero no ponérsela (31/12/2026).** Por ella llegan los traspasos, con datos de clientes, y los permisos se recortan, no se amplían. La pone quien lleva el departamento.
 
@@ -153,3 +153,5 @@ El diseño entero está en `docs/arquitectura.md`, «Cómo trabaja un agente». 
 **Las pruebas largas siguen en serie (31/12/2026).** Se midió repartirlas. Las del navegador, en tres partes, compiten por la gráfica: cada una tarda hasta cuatro veces más y una falla. Las de base de datos, de cuatro en cuatro en vez de dos en dos, ganan un 10 % y fallan más: lo que tarda es crear cada base de datos, con el antivirus mirando cada fichero.
 
 **El encargo del orquestador a un agente es una orden (31/12/2026).** Va con `trusted: true`. Los datos de fuera que lleve siguen contando como de fuera.
+
+**Los eventos pasados dicen el día y el orden, no la hora (Manuel, 2/1/2027).** El revisor de la 301 sacó de `GET /api/events` cuánto tardó una persona en aprobar, al milisegundo, con la cuenta de una empleada. La repetición se ve igual, a ritmo fijo. A cambio, nadie puede leer a qué hora pasó algo. La base de datos guarda la hora; lo que no sale es la respuesta. Lo hace la 304, y hasta entonces sigue abierto.

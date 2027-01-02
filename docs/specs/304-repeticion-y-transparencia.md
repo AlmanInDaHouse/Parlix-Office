@@ -6,10 +6,9 @@ Carril: agentes · Cubre R8 y la sección 12 · Necesita 303
 
 Las rutas `getReplayStart` y `getTransparencySheet`.
 
-**Por decidir antes de empezar:** si los eventos pasados dicen la hora o solo el día y el orden. Con la hora se saca cuánto tardó una persona en contestar. La propuesta, en `docs/relevo/avisos-301.md`.
-
 ## Criterios
 
+- [ ] **Los eventos pasados dicen el día y el orden, no la hora**, en `listEvents` y en la repetición, para todo el mundo. Pedir un tramo con `from` y `to` tampoco deja averiguarla, acotando cada vez más. La repetición va a ritmo fijo. Una prueba intenta sacar cuánto tardó alguien en aprobar, contestar o aceptar, y no puede. El canal en directo se mira aparte: di qué deja ver.
 - [ ] La repetición de un tramo o de una tarea empieza en el estado exacto de ese momento. Se comprueba contra fotos guardadas en diez momentos al azar.
 - [ ] Sale de los eventos, no de una copia del estado. Con 100.000 eventos responde en menos de medio segundo.
 - [ ] Usa la planta que se veía entonces. Quien ya no existe no aparece.

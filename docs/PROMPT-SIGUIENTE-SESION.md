@@ -16,7 +16,7 @@ Lee, por este orden, antes de tocar nada: `CLAUDE.md`, `docs/ENCARGO.md` (manda 
 2. **La 302** (`spec/302-correo`), hecha: se está juntando con la 301 y le falta el revisor. **La primera entrega de la 305** (`spec/305-bandeja`), a medias. Después, la segunda entrega de la 205.
 3. **Después, el resto de la sección 2 del roadmap**: 303, con su encargo ya escrito, 305, 304, 206 y 306.
 
-La 103, la 203, la 301 y la primera entrega de la 205 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`; cómo están montadas sus pantallas, en `avisos-205.md`; y la puerta, en `avisos-301.md`, con una decisión pendiente mía.
+La 103, la 203, la 301 y la primera entrega de la 205 ya están en `main`. Cómo están montadas las tareas y qué queda pendiente para las siguientes está en `docs/relevo/avisos-203.md`; cómo están montadas sus pantallas, en `avisos-205.md`; y la puerta, en `avisos-301.md`.
 
 ## Cómo trabajar
 

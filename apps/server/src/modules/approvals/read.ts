@@ -12,6 +12,7 @@ import type { TasksOfActions } from './tasks.ts'
 import { RULE_TEXT } from './words.ts'
 
 type Reader = Pick<OrgContext, 'session'>
+type TasksToRead = Pick<TasksOfActions, 'titles' | 'isAskedBy'>
 
 /** Of its department, wherever the agent is today. Of none, only whoever decides for the whole company. */
 export const mayDecide = ({ session }: Reader, { departmentId }: Pick<ActionRow, 'departmentId'>) =>
@@ -41,7 +42,7 @@ export async function findApproval(
 export function readApproval(
   context: OrgContext,
   approvalId: string,
-  tasks: Pick<TasksOfActions, 'titles'>,
+  tasks: TasksToRead,
 ): Promise<Approval> {
   return context.run(
     async (tx) =>
@@ -54,7 +55,7 @@ export async function toApproval(
   tx: OrgTx,
   context: Reader,
   row: ActionRow,
-  tasks: Pick<TasksOfActions, 'titles'>,
+  tasks: TasksToRead,
 ): Promise<Approval> {
   const [approval] = await toApprovals(tx, context, [row], tasks)
   if (!approval) throw new Error('La petición no está')
@@ -66,14 +67,14 @@ export async function toApprovals(
   tx: OrgTx,
   context: Reader,
   rows: readonly ActionRow[],
-  { titles }: Pick<TasksOfActions, 'titles'>,
+  { titles, isAskedBy }: TasksToRead,
 ): Promise<Approval[]> {
   const used = rows.flatMap(({ dataUsed }) => dataUsed)
   const called = await titles(tx, context.session, [
     ...rows.map(({ taskId }) => taskId),
     ...used.flatMap(({ kind, id }) => (kind === 'task' && isUuid(id) ? id : [])),
   ])
-  const named = await whatIsNamed(tx, context, used, called)
+  const named = await whatIsNamed(tx, context, used, { called, isAskedBy })
   return rows.map((row) => {
     const { rule, decidedBy, decidedAt } = row
     if (rule === null) throw new Error('Nadie tenía que aprobar esta acción')
@@ -121,11 +122,11 @@ async function whatIsNamed(
   tx: OrgTx,
   context: Reader,
   used: readonly DataUsed[],
-  tasks: Pick<Map<string, string>, 'has'>,
+  { called, isAskedBy }: { called: ReadonlyMap<string, string> } & Pick<TasksToRead, 'isAskedBy'>,
 ): Promise<(data: DataUsed) => DataUsed> {
   const idsOf = (kind: DataUsed['kind']) =>
     used.filter((data) => data.kind === kind).map(({ id }) => id)
-  const documents = await documentsOpenTo(tx, context, idsOf('document'))
+  const documents = await documentsOpenTo(tx, context, idsOf('document'), isAskedBy)
   // A record that has been deleted nobody can open, whoever they are.
   const people =
     idsOf('person').length > 0
@@ -138,7 +139,7 @@ async function whatIsNamed(
       case 'person':
         return people.has(id)
       case 'task':
-        return tasks.has(id)
+        return called.has(id)
       // What each one is in charge of is for everybody in the company to see.
       case 'responsibility':
         return true

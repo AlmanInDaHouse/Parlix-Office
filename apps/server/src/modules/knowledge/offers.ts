@@ -13,7 +13,7 @@ import { quoted, writeAudit } from '../audit/index.ts'
 import { offerInWords } from './audit-words.ts'
 import { checkOffer, type Line } from './check-offer.ts'
 import { toTable } from './csv.ts'
-import { addDocument, keepFile } from './documents.ts'
+import { addDocument, keepFile, rowsOf } from './documents.ts'
 import { divide, money, toEuros } from './euros.ts'
 import { splitText } from './passages.ts'
 import { tidyLine } from './tidy.ts'
@@ -51,7 +51,10 @@ export async function prepareOffer(
   const sums = addUp(lines)
   const used = [...dataUsed, ...documents.map(toDataUsed)]
   const trusted = [...parts, ...used].every((piece) => piece.trusted)
-  const sensitivity = used.some((data) => data.sensitivity === 'sensitive')
+  // Also as they are now: somebody may have made one of them sensitive since the agent read it.
+  const idsRead = used.flatMap(({ kind, id }) => (kind === 'document' ? id : []))
+  const now = [...(await rowsOf(tx, idsRead, null)).values()]
+  const sensitivity = [...used, ...now].some((data) => data.sensitivity === 'sensitive')
     ? 'sensitive'
     : 'internal'
   const text = writeOffer(offer, lines, sums, { agent, trusted, notices })
@@ -69,6 +72,7 @@ export async function prepareOffer(
         fileId,
         createdBy: { type: 'agent', id: agent.id, label: agent.name },
         taskId,
+        sourceIds: documents.map(({ id }) => id),
       },
       splitText(text, DOCUMENT_PART_MAX),
     )

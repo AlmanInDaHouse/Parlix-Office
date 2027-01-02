@@ -39,10 +39,14 @@ const paper = (change: Partial<DocumentCard> = {}): DocumentCard => ({
   ...change,
 })
 const me: Session = { ...session, grants: ALL }
-const look = (document: DocumentCard, text = OFFER) => {
+const look = (
+  document: DocumentCard,
+  text = OFFER,
+  sources: { id: string; title: string }[] = [],
+) => {
   serve(undefined, {
     '/api/session': () => Response.json(me),
-    '/api/documents/d-1': () => Response.json({ document, text }),
+    '/api/documents/d-1': () => Response.json({ document, text, sources }),
     '/api/tasks/t-1': () => Response.json(detail()),
   })
   return open('/documentos/d-1')
@@ -72,6 +76,18 @@ describe('a document', () => {
     const sheet = screen.getByRole('article')
     expect(sheet.textContent).toContain('1.120,00 €')
     expect(sheet.textContent).not.toContain('Tarifa 2027')
+  })
+
+  it('of an offer, opens the documents that its prices are in', async () => {
+    look(paper(), OFFER, [{ id: 'd-7', title: 'Tarifa 2027' }])
+    const inside = await screen.findByRole('region', { name: 'Para revisarla' })
+    const source = within(inside).getByRole('link', { name: 'Tarifa 2027' })
+    expect(source.getAttribute('href')).toBe('/documentos/d-7')
+    cleanup()
+    // Whoever cannot open any is not promised one.
+    look(paper())
+    await screen.findByRole('region', { name: 'Para revisarla' })
+    expect(main().textContent).not.toContain('Para comprobar los precios')
   })
 
   it('says when it was written outside, and keeps it as text', async () => {
@@ -118,7 +134,7 @@ describe('a document', () => {
     serve(undefined, {
       '/api/session': () => Response.json(me),
       '/api/documents/d-1': () =>
-        isMine ? Response.json({ document: paper(), text: OFFER }) : no(),
+        isMine ? Response.json({ document: paper(), text: OFFER, sources: [] }) : no(),
       '/api/tasks/t-1': () => (isMine ? Response.json(detail()) : no()),
     })
     open('/documentos/d-1')
@@ -136,7 +152,7 @@ describe('a document', () => {
     let isMine = true
     serve(undefined, {
       '/api/session': () => Response.json(me),
-      '/api/documents/d-1': () => Response.json({ document: paper(), text: OFFER }),
+      '/api/documents/d-1': () => Response.json({ document: paper(), text: OFFER, sources: [] }),
       '/api/tasks/t-1': () =>
         isMine
           ? Response.json(detail())

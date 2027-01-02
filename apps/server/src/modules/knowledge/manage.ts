@@ -9,10 +9,12 @@ import { quoted, writeAudit } from '../audit/index.ts'
 import { listDepartmentCards } from '../org/index.ts'
 import { documentChangesInWords, documentInWords } from './audit-words.ts'
 import {
+  type AskedFor,
   addDocument,
   type DocumentRow,
   findDocument,
   keepFile,
+  madeFor,
   removeFile,
   rowsOf,
   toCard,
@@ -32,14 +34,31 @@ export function reachOfReader({ session }: Pick<OrgContext, 'session'>): Reach {
   return everywhere ? null : grants.flatMap(({ departmentIds }) => departmentIds ?? [])
 }
 
-/** Which of these somebody could open by themselves. One that has been deleted, nobody. */
+/**
+ * Which of these somebody could open by themselves, and what they are called, in the same order. One that has been
+ * deleted, nobody.
+ */
 export async function documentsOpenTo(
   tx: OrgTx,
   context: Pick<OrgContext, 'session'>,
   ids: readonly string[],
-): Promise<Set<string>> {
-  return new Set((await rowsOf(tx, [...ids], reachOfReader(context))).keys())
+  askedFor: AskedFor,
+): Promise<Map<string, string>> {
+  const also = madeFor(context.session, askedFor)
+  const rows = await rowsOf(tx, [...ids], reachOfReader(context), also)
+  return new Map(ids.flatMap((id) => rows.get(id) ?? []).map(({ id, title }) => [id, title]))
 }
+
+/** One to read it, for whoever can or has asked for it. Changing it is something else. */
+export const openDocument = (
+  tx: OrgTx,
+  context: Pick<OrgContext, 'session'>,
+  documentId: string,
+  askedFor: AskedFor,
+): Promise<DocumentRow> =>
+  findDocument(tx, documentId, reachOfReader(context), {
+    also: madeFor(context.session, askedFor),
+  })
 
 export async function uploadDocument(
   context: OrgContext,
@@ -129,11 +148,11 @@ export async function deleteDocument(
 
 export async function openOriginal(
   context: OrgContext,
-  storage: StoragePort,
+  { storage, askedFor }: { storage: StoragePort; askedFor: AskedFor },
   documentId: string,
 ): Promise<{ row: DocumentRow; content: Uint8Array }> {
-  const reach = reachOfReader(context)
-  const find = () => context.run((tx) => findDocument(tx, documentId, reach), { readOnly: true })
+  const find = () =>
+    context.run((tx) => openDocument(tx, context, documentId, askedFor), { readOnly: true })
   const row = await find()
   const content = await storage.get(context.orgId, row.fileId)
   if (!content) {

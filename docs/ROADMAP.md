@@ -2,7 +2,7 @@
 
 A 2/1/2027. Qué falta para acabar Parlix Office, en qué orden y con qué se da por hecho. El detalle de cada pieza está en su spec (`docs/specs`); lo que ya está, en `docs/ESTADO.md`.
 
-De las 30 specs, 10 están en `main` (001, 002, 004, 101, 102, 103, 201, 202, 203 y 301), y la primera entrega de la 205. En marcha, cada una en su rama: la 302 y la 305, y lo que faltaba a las pantallas de la 205. La 005 está empezada. Las demás están escritas y sin empezar.
+De las 30 specs, 10 están en `main` (001, 002, 004, 101, 102, 103, 201, 202, 203 y 301), y la primera entrega de la 205. En marcha, cada una en su rama: la 302 y la 305. La 005 está empezada. Las demás están escritas y sin empezar.
 
 ## 1. Cerrar lo que está a medias
 

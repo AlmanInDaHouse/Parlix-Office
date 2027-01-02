@@ -74,7 +74,12 @@ export const knowledgeEndpoints = {
     path: '/api/documents/{documentId}',
     summary: 'Un documento con su texto, tal como lo leen los agentes',
     params: documentParams,
-    response: z.strictObject({ document: DocumentCard, text: z.string() }),
+    response: z.strictObject({
+      document: DocumentCard,
+      text: z.string(),
+      /** Of an offer, the documents that its prices are in: of those, the ones that whoever asks can open. */
+      sources: z.array(z.strictObject({ id: Id, title: z.string() })),
+    }),
   }),
   uploadDocument: endpoint({
     method: 'post',

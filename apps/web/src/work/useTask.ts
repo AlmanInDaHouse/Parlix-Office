@@ -1,5 +1,5 @@
 import type { TaskCard, TaskDetail } from '@office/contracts/api'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { ApiCallError } from '../api/client.ts'
 import { read } from '../api/queries.ts'
@@ -31,22 +31,14 @@ export function useTask(taskId: string) {
 }
 export type Task = ReturnType<typeof useTask>
 
-/** The ones around it: each one has to be asked for, and may not be readable. */
-export function useFamily({ task, childTaskIds }: TaskDetail) {
-  const { parentTaskId } = task
-  const mother = useQuery({ ...taskQuery(parentTaskId ?? ''), enabled: parentTaskId !== null })
-  const daughters = useQueries({ queries: childTaskIds.map(taskQuery) })
-  return {
-    mother: {
-      isHidden: isKept(mother.error),
-      card: isKept(mother.error) ? null : (mother.data?.task ?? null),
-    },
-    daughters: childTaskIds.map((id, index) => {
-      const { data, error } = daughters[index] ?? {}
-      const isHidden = isKept(error ?? null)
-      return { id, isHidden, card: isHidden ? null : (data?.task ?? null) }
-    }),
-  }
+/** The one that it came out of. It has to be asked for, and may not be readable. */
+export function useMother({ parentTaskId }: TaskCard) {
+  const { data, error } = useQuery({
+    ...taskQuery(parentTaskId ?? ''),
+    enabled: parentTaskId !== null,
+  })
+  const isHidden = isKept(error)
+  return { isHidden, card: isHidden ? null : (data?.task ?? null) }
 }
 
 const NEWS: Partial<Record<TaskDetail['task']['status'], string>> = {

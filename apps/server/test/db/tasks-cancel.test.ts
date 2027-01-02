@@ -264,8 +264,8 @@ describe('to cancel a task', () => {
       })
       let mother = ''
       mother = await bench.ask(BILL)
-      await expect.poll(async () => (await bench.read(mother)).childTaskIds.length).toBe(1)
-      const [daughter = ''] = (await bench.read(mother)).childTaskIds
+      await expect.poll(async () => (await bench.read(mother)).children.length).toBe(1)
+      const daughter = (await bench.read(mother)).children[0]?.id ?? ''
       await expect.poll(() => bench.turnsOf(daughter, 'work').length).toBe(1)
       // The mother has done its part, and has nothing else to do but wait.
       await expect.poll(() => bench.kindsOf(mother)).toContain('review done')
@@ -416,13 +416,22 @@ describe('to go on with a task that was left', () => {
     it('it needs more, and with it goes on from where it was', async () => {
       const { taskId, agentId } = await runsOut()
       const calls = bench.turnsOf(taskId).length
+      const why = {
+        scope: 'task',
+        period: 'task',
+        limitUsd: 0.002,
+        spentUsd: 0.002,
+        neededUsd: 0.001,
+      }
+      expect((await bench.read(taskId)).budgetStop).toEqual(why)
       // It is not an error to try without: the limit may have been the one of yesterday. But it is the same.
       expect((await resume(marta, taskId)).status).toBe(200)
       await bench.until(taskId, 'budget_stopped')
       expect(bench.turnsOf(taskId)).toHaveLength(calls)
 
       expect((await resume(marta, taskId, 0.05)).status).toBe(200)
-      const { budgetUsd } = await bench.until(taskId, 'done')
+      const { budgetUsd, budgetStop } = await bench.until(taskId, 'done')
+      expect(budgetStop).toBeNull()
       expect(budgetUsd).toBeCloseTo(0.052, 6)
       expect(bench.turnsOf(taskId, 'work').filter(({ used }) => used.length === 0)).toHaveLength(1)
       expect(await nowOf(agentId)).toMatchObject({ state: 'idle' })
@@ -504,8 +513,8 @@ describe('to go on with a task that was left', () => {
       })
       // Four calls of the mother, and with the plan of the other one it is over.
       mother = await bench.ask(BILL, { budgetUsd: 0.005 })
-      await expect.poll(async () => (await bench.read(mother)).childTaskIds.length).toBe(1)
-      const [daughter = ''] = (await bench.read(mother)).childTaskIds
+      await expect.poll(async () => (await bench.read(mother)).children.length).toBe(1)
+      const daughter = (await bench.read(mother)).children[0]?.id ?? ''
       const stopped = async () =>
         (await Promise.all([mother, daughter].map((id) => bench.read(id))))
           .filter((one) => one.task.status === 'budget_stopped')

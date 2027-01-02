@@ -28,7 +28,7 @@ const VIEW = {
 export function listApprovals(
   context: OrgContext,
   { cursor, limit, view, agentId }: ApprovalQuery,
-  tasks: Pick<TasksOfActions, 'titles' | 'isReadable'>,
+  tasks: Pick<TasksOfActions, 'titles' | 'isReadable' | 'isAskedBy'>,
 ): Promise<{ approvals: Approval[]; nextCursor: string | null }> {
   const { which, at, order, after } = VIEW[view]
   const { session } = context

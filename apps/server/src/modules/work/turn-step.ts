@@ -158,10 +158,12 @@ export async function leave(
   step: StepRow,
   stopped: NonNullable<StepRow['stopped']>,
   summary: string,
+  budgetStop: StepRow['budgetStop'] = null,
 ): Promise<Next> {
   await changeStep(tx, held, step, {
     status: 'waiting',
     stopped,
+    budgetStop,
     summary: toSummary(summary),
     turnId: null,
   })

@@ -144,6 +144,7 @@ export async function changeStep(
       | 'summary'
       | 'turnId'
       | 'stopped'
+      | 'budgetStop'
       | 'tries'
       | 'outcome'
       | 'deadlineAt'
@@ -155,7 +156,9 @@ export async function changeStep(
 ): Promise<StepRow> {
   const at = held.steps.findIndex((step) => step.id === id)
   const before = held.steps[at]
-  const [row] = await tx.update(taskStep).set(fields).where(eq(taskStep.id, id)).returning()
+  // Whoever says how it stops, or that it goes on, leaves nothing behind of why it had stopped before.
+  const change = 'stopped' in fields ? { budgetStop: null, ...fields } : fields
+  const [row] = await tx.update(taskStep).set(change).where(eq(taskStep.id, id)).returning()
   if (!row || !before) throw new Error('Ese paso no es de esta tarea')
   held.steps[at] = row
   if (row.status !== before.status || row.stopped !== before.stopped) {

@@ -92,13 +92,23 @@ export const detail = ({
     questions: [],
     approvalIds: [],
     handoffIds: [],
-    childTaskIds: [],
+    children: [],
     threadId: null,
-    documentIds: [],
+    documents: [],
     result: null,
+    budgetStop: null,
     ...change,
   })
 }
+
+/** What comes out of a task, as the task itself tells it. */
+export const child = (change: Partial<TaskDetail['children'][number]> = {}) => ({
+  id: 't-2',
+  title: 'Mirar los equipos',
+  status: 'working' as const,
+  departmentIds: [],
+  ...change,
+})
 
 export const context = (parts: StepContext['parts'], change: Partial<StepContext> = {}) =>
   StepContext.parse({

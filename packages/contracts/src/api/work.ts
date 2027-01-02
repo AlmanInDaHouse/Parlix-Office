@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { Id, IsoDateTime, Usd } from '../common.ts'
 import { ContextPart } from '../context.ts'
-import { EventActor, TaskCreatedEvent, TaskStepEvent } from '../office-event.ts'
+import { BudgetStoppedEvent, EventActor, TaskCreatedEvent, TaskStepEvent } from '../office-event.ts'
 import { ApiError, Done, endpoint } from './endpoint.ts'
 
 // --- Tasks (R14) -----------------------------------------------------------------------------
@@ -128,22 +128,49 @@ export const QuestionAnswer = z
   })
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>
 
+/**
+ * Which limit of money does not let a task go on. It stops before spending it all: what does not fit is what comes
+ * next.
+ */
+export const BudgetStop = z
+  .strictObject({
+    scope: BudgetStoppedEvent.shape.data.shape.scope,
+    /** Of `task`, more money for the task is enough. Of `day` it is not: it opens tomorrow, or with another limit. */
+    period: z.enum(['day', 'task']),
+    limitUsd: Usd,
+    spentUsd: Usd,
+    /** The most that what comes next can cost. */
+    neededUsd: Usd,
+  })
+  .refine(({ scope, period }) => (scope !== 'day' && scope !== 'task') || scope === period, {
+    path: ['period'],
+    message: 'El tope del día es de un día, y el de la tarea, de la tarea',
+  })
+export type BudgetStop = z.infer<typeof BudgetStop>
+
 export const TaskDetail = z.strictObject({
   task: TaskCard,
   budgetUsd: Usd,
   /** By this one and by the ones that have come out of it. */
   spentUsd: Usd,
+  /** Null unless it has stopped for money. Also for one that stopped before this was written down. */
+  budgetStop: BudgetStop.nullable(),
   /** What was asked, word for word. For a mail, its text: it comes from outside. */
   request: z.strictObject({ text: z.string(), trusted: z.boolean() }),
   steps: z.array(TaskStep),
   questions: z.array(Question),
   approvalIds: z.array(Id),
   handoffIds: z.array(Id),
-  /** What its agents have asked other departments for. */
-  childTaskIds: z.array(Id),
+  /** What its agents have asked other departments for. Whoever cannot read one does not get to know that there is one. */
+  children: z.array(TaskCard.pick({ id: true, title: true, status: true, departmentIds: true })),
   threadId: Id.nullable(),
-  /** Offers and other documents that came out of it. */
-  documentIds: z.array(Id),
+  /**
+   * Offers and other documents that came out of it. Without a title, whoever asks cannot open it: it is of that
+   * department, and whoever reads its work can.
+   */
+  documents: z.array(
+    z.strictObject({ id: Id, title: z.string().nullable(), departmentId: Id.nullable() }),
+  ),
   result: z.string().nullable(),
 })
 export type TaskDetail = z.infer<typeof TaskDetail>

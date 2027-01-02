@@ -1,8 +1,6 @@
 import type { TaskDetail } from '@office/contracts/api'
 import { can } from '@office/contracts/api'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef } from 'react'
-import { read } from '../api/queries.ts'
 import { money } from '../format.ts'
 import { useSession } from '../frame/session.ts'
 import { DepartmentName } from '../inspector/parts.tsx'
@@ -19,7 +17,7 @@ import { Simulated } from './Simulated.tsx'
 import { Steps } from './Steps.tsx'
 import { hasSay, mayAnswer, mayGiveMore } from './say.ts'
 import { TaskMark } from './TaskMark.tsx'
-import { askedAt, isKept, useFamily, useTaskNews } from './useTask.ts'
+import { askedAt, useMother, useTaskNews } from './useTask.ts'
 import { isClosed, reasonOf, whatNow } from './words.ts'
 
 /**
@@ -29,16 +27,14 @@ import { isClosed, reasonOf, whatNow } from './words.ts'
 export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isBeside?: boolean }) {
   const session = useSession()
   const agents = useLive(({ snapshot }) => snapshot?.agents)
-  const { mother, daughters } = useFamily(detail)
+  const mother = useMother(detail.task)
   useTaskNews(detail)
 
-  const { task, request, questions, result, documentIds, budgetUsd, spentUsd } = detail
+  const { task, request, questions, result, documents, children, budgetUsd, spentUsd } = detail
   const { status, assignee } = task
   const isStopped = status === 'stuck' || status === 'budget_stopped'
-  const cards = daughters.flatMap(({ card }) => card ?? [])
   const canManage = hasSay(session, task, mother.card)
   const now = whatNow(detail, {
-    daughters: cards,
     haltedIds: (agents ?? []).filter(({ halted }) => halted).map(({ agentId }) => agentId),
     orchestratorId: agents?.find(({ orchestrator }) => orchestrator)?.agentId,
   })
@@ -87,10 +83,11 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
                 taskId={task.id}
                 reason={reasonOf(detail)}
                 isForMoney={status === 'budget_stopped'}
+                budgetStop={detail.budgetStop}
                 hasSay={canManage}
                 mayGiveMore={mayGiveMore(session, [
                   ...task.departmentIds,
-                  ...cards.flatMap(({ departmentIds }) => departmentIds),
+                  ...children.flatMap(({ departmentIds }) => departmentIds),
                 ])}
                 onActing={onActing}
               />
@@ -100,14 +97,14 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
             )}
           </div>
 
-          {(result || documentIds.length > 0) && (
+          {(result || documents.length > 0) && (
             <Section title="Resultado" level={level}>
               <div className="max-w-prose space-y-4">
                 {result && <Markdown text={result} top={level + 1} />}
-                {documentIds.length > 0 && (
+                {documents.length > 0 && (
                   <ul className="divide-y divide-line border-line border-y">
-                    {documentIds.map((id) => (
-                      <Paper key={id} id={id} />
+                    {documents.map((paper) => (
+                      <Paper key={paper.id} {...paper} />
                     ))}
                   </ul>
                 )}
@@ -131,25 +128,17 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
             <Steps detail={detail} labelledBy={stepsId} />
           </Section>
 
-          {daughters.length > 0 && (
+          {children.length > 0 && (
             <Section title="Tareas que han salido de esta" level={level}>
               <ul className="divide-y divide-line border-line border-b">
-                {daughters.map(({ id, card, isHidden }) => (
+                {children.map(({ id, title, status }) => (
                   <li key={id} className="relative py-3 first:pt-0">
-                    {card ? (
-                      <>
-                        <TaskLink taskId={id} isBeside={isBeside} fills>
-                          {card.title}
-                        </TaskLink>
-                        <div>
-                          <TaskMark status={card.status} />
-                        </div>
-                      </>
-                    ) : (
-                      <span className="text-soft">
-                        {isHidden ? 'Una que no puedes abrir' : 'Buscándola…'}
-                      </span>
-                    )}
+                    <TaskLink taskId={id} isBeside={isBeside} fills>
+                      {title}
+                    </TaskLink>
+                    <div>
+                      <TaskMark status={status} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -197,7 +186,7 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
             (canManage ? (
               <Cancel
                 task={task}
-                hasDaughters={cards.some((card) => !isClosed(card.status))}
+                hasDaughters={children.some((child) => !isClosed(child.status))}
                 onActing={onActing}
               />
             ) : (
@@ -213,29 +202,24 @@ export function TaskView({ detail, isBeside = false }: { detail: TaskDetail; isB
   )
 }
 
-function Paper({ id }: { id: string }) {
-  const { data, error } = useQuery(read('getDocument', { params: { documentId: id } }))
-  const isHidden = isKept(error)
+function Paper({ id, title, departmentId }: TaskDetail['documents'][number]) {
   return (
     <li className="relative py-3">
-      {data && !isHidden ? (
+      {title !== null ? (
         <>
           <DocumentLink documentId={id} fills>
-            {data.document.title}
+            {title}
           </DocumentLink>
-          <p className="text-sm text-soft">
-            {data.document.kind === 'offer' ? 'Oferta, para leerla y revisarla' : 'Documento'}
-          </p>
-        </>
-      ) : isHidden ? (
-        <>
-          <p>Un documento que no puedes abrir</p>
-          <p className="text-sm text-soft">
-            Lo abre quien puede ver el trabajo del departamento que lo ha hecho.
-          </p>
+          <p className="text-sm text-soft">Para leerlo y revisarlo</p>
         </>
       ) : (
-        <span className="text-soft">{error?.message ?? 'Buscando el documento…'}</span>
+        <>
+          <p>Un documento que no puedes abrir</p>
+          <div className="text-sm text-soft">
+            Lo abre quien puede ver el trabajo de este departamento:{' '}
+            <DepartmentName id={departmentId} />
+          </div>
+        </>
       )}
     </li>
   )

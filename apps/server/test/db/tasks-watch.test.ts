@@ -530,8 +530,8 @@ describe('whoever waits for a person is neither slow nor stuck, however long it 
     })
     let mother = ''
     mother = await bench.ask(BILL)
-    await expect.poll(async () => (await bench.read(mother)).childTaskIds.length).toBe(1)
-    const [daughter = ''] = (await bench.read(mother)).childTaskIds
+    await expect.poll(async () => (await bench.read(mother)).children.length).toBe(1)
+    const daughter = (await bench.read(mother)).children[0]?.id ?? ''
     const { questions } = await bench.until(daughter, 'waiting_person')
     await expect.poll(() => bench.kindsOf(mother)).toContain('review done')
     await expect.poll(async () => (await nowOf(orchestrator.id))?.state).toBe('waiting_person')

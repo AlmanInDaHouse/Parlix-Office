@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { DOCUMENT_PART_MAX, type EventActor } from '@office/contracts'
-import type { DocumentCard, DocumentFormat, DocumentInput } from '@office/contracts/api'
-import { and, eq, inArray, max, sql } from 'drizzle-orm'
+import type { DocumentCard, DocumentFormat, DocumentInput, Session } from '@office/contracts/api'
+import { and, eq, inArray, max, ne, or, type SQL, sql } from 'drizzle-orm'
+import type { PgColumn } from 'drizzle-orm/pg-core'
 import { isUuid, type OrgTx } from '../../db/index.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import type { StoragePort } from '../../ports/storage.ts'
@@ -20,6 +21,8 @@ export interface NewDocument extends DocumentInput {
   fileId: string
   createdBy: EventActor
   taskId: string | null
+  /** Of an offer, the documents that its prices are in. */
+  sourceIds?: string[]
 }
 
 /**
@@ -90,13 +93,15 @@ export const toCard = (row: DocumentRow, excerpt: string | null = null): Documen
 })
 
 /** What has come out of a task, in the order in which it was made. */
-export async function documentsOfTask(tx: OrgTx, taskId: string): Promise<string[]> {
-  const rows = await tx
-    .select({ id: document.id })
+export async function documentsOfTask(
+  tx: OrgTx,
+  taskId: string,
+): Promise<Pick<DocumentRow, 'id' | 'departmentId'>[]> {
+  return tx
+    .select({ id: document.id, departmentId: document.departmentId })
     .from(document)
     .where(eq(document.taskId, taskId))
     .orderBy(document.createdAt, document.id)
-  return rows.map(({ id }) => id)
 }
 
 /** By title. With `q`, only what a search finds, in its order. */
@@ -135,11 +140,25 @@ export async function rowsOf(
   tx: OrgTx,
   ids: string[],
   reach: Reach,
+  also?: SQL,
 ): Promise<Map<string, DocumentRow>> {
-  const areThey = and(inArray(document.id, ids.filter(isUuid)), inReach(reach))
+  const areThey = and(inArray(document.id, ids.filter(isUuid)), or(inReach(reach), also))
   const rows = await tx.select().from(document).where(areThey)
   return new Map(rows.map((row) => [row.id, row]))
 }
+
+/**
+ * Whether somebody has asked for the task of a row, or for the one that it came out of. Work is done with this
+ * module and not the other way round, so whoever starts the server takes it here.
+ */
+export type AskedFor = (session: Session, taskId: PgColumn) => SQL
+
+/**
+ * What comes out of a task is for whoever asked for it, wherever they work. Not when it is sensitive: an offer gets
+ * that from what its agent had in front, and what only one department may see would get out through here.
+ */
+export const madeFor = (session: Session, askedFor: AskedFor): SQL | undefined =>
+  and(ne(document.sensitivity, 'sensitive'), askedFor(session, document.taskId))
 
 /**
  * A document within reach. One of another department, one of another company and one that does not
@@ -149,9 +168,9 @@ export async function findDocument(
   tx: OrgTx,
   id: string,
   reach: Reach,
-  { lock = false } = {},
+  { lock = false, also }: { lock?: boolean; also?: SQL | undefined } = {},
 ): Promise<DocumentRow> {
-  const isIt = and(eq(document.id, id), inReach(reach))
+  const isIt = and(eq(document.id, id), or(inReach(reach), also))
   const asked = tx.select().from(document).where(isIt)
   const [row] = isUuid(id) ? await (lock ? asked.for('update') : asked) : []
   if (!row) throw notThere()

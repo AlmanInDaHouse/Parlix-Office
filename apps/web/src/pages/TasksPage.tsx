@@ -31,6 +31,7 @@ export default function TasksPage() {
   const session = useSession()
   const navigate = useNavigate()
   const canAsk = can(session, 'tasks.request')
+  const { cuales, estado, departamento, agente } = useSearch({ strict: false })
   return (
     <div className="h-full space-y-6 overflow-y-auto bg-card p-6 lg:p-10">
       <PageTitle>Tareas</PageTitle>
@@ -38,7 +39,7 @@ export default function TasksPage() {
         {canAsk ? (
           <div className="space-y-4">
             <Ask
-              isByList
+              isByAll={cuales === 'todas' && !(estado || departamento || agente)}
               onAsked={({ id }) => void navigate({ to: '/tareas/$taskId', params: { taskId: id } })}
             />
             <Simulated />

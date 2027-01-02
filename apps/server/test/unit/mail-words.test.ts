@@ -44,9 +44,11 @@ describe('a page', () => {
     ['entities', '&amp'.repeat(300_000)],
     ['lines', '<br>'.repeat(300_000)],
   ])('made of %s keeps nobody waiting', (_what, html) => {
-    const before = performance.now()
+    // In time of the processor: by the clock, whatever else this computer is doing would count as well.
+    const before = process.threadCpuUsage()
     htmlToText(html)
-    expect(performance.now() - before).toBeLessThan(2000)
+    const { user, system } = process.threadCpuUsage(before)
+    expect((user + system) / 1000).toBeLessThan(2000)
   })
 })
 

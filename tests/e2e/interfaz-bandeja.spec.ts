@@ -157,7 +157,9 @@ test('se cambia el texto: se retira esa petición, se abre otra con lo escrito y
   await field.fill('Hola, Marina: pasamos el jueves a las 9:00.')
   await button(page, 'Guardar el cambio').click()
   const refused = page.getByText('Esto ya no se puede hacer.')
-  await expect(refused.or(page.getByText('Espera tu permiso'))).toBeVisible()
+  await expect
+    .poll(async () => (await refused.isVisible()) || !page.url().includes(approvalId))
+    .toBe(true)
   if (await refused.isVisible()) {
     // What was written is still there, and the one there was goes on waiting.
     await expect(field).toHaveValue('Hola, Marina: pasamos el jueves a las 9:00.')

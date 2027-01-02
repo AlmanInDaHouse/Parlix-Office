@@ -11,6 +11,8 @@ export const tooWide = (page: Page) =>
       .filter((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1)
       .filter((node) => node.matches('html') || getComputedStyle(node).overflowX !== 'visible')
       .filter((node) => getComputedStyle(node).textOverflow !== 'ellipsis')
+      // Over the model, the tag of whoever is half out of sight is cut on purpose: the view moves.
+      .filter((node) => !node.matches('.office-tags'))
       .map((node) => `${node.tagName.toLowerCase()} «${node.textContent?.trim().slice(0, 40)}»`),
   )
 

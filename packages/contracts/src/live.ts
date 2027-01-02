@@ -1,12 +1,16 @@
 import type { AgentLive } from './api/office.ts'
 import type { AgentState, EventActor, OfficeEvent } from './office-event.ts'
 
+/** Nothing moves until a person answers, or approves it or not. */
+export const waitsForPerson = (state: AgentState): boolean =>
+  state === 'waiting_person' || state === 'waiting_approval'
+
 /**
  * Since when an agent is as it is. While it waits for a person nobody is told, not even whoever runs
- * the company: it would be how long that person takes to answer (section 12).
+ * the company: it would be how long that person takes (section 12).
  */
 export const sinceOf = <T>(state: AgentState, since: T): T | null =>
-  state === 'waiting_person' ? null : since
+  waitsForPerson(state) ? null : since
 
 /**
  * What an event changes in the office. The live view and the replay both go through here, and a

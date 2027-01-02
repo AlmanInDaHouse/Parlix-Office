@@ -7,7 +7,7 @@ import type { OrgContext } from '../../http/context.ts'
 import { ApiFailure } from '../../http/failure.ts'
 import { dollars } from '../agents/index.ts'
 import { ofTasks, withdrawActions } from '../approvals/index.ts'
-import { writeAudit } from '../audit/index.ts'
+import { enumerated, writeAudit } from '../audit/index.ts'
 import { toldOf } from './audit-words.ts'
 import { TASK_FLOW, TURN_FLOW } from './flows.ts'
 import { mayGiveMore, mayManage } from './may.ts'
@@ -25,6 +25,7 @@ import {
   toSummary,
 } from './steps.ts'
 import { question, type TaskRow, task, taskRound } from './tables.ts'
+import { quoted } from './words.ts'
 
 // What a person does with a task that is under way: cancelling it, or going on with one that was left for them.
 
@@ -36,15 +37,20 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
   return context.run(async (tx) => {
     const row = await findTask(tx, context, taskId)
     await requireSay(tx, context, row)
-    const all = await holdWithDaughters(tx, row.id)
+    const family = await lockFamily(tx, row.id)
+    const all = await holdTasks(tx, family)
     const [first] = all
     if (!first) throw new ApiFailure('conflict', 'Esta tarea ya está cerrada.')
-    await withdrawActions(tx, ofTasks(all.map(({ row }) => row.id)), {
+    const tooLate = await withdrawActions(tx, ofTasks(family), {
       by: context.actor,
       why: 'Se ha cancelado la tarea.',
       isLeaving: 'stop',
     })
-    for (const held of all) await cancel(tx, held, context)
+    for (const held of all) {
+      // One that was already closed says nothing else, so the one that somebody cancels says it in its place.
+      const own = tooLate.filter(({ taskId }) => held === first || taskId === held.row.id)
+      await cancel(tx, held, context, [...new Set(own.map(({ label }) => quoted(label)))])
+    }
     // Once all of them are closed: an agent may have something of more than one.
     await show(tx, first)
 
@@ -61,17 +67,28 @@ export function cancelTask(context: OrgContext, taskId: string): Promise<TaskCar
   })
 }
 
-/** A task and the open ones that have come out of it, with everybody who has something to do with any of them. */
-async function holdWithDaughters(tx: OrgTx, taskId: string): Promise<HeldTask[]> {
+/**
+ * An open task and all that have come out of it, if it is open. Those that are closed too: one closes as soon as
+ * what it asked for is in the outbox, and from there it may not have left yet.
+ */
+async function lockFamily(tx: OrgTx, taskId: string): Promise<string[]> {
   const own = await lockTasks(tx, eq(task.id, taskId))
   if (own.length === 0) return []
   // Looked for with this one in hand: from here on nobody can ask for anything else from it.
-  return holdTasks(tx, [...own, ...(await lockTasks(tx, eq(task.parentTaskId, taskId)))])
+  const daughters = await lockTasks(tx, eq(task.parentTaskId, taskId), { closedToo: true })
+  return [...own, ...daughters]
 }
 
-async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext): Promise<void> {
+/** `tooLate` is what it had asked for outside and could not be taken back. */
+async function cancel(
+  tx: OrgTx,
+  held: HeldTask,
+  { actor, session }: OrgContext,
+  tooLate: readonly string[],
+): Promise<void> {
   held.by = actor
   const { id: taskId } = held.row
+  const left = enumerated(tooLate, '')
   await tx
     .update(question)
     .set({ status: 'withdrawn' })
@@ -90,7 +107,9 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
     kind: 'close',
     status: 'skipped',
     title: 'Tarea cancelada',
-    summary: toSummary(`La ha cancelado ${actor.label}.`),
+    summary: toSummary(
+      `La ha cancelado ${actor.label}.${left && ` No se ha podido retirar lo que ya había salido o estaba saliendo: ${left}.`}`,
+    ),
     party: session.personId ? { type: 'person', id: session.personId, label: actor.label } : null,
     startedAt: now,
     finishedAt: now,
@@ -99,7 +118,11 @@ async function cancel(tx: OrgTx, held: HeldTask, { actor, session }: OrgContext)
   await writeAudit(tx, {
     actor,
     action: 'task.cancelled',
-    ...toldOf(held.row, 'cancelled'),
+    ...toldOf(
+      held.row,
+      'cancelled',
+      left ? [{ label: 'Qué no se ha podido retirar', value: left }] : [],
+    ),
     departmentId: (await departmentsOf(tx, [taskId])).get(taskId)?.[0] ?? null,
   })
 }

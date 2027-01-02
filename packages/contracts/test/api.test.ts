@@ -125,33 +125,34 @@ describe('the API described in the contracts', () => {
     expect(isValid({ status: 'answered', answer, askedAt: null })).toBe(true)
   })
 
+  const approval = {
+    id: 'ap-1',
+    status: 'pending',
+    agentId: 'a-1',
+    agentName: 'Agente de marketing',
+    departmentId: null,
+    taskId: null,
+    taskTitle: null,
+    action: {
+      schema: 'action/1',
+      tool: 'mail.reply',
+      args: {},
+      resolved: {},
+      effect: 'external',
+      reason: 'Pide una oferta.',
+      dataUsed: [],
+    },
+    contentHash: 'a'.repeat(64),
+    rule: 'autonomy',
+    ruleText: 'Este agente pregunta antes de escribir a alguien.',
+    requestedAt: asked,
+    expiresAt: '2026-12-28T09:00:00Z',
+    decided: null,
+    outcome: null,
+    supersededBy: null,
+  }
+
   it('forgets when an approval was asked for, and until when, as soon as it is decided', () => {
-    const approval = {
-      id: 'ap-1',
-      status: 'pending',
-      agentId: 'a-1',
-      agentName: 'Agente de marketing',
-      departmentId: null,
-      taskId: null,
-      taskTitle: null,
-      action: {
-        schema: 'action/1',
-        tool: 'mail.reply',
-        args: {},
-        resolved: {},
-        effect: 'external',
-        reason: 'Pide una oferta.',
-        dataUsed: [],
-      },
-      contentHash: 'a'.repeat(64),
-      rule: 'autonomy',
-      ruleText: 'Este agente pregunta antes de escribir a alguien.',
-      requestedAt: asked,
-      expiresAt: '2026-12-28T09:00:00Z',
-      decided: null,
-      outcome: null,
-      supersededBy: null,
-    }
     const decided = { status: 'approved', decided: { by, at, note: null } }
     const isValid = (change: object) => Approval.safeParse({ ...approval, ...change }).success
     expect(isValid({})).toBe(true)
@@ -172,6 +173,24 @@ describe('the API described in the contracts', () => {
     const rejected = { ...over, status: 'rejected' }
     expect(isValid(rejected)).toBe(true)
     expect(isValid({ ...rejected, outcome: { status: 'done', detail: null } })).toBe(false)
+  })
+
+  it('does not say when an approval stopped being the one, which is when the next one was asked for', () => {
+    const superseded = {
+      ...approval,
+      status: 'superseded',
+      requestedAt: null,
+      expiresAt: null,
+      decided: { by, at: null, note: null },
+      supersededBy: 'ap-2',
+    }
+    const isValid = (change: object) => Approval.safeParse({ ...superseded, ...change }).success
+    expect(isValid({})).toBe(true)
+    expect(isValid({ decided: { by, at, note: null } })).toBe(false)
+    // Of the rest, when it was says nothing: when they were asked for is not there.
+    const last = { status: 'approved', supersededBy: null }
+    expect(isValid(last)).toBe(false)
+    expect(isValid({ ...last, decided: { by, at, note: null } })).toBe(true)
   })
 
   it('forgets when a handoff was made as soon as it is answered', () => {

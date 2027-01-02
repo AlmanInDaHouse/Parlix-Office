@@ -30,7 +30,8 @@ export function hasHidden(value: JsonValue): boolean {
   if (value === null || typeof value !== 'object') return false
   return Object.values(value).some(hasHidden)
 }
-const HIDDEN = /[^\P{Cc}\t\n]|\p{Cf}/u
+// The ones that Unicode says that nobody sees, and the two line breaks that are not one everywhere.
+const HIDDEN = /[^\P{Cc}\t\n]|[\p{Cf}\p{DI}\p{Zl}\p{Zp}]/u
 
 /** As many as the format of an action takes. */
 const DATA_MAX = 100

@@ -380,11 +380,17 @@ describe('the picture and the events, cut for the same person', () => {
     await set(helper, { detail: 'Sigue', taskId: two, deadlineAt: new Date('2027-01-02') })
     await set(boss, { detail: 'Reparte', taskId: three })
     await set(seller, { state: 'stuck', detail: null, taskId: one })
+    await set(helper, { state: 'waiting_approval', detail: 'Responder a un cliente', taskId: two })
     for (const [index, { browser }] of readers.entries()) {
       const start = before[index]
       const events = await historyOf(browser, start?.seq)
-      expect(events).toHaveLength(4)
+      expect(events).toHaveLength(5)
       const now = await snapshotOf(browser)
+      // Whoever it is that looks: it would say how long a person takes to approve it.
+      expect(now.agents.find(({ agentId }) => agentId === helper)).toMatchObject({
+        state: 'waiting_approval',
+        since: null,
+      })
       const replayed = events.reduce(applyOfficeEvent, start?.agents ?? [])
       // The clock of the change and the one of its event are a moment apart.
       const withoutClock = (list: readonly AgentLive[]) =>

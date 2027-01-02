@@ -133,12 +133,33 @@ describe('what somebody turns down', () => {
   })
 
   it('gives one chance for each, and not as many as it likes', async () => {
-    bench.going([['Hola, Inés.'], ['Buenos días, Inés.', 'Buenas tardes, Inés.']])
+    const [ines, luis] = [bench.newClient(), bench.newClient()]
+    bench.world.writers.set('hilo-ines', ines).set('hilo-luis', luis)
+    const to = (thread: string, body: string) =>
+      uses('mail.reply', reply(body, { threadId: `hilo-${thread}` }))
+    bench.model(({ kind, used, taskId }) => {
+      if (kind === 'plan') return plansFor(support.id)
+      if (kind !== 'work') return undefined
+      const goes = [
+        [to('ines', 'Hola, Inés.')],
+        // To write it better is the same chance. To write to somebody else as well is another one.
+        [to('ines', 'Buenos días.'), to('luis', 'Hola, Luis.'), to('ines', 'Buenas tardes.')],
+      ]
+      return goes[goesOf(taskId).length - 1]?.[used.length] ?? finishes('Hecho.')
+    })
     const taskId = await bench.ask('Contesta a Inés.')
     const second = await afterRejecting(taskId)
-    expect(second.args).toMatchObject({ body: 'Buenos días, Inés.' })
-    expect(lastUse(taskId)?.failed).toContain('solo se puede una vez')
-    expect(await bench.actionsOf(taskId)).toHaveLength(2)
+    expect(second.args).toMatchObject({ body: 'Buenas tardes.' })
+    const refused = bench
+      .turnsOf(taskId, 'work')
+      .at(-1)
+      ?.used.map(({ failed }) => failed)
+    expect(refused).toEqual([null, expect.stringContaining('solo se puede una vez'), null])
+    expect((await bench.actionsOf(taskId)).map(({ status }) => status)).toEqual([
+      'rejected',
+      'superseded',
+      'pending',
+    ])
     await bench.decide(second)
     await bench.until(taskId, 'done')
   })

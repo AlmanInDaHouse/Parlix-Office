@@ -56,7 +56,8 @@ it('puts another one in its place, with what they wrote, and the same person can
   expect(before).toMatchObject({
     status: 'superseded',
     supersededBy: revised.id,
-    decided: { by: { type: 'user', label: 'Marta Quiroga' } },
+    // When that was is when the other one was asked for: with when that one is decided, how long somebody took.
+    decided: { by: { type: 'user', label: 'Marta Quiroga' }, at: null },
     action: { args: { body: 'Hola, Inés.' } },
   })
   await expect(bench.decide(row)).rejects.toMatchObject({ code: 'conflict' })

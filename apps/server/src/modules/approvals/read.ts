@@ -100,7 +100,14 @@ export async function toApprovals(
       // With both times, it would say how long somebody took.
       requestedAt: isDecided ? null : row.requestedAt.toISOString(),
       expiresAt: isDecided ? null : row.expiresAt.toISOString(),
-      decided: isDecided ? { by: decidedBy, at: decidedAt.toISOString(), note: row.note } : null,
+      // When another one took its place is when that one was asked for, and that one says when it was decided.
+      decided: isDecided
+        ? {
+            by: decidedBy,
+            at: row.supersededBy === null ? decidedAt.toISOString() : null,
+            note: row.note,
+          }
+        : null,
       outcome: row.outcome && { status: row.outcome, detail: row.detail },
       supersededBy: row.supersededBy,
     }
